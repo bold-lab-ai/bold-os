@@ -92,14 +92,17 @@ const savePreviewSlot = (id, slot) => {
   savedSlots[id] = Object.fromEntries(['presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', 'revision'].map(key => [key, slot[key]]));
   try { localStorage.setItem(previewStorageKey, JSON.stringify(savedSlots)); } catch (_) {}
 };
+const previewAccess = () => ({ slackId: previewSlackId, seriesId: 'preview-group-meetings', registered: false, eligible: false, admin: previewOrganiser, preview: true, swaps: [], people: data.people.map(([id, p]) => ({ slackId: id, name: p.name })), reason: 'Other changes are unavailable in the local preview' });
+const previewSnapshot = () => ({
+  meetings: data.events.map(([id, meeting]) => ({ id, ...meeting })),
+  slots: data.groupRotaSlots.map(([id, slot]) => ({ id, ...slot })),
+  members: data.groupRotaMembers.map(([id, member]) => ({ id, ...member })),
+  seasons: data.groupMeetingSeasons.map(([id, season]) => ({ id, ...season })),
+});
 const previewCallable = (name, request = {}) => {
-  if (name === 'groupRotaAccess') return Promise.resolve({ data: { slackId: previewSlackId, seriesId: 'preview-group-meetings', registered: false, eligible: false, admin: previewOrganiser, preview: true, swaps: [], people: data.people.map(([id, p]) => ({ slackId: id, name: p.name })), reason: 'Other changes are unavailable in the local preview' } });
-  if (name === 'groupRotaSnapshot') return Promise.resolve({ data: {
-    meetings: data.events.map(([id, meeting]) => ({ id, ...meeting })),
-    slots: data.groupRotaSlots.map(([id, slot]) => ({ id, ...slot })),
-    members: data.groupRotaMembers.map(([id, member]) => ({ id, ...member })),
-    seasons: data.groupMeetingSeasons.map(([id, season]) => ({ id, ...season })),
-  } });
+  if (name === 'groupRotaPage') return Promise.resolve({ data: { access: previewAccess(), snapshot: previewSnapshot() } });
+  if (name === 'groupRotaAccess') return Promise.resolve({ data: previewAccess() });
+  if (name === 'groupRotaSnapshot') return Promise.resolve({ data: previewSnapshot() });
   const entry = data.groupRotaSlots.find(([id]) => id === request.slotId);
   if (!entry || !previewSlackId) return Promise.reject(new Error('This preview slot is unavailable.'));
   const [id, slot] = entry;
