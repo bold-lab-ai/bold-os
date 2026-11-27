@@ -6,18 +6,23 @@ const vm = require('node:vm');
 
 const script = fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/group-meetings.js'), 'utf8');
 
-async function page(seriesHidden, admin) {
-  const handlers = {}, calls = [], confirms = [];
+async function page(seriesHidden, admin, options = {}) {
+  const handlers = {}, tabHandlers = {}, calls = [], confirms = [], urls = [];
   const body = {
     innerHTML: '', hidden: true,
     addEventListener: (event, fn) => { handlers[event] = fn; },
     querySelectorAll: () => [],
+    setAttribute() {},
   };
+  const tabButtons = ['upcoming', 'archive', 'info', 'organisers'].map(name => ({
+    dataset: { tab: name }, classList: { toggle() {} }, setAttribute() {}, focus() {},
+  }));
+  const tabList = { addEventListener: (event, fn) => { tabHandlers[event] = fn; }, getBoundingClientRect: () => ({ top: 0 }) };
   const message = { textContent: '', hidden: false };
   const elements = {
     rotaBody: body, rotaMessage: message, rotaMeta: { textContent: '' },
     rotaSearch: { addEventListener() {} },
-    rotaArchiveLink: { href: '', textContent: '' },
+    rota: { style: {} },
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
     registered: true, slackId: 'U1', people: [], swaps: [] };
@@ -25,10 +30,13 @@ async function page(seriesHidden, admin) {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
     getElementById: id => elements[id],
-    querySelector: () => ({ textContent: '' }),
+    querySelector: selector => selector === '.rota-tabs' ? tabList : tabButtons[0],
+    querySelectorAll: selector => selector === '.rota-tab' ? tabButtons : [],
   };
+  const query = { get: async () => ({ docs: [] }), where: () => query, orderBy: () => query, limit: () => query,
+    doc: () => ({ get: async () => ({ exists: true, data: () => ({ description: options.description || '' }) }) }) };
   const firebase = {
-    firestore: () => ({ collection: () => ({ get: async () => ({ docs: [] }) }) }),
+    firestore: () => ({ collection: () => query }),
     app: () => ({ functions: () => ({ httpsCallable: name => async data => {
       calls.push({ name, data });
       if (name === 'groupRotaAccess') return { data: access };
@@ -41,15 +49,20 @@ async function page(seriesHidden, admin) {
     getAuth: () => ({}), getApp: () => ({}), escapeHtml: value => String(value || ''),
     onUser: fn => fn({ email: 'organiser@example.org' }),
     confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
+    switchTab: (_bar, _container, change) => change(),
   };
-  vm.runInNewContext(script, { document, firebase, BOLD, URLSearchParams,
-    location: { search: '', href: '' }, console, setTimeout });
+  const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
+  const location = { search: options.search || '', href: 'https://example.org/group-meetings.html' + (options.search || ''), pathname: '/group-meetings.html' };
+  const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
+    location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, handlers, calls, confirms };
+  return { body, handlers, tabHandlers, calls, confirms, urls, tabButtons };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
   const p = await page(true, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
   assert.match(p.body.innerHTML, /data-action="seriesVisibility"[^>]*>Release event series</);
   p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
     disabled: false, dataset: { action: 'seriesVisibility' }, closest: () => null,
@@ -61,13 +74,16 @@ test('an organiser can release the hidden series from the rota', async () => {
     { action: 'release', id: 'group-meetings-afb58e' });
 });
 
-test('a non-organiser sees why the series action is disabled', async () => {
-  const p = await page(true, false);
-  assert.match(p.body.innerHTML, /data-action="seriesVisibility" disabled title="Only a series organiser, PI or admin can change visibility"/);
+test('a non-organiser has no Organisers tab or rota management panel', async () => {
+  const p = await page(true, false, { search: '?tab=organisers' });
+  assert.equal(p.tabButtons[3].hidden, true);
+  assert.equal(p.tabButtons[0].tabIndex, 0);
+  assert.doesNotMatch(p.body.innerHTML, /Rota management|data-action="seriesVisibility"/);
 });
 
 test('an organiser can hide a released series with the same confirmation', async () => {
   const p = await page(false, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
   assert.match(p.body.innerHTML, /data-action="seriesVisibility"[^>]*>Hide event series</);
   p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
     disabled: false, dataset: { action: 'seriesVisibility' }, closest: () => null,
@@ -78,4 +94,27 @@ test('an organiser can hide a released series with the same confirmation', async
   assert.ok(p.confirms[0].effects.some(e => /won’t release its meetings/.test(e)), 'says re-releasing leaves the meetings hidden');
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'eventSeries').data)),
     { action: 'hide', id: 'group-meetings-afb58e' });
+});
+
+test('the Info tab shows site-edited series text and its edit control', async () => {
+  const p = await page(false, true, { description: 'How our meetings work.' });
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
+  assert.match(p.body.innerHTML, /How our meetings work\./);
+  assert.match(p.body.innerHTML, /data-action="editSeries"[^>]*>Edit info</);
+  assert.match(p.body.innerHTML, /Your participation/);
+  assert.equal(p.urls[0], '/group-meetings.html?tab=info');
+});
+
+test('an organiser sees history and management together without a presentation tracker', async () => {
+  const p = await page(false, true, { search: '?tab=organisers' });
+  assert.equal(p.tabButtons[3].hidden, false);
+  assert.match(p.body.innerHTML, /Rota management/);
+  assert.match(p.body.innerHTML, /History/);
+  assert.doesNotMatch(p.body.innerHTML, /Presentation tracker/);
+});
+
+test('an existing archive link opens the Archive tab', async () => {
+  const p = await page(false, true, { search: '?archive=1' });
+  assert.equal(p.tabButtons[1].tabIndex, 0);
+  assert.match(p.body.innerHTML, /No past meetings yet/);
 });

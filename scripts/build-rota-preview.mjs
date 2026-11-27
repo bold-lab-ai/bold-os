@@ -74,6 +74,7 @@ window.ROTA_LOCAL_PREVIEW = true;
 const docs = items => ({ docs: items.map(([id, data]) => ({ id, data: () => data })), empty: !items.length });
 const previewUser = { displayName: 'Sam', email: 'sam@local.preview.invalid' };
 const previewSlackId = (data.people.find(([, person]) => person.name === 'Samuel Simons') || [])[0] || '';
+const previewOrganiser = new URLSearchParams(location.search).get('view') === 'organisers';
 const previewStorageKey = 'bold-rota-preview-slots-v1';
 const previewProjectId = 'local-example-project';
 data.projectWorkspaces.push([previewProjectId, { id: previewProjectId, cardId: previewProjectId, title: 'Example project', members: [previewUser.email] }]);
@@ -92,7 +93,7 @@ const savePreviewSlot = (id, slot) => {
   try { localStorage.setItem(previewStorageKey, JSON.stringify(savedSlots)); } catch (_) {}
 };
 const previewCallable = (name, request = {}) => {
-  if (name === 'groupRotaAccess') return Promise.resolve({ data: { slackId: previewSlackId, seriesId: 'preview-group-meetings', registered: false, eligible: false, admin: false, preview: true, swaps: [], people: data.people.map(([id, p]) => ({ slackId: id, name: p.name })), reason: 'Other changes are unavailable in the local preview' } });
+  if (name === 'groupRotaAccess') return Promise.resolve({ data: { slackId: previewSlackId, seriesId: 'preview-group-meetings', registered: false, eligible: false, admin: previewOrganiser, preview: true, swaps: [], people: data.people.map(([id, p]) => ({ slackId: id, name: p.name })), reason: 'Other changes are unavailable in the local preview' } });
   if (name === 'groupRotaSnapshot') return Promise.resolve({ data: {
     meetings: data.events.map(([id, meeting]) => ({ id, ...meeting })),
     slots: data.groupRotaSlots.map(([id, slot]) => ({ id, ...slot })),
@@ -139,6 +140,7 @@ window.BOLD = {
     node.classList.add('member-photo'); node.appendChild(img);
   }) },
   escapeHtml: value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]),
+  switchTab: (_bar, _container, change) => change(),
   onUser: callback => setTimeout(() => callback(previewUser), 0),
   mountMasthead: () => { document.getElementById('authRegion').textContent = 'Sam · Local signed-in preview'; },
   mountShell: () => {
@@ -146,9 +148,11 @@ window.BOLD = {
     document.getElementById('pageGate').hidden = true;
   },
 };
+window.BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
 const previewCollection = name => {
   const query = { get: () => Promise.resolve(docs(data[name] || [])), where: () => query,
-    orderBy: () => query, startAfter: () => query, limit: () => query };
+    orderBy: () => query, startAfter: () => query, limit: () => query,
+    doc: () => ({ get: () => Promise.resolve({ exists: false, data: () => ({}) }) }) };
   return query;
 };
 window.previewFirebase = {
@@ -208,18 +212,14 @@ let page = await readFile(pagePath, 'utf8');
 page = page.replace(/<script src="https:\/\/www\.gstatic\.com\/firebasejs\/[^\"]+"><\/script>\n/g, '');
 page = page.replace(/<link[^>]+href="https:\/\/fonts\.[^\"]+"[^>]*>\n/g, '');
 page = page.replace(/<script>window\.BOLD_CONFIG = [^<]+<\/script>\n/, '');
-page = page.replace(/<script src="assets\/js\/bold\.js[^\"]*"><\/script>\n/, '');
-page = page.replace(/<script src="assets\/js\/profile-photo\.js[^\"]*"><\/script>\n/, '');
-page = page.replace(/<script src="assets\/js\/search-box\.js[^\"]*"><\/script>\n/, '');
-page = page.replace(/<script src="assets\/js\/mentions\.js[^\"]*"><\/script>\n/, '');
-page = page.replace(/<script src="assets\/js\/(?:eggs|markdown|md-field)\.js[^\"]*"><\/script>\n/g, '');
+page = page.replace(/<script src="assets\/js\/(?!pages\/group-meetings\.js)[^\"]+"><\/script>\s*/g, '');
 page = page.replace(/assets\/js\/pages\/group-meetings\.js\?v=/, 'assets/js/pages/group-meetings-preview.js?v=');
-page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims and talk details stay in this browser. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
+page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims and talk details stay in this browser; other actions are unavailable. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
 page = page.replace('</head>', '<style>.rota-preview-note { margin: .25rem 0 1rem; color: var(--muted); font: 12px/1.4 var(--sans); }</style>\n</head>');
 page = page.replace('</head>', `<link rel="stylesheet" href="assets/fonts/rota-preview/fonts.css">\n<script>\n${mock}\n</script>\n</head>`);
 if (page.includes('firebasejs/') || page.includes('window.BOLD_CONFIG') || page.includes('fonts.googleapis.com') || page.includes('fonts.gstatic.com') || page.includes('profile-photo.js') || /<script\s+src="(?!assets\/js\/pages\/group-meetings-preview\.js)/.test(page)) throw new Error('Could not isolate the preview from external services.');
 let rotaScript = await readFile('src/assets/js/pages/group-meetings.js', 'utf8');
-rotaScript = rotaScript.replace('firebase.firestore(', 'previewFirebase.firestore(').replace('firebase.app()', 'previewFirebase.app()');
+rotaScript = rotaScript.replaceAll('firebase.firestore(', 'previewFirebase.firestore(').replaceAll('firebase.app()', 'previewFirebase.app()');
 rotaScript = rotaScript.replace('access && !access.eligible ? \'<p class="rota-alert">', 'access && !access.preview && !access.eligible ? \'<p class="rota-alert">');
 rotaScript = rotaScript.replace('Eligibility has not been confirmed', 'Changes are unavailable in the local preview');
 if (rotaScript.includes('firebase.firestore(') || rotaScript.includes('firebase.app()') || rotaScript.includes('var notice = access && !access.eligible')) throw new Error('Could not isolate the rota script from production data and access checks.');
