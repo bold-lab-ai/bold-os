@@ -84,11 +84,11 @@
       (e.people.length ? '<ul class="st-people">' + e.people.map(function(p, i){
         return '<li>' + esc(p.name) + '<span class="st-email">' + esc(p.email) + '</span><button type="button" class="btn-text danger st-remove" data-i="' + i + '">Remove</button></li>';
       }).join('') + '</ul>' : '') +
-      (e.adding ? '<div class="st-add"><input type="text" class="st-new-name" maxlength="120" placeholder="Name" aria-label="Name">' +
-          '<input type="email" class="st-new-email" maxlength="200" placeholder="Email" aria-label="Email">' +
-          '<button type="button" class="btn-text st-add-new">Add</button><button type="button" class="btn-text st-add-cancel">Cancel</button></div>'
-        : '<div class="st-add"><select class="st-pick" aria-label="Add a person"><option value="">' + (roster ? 'Add a person…' : 'Loading…') + '</option>' + options +
-          '<option value="__new__">+ Someone not on Slack…</option></select></div>') +
+      '<div class="st-add"><select class="st-pick" aria-label="Add a person"><option value="">' + (roster ? 'Add a person…' : 'Loading…') + '</option>' + options + '</select></div>' +
+      // Anyone else, by their email: they needn't be on BOLD.OS or its Slack.
+      '<div class="st-add st-add-email"><input type="email" class="st-new-email" maxlength="200" placeholder="Or add anyone by email" aria-label="Email of someone to add" value="' + esc(e.newEmail || '') + '">' +
+        '<input type="text" class="st-new-name" maxlength="120" placeholder="Their name (optional)" aria-label="Their name (optional)" value="' + esc(e.newName || '') + '">' +
+        '<button type="button" class="btn-text st-add-new">Add</button></div>' +
       '<label class="st-meeting-label st-meeting-toggle"><input type="checkbox" class="st-has-meeting"' + (e.meeting ? ' checked' : '') + '> A recurring meeting (London time): Google Calendar invites you and everyone above</label>' +
       (e.meeting ? meetingEntryHtml(e.meeting) : '') +
       // The channel is optional until it's made: none if they have one already, such as their project's.
@@ -107,6 +107,8 @@
     if (t) editing.title = t.value;
     var c = box.querySelector('.st-channel');
     if (c) editing.channel = c.value.trim();
+    var ne = box.querySelector('.st-new-email');
+    if (ne) { editing.newEmail = ne.value; editing.newName = box.querySelector('.st-new-name').value; }
     if (document.getElementById('pmDay')) {
       editing.meeting = { day: document.getElementById('pmDay').value, time: document.getElementById('pmTime').value,
         minutes: Number(document.getElementById('pmMinutes').value), every: Number(document.getElementById('pmEvery').value),
@@ -126,6 +128,8 @@
   function save(){
     keep();
     var e = editing;
+    // An email typed in but not added yet counts.
+    if ((e.newEmail || '').trim()) { e.error = addTyped() || ''; if (e.error) { render(); return; } }
     if (!e.people.length) { e.error = 'Add who supervises your studies.'; render(); return; }
     var meeting = e.meeting ? readMeetingEntry() : null;
     if (meeting && meeting.error) { e.error = meeting.error; render(); return; }
@@ -158,7 +162,7 @@
     if (t.classList.contains('st-edit')) {
       var s = studies || {};
       msg = '';
-      editing = { title: s.title || '', people: (s.people || []).slice(), meeting: s.meeting || null, adding: false, error: '',
+      editing = { title: s.title || '', people: (s.people || []).slice(), meeting: s.meeting || null, error: '',
         channelFixed: !!s.channelUrl, hasChannel: !studies || !!s.channel, channel: s.channel || channelFor((member && member.name) || me.name) };
       loadRoster(); render(); if (!editing.channelFixed && editing.hasChannel) checkChannel(); return;
     }
@@ -202,13 +206,15 @@
     if (t.classList.contains('st-cancel')) { editing = null; render(); return; }
     if (t.classList.contains('st-save')) { save(); return; }
     if (t.classList.contains('st-remove')) { editing.people.splice(+t.getAttribute('data-i'), 1); render(); return; }
-    if (t.classList.contains('st-add-cancel')) { editing.adding = false; render(); return; }
-    if (t.classList.contains('st-add-new')) {
-      var name = box.querySelector('.st-new-name').value.trim(), email = box.querySelector('.st-new-email').value.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { editing.error = 'Give a valid email.'; render(); return; }
-      if (email !== me.email && !editing.people.some(function(p){ return p.email === email; })) editing.people.push({ name: name || email, email: email });
-      editing.adding = false; editing.error = ''; render();
-    }
+    if (t.classList.contains('st-add-new')) { editing.error = addTyped() || ''; render(); }
+  }
+  // Adds whoever's email is typed in (and empties its fields) → an error to show, if any.
+  function addTyped(){
+    var r = studyPersonFrom(editing.newName, editing.newEmail, me.email, editing.people);
+    if (r.error) return r.error;
+    if (r.person) editing.people.push(r.person);
+    box.querySelector('.st-new-email').value = box.querySelector('.st-new-name').value = '';
+    editing.newName = editing.newEmail = '';
   }
   // Says what saving would do with the channel: make it, or use the one already there.
   function checkChannel(){
@@ -239,11 +245,8 @@
       render();
     }
     if (t.classList.contains('st-pick')) {
-      if (t.value === '__new__') editing.adding = true;
-      else {
-        var p = (roster || []).filter(function(x){ return x.email === t.value; })[0];
-        if (p) editing.people.push({ name: p.name, email: p.email });
-      }
+      var p = (roster || []).filter(function(x){ return x.email === t.value; })[0];
+      if (p) editing.people.push({ name: p.name, email: p.email });
       render();
     }
   });

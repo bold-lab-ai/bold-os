@@ -81,6 +81,7 @@ section.block:first-of-type{margin-top:28px;}
 .st-people .st-email{font-family:var(--sans); font-size:13px; color:var(--muted); flex:1 1 auto; min-width:0; overflow-wrap:anywhere;}
 .st-add{display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
 .join-form .st-add select, .join-form .st-add input{display:block; width:auto; flex:1 1 180px; margin-top:0;}
+.st-add-email{margin-top:8px;}
 .join-form .meeting-entry{display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px;}
 .join-form .meeting-entry select, .join-form .meeting-entry input{width:auto; min-width:0; flex:1 1 120px; margin-top:0;}
 .st-links{display:block; font-family:var(--sans); font-size:14px; margin-top:2px;}
