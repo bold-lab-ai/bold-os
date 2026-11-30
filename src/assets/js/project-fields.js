@@ -33,7 +33,7 @@ function wireKeywordField(initial, showError, clearError){
   var known = [];      // [{ name, count }] already used on other projects
   var kwActive = -1;
   var kwFilter = el('kwFilter'), kwChoices = el('kwChoices'), kwStatus = el('kwStatus'), kwRetry = el('kwRetry');
-  var loading = false, loadFailed = false;
+  var loading = false, loadFailed = false, statusTimer = null;
 
   function loadKeywords(){
     loading = true; loadFailed = false; renderBrowser();
@@ -50,7 +50,9 @@ function wireKeywordField(initial, showError, clearError){
   }
 
   // Keep the controls mounted while selecting, so keyboard focus and scroll stay put.
-  function syncBrowserSelection(){
+  // `later`: while the filter is being typed in, the status (read out by screen readers)
+  // waits until typing pauses, so it isn't announced on every keystroke.
+  function syncBrowserSelection(later){
     Array.prototype.forEach.call(kwChoices.children, function(li){
       var input = li.firstChild.firstChild;
       input.checked = keywords.indexOf(input.value) !== -1;
@@ -64,10 +66,12 @@ function wireKeywordField(initial, showError, clearError){
     else if (!kwChoices.children.length) message = 'No matching keywords.';
     else message = kwChoices.children.length + ' of ' + known.length + ' keywords · ' + keywords.length + ' of ' + KEYWORDS_MAX + ' selected.';
     if (!loading && !loadFailed && keywords.length >= KEYWORDS_MAX) message += ' Remove one to choose another.';
-    kwStatus.textContent = message;
+    clearTimeout(statusTimer);
+    if (later) statusTimer = setTimeout(function(){ kwStatus.textContent = message; }, 600);
+    else kwStatus.textContent = message;
   }
 
-  function renderBrowser(){
+  function renderBrowser(later){
     kwChoices.innerHTML = '';
     kwRetry.hidden = !loadFailed;
     if (!loading && !loadFailed) {
@@ -90,7 +94,7 @@ function wireKeywordField(initial, showError, clearError){
         li.appendChild(label); kwChoices.appendChild(li);
       });
     }
-    syncBrowserSelection();
+    syncBrowserSelection(later);
   }
 
   function renderKeywords(){
@@ -146,9 +150,10 @@ function wireKeywordField(initial, showError, clearError){
     }
   });
   el('kwAdd').addEventListener('click', function(){ addKeyword(kwInput.value); kwInput.focus(); });
-  kwFilter.addEventListener('input', renderBrowser);
+  kwFilter.addEventListener('input', function(){ renderBrowser(true); });
   kwFilter.addEventListener('keydown', function(e){ if (e.key === 'Enter') e.preventDefault(); });
-  kwRetry.addEventListener('click', loadKeywords);
+  // Focus moves to the filter first: the button hides itself while loading.
+  kwRetry.addEventListener('click', function(){ kwFilter.focus(); loadKeywords(); });
   renderKeywords();
   loadKeywords();
 
