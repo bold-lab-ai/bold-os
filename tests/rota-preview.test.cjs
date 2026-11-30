@@ -20,6 +20,8 @@ const fixture = {
   ],
   people: [['preview-sam', { name: 'Samuel Simons' }], ['preview-other', { name: 'Other speaker' }]],
   projectWorkspaces: [],
+  groupRotaMembers: [],
+  groupMeetingSeasons: [['s1', { label: 'Preview season', regularTime: '11:00' }]],
 };
 const source = 'const data = ' + JSON.stringify(fixture) + ';\nconst localPhotos = new Set();\n' + mock;
 
@@ -27,7 +29,7 @@ class PreviewDate extends Date {
   constructor(...args) { super(...(args.length ? args : ['2026-10-28T12:00:00Z'])); }
 }
 
-function boot(storage) {
+function boot(storage, search = '') {
   const listeners = {};
   const context = vm.createContext({
     window: {}, document: { addEventListener: (event, handler) => { listeners[event] = handler; } },
@@ -37,12 +39,13 @@ function boot(storage) {
       removeItem: key => storage.delete(key),
     },
     Date: PreviewDate, Promise, URL, URLSearchParams, setTimeout,
-    location: { origin: 'http://localhost:8137' },
+    location: { origin: 'http://localhost:8137', search },
   });
   vm.runInContext(source, context);
   return {
     call: name => context.window.previewFirebase.app().functions().httpsCallable(name),
     slot: id => vm.runInContext('data.groupRotaSlots.find(([slotId]) => slotId === ' + JSON.stringify(id) + ')[1]', context),
+    snapshot: async () => (await context.window.previewFirebase.app().functions().httpsCallable('groupRotaSnapshot')()).data,
     location: context.location,
     clickLink: (href, isSlides) => {
       let prevented = false;
@@ -52,6 +55,40 @@ function boot(storage) {
     },
   };
 }
+
+test('organisers can add meetings and change untouched presentation slots locally', async () => {
+  const storage = new Map();
+  const date = '2026-12-14';
+  const preview = boot(storage, '?view=organisers');
+  assert.equal((await preview.call('groupRotaAccess')()).data.admin, true);
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2, location: 'Lab' });
+  let snapshot = await preview.snapshot();
+  assert.equal(snapshot.meetings.find(meeting => meeting.startDate === date).location, 'Lab');
+  assert.equal(snapshot.slots.filter(slot => slot.meetingId === date).length, 2);
+
+  const reloaded = boot(storage, '?view=organisers');
+  assert.equal((await reloaded.snapshot()).slots.filter(slot => slot.meetingId === date).length, 2);
+  await reloaded.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 3, location: 'New room' });
+  await reloaded.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2, location: 'New room' });
+  snapshot = await boot(storage, '?view=organisers').snapshot();
+  assert.equal(snapshot.meetings.find(meeting => meeting.startDate === date).location, 'New room');
+  assert.deepEqual(Array.from(snapshot.slots.filter(slot => slot.meetingId === date).map(slot => slot.slotNumber)), [1, 2]);
+  storage.clear();
+  assert.equal((await boot(storage, '?view=organisers').snapshot()).meetings.some(meeting => meeting.startDate === date), false);
+});
+
+test('meeting edits require organiser mode and preserve claimed slots', async () => {
+  const storage = new Map();
+  const date = '2026-12-14';
+  await assert.rejects(boot(storage).call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2 }));
+  const preview = boot(storage, '?view=organisers');
+  await assert.rejects(preview.call('groupRotaSaveMeeting')({ date: '2026-12-15', seasonId: 's1', slotCount: 2 }));
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2 });
+  await preview.call('groupRotaClaim')({ slotId: date + '-slot-2' });
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 1 });
+  assert.deepEqual(Array.from((await preview.snapshot()).slots.filter(slot => slot.meetingId === date).map(slot => slot.slotNumber)), [2]);
+  await assert.rejects(preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 0 }));
+});
 
 test('claim and talk edits stay local and survive a preview reload', async () => {
   const storage = new Map();

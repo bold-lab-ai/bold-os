@@ -76,8 +76,16 @@ const previewUser = { displayName: 'Sam', email: 'sam@local.preview.invalid' };
 const previewSlackId = (data.people.find(([, person]) => person.name === 'Samuel Simons') || [])[0] || '';
 const previewOrganiser = new URLSearchParams(location.search).get('view') === 'organisers';
 const previewStorageKey = 'bold-rota-preview-slots-v1';
+const previewMeetingKey = 'bold-rota-preview-meetings-v1';
 const previewProjectId = 'local-example-project';
 data.projectWorkspaces.push([previewProjectId, { id: previewProjectId, cardId: previewProjectId, title: 'Example project', members: [previewUser.email] }]);
+try {
+  const savedMeetings = JSON.parse(localStorage.getItem(previewMeetingKey) || 'null');
+  if (savedMeetings && Array.isArray(savedMeetings.meetings) && Array.isArray(savedMeetings.slots)) {
+    data.groupMeetings = savedMeetings.meetings;
+    data.groupRotaSlots = savedMeetings.slots;
+  }
+} catch (_) {}
 let savedSlots = {};
 try { savedSlots = JSON.parse(localStorage.getItem(previewStorageKey) || '{}') || {}; } catch (_) {}
 for (const [id, slot] of data.groupRotaSlots) {
@@ -92,9 +100,17 @@ const savePreviewSlot = (id, slot) => {
   savedSlots[id] = Object.fromEntries(['presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', 'revision'].map(key => [key, slot[key]]));
   try { localStorage.setItem(previewStorageKey, JSON.stringify(savedSlots)); } catch (_) {}
 };
+const savePreviewMeetings = () => {
+  try { localStorage.setItem(previewMeetingKey, JSON.stringify({ meetings: data.groupMeetings, slots: data.groupRotaSlots })); } catch (_) {}
+};
+const previewEvents = () => data.groupMeetings.map(([date, meeting]) => ['preview-group-meetings-' + date, {
+  ...meeting, slug: 'preview-group-meetings-' + date, series: 'preview-group-meetings',
+  startDate: date, endDate: date, title: 'Group meetings', page: 'group-meetings.html',
+  hidden: false, visibleTo: 'internal', inviteGroup: 'none',
+}]);
 const previewAccess = () => ({ slackId: previewSlackId, seriesId: 'preview-group-meetings', registered: false, eligible: false, admin: previewOrganiser, preview: true, swaps: [], people: data.people.map(([id, p]) => ({ slackId: id, name: p.name })), reason: 'Other changes are unavailable in the local preview' });
 const previewSnapshot = () => ({
-  meetings: data.events.map(([id, meeting]) => ({ id, ...meeting })),
+  meetings: previewEvents().map(([id, meeting]) => ({ id, ...meeting })),
   slots: data.groupRotaSlots.map(([id, slot]) => ({ id, ...slot })),
   members: data.groupRotaMembers.map(([id, member]) => ({ id, ...member })),
   seasons: data.groupMeetingSeasons.map(([id, season]) => ({ id, ...season })),
@@ -103,6 +119,32 @@ const previewCallable = (name, request = {}) => {
   if (name === 'groupRotaPage') return Promise.resolve({ data: { access: previewAccess(), snapshot: previewSnapshot() } });
   if (name === 'groupRotaAccess') return Promise.resolve({ data: previewAccess() });
   if (name === 'groupRotaSnapshot') return Promise.resolve({ data: previewSnapshot() });
+  if (name === 'groupRotaSaveMeeting') {
+    const date = String(request.date || ''), count = Number(request.slotCount), seasonId = String(request.seasonId || ''), locationText = String(request.location || '').trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T12:00:00Z') : null;
+    if (!previewOrganiser || !parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || parsed.getUTCDay() !== 1 || !Number.isInteger(count) || count < 1 || count > 12 || locationText.length > 200 || !data.groupMeetingSeasons.some(([id]) => id === seasonId)) return Promise.reject(new Error('Choose a Monday, a season and 1–12 presentation slots.'));
+    const existing = data.groupMeetings.find(([id]) => id === date);
+    const current = data.groupRotaSlots.filter(([, slot]) => slot.meetingId === date);
+    const difference = count - current.length;
+    if (difference < 0) {
+      const removable = current.filter(([, slot]) => slot.origin === 'site' && slot.revision === 0 && !slot.presenterSlackId && !slot.legacyMemberId && !slot.legacyName && !slot.topic && !slot.projectId && !slot.slidesUrl && !slot.pendingActionId && (!slot.outcome || slot.outcome === 'unconfirmed')).sort((a, b) => b[1].slotNumber - a[1].slotNumber);
+      if (removable.length < -difference) return Promise.reject(new Error('Only untouched open slots can be removed.'));
+      const removed = new Set(removable.slice(0, -difference).map(([id]) => id));
+      data.groupRotaSlots = data.groupRotaSlots.filter(([id]) => !removed.has(id));
+    } else if (difference > 0) {
+      const used = new Set(current.map(([, slot]) => slot.slotNumber));
+      let added = 0;
+      for (let number = 1; number <= 12 && added < difference; number++) {
+        if (used.has(number)) continue;
+        data.groupRotaSlots.push([date + '-slot-' + number, { meetingId: date, date, slotNumber: number, presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', slidesUrl: '', projectId: '', outcome: 'unconfirmed', revision: 0, origin: 'site' }]);
+        added++;
+      }
+    }
+    if (existing) Object.assign(existing[1], { seasonId, location: locationText });
+    else data.groupMeetings.push([date, { date, seasonId, location: locationText, startTime: '11:00', status: 'scheduled', origin: 'site' }]);
+    savePreviewMeetings();
+    return Promise.resolve({ data: { ok: true } });
+  }
   const entry = data.groupRotaSlots.find(([id]) => id === request.slotId);
   if (!entry || !previewSlackId) return Promise.reject(new Error('This preview slot is unavailable.'));
   const [id, slot] = entry;
@@ -189,7 +231,7 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('rotaPreviewReset').addEventListener('click', () => {
-    try { localStorage.removeItem(previewStorageKey); } catch (_) {}
+    try { localStorage.removeItem(previewStorageKey); localStorage.removeItem(previewMeetingKey); } catch (_) {}
     location.reload();
   });
   const shell = document.getElementById('shell');
@@ -217,7 +259,7 @@ page = page.replace(/<link[^>]+href="https:\/\/fonts\.[^\"]+"[^>]*>\n/g, '');
 page = page.replace(/<script>window\.BOLD_CONFIG = [^<]+<\/script>\n/, '');
 page = page.replace(/<script src="assets\/js\/(?!pages\/group-meetings\.js)[^\"]+"><\/script>\s*/g, '');
 page = page.replace(/assets\/js\/pages\/group-meetings\.js\?v=/, 'assets/js/pages/group-meetings-preview.js?v=');
-page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims and talk details stay in this browser; other actions are unavailable. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
+page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims, talk details and meeting edits stay in this browser; other actions are unavailable. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
 page = page.replace('</head>', '<style>.rota-preview-note { margin: .25rem 0 1rem; color: var(--muted); font: 12px/1.4 var(--sans); }</style>\n</head>');
 page = page.replace('</head>', `<link rel="stylesheet" href="assets/fonts/rota-preview/fonts.css">\n<script>\n${mock}\n</script>\n</head>`);
 if (page.includes('firebasejs/') || page.includes('window.BOLD_CONFIG') || page.includes('fonts.googleapis.com') || page.includes('fonts.gstatic.com') || page.includes('profile-photo.js') || /<script\s+src="(?!assets\/js\/pages\/group-meetings-preview\.js)/.test(page)) throw new Error('Could not isolate the preview from external services.');
