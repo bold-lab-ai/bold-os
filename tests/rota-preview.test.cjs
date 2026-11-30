@@ -83,7 +83,7 @@ test('the preview rejects invalid or unavailable local actions', async () => {
   await assert.rejects(preview.call('groupRotaRecuse')({ slotId: 'open-long' }));
 });
 
-test('an open short slot can be claimed, but only one slot per meeting', async () => {
+test('an open legacy slot can be claimed, but only one slot per meeting', async () => {
   const preview = boot(new Map());
   const access = (await preview.call('groupRotaAccess')()).data;
   await preview.call('groupRotaClaim')({ slotId: 'open-short' });

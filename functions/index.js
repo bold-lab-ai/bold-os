@@ -1487,7 +1487,7 @@ const PILOTS = {
   'notification-pings': 'Notifications: a ping on Slack that there are new ones, instead of each message',
   'channel-alignment': 'Slack channels follow BOLD.OS: removing whoever isn’t meant to be in one, and telling them',
   'rota-swaps': 'Group meeting slot swap requests',
-  'rota-offers': 'Group meeting short-slot offers',
+  'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there

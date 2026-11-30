@@ -19,10 +19,11 @@ async function page(seriesHidden, admin, options = {}) {
   }));
   const tabList = { addEventListener: (event, fn) => { tabHandlers[event] = fn; }, getBoundingClientRect: () => ({ top: 0 }) };
   const message = { textContent: '', hidden: false };
+  const panel = { innerHTML: '', scrollIntoView() {} };
   const elements = {
     rotaBody: body, rotaMessage: message, rotaMeta: { textContent: '' },
     rotaSearch: { addEventListener() {} },
-    rota: { style: {} },
+    rota: { style: {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
     registered: true, slackId: 'U1', people: [], swaps: [] };
@@ -39,7 +40,7 @@ async function page(seriesHidden, admin, options = {}) {
     firestore: () => ({ collection: () => query }),
     app: () => ({ functions: () => ({ httpsCallable: name => async data => {
       calls.push({ name, data });
-      if (name === 'groupRotaPage') return { data: { access, snapshot: { meetings: [], slots: [], members: [], seasons: [] } } };
+      if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
@@ -56,7 +57,7 @@ async function page(seriesHidden, admin, options = {}) {
   vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, handlers, tabHandlers, calls, confirms, urls, tabButtons };
+  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
@@ -109,6 +110,46 @@ test('an organiser sees history and management together without a presentation t
   assert.match(p.body.innerHTML, /Rota management/);
   assert.match(p.body.innerHTML, /History/);
   assert.doesNotMatch(p.body.innerHTML, /Presentation tracker/);
+});
+
+test('the meeting editor offers a presentation slot count', async () => {
+  const p = await page(false, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'meeting' }, closest: () => null,
+  } : null } });
+  assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="3"/);
+  assert.doesNotMatch(p.panel.innerHTML, /name="format"/);
+  assert.match(p.panel.innerHTML, /Reducing the count removes only unclaimed, untouched slots/);
+});
+
+test('an organiser can edit the slot count from a meeting without changing its date', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: {
+    meetings: [{ date, startTime: '11:00', status: 'scheduled', seasonId: 's1', location: 'Lab' }], seasons: [{ id: 's1', label: 'Season' }], members: [],
+    slots: [{ id: 'one', meetingId: date, slotNumber: 1 }, { id: 'two', meetingId: date, slotNumber: 2 }],
+  } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'meeting', date }, closest: () => null,
+  } : null } });
+  assert.match(p.panel.innerHTML, /name="date" required readonly value="2099-02-02"/);
+  assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="2"/);
+});
+
+test('generic presentation slots can be claimed and swapped without format labels', async () => {
+  const date = '2099-02-02';
+  const openDate = '2099-02-09';
+  const p = await page(false, false, { snapshot: {
+    meetings: [{ date, startTime: '11:00', status: 'scheduled' }, { date: openDate, startTime: '11:00', status: 'scheduled' }], seasons: [], members: [],
+    slots: [
+      { id: 'open', meetingId: openDate, slotNumber: 1, presenterSlackId: '', revision: 0 },
+      { id: 'theirs', meetingId: date, slotNumber: 2, presenterSlackId: 'U2', revision: 0 },
+      { id: 'mine', meetingId: date, slotNumber: 3, presenterSlackId: 'U1', revision: 0 },
+    ],
+  } });
+  assert.match(p.body.innerHTML, /data-action="claim" data-id="open">Claim slot/);
+  assert.match(p.body.innerHTML, /data-action="swap" data-id="theirs"[^>]*aria-label="Request swap"/);
+  assert.doesNotMatch(p.body.innerHTML, /Slot [123] · (Short|Long)/);
 });
 
 test('an existing archive link opens the Archive tab', async () => {
