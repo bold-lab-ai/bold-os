@@ -617,7 +617,7 @@
     var el = document.getElementById('homeToday'); if (!el) return;
     var d = new Date(), t = letterAt ? new Date(letterAt) : null;
     el.textContent = DAY_FULL[(d.getDay() + 6) % 7] + ' ' + d.getDate() + ' ' + MONTHS_FULL[d.getMonth()] +
-      (t ? ' · ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
+      (t ? ' · written ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
   }
 
   function load(u){
