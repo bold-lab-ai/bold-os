@@ -5,7 +5,7 @@ description: "Every event and meeting on BOLD.OS."
 sdk: ["firestore", "functions"]
 css: "projects"
 nav: "calendar.html"
-scripts: ["project-fields.js", "events-common.js", "pages/calendar.js"]
+scripts: ["project-fields.js", "events-common.js", "meeting-form.js", "pages/calendar.js"]
 permalink: "calendar.html"
 ---
 <div class="hero">
@@ -20,16 +20,19 @@ permalink: "calendar.html"
       <button type="button" class="view-btn kind-btn" data-kind="project" aria-pressed="false">Projects</button>
       <button type="button" class="view-btn kind-btn" data-kind="study" aria-pressed="false">Supervision</button>
       <button type="button" class="view-btn kind-btn" data-kind="series" aria-pressed="false">Recurring</button>
+      <button type="button" class="view-btn kind-btn" data-kind="meeting" aria-pressed="false">Meetings</button>
     </div>
     <div class="cal-right">
     <div class="view-toggle" role="group" aria-label="View">
       <button type="button" class="view-btn" data-view="week" aria-pressed="true">Week</button>
       <button type="button" class="view-btn" data-view="list" aria-pressed="false">List</button>
     </div>
+    <button type="button" class="view-btn cal-sub" id="calAdd" aria-expanded="false" aria-controls="calAddPanel">+ Add meeting</button>
     <button type="button" class="view-btn cal-sub" id="calSub" aria-expanded="false" aria-controls="calSubPanel">Subscribe</button>
     </div>
   </div>
   <div class="cal-sub-panel" id="calSubPanel" hidden></div>
+  <form class="event-form cal-add-panel" id="calAddPanel" hidden novalidate></form>
   <p class="proj-msg" id="meetMsg">Loading&hellip;</p>
   <div id="meetings" hidden></div>
   <div class="cal-pop" id="calPop" role="dialog" aria-label="Meeting" hidden></div>

@@ -6,7 +6,9 @@
   //   in Google Calendar (an eventId), of projects that aren't completed, with Join and Leave;
   // - supervision meetings: studies/{email} (see exports.studies) in Google Calendar;
   // - recurring events every few weeks: the released ones (eventSeries of kind 'meeting';
-  //   functions/series.js, series.html), joined from their card when they're opt-in.
+  //   functions/series.js, series.html), joined from their card when they're opt-in;
+  // - meetings set up with /meeting in Slack or + Add meeting here (meeting-form.js): oneOffMeetings,
+  //   to their guests alone; once or every 1–4 weeks, changed by any guest in Google Calendar.
   // Events and recurring events not released yet show, greyed and marked Hidden, to whoever
   // sees them on Events (PIs and admins, their organisers, whoever added them): the same
   // queries as pages/events.js. A hidden recurring event has no Google Calendar event yet.
@@ -23,12 +25,12 @@
   var E = window.BoldEvents;
   var db = null, me = null, busy = {}, msgs = {}, unsubs = [], slackIds = {}, seenProjects = false;
   var asked = {}, pop = null; // asked: student email → my open request's id; pop: the open card { key, x, y }
-  var data = { project: null, study: null, event: null, series: null };
+  var data = { project: null, study: null, event: null, series: null, meeting: null };
   var VIEW_KEY = 'boldCalendar:view', KIND_KEY = 'boldCalendar:kind', view = 'week', kind = 'all';
   var weekOffset = 0, geom = null, drag = null, noClick = false;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){}
 
-  var KIND_LABELS = { event: 'Event', project: 'Project', study: 'Supervision', series: 'Recurring' };
+  var KIND_LABELS = { event: 'Event', project: 'Project', study: 'Supervision', series: 'Recurring', meeting: 'Meeting' };
   var GROUP_LABELS = { planned: 'Approved', ongoing: 'Ongoing', submission: 'In submission' };
   function kindBadge(k){ return '<span class="type-badge cal-' + k + '">' + KIND_LABELS[k] + '</span>'; }
   // The Projects page's badge: Ongoing and In submission in the accent, Planned plain.
@@ -66,8 +68,16 @@
         mine: (x.guests || []).some(isMe), paused: !!x.pausedAt, hidden: !!x.hidden, start: x.eventStart || '', meetUrl: x.meetUrl || (x.ownInvite && x.meeting.link) || '', people: (x.guests || []).length, x: x,
         moved: x.meetingMoved || {}, canEdit: (x.organisers || []).some(isMe) || BOLD.isFullWrite() });
     });
+    // Yours from /meeting or + Add meeting (its guests read it); once: ends on its day (meeting.until).
+    if (all || shown('meeting')) (data.meeting || []).forEach(function(x){
+      if (!x.meeting || !x.eventId || x.error) return;
+      out.push({ kind: 'meeting', id: x.id, title: x.title, href: '', meeting: x.meeting, once: !x.every, mine: true, paused: false, start: x.eventStart || '',
+        meetUrl: x.meetUrl || '', people: x.invited || (x.guests || []).length, moved: {}, canEdit: false, x: x });
+    });
     return out;
   }
+  // When it meets: a one-off's date, else its weekday and how often.
+  function whenOf(m){ return m.once ? dayText(m.start) + ', ' + m.meeting.time + '–' + endOf(m.meeting.time, m.meeting.minutes) : meetingText(m.meeting); }
   function events(){ return shown('event') ? (data.event || []) : []; }
   function eventUrl(x){ return x.page || 'event.html?event=' + encodeURIComponent(x.slug); }
   // A one-day event with a start time (a group meeting): a block at its hour, not an all-day chip.
@@ -106,7 +116,7 @@
     var box = el('calPop');
     var m = pop && meetings(true).filter(function(x){ return keyOf(x) === pop.key; })[0];
     if (!m) { box.hidden = true; box.innerHTML = ''; return; }
-    var meta = [esc(meetingText(m.meeting)), m.people + (m.people === 1 ? ' person' : ' people')];
+    var meta = [esc(whenOf(m)), m.people + (m.people === 1 ? ' person' : ' people')];
     if (m.mine && m.meetUrl) meta.push('<a href="' + esc(m.meetUrl) + '" target="_blank" rel="noopener">' + meetLabel(m.meeting) + '</a>');
     var o = pop.orig ? occIn(m, addDays(pop.orig, -62), addDays(pop.orig, 62)).filter(function(x){ return x.orig === pop.orig; })[0] : null;
     var html = '<button type="button" class="cal-pop-close" aria-label="Close">&times;</button>' +
@@ -123,7 +133,7 @@
             '<button type="button" class="btn-text cal-cancel-one"' + off + '>Cancel occurrence</button>'
           : '<button type="button" class="btn-text cal-change"' + off + '>Edit all occurrences</button>') + '</div>';
     }
-    if (m.mine) html += '<p class="cal-pop-note">' + (m.paused ? 'Paused: its upcoming dates are off Google Calendar until it’s resumed.' : '') +
+    if (m.mine && m.kind !== 'meeting') html += '<p class="cal-pop-note">' + (m.paused ? 'Paused: its upcoming dates are off Google Calendar until it’s resumed.' : '') +
       ' <button type="button" class="btn-text cal-pause" data-action="' + (m.paused ? 'resume' : 'pause') + '"' + (busy[keyOf(m)] ? ' disabled' : '') + '>' + (m.paused ? 'Resume' : 'Pause the meeting') + '</button></p>';
     if (m.kind === 'project') html += '<div class="cal-pop-act">' + joinHtml(m.w) + '</div>';
     else if (m.kind === 'series' && m.hidden) html += '<p class="cal-pop-note">Not released yet: nobody is invited until an organiser releases it.</p>';
@@ -131,6 +141,8 @@
       ? '<div class="cal-pop-act"><button type="button" class="join-btn cal-series" data-action="' + ((m.x.joined || []).some(isMe) ? 'leave' : 'join') + '"' + (busy[keyOf(m)] ? ' disabled' : '') + '>' +
         ((m.x.joined || []).some(isMe) ? 'Leave' : 'Join') + '</button></div>'
       : '<p class="cal-pop-note">' + (m.mine ? 'You’re invited.' : 'Invited: its group and its organisers.') + '</p>';
+    else if (m.kind === 'meeting') html += '<p class="cal-pop-note">Set up by ' + esc((m.x.by && m.x.by.name) || 'someone') + ' for ' +
+      (m.x.channelName ? '#' + esc(m.x.channelName) : 'a Slack conversation') + '. Any guest changes or cancels it in Google Calendar.</p>';
     else if (isMe(m.id)) html += '<p class="cal-pop-note">Your supervision meeting. <a href="profile.html#studies">Edit it</a>.</p>';
     else if (m.mine) html += '<p class="cal-pop-note">You’re in this meeting.</p>';
     else if (asked[m.id]) html += '<p class="cal-pop-note">You asked to join. <button type="button" class="btn-text cal-withdraw"' + (busy[m.id] ? ' disabled' : '') + '>Withdraw</button></p>';
@@ -258,7 +270,7 @@
       if (!day.length) return;
       html += '<h2 class="meet-day">' + d[1] + 's</h2><ul class="proj-list">';
       day.forEach(function(m){
-        var when = meetingText(m.meeting).replace(/^[^,]*, /, '');
+        var when = m.once ? whenOf(m) : meetingText(m.meeting).replace(/^[^,]*, /, '');
         var meta = [esc(when), m.people + (m.people === 1 ? ' person' : ' people')];
         // Its coming dates moved one by one.
         Object.keys(m.moved || {}).sort().filter(function(k){ return k >= today || (!m.moved[k].cancelled && m.moved[k].date >= today); }).slice(0, 3).forEach(function(k){
@@ -416,7 +428,7 @@
           var drag = m.canEdit && !m.paused && !m.hidden && m.start && !o.cancelled;
           html += '<' + tag + ' class="week-block cal-' + m.kind + (m.mine ? ' is-mine' : '') + (greyed(m) || o.cancelled ? ' is-paused' : '') + (o.moved ? ' is-moved' : '') + (o.cancelled ? ' is-cancelled' : '') + (drag ? ' is-draggable' : '') + (pend && pend.m === m && pend.orig === o.orig ? ' is-drag-source' : '') + '" data-key="' + esc(keyOf(m)) + '" data-orig="' + o.orig + '" draggable="false"' + (m.href ? ' href="' + esc(m.href) + '"' : '') +
             ' style="top:' + y(b.s) + 'px;height:' + Math.max(18, y(b.e) - y(b.s) - 2) + 'px;' +
-            'left:calc(' + (b.lane * 100 / n) + '% + 2px);width:calc(' + (100 / n) + '% - 4px)" title="' + esc(m.title + ' · ' + (o.cancelled ? 'This occurrence is cancelled · ' : '') + (o.moved ? dayText(o.date) + ', ' + o.time + '–' + endOf(o.time, o.minutes) + ', moved from ' + dayText(o.orig) + ' · ' : '') + (m.ev ? dayText(o.date) + ', ' + o.time + '–' + endOf(o.time, o.minutes) + (m.ev.place ? ' · ' + m.ev.place : '') : meetingText(m.meeting)) + ' · ' + KIND_LABELS[m.kind] + (m.hidden ? ' · Hidden' : m.paused ? ' · Paused' : '') + (m.meeting.link ? ' · Own link' : '') + (drag ? ' · Drag to move this occurrence' : '')) + '">' +
+            'left:calc(' + (b.lane * 100 / n) + '% + 2px);width:calc(' + (100 / n) + '% - 4px)" title="' + esc(m.title + ' · ' + (o.cancelled ? 'This occurrence is cancelled · ' : '') + (o.moved ? dayText(o.date) + ', ' + o.time + '–' + endOf(o.time, o.minutes) + ', moved from ' + dayText(o.orig) + ' · ' : '') + (m.ev ? dayText(o.date) + ', ' + o.time + '–' + endOf(o.time, o.minutes) + (m.ev.place ? ' · ' + m.ev.place : '') : whenOf(m)) + ' · ' + KIND_LABELS[m.kind] + (m.hidden ? ' · Hidden' : m.paused ? ' · Paused' : '') + (m.meeting.link ? ' · Own link' : '') + (drag ? ' · Drag to move this occurrence' : '')) + '">' +
             '<span class="week-time">' + esc(o.time) + '</span> ' + esc(m.title) + (o.cancelled ? ' <span class="badge">Cancelled</span>' : o.moved ? ' <span class="badge">Moved</span>' : '') + (m.w ? ' ' + groupBadge(m.w) : '') + (m.meeting.link ? ' ' + ownBadge(m) : '') + '</' + tag + '>';
         });
       });
@@ -424,7 +436,8 @@
     });
     html += '</div></div>' +
       '<p class="week-note"><span class="week-key"></span> Yours' +
-      (kind === 'all' ? ' <span class="week-key is-outline cal-project"></span> Projects <span class="week-key is-outline cal-study"></span> Supervision <span class="week-key is-outline cal-series"></span> Recurring' : '') +
+      (kind === 'all' ? ' <span class="week-key is-outline cal-project"></span> Projects <span class="week-key is-outline cal-study"></span> Supervision <span class="week-key is-outline cal-series"></span> Recurring' +
+        (ms.some(function(m){ return m.kind === 'meeting'; }) ? ' <span class="week-key is-outline cal-meeting"></span> Meetings' : '') : '') +
       (ms.some(function(m){ return m.paused; }) ? ' <span class="week-key is-outline is-paused"></span> Paused' : '') +
       (ms.some(function(m){ return m.hidden; }) || evs.some(function(x){ return x.hidden; }) ? ' <span class="week-key is-outline is-paused"></span> Hidden' : '') + '</p>';
     return html;
@@ -593,6 +606,8 @@
       panel.innerHTML = '<p>' + esc(err && err.code === 'functions/permission-denied' ? err.message : 'Couldn’t get your link. Try again.') + '</p>';
     });
   }
+  // + Add meeting: /meeting from BOLD.OS (meeting-form.js).
+  if (el('calAdd')) BoldMeetingForm.mount(el('calAdd'), el('calAddPanel'));
   el('calSub').addEventListener('click', function(){
     var open = el('calSubPanel').hidden;
     el('calSubPanel').hidden = !open;
@@ -735,6 +750,7 @@
       }, 'cardId');
     });
     watch('study', db.collection('studies'), function(d){ return Object.assign({ email: d.id }, d.data()); });
+    watch('meeting', db.collection('oneOffMeetings').where('guests', 'array-contains', mine), function(d){ return Object.assign({ id: d.id }, d.data()); }, 'id');
     // PIs and admins query them all; everyone else the released ones and their own (firestore.rules).
     E.access(function(all){
       if (signIn !== unsubs) return; // signed out or in again meanwhile
