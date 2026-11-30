@@ -7,7 +7,7 @@
   // - supervision meetings: studies/{email} (see exports.studies) in Google Calendar;
   // - recurring events every few weeks: the released ones (eventSeries of kind 'meeting';
   //   functions/series.js, series.html), joined from their card when they're opt-in;
-  // - meetings set up with /meeting in Slack or + Add meeting here (meeting-form.js): oneOffMeetings,
+  // - meetings set up with /meeting in Slack or + Add meeting (meeting-new.html): oneOffMeetings,
   //   to their guests alone; once or every 1–4 weeks, changed by any guest in Google Calendar.
   // Events and recurring events not released yet show, greyed and marked Hidden, to whoever
   // sees them on Events (PIs and admins, their organisers, whoever added them): the same
@@ -606,8 +606,6 @@
       panel.innerHTML = '<p>' + esc(err && err.code === 'functions/permission-denied' ? err.message : 'Couldn’t get your link. Try again.') + '</p>';
     });
   }
-  // + Add meeting: /meeting from BOLD.OS (meeting-form.js).
-  if (el('calAdd')) BoldMeetingForm.mount(el('calAdd'), el('calAddPanel'));
   el('calSub').addEventListener('click', function(){
     var open = el('calSubPanel').hidden;
     el('calSubPanel').hidden = !open;

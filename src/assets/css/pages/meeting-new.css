@@ -1,0 +1,9 @@
+/* meeting-new.html: the form, in the shared .event-form, its selects alike. */
+.meeting-form select{display:block; width:100%; margin-top:4px; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:7px 9px; box-sizing:border-box;}
+.meeting-form .ma-who{margin:-4px 0 10px; line-height:1.5;}
+.meeting-form .ma-who:empty{display:none;}
+.meeting-form[hidden], .meeting-done[hidden]{display:none;}
+.meeting-done{max-width:560px; padding:14px 16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); font-family:var(--sans); font-size:14px; line-height:1.5; color:var(--ink);}
+.meeting-done p{margin:0 0 10px;}
+.meeting-done .event-form-actions{margin-top:0;}
+.meeting-done a.btn-box{text-decoration:none;}

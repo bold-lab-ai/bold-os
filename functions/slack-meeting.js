@@ -1,5 +1,5 @@
 // /meeting in Slack (#325, 2026-11-11): a meeting with everyone in the channel, invited from the lab's
-// Google account. Once, or every 1–4 weeks (2026-11-30). The Calendar's + Add meeting (meeting-form.js, the
+// Google account. Once, or every 1–4 weeks (2026-11-30). The Calendar's + Add meeting (meeting-new.html, the
 // `meeting` callable) and the agents' `meetings` tool are the same thing from BOLD.OS: one check
 // (checkMeeting), one queue (oneOffMeetings), one event (eventOf). Pure: the form, reading it back, the
 // check and the Calendar event. The I/O is in index.js (handleMeetingCommand, handleMeetingSubmit,
