@@ -26,30 +26,58 @@ test('a benchmark project submits only its purpose even with earlier draft selec
   assert.deepEqual(read(true, ['p1-v2'], 'Old reason', 'Q1', true), {plan:{mode:'benchmark'}});
 });
 
-test('project benchmark choice follows the selected problem and survives a refresh', () => {
+function mounted(){
   const {parseHTML} = require('linkedom');
   const page = fs.readFileSync(require.resolve('../src/pages/projects-register.html'),'utf8');
   const {document} = parseHTML(page.slice(page.indexOf('<main>')));
   const context = {document,window:{}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/project-verifiers.js'),'utf8'),context);
   const form = context.window.BoldProjectVerifiers.mount(async () => ({items:[],cursor:null}));
-  const choice = document.getElementById('pfBuildsBenchmark');
-  const defer = document.getElementById('pfDeferVerifier');
-  const picker = document.getElementById('pfVerifierPicker');
+  const mode=document.getElementById('pfVerifierMode');
+  // linkedom exposes select.value as read-only; supply the browser's writable value.
+  Object.defineProperty(mode,'value',{value:'linked',writable:true,configurable:true});
+  const choose = value => {mode.value=value;mode.dispatchEvent(new document.defaultView.Event('change'));};
+  return {document,form,mode,choose};
+}
+test('the open problem never locks or overrides the project verification dropdown', () => {
+  const {document,form,mode,choose}=mounted();
   form.selectProblem('first',true);
-  assert.equal(choice.disabled,true);
-  assert.equal(picker.hidden,true);
+  assert.equal(mode.disabled,false);assert.equal(mode.value,'linked');
+  assert.equal(document.getElementById('pfVerifierPicker').hidden,false);
+  assert.equal(document.getElementById('pfVerifierModeHint').hidden,false);
+  assert.ok(form.read().error,'a benchmark-building problem does not supply a project verifier');
+  choose('deferred');
+  document.getElementById('pfVerifierReason').value='Waiting for data';
+  document.getElementById('pfVerifierExpected').value='Next month';
+  assert.equal(form.read().plan.mode,'deferred');
+  form.selectProblem('first',true);assert.equal(mode.value,'deferred','refresh preserves the project choice');
+  form.selectProblem('second',false);assert.equal(mode.value,'deferred','changing problems preserves the project choice');
+  choose('benchmark');assert.equal(form.read().plan.mode,'benchmark');
+});
+test('verification dropdown switches paths, stays visible and preserves deferral drafts', () => {
+  const {document,form,mode,choose}=mounted();form.selectProblem('ordinary',false);
+  assert.equal(mode.tagName,'SELECT');assert.equal(mode.querySelectorAll('option').length,3);
+  choose('deferred');assert.equal(document.getElementById('pfVerifierDeferral').hidden,false);
+  document.getElementById('pfVerifierReason').value='Waiting for data';
+  document.getElementById('pfVerifierExpected').value='Next month';
+  assert.equal(form.read().plan.mode,'deferred');
+  choose('benchmark');assert.equal(form.read().plan.mode,'benchmark');
+  assert.equal(document.getElementById('pfVerifierDeferral').hidden,true);
+  assert.equal(document.getElementById('pfVerifierReason').required,false);
+  choose('deferred');assert.equal(form.read().plan.reason,'Waiting for data');
+  choose('linked');assert.equal(document.getElementById('pfVerifierPicker').hidden,false);
+  assert.equal(mode.closest('[hidden]'),null);
+  assert.equal(document.getElementById('pfVerifierReason').value,'Waiting for data');
+});
+
+test('select-verifier mode without a selection reports an inline error instead of a plan', () => {
+  const {document,form,mode,choose}=mounted();form.selectProblem('ordinary',false);
+  const result=form.read();
+  assert.equal(result.plan,undefined);assert.ok(result.error.startsWith('Select at least one verifier'));
+  const error=document.getElementById('pfVerifierError');
+  assert.equal(error.hidden,false);assert.equal(error.textContent,result.error);
+  assert.equal(mode.getAttribute('aria-invalid'),'true');
+  choose('benchmark');assert.equal(error.hidden,true);assert.equal(mode.hasAttribute('aria-invalid'),false);
   assert.equal(form.read().plan.mode,'benchmark');
-  form.selectProblem('second',false);
-  assert.equal(choice.disabled,false);
-  assert.equal(picker.hidden,false);
-  defer.checked = true;
-  choice.checked = true;
-  choice.dispatchEvent(new document.defaultView.Event('change'));
-  form.selectProblem('second',false);
-  assert.equal(defer.checked,false);
-  assert.equal(form.read().plan.mode,'benchmark');
-  form.selectProblem('third',false);
-  assert.equal(picker.hidden,false);
-  assert.equal(form.read().field,'pfDeferVerifier');
+  choose('linked');assert.ok(form.read().error);assert.equal(error.hidden,false);
 });

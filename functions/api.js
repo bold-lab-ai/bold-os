@@ -498,7 +498,7 @@ module.exports = function(deps){
   // Who can see what (functions/access.js): each reading tool reads one page, and answers
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
-  const TOOL_PAGE = { list_benchmarks: 'projects', register_benchmark: 'projects', create_open_problem: 'projects', edit_problem: 'projects', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
+  const TOOL_PAGE = { pan_projects: 'projects', list_benchmarks: 'projects', register_benchmark: 'projects', create_open_problem: 'projects', edit_problem: 'projects', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
     calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
@@ -707,6 +707,7 @@ module.exports = function(deps){
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
       abstract: card.abstractText || '', keywords: card.keywords || [],
+      project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
         .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),

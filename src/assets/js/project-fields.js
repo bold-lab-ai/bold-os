@@ -163,9 +163,10 @@ function wireKeywordField(initial, showError, clearError){
   };
 }
 
-function channelEntryHtml(value){
-  return '<input type="text" id="pfChannel" maxlength="81" placeholder="#proj-name" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="channelRules channelStatus" value="' + BOLD.escapeHtml(value || '') + '">' +
-    '<div class="field-hint" id="channelRules">Project channels start with <b>proj-</b> (added if missing). If the channel doesn&rsquo;t exist, it&rsquo;s created (private) and you&rsquo;re invited.</div>' +
+function channelEntryHtml(value, kind){
+  var prefix = kind === 'pan' ? 'pan-' : 'proj-';
+  return '<input type="text" id="pfChannel" maxlength="81" placeholder="#' + prefix + 'name" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="channelRules channelStatus" value="' + BOLD.escapeHtml(value || '') + '">' +
+    '<div class="field-hint" id="channelRules">Project channels start with <b>' + prefix + '</b> (added if missing). If the channel doesn&rsquo;t exist, it&rsquo;s created (private) and you&rsquo;re invited.</div>' +
     '<ul class="channel-status" id="channelStatus" aria-live="polite"></ul>';
 }
 
@@ -176,6 +177,7 @@ function channelEntryHtml(value){
 // new name that doesn't exist renames the old channel in Slack instead.
 function wireChannelField(verb, from, project){
   verb = verb || 'submit';
+  var kind = project && project.kind, prefix = kind === 'pan' ? 'pan-' : 'proj-';
   var channelInput = document.getElementById('pfChannel'), statusBox = document.getElementById('channelStatus');
   var callChannel = null;
   try {
@@ -203,19 +205,19 @@ function wireChannelField(verb, from, project){
     clearTimeout(checkTimer);
     var seq = ++checkSeq;
     if (!channelInput.value.trim()) return renderStatus([]);
-    var n = normalizeProjectChannel(channelInput.value);
+    var n = normalizeProjectChannel(channelInput.value, kind);
     if (n.error) return renderStatus([['warn', n.error]]);
     var name = '#' + n.name;
     var lines = [n.prefixed
-      ? ['', 'Will be saved as ' + name + ' — project channels start with proj-.']
-      : ['ok', 'Starts with proj- — no change.']];
+      ? ['', 'Will be saved as ' + name + ' — project channels start with ' + prefix + '.']
+      : ['ok', 'Starts with ' + prefix + ' — no change.']];
     renderStatus(lines.concat([['pending', 'Checking Slack…']]));
     checkTimer = setTimeout(function(){
       if (!callChannel) return renderStatus(lines);
       callChannel(n.name, 'check').then(function(r){
         checked[n.name] = !!r.exists;
         if (seq !== checkSeq) return;
-        var old = from && normalizeProjectChannel(from);
+        var old = from && normalizeProjectChannel(from, kind);
         renderStatus(lines.concat([r.exists
           ? ['ok', name + ' already exists — nothing to do.']
           : old && !old.error && old.name !== n.name ? ['new', '#' + old.name + ' will be renamed ' + name + ' in Slack: same channel, same people.']
@@ -232,7 +234,7 @@ function wireChannelField(verb, from, project){
   channelInput.addEventListener('input', updateChannelStatus);
   // Leaving the field shows the name as it will be stored.
   channelInput.addEventListener('blur', function(){
-    var n = normalizeProjectChannel(channelInput.value);
+    var n = normalizeProjectChannel(channelInput.value, kind);
     if (!n.error && channelInput.value.trim() && channelInput.value.trim() !== '#' + n.name){
       channelInput.value = '#' + n.name;
       updateChannelStatus();
@@ -245,7 +247,7 @@ function wireChannelField(verb, from, project){
     // that exists; else the old one renamed, or a new private one made.
     effects: function(name){
       if (checked[name]) return [];
-      var old = from && normalizeProjectChannel(from), sure = checked[name] === false ? '' : ' (if it doesn’t exist yet)';
+      var old = from && normalizeProjectChannel(from, kind), sure = checked[name] === false ? '' : ' (if it doesn’t exist yet)';
       if (old && !old.error && old.name === name) return [];
       return old && !old.error ? ['Rename #' + old.name + ' to #' + name + ' in Slack' + sure + ': same channel, same people']
         : ['Create the private Slack channel #' + name + sure + ' and invite you'];

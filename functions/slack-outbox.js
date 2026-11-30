@@ -41,8 +41,37 @@ module.exports = function install(db){
     }
     await db.collection('slackOutbox').add({ method, args, at: Date.now() });
     switch (method) {
-      case 'conversations.list':
-        return ok({ channels: (await channelNames()).map((n) => ({ id: 'C-' + n, name: n, is_member: n === 'general' })), response_metadata: { next_cursor: '' } });
+      case 'conversations.list': {
+        const saved = (await db.collection('slackMockChannels').get()).docs.map(x => ({id:x.id,...x.data()}));
+        const channels = (await channelNames()).map(n => saved.find(x => x.id === 'C-' + n || x.name === n) || {id:'C-'+n,name:n,is_member:n==='general'});
+        saved.forEach(c => { if(!channels.some(x => x.id===c.id))channels.push(c); });
+        return ok({channels:[...new Map(channels.map(c=>[c.id,c])).values()],response_metadata:{next_cursor:''}});
+      }
+      case 'conversations.create': {
+        const exists=(await db.collection('slackMockChannels').where('name','==',args.name).get()).docs;
+        if(exists.length || (await channelNames()).includes(args.name))return {ok:true,status:200,json:async()=>({ok:false,error:'name_taken'})};
+        const id='C-mock-'+require('node:crypto').randomBytes(8).toString('hex');
+        const channel={name:args.name,is_private:!!args.is_private,is_member:true,members:['U-bold-os']};
+        await db.collection('slackMockChannels').doc(id).set(channel);return ok({channel:{id,...channel}});
+      }
+      case 'conversations.rename': {
+        const ref=db.collection('slackMockChannels').doc(args.channel), snap=await ref.get();
+        let channel=snap.data();
+        if(!channel){
+          const old=String(args.channel).replace(/^C-/,''), ws=(await db.collection('projectWorkspaces').where('slackChannel','==','#'+old).get()).docs[0];
+          if(!ws)return {ok:true,status:200,json:async()=>({ok:false,error:'channel_not_found'})};
+          const ids=[];for(const e of ws.data().members || []){const p=await personBy('email',e);if(p?.slackId)ids.push(p.slackId);}
+          channel={name:old,is_private:true,members:['U-bold-os',...ids]};
+        }
+        const collision=(await db.collection('slackMockChannels').where('name','==',args.name).get()).docs.find(x=>x.id!==args.channel);
+        if(collision)return {ok:true,status:200,json:async()=>({ok:false,error:'name_taken'})};
+        channel.name=args.name;await ref.set(channel);return ok({channel:{id:args.channel,...channel}});
+      }
+      case 'conversations.invite': case 'conversations.kick': {
+        const ref=db.collection('slackMockChannels').doc(args.channel), snap=await ref.get();
+        if(snap.exists){const members=new Set(snap.data().members || []);if(method==='conversations.invite')String(args.users).split(',').forEach(x=>members.add(x));else members.delete(args.user);await ref.update({members:[...members]});}
+        return ok({channel:{id:args.channel}});
+      }
       case 'conversations.open': {
         const users = String(args.users || '');
         return ok({ channel: { id: 'D-' + users } });
@@ -65,10 +94,14 @@ module.exports = function install(db){
       // members are everyone in `people` but those with "outsider" in their email; D… is a DM.
       case 'conversations.info': {
         const c = String(args.channel || '');
-        return ok({ channel: { id: c, name: c.replace(/^C-?/, '').toLowerCase() || 'general', is_im: /^D/.test(c), is_private: /^C-?PRIVATE/i.test(c) } });
+        const saved=await db.collection('slackMockChannels').doc(c).get();
+        if(saved.exists)return ok({channel:{id:c,...saved.data()}});
+        return ok({ channel: { id: c, name: c.replace(/^C-?/, '').toLowerCase() || 'general', is_im: /^D/.test(c), is_private: /^C-?(PRIVATE|proj-|pan-)/i.test(c) } });
       }
       // …WITHOUT<Slack id> at its end leaves that person out (a private channel someone isn’t in).
       case 'conversations.members': {
+        const saved=await db.collection('slackMockChannels').doc(String(args.channel)).get();
+        if(saved.exists)return ok({members:saved.data().members || [],response_metadata:{next_cursor:''}});
         const without = (/WITHOUT(U[A-Z0-9]+)$/i.exec(String(args.channel || '')) || [])[1] || '';
         const people = (await db.collection('people').get()).docs.map((d) => d.data()).filter((p) => !/outsider/.test(p.email || '') && p.slackId !== without);
         return ok({ members: people.map((p) => p.slackId || 'U-' + p.email), response_metadata: { next_cursor: '' } });

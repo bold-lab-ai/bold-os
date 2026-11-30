@@ -400,6 +400,8 @@ module.exports = function(ctx){
       const more = a.gpu_hours !== undefined && a.gpu_hours !== null && a.gpu_hours !== '';
       const hours = more ? Number(String(a.gpu_hours).replace(/[,\s]/g, '')) : 0;
       if (more && (!isFinite(hours) || hours <= 0)) throw httpError(400, 'Give the GPU hours it needs (gpu_hours), or leave it out for the standard allowance.');
+      const pan = a.project_kind === 'pan';
+      if (a.project_kind !== undefined && !['normal','pan'].includes(a.project_kind)) throw httpError(400,'Choose normal or pan for project_kind.');
       // Its level and what it's part of (#248): required, as on the form. A stepping stone explores its
       // open problem (#41) and has a verifier plan; a northstar or moonshot has neither.
       const links = research.normalizeLinks({ level: a.level, parents: a.parents, problems: a.problems, connection: a.connection });
@@ -410,8 +412,9 @@ module.exports = function(ctx){
       if (issue) throw httpError(400, issue + ' (parents: their project ids, from list_projects)');
       if (more && !stone) throw httpError(400, 'Only a stepping stone asks for more compute.');
       // A stepping stone needs its channel; a northstar or moonshot may have one.
-      const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: need(a.slack_channel, 'its Slack channel (proj-…)'), mode: 'check' }) : null;
+      const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
+      if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
       card.setUpChannel = ch ? '#' + ch.name : '';
@@ -803,6 +806,13 @@ module.exports = function(ctx){
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
   const WRITE = [
+    {name:'pan_projects', description:'For existing pan-projects, preview membership and channel changes, or convert an existing project between normal and pan. Create pan-projects through projects(action=register, project_kind=pan), using the normal proposal workflow. Call preview first, show every returned effect to your person and obtain confirmation before apply. Use the confirmation digest from that exact preview; conversions back remove all linked-project relationships and inherited-only members. The same project permissions and stale-preview checks apply as on the site.',
+      inputSchema:S({action:ACTIONS(['choices','snapshot','preview','apply']),operation:ACTIONS(['update']),id:str('Stable project ID'),kind:ACTIONS(['normal','pan']),channelName:str('Rename the private pan- channel; keep the existing channel ID'),linkedProjectIds:{type:'array',items:{type:'string'}},confirmation:str('The digest returned by preview, after showing its effects and obtaining confirmation')}),run:async(who,a)=>{
+        const pool=await lab.people(), data={...a};
+        const result=await act(who,'panProjects',data), identities=new Map(pool.map(p=>[String(p.email || '').toLowerCase(),p.slackId || p.name || 'BOLD member']));
+        const clean=v=>typeof v==='string'?(identities.get(v.toLowerCase()) || (/^[^ @]+@[^ @]+$/.test(v)?'BOLD member':v)):Array.isArray(v)?v.map(clean):v && typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[clean(k),clean(x)])):v;
+        return clean(result);
+      }},
     { name: 'group_rota', run: groupRota,
       description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open short or long slot, decline a slot with a private reason, or request a confirmed short-slot swap. Series organisers, PIs and admins can set outcomes, offer short slots (and withdraw an offer), and manage seasons and meetings. Swap and offer actions send a Slack message. All actions use the same callable and permissions as the rota page.',
       inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_short', 'cancel_offer', 'save_season', 'save_meeting', 'create_slot', 'delete_slot', 'delete_meeting']),
@@ -850,8 +860,8 @@ module.exports = function(ctx){
     { name: 'projects', run: projects,
       description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
-        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Benchmark-building problems automatically use benchmark mode.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
-        id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
+        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
+        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         meeting: { type: 'object', description: 'register, set_meeting: London time.', properties: { day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM'), minutes: { type: 'integer', enum: [30, 45, 60, 90, 120] }, every: { type: 'integer', enum: [1, 2, 3, 4] }, until: str('YYYY-MM-DD (optional)') } },
         venue: str('submit_to_venue: the venue’s name, e.g. "ICLR 2027".'),

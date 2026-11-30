@@ -59,7 +59,7 @@
     var a = document.createElement(p.titleOnly ? 'span' : 'a');
     a.className = 'proj-title';
     if (!p.titleOnly) a.href = href;
-    a.textContent = p.title;
+    a.textContent = p.title + (p.projectKind === 'pan' ? ' · Pan-project' : '');
     // Its health (project-health.js), for whoever sees it in full.
     var hw = null;
     if (p.health && window.BoldHealth) { hw = document.createElement('span'); hw.className = 'proj-health'; hw.innerHTML = BoldHealth.html(p.health); }

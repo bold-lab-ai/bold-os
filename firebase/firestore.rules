@@ -460,7 +460,7 @@ service cloud.firestore {
           email() == resource.data.submittedBy.email ||
           hasFullWrite()
         ) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-          ['verificationPlan', 'openProblemId', 'openProblemTitle', 'projectId', 'registrationKind']
+          ['verificationPlan', 'openProblemId', 'openProblemTitle', 'projectId', 'registrationKind', 'projectKind']
         ) && (resource.data.get('registrationKind','') != 'past_paper' || !request.resource.data.keys().hasAny(['proposal'])) && researchLinksOk();
         allow delete: if (may('ml-cycle', 'edit') || may('projects', 'edit')) && (
           email() == resource.data.submittedBy.email ||
@@ -495,6 +495,9 @@ service cloud.firestore {
     match /problemRelationships/{id} { allow read, write: if false; }
     match /problemFamilyState/{id} { allow read, write: if false; }
 
+    match /panProjects/{id} { allow read, write: if false; }
+    match /panProjectReceipts/{id} { allow read, write: if false; }
+    match /slackMockChannels/{id} { allow read, write: if false; }
     match /projectProposalReceipts/{id} { allow read, write: if false; }
     match /paperRegistrationReceipts/{id} { allow read, write: if false; }
 
@@ -520,7 +523,8 @@ service cloud.firestore {
       allow read: if seesProject(resource.data.get('projectId', projectId));
       // The callable validates the scientific problem, every selected release and its level and links (#248) atomically.
       allow create: if false;
-      allow update: if may('projects', 'edit') && (
+      allow update: if request.resource.data.get('projectKind','normal') == resource.data.get('projectKind','normal') &&
+        (resource.data.get('projectKind','normal') != 'pan' || request.resource.data.get('slackChannel','') == resource.data.get('slackChannel','')) && may('projects', 'edit') && (
         email() == resource.data.submittedBy.email ||
         email() in resource.data.get('authorEmails', []) ||
         hasFullWrite()
