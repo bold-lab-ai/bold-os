@@ -103,6 +103,7 @@ const savePreviewSlot = (id, slot) => {
 const savePreviewMeetings = () => {
   try { localStorage.setItem(previewMeetingKey, JSON.stringify({ meetings: data.groupMeetings, slots: data.groupRotaSlots })); } catch (_) {}
 };
+const previewUntouched = slot => slot.origin === 'site' && slot.revision === 0 && !slot.presenterSlackId && !slot.legacyMemberId && !slot.legacyName && !slot.topic && !slot.projectId && !slot.slidesUrl && !slot.pendingActionId && (!slot.outcome || slot.outcome === 'unconfirmed');
 const previewEvents = () => data.groupMeetings.map(([date, meeting]) => ['preview-group-meetings-' + date, {
   ...meeting, slug: 'preview-group-meetings-' + date, series: 'preview-group-meetings',
   startDate: date, endDate: date, title: 'Group meetings', page: 'group-meetings.html',
@@ -119,6 +120,22 @@ const previewCallable = (name, request = {}) => {
   if (name === 'groupRotaPage') return Promise.resolve({ data: { access: previewAccess(), snapshot: previewSnapshot() } });
   if (name === 'groupRotaAccess') return Promise.resolve({ data: previewAccess() });
   if (name === 'groupRotaSnapshot') return Promise.resolve({ data: previewSnapshot() });
+  if (name === 'groupRotaDeleteMeeting') {
+    const date = String(request.date || ''), meeting = data.groupMeetings.find(([id]) => id === date);
+    if (!previewOrganiser || !meeting || meeting[1].origin !== 'site' || !data.groupRotaSlots.filter(([, slot]) => slot.meetingId === date).every(([, slot]) => previewUntouched(slot))) return Promise.reject(new Error('Only a new meeting with untouched open slots can be removed.'));
+    data.groupMeetings = data.groupMeetings.filter(([id]) => id !== date);
+    data.groupRotaSlots = data.groupRotaSlots.filter(([, slot]) => slot.meetingId !== date);
+    savePreviewMeetings();
+    return Promise.resolve({ data: { ok: true } });
+  }
+  if (name === 'moveMeeting') {
+    const date = String(request.date || ''), meeting = data.groupMeetings.find(([id]) => id === date);
+    const now = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/London', hour12: false }).replace(' ', 'T').slice(0, 16);
+    if (!previewOrganiser || request.kind !== 'series' || request.id !== 'preview-group-meetings' || request.scope !== 'once' || !request.to || request.to.cancelled !== true || !meeting || meeting[1].status === 'skipped' || date + 'T' + (meeting[1].startTime || '00:00') <= now) return Promise.reject(new Error('Only an upcoming meeting can be skipped.'));
+    meeting[1].status = 'skipped';
+    savePreviewMeetings();
+    return Promise.resolve({ data: { ok: true } });
+  }
   if (name === 'groupRotaSaveMeeting') {
     const date = String(request.date || ''), count = Number(request.slotCount), seasonId = String(request.seasonId || ''), locationText = String(request.location || '').trim();
     const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T12:00:00Z') : null;
@@ -127,7 +144,7 @@ const previewCallable = (name, request = {}) => {
     const current = data.groupRotaSlots.filter(([, slot]) => slot.meetingId === date);
     const difference = count - current.length;
     if (difference < 0) {
-      const removable = current.filter(([, slot]) => slot.origin === 'site' && slot.revision === 0 && !slot.presenterSlackId && !slot.legacyMemberId && !slot.legacyName && !slot.topic && !slot.projectId && !slot.slidesUrl && !slot.pendingActionId && (!slot.outcome || slot.outcome === 'unconfirmed')).sort((a, b) => b[1].slotNumber - a[1].slotNumber);
+      const removable = current.filter(([, slot]) => previewUntouched(slot)).sort((a, b) => b[1].slotNumber - a[1].slotNumber);
       if (removable.length < -difference) return Promise.reject(new Error('Only untouched open slots can be removed.'));
       const removed = new Set(removable.slice(0, -difference).map(([id]) => id));
       data.groupRotaSlots = data.groupRotaSlots.filter(([id]) => !removed.has(id));
@@ -176,6 +193,7 @@ const previewCallable = (name, request = {}) => {
 window.BOLD = {
   getAuth: () => true, getApp: () => ({}), authHint: () => null,
   visibleLevels: () => ['internal'],
+  confirmAction: () => Promise.resolve(true), confirmAlways: () => Promise.resolve(true),
   photo: { mountMany: nodes => nodes.forEach(node => {
     const slug = String(node.dataset.name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     if (!localPhotos.has(slug)) return;
@@ -259,7 +277,7 @@ page = page.replace(/<link[^>]+href="https:\/\/fonts\.[^\"]+"[^>]*>\n/g, '');
 page = page.replace(/<script>window\.BOLD_CONFIG = [^<]+<\/script>\n/, '');
 page = page.replace(/<script src="assets\/js\/(?!pages\/group-meetings\.js)[^\"]+"><\/script>\s*/g, '');
 page = page.replace(/assets\/js\/pages\/group-meetings\.js\?v=/, 'assets/js/pages/group-meetings-preview.js?v=');
-page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims, talk details and meeting edits stay in this browser; other actions are unavailable. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
+page = page.replace('<p id="rotaMessage" role="status">', '<p class="rota-preview-note">Offline preview · Claims, talk details, meeting edits, skips and removals stay in this browser; other actions are unavailable. <button type="button" class="btn-text" id="rotaPreviewReset">Reset local changes</button></p>\n  <p id="rotaMessage" role="status">');
 page = page.replace('</head>', '<style>.rota-preview-note { margin: .25rem 0 1rem; color: var(--muted); font: 12px/1.4 var(--sans); }</style>\n</head>');
 page = page.replace('</head>', `<link rel="stylesheet" href="assets/fonts/rota-preview/fonts.css">\n<script>\n${mock}\n</script>\n</head>`);
 if (page.includes('firebasejs/') || page.includes('window.BOLD_CONFIG') || page.includes('fonts.googleapis.com') || page.includes('fonts.gstatic.com') || page.includes('profile-photo.js') || /<script\s+src="(?!assets\/js\/pages\/group-meetings-preview\.js)/.test(page)) throw new Error('Could not isolate the preview from external services.');

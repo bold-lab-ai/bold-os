@@ -90,6 +90,38 @@ test('meeting edits require organiser mode and preserve claimed slots', async ()
   await assert.rejects(preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 0 }));
 });
 
+test('organisers can skip a meeting locally while keeping its slots and record', async () => {
+  const storage = new Map();
+  const date = '2026-12-14';
+  const preview = boot(storage, '?view=organisers');
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2 });
+  await assert.rejects(boot(storage).call('moveMeeting')({ kind: 'series', id: 'preview-group-meetings', scope: 'once', date, to: { cancelled: true } }));
+  await preview.call('moveMeeting')({ kind: 'series', id: 'preview-group-meetings', scope: 'once', date, to: { cancelled: true } });
+  const snapshot = await boot(storage, '?view=organisers').snapshot();
+  assert.equal(snapshot.meetings.find(meeting => meeting.date === date).status, 'skipped');
+  assert.equal(snapshot.slots.filter(slot => slot.meetingId === date).length, 2);
+  await assert.rejects(preview.call('moveMeeting')({ kind: 'series', id: 'preview-group-meetings', scope: 'once', date, to: { cancelled: true } }));
+});
+
+test('organisers can remove only newly added meetings with untouched slots', async () => {
+  const storage = new Map();
+  const date = '2026-12-14';
+  const preview = boot(storage, '?view=organisers');
+  await assert.rejects(preview.call('groupRotaDeleteMeeting')({ date: '2026-11-16' }));
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2 });
+  await assert.rejects(boot(storage).call('groupRotaDeleteMeeting')({ date }));
+  await preview.call('groupRotaClaim')({ slotId: date + '-slot-1' });
+  await assert.rejects(preview.call('groupRotaDeleteMeeting')({ date }));
+  await preview.call('groupRotaRecuse')({ slotId: date + '-slot-1', revision: 1, reason: 'Unavailable' });
+  await assert.rejects(preview.call('groupRotaDeleteMeeting')({ date }));
+  const other = '2026-12-21';
+  await preview.call('groupRotaSaveMeeting')({ date: other, seasonId: 's1', slotCount: 2 });
+  await preview.call('groupRotaDeleteMeeting')({ date: other });
+  const snapshot = await boot(storage, '?view=organisers').snapshot();
+  assert.equal(snapshot.meetings.some(meeting => meeting.date === other), false);
+  assert.equal(snapshot.slots.some(slot => slot.meetingId === other), false);
+});
+
 test('claim and talk edits stay local and survive a preview reload', async () => {
   const storage = new Map();
   const preview = boot(storage);

@@ -42,6 +42,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -49,6 +50,7 @@ async function page(seriesHidden, admin, options = {}) {
     getAuth: () => ({}), getApp: () => ({}), escapeHtml: value => String(value || ''),
     onUser: fn => fn({ email: 'organiser@example.org' }),
     confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
+    confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
     switchTab: (_bar, _container, change) => change(),
   };
   const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
@@ -134,6 +136,43 @@ test('an organiser can edit the slot count from a meeting without changing its d
   } : null } });
   assert.match(p.panel.innerHTML, /name="date" required readonly value="2099-02-02"/);
   assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="2"/);
+});
+
+test('only organisers see meeting skip and remove controls, with removal limited to untouched slots', async () => {
+  const date = '2099-02-02';
+  const meeting = { date, startTime: '11:00', status: 'scheduled', origin: 'site' };
+  const untouched = { id: 'open', meetingId: date, slotNumber: 1, origin: 'site', revision: 0, outcome: 'unconfirmed' };
+  const snapshot = { meetings: [meeting], slots: [untouched], members: [], seasons: [] };
+  const organiser = await page(false, true, { snapshot });
+  assert.match(organiser.body.innerHTML, /data-action="skipMeeting" data-date="2099-02-02"[^>]*>Skip meeting</);
+  assert.match(organiser.body.innerHTML, /data-action="deleteMeeting" data-date="2099-02-02"[^>]*>Remove meeting</);
+  const viewer = await page(false, false, { snapshot });
+  assert.doesNotMatch(viewer.body.innerHTML, /data-action="skipMeeting"|data-action="deleteMeeting"/);
+  const assigned = await page(false, true, { snapshot: { ...snapshot, slots: [{ ...untouched, presenterSlackId: 'U2' }] } });
+  assert.match(assigned.body.innerHTML, /data-action="deleteMeeting"[^>]*disabled title="Only a new meeting with untouched open slots can be removed"/);
+});
+
+test('skipping confirms the Calendar effect and targets one series occurrence', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'skipMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(p.confirms[0].effects.some(effect => /Google emails/.test(effect)));
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'moveMeeting').data)),
+    { kind: 'series', id: 'group-meetings-afb58e', scope: 'once', date, to: { cancelled: true } });
+});
+
+test('removing an untouched meeting confirms before deleting the meeting and its slots', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'deleteMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(p.confirms[0].effects[0], /untouched open slots/);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'groupRotaDeleteMeeting').data)), { date });
 });
 
 test('generic presentation slots can be claimed and swapped without format labels', async () => {

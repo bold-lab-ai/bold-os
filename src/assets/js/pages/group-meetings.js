@@ -4,6 +4,7 @@
   var db = firebase.firestore(BOLD.getApp());
   var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(data || {}); };
   var seriesCall = function(action, id){ return firebase.app().functions('europe-west2').httpsCallable('eventSeries')({ action: action, id: id }); };
+  var moveCall = function(date){ return firebase.app().functions('europe-west2').httpsCallable('moveMeeting')({ kind: 'series', id: access.seriesId, scope: 'once', date: date, to: { cancelled: true } }); };
   var esc = BOLD.escapeHtml, msg = document.getElementById('rotaMessage'), body = document.getElementById('rotaBody');
   var user = null, access = null, meetings = [], slots = [], members = [], people = [], seasons = [], projects = [], busy = false;
   var seriesDescription = '', seriesInfoFailed = false;
@@ -118,10 +119,12 @@
   }
   function meetingHtml(m, index){
     var rows = slots.filter(function(s){ return s.meetingId === m.date; }).sort(function(a,b){ return a.slotNumber - b.slotNumber; });
-    var remove = m.origin === 'site' && !rows.length ? '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(access && access.admin, 'Only a rota administrator can remove a new empty meeting') + '>Remove meeting</button>' : '';
-    var edit = access && access.admin ? '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' : '';
+    var removable = m.origin === 'site' && rows.every(function(s){ return s.origin === 'site' && s.revision === 0 && !s.presenterSlackId && !s.legacyMemberId && !s.legacyName && !s.topic && !s.projectId && !s.slidesUrl && !s.pendingActionId && s.outcome === 'unconfirmed'; });
+    var controls = access && access.admin ? '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' +
+      '<button type="button" class="btn-text" data-action="skipMeeting" data-date="' + esc(m.date) + '"' + disabled(!past(m) && m.status !== 'skipped', m.status === 'skipped' ? 'This meeting is already skipped' : 'Only upcoming meetings can be skipped') + '>Skip meeting</button>' +
+      '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(removable, 'Only a new meeting with untouched open slots can be removed') + '>Remove meeting</button>' : '';
     return '<section class="rota-meeting' + (index === 0 && !archive ? ' is-next' : '') + '" id="date-' + esc(m.date) + '"><div class="rota-meeting-head has-actions"><div>' + (index === 0 && !archive ? '<span class="rota-meeting-eyebrow">Next meeting</span>' : '') + '<h2>' + esc(fmt(m.onDate || m.date)) + '</h2></div><p>' + esc(m.startTime || '') + (m.onDate && m.onDate !== m.date ? ' · Moved from ' + esc(fmt(m.date)) : '') + (m.status === 'skipped' ? ' · Skipped' + (m.skipReason ? ': ' + esc(m.skipReason) : '') : '') + '</p>' +
-      (edit || remove ? actionsHtml('rota-actions-meeting-' + m.date, 'Actions for meeting on ' + fmt(m.date), edit + remove) : '') + '</div>' +
+      (controls ? actionsHtml('rota-actions-meeting-' + m.date, 'Actions for meeting on ' + fmt(m.date), controls) : '') + '</div>' +
       (m.status === 'skipped' ? '' : '<div class="rota-slots rota-slots--' + Math.min(rows.length, 3) + '">' + rows.map(slotHtml).join('') + '</div>') + '</section>';
   }
   function changesHtml(){
@@ -217,7 +220,7 @@
     if (!user || busy) return;
     text('Loading…');
     // One call for who they are and the rota; the projects (for linking a talk) alongside it.
-    Promise.all([call('Page'), db.collection('projectWorkspaces').get().catch(function(){ return { docs: [] }; })]).then(function(v){
+    return Promise.all([call('Page'), db.collection('projectWorkspaces').get().catch(function(){ return { docs: [] }; })]).then(function(v){
       access = v[0].data.access;
       var info = access.seriesId ? db.collection('eventSeries').doc(access.seriesId).get().then(function(doc){ return { description: doc.exists ? doc.data().description || '' : '' }; }).catch(function(){ return { failed: true }; }) : Promise.resolve({ description: '' });
       return info.then(function(seriesInfo){ return { snapshot: v[0].data.snapshot, projects: v[1], info: seriesInfo }; });
@@ -316,7 +319,22 @@
     if (action === 'retrySwap') { act('RetrySwap', { id: button.dataset.id }); return; }
     if (action === 'claim') { act('Claim', { slotId: s.id }); return; }
     if (action === 'deleteSlot') { act('DeleteSlot', { slotId: s.id }); return; }
-    if (action === 'deleteMeeting') { act('DeleteMeeting', { date: button.dataset.date }); return; }
+    if (action === 'deleteMeeting') {
+      var removeDate = button.dataset.date;
+      BOLD.confirmAlways({ title: 'Remove the meeting on ' + fmt(removeDate) + '?', go: 'Remove meeting', effects: ['Remove this meeting and its untouched open slots from the rota'] })
+        .then(function(ok){ if (ok) act('DeleteMeeting', { date: removeDate }); });
+      return;
+    }
+    if (action === 'skipMeeting') {
+      var skipDate = button.dataset.date;
+      BOLD.confirmAction({ title: 'Skip the meeting on ' + fmt(skipDate) + '?', go: 'Skip meeting', always: true,
+        effects: ['Mark this occurrence as skipped on the rota and BOLD Calendar', 'Cancel this occurrence in Google Calendar; Google emails its guests if any'] })
+        .then(function(ok){ if (ok) { busy = true; text('Saving…'); moveCall(skipDate).then(function(result){
+          busy = false;
+          return refresh().then(function(){ if (result.data && result.data.error) text('Saved on BOLD.OS, but Google Calendar said: ' + result.data.error); });
+        }).catch(function(e){ busy = false; text(e.message || 'Could not skip the meeting.'); }); } });
+      return;
+    }
     if (action === 'leave') { act('Leave', {}); return; }
     if (action === 'editSeries') {
       var back = 'group-meetings.html' + (tab === 'upcoming' ? '' : '?tab=' + tab);
