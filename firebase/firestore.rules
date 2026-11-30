@@ -768,6 +768,12 @@ service cloud.firestore {
       allow read: if may('events', 'view');
       allow write: if false;
     }
+    // Meetings set up with /meeting or the Calendar's + Add meeting: read by their guests only, for their
+    // Calendar (their query, guests array-contains them, is provable as written); written by the server.
+    match /oneOffMeetings/{id} {
+      allow read: if isSignedIn() && may('calendar', 'view') && email().lower() in resource.data.get('guests', []);
+      allow write: if false;
+    }
     match /eventSeries/{id} {
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
