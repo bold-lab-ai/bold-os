@@ -792,6 +792,11 @@ module.exports = function(deps){
       out.supervision_meetings = studies.filter((s) => s.meeting && (s.eventId || s.pausedAt))
         .map((s) => ({ student: s.name || name(s._id), title: s.title || '', when: meetingText(s.meeting), paused: !!s.pausedAt,
           you_are_in_it: (s.everyone || []).some((e) => String(e).toLowerCase() === who.email) }));
+      // Yours set up with /meeting or the Calendar's + Add meeting (what its guests read on the Calendar).
+      out.channel_meetings = (await db.collection('oneOffMeetings').where('guests', 'array-contains', who.email).get()).docs.map((d) => d.data())
+        .filter((x) => x.meeting && x.eventId && !x.error && !(x.meeting.until && x.meeting.until < from))
+        .map((x) => ({ title: x.title, when: x.every ? meetingText(x.meeting) : x.eventStart + ', ' + x.meeting.time + ' (London), ' + x.minutes + ' minutes',
+          channel: '#' + (x.channelName || ''), set_up_by: (x.by && x.by.name) || '', join: x.meetUrl || '' }));
       if (await access.can(who.email, 'events', 'view')) {
         out.lab_meetings = (await lab.seriesFor(who.email)).filter((x) => x.hidden === false && x.meeting && (x.eventId || x.pausedAt))
           .map((x) => ({ id: x._id, title: x.title, when: meetingText(x.meeting), paused: !!x.pausedAt,

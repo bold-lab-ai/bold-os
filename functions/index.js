@@ -1324,10 +1324,11 @@ async function addCardFromSlack(token, payload){
   if (!sent.ok) await dmBySlackId(token, payload.user.id, text, '', { raw: true });
 }
 
-// ---------- /meeting (#325, 2026-11-11): a one-off meeting with everyone in the channel ----------
-// Typed in a channel BOLD OS is in, it opens a form (title, when, how long, a description, a link) naming
-// everyone it invites: the channel's members with a BOLD.OS address. Sending it is the go-ahead; closing
-// it sends nothing. oneOffMeetings/{id} (server only) then has onOneOffMeeting make the event from the
+// ---------- /meeting (#325, 2026-11-11): a meeting with everyone in the channel ----------
+// Typed in a channel BOLD OS is in, it opens a form (title, when, how long, how often, a description, a link)
+// naming everyone it invites: the channel's members with a BOLD.OS address. Sending it is the go-ahead; closing
+// it sends nothing. The Calendar's + Add meeting and the agents' `meetings` tool do the same from BOLD.OS
+// (exports.meeting, below: one of your channels, the same check and queue). oneOffMeetings/{id} (server only) then has onOneOffMeeting make the event from the
 // lab's Google account (functions/slack-meeting.js), Google emailing the invitations, and tell whoever
 // sent it, to them alone. For anyone signed in to BOLD.OS once.
 const slackMeeting = require('./slack-meeting');
@@ -1389,11 +1390,69 @@ async function handleMeetingSubmit(token, payload){
   const email = await emailForSlackId(slackId);
   if (!email) return { response_action: 'errors', errors: { title: 'Sign in to BOLD.OS once first, so it knows who you are.' } };
   const meta = JSON.parse(payload.view.private_metadata || '{}');
-  const person = (await db.collection('people').doc(String(slackId)).get()).data() || {};
-  await db.collection('oneOffMeetings').add(Object.assign({}, m, {
-    by: { email, name: person.name || email.split('@')[0], slackId }, channel: String(meta.channel || ''), channelName: String(meta.name || ''), at: Date.now() }));
+  await queueMeeting(m, { email, slackId }, String(meta.channel || ''), String(meta.name || ''), 'slack');
   return null;
 }
+// One meeting, checked (slackMeeting.checkMeeting), for onOneOffMeeting: from Slack's form or BOLD.OS's (`from`).
+async function queueMeeting(m, by, channel, channelName, from){
+  const person = (await db.collection('people').doc(String(by.slackId)).get()).data() || {};
+  return db.collection('oneOffMeetings').add(Object.assign({}, m, {
+    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }));
+}
+async function slackGet(token, method, params){
+  const r = await fetch('https://slack.com/api/' + method + '?' + new URLSearchParams(params), { headers: { Authorization: 'Bearer ' + token } });
+  return r.json().catch(() => ({ ok: false, error: 'bad_json' }));
+}
+// The caller's Slack channels BOLD OS can see (public ones, and the private ones it's in): [{ id, name, private }].
+async function myMeetingChannels(token, slackId){
+  const out = [];
+  let cursor = '';
+  do {
+    const r = await slackGet(token, 'users.conversations', Object.assign({ user: slackId, types: 'public_channel,private_channel', exclude_archived: 'true', limit: '200' }, cursor ? { cursor } : {}));
+    if (!r.ok) { logger.warn('Listing someone’s channels failed', { error: r.error }); throw new HttpsError('unavailable', 'Couldn’t read your Slack channels — try again.'); }
+    (r.channels || []).forEach((c) => { if (!c.is_ext_shared) out.push({ id: c.id, name: c.name, private: !!c.is_private }); });
+    cursor = (r.response_metadata && r.response_metadata.next_cursor) || '';
+  } while (cursor && out.length < 2000);
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+// One of the caller's channels (an id, or a name for agents) and whom a meeting there invites, as /meeting's form says.
+async function meetingChannel(token, slackId, channel){
+  let c = String(channel || '').trim().replace(/^#/, '');
+  if (!/^[CG][A-Z0-9]{8,}$/.test(c)) {
+    const found = (await myMeetingChannels(token, slackId)).filter((x) => x.name === c.toLowerCase())[0];
+    if (!found) throw new HttpsError('not-found', 'Choose one of your Slack channels.');
+    c = found.id;
+  }
+  const ids = await groupChannelMemberIds(token, c);
+  if (!ids) throw new HttpsError('failed-precondition', 'BOLD OS can’t see who’s in this channel: add it (/invite @BOLD OS), then try again.');
+  if (ids.indexOf(slackId) < 0) throw new HttpsError('permission-denied', 'You can only set up a meeting in a channel you’re in.');
+  const who = await meetingInvitees(token, c);
+  if (!who.emails.length) throw new HttpsError('failed-precondition', 'Nobody in this channel has a BOLD.OS account to invite.');
+  if (who.emails.length > slackMeeting.MAX_GUESTS) throw new HttpsError('failed-precondition', 'A meeting invites up to ' + slackMeeting.MAX_GUESTS + ' people, and this channel has ' + who.emails.length + '.');
+  const info = await slackGet(token, 'conversations.info', { channel: c });
+  return { id: c, name: (info.ok && info.channel && info.channel.name) || c, who };
+}
+// + Add meeting (Calendar) and the agents' `meetings` tool: /meeting from BOLD.OS. channels: yours;
+// invitees: whom one would invite; add: { channel, title, date, time (London), minutes, every, notes, link },
+// queued as /meeting's (onOneOffMeeting makes the event and Google emails the invitations: the page asks first).
+exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
+  const email = callerEmail(request), d = request.data || {};
+  await access.requireAccess(email, 'calendar', 'view');
+  const slackId = await slackIdForEmail(email);
+  if (!slackId) throw new HttpsError('failed-precondition', 'BOLD.OS doesn’t know your Slack account yet.');
+  const token = SLACK_BOT_TOKEN.value();
+  if (d.action === 'channels') return { channels: await myMeetingChannels(token, slackId) };
+  if (d.action !== 'invitees' && d.action !== 'add') throw new HttpsError('invalid-argument', 'Unknown action.');
+  const c = await meetingChannel(token, slackId, d.channel);
+  const names = c.who.names.slice().sort((a, b) => a.localeCompare(b));
+  if (d.action === 'invitees') return { channel: { id: c.id, name: c.name }, names, others: c.who.others };
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.date || '')), hm = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(d.time || ''));
+  const start = day && hm ? busy.wallToMs(+day[1], +day[2] - 1, +day[3], +hm[1], +hm[2], 0, slackMeeting.TZ) : NaN;
+  const m = slackMeeting.checkMeeting({ title: d.title, start, minutes: d.minutes, notes: d.notes, link: d.link, every: d.every }, Date.now());
+  if (m.errors) throw new HttpsError('invalid-argument', Object.values(m.errors).join(' '), { errors: m.errors });
+  const ref = await queueMeeting(m, { email, slackId }, c.id, c.name, 'calendar');
+  return { id: ref.id, invites: names.length, when: slackMeeting.whenText(m.start, m.minutes, m.every) };
+});
 
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
@@ -4329,18 +4388,20 @@ exports.onOneOffMeeting = onDocumentCreated({ document: 'oneOffMeetings/{id}', s
   // Who's in the channel now, and whoever sent it.
   const who = await meetingInvitees(token, d.channel);
   const emails = ((who && who.emails) || []).concat(d.by.email).filter((e, i, a) => a.indexOf(e) === i).slice(0, slackMeeting.MAX_GUESTS + 1);
-  const footer = 'Set up by ' + d.by.name + ' for ' + (d.channelName === 'this conversation' ? 'a Slack conversation' : '#' + d.channelName) + ', with /meeting on BOLD.OS.';
+  const footer = 'Set up by ' + d.by.name + ' for ' + (d.channelName === 'this conversation' ? 'a Slack conversation' : '#' + d.channelName) + ', with ' + (d.from === 'calendar' ? 'the Calendar' : '/meeting') + ' on BOLD.OS.';
   let created = null;
   try {
     let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', slackMeeting.eventOf(d, emails, 'bold-meeting-' + event.params.id, footer));
     created = ev;
-    await event.data.ref.set({ eventId: ev.id, eventLink: ev.htmlLink || '', meetUrl: d.link || ev.hangoutLink || '', invited: emails.length }, { merge: true });
+    // guests: who reads it, for their Calendar on BOLD.OS (firestore.rules); meeting, eventStart: what it draws.
+    await event.data.ref.set(Object.assign({ eventId: ev.id, eventLink: ev.htmlLink || '', meetUrl: d.link || ev.hangoutLink || '', invited: emails.length, guests: emails },
+      slackMeeting.calendarOf(d)), { merge: true });
     let notOpen = false;
     if (!d.link){ const o = await openMeetOnce(ev, ev.id, '', 'meeting ' + event.params.id); ev = o.ev; notOpen = !o.code; }
     const meet = d.link || ev.hangoutLink || '';
     await event.data.ref.set({ doneAt: Date.now(), meetUrl: meet }, { merge: true });
     await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + (ev.htmlLink ? linkedTitle(slackText(d.title), ev.htmlLink) : '*' + slackText(d.title) + '*') +
-      ', ' + slackMeeting.whenText(d.start, d.minutes) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.' +
+      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.' +
       (notOpen ? ' BOLD.OS couldn’t make its Google Meet open to everyone, so people outside the lab’s account knock first: open its Calendar event and set Meeting access to Open.' : ''));
   } catch (err){
     logger.warn('A meeting from /meeting failed', { id: event.params.id, error: String(err && err.message || err) });
@@ -9889,7 +9950,7 @@ const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedServic
   tellStaff,
   tellPerson: (email, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
-  callables: () => ({ panProjects: exports.panProjects, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
+  callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation }) });
 exports.apiTokens = agentApi.apiTokens;
