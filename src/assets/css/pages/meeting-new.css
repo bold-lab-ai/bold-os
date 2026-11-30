@@ -1,4 +1,11 @@
-/* meeting-new.html: the form, in the shared .event-form, its selects alike. */
+/* meeting-new.html: the page's column (as the Calendar's: the same left edge), then the form in the
+   shared .event-form, its selects alike. */
+main{font-family:var(--sans); font-size:16px; line-height:1.55; max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 48px;}
+h1{font-family:var(--serif); color:var(--ink); font-weight:800; letter-spacing:-0.005em; margin:0;}
+.hero{max-width:var(--content-max); margin:0 auto; padding:56px var(--gutter) 10px;}
+.hero h1{font-size:clamp(27px, 4.4vw, 38px); line-height:1.15; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
+.hero-note{margin:14px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
+.meeting-form{margin-top:8px;}
 .meeting-form select{display:block; width:100%; margin-top:4px; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:7px 9px; box-sizing:border-box;}
 .meeting-form .ma-who{margin:-4px 0 10px; line-height:1.5;}
 .meeting-form .ma-who:empty{display:none;}
