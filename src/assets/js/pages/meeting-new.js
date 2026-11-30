@@ -19,7 +19,11 @@
     return { date: f({ year: 'numeric', month: '2-digit', day: '2-digit' }), time: f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
   }
   function namesText(names){ return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || ''); }
-  function errText(err){ return (err && err.message) || 'Something went wrong — try again.'; }
+  // A callable's own message; Firebase's bare codes ('internal': unreachable or not deployed) in words.
+  function errText(err){
+    var m = err && err.message;
+    return m && !/^(internal|INTERNAL|unavailable|deadline-exceeded)$/.test(m) ? m : 'Couldn’t reach BOLD.OS — try again in a moment.';
+  }
 
   function formHtml(){
     var at = nextSlot();
