@@ -8,6 +8,7 @@ export default function (eleventyConfig) {
   // Static files served as-is.
   eleventyConfig.addPassthroughCopy({ 'src/assets': 'assets' });
   eleventyConfig.addPassthroughCopy({ 'functions/guide-anchors.js': 'assets/js/guide-anchors.js' });
+  eleventyConfig.addPassthroughCopy({ 'functions/project-commitment.js': 'assets/js/project-commitment.js' });
   // The three-way merge proposals use: one file for the server and the pages (#177).
   eleventyConfig.addPassthroughCopy({ 'functions/merge.js': 'assets/js/merge.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/research-map.js': 'assets/js/research-map.js' });

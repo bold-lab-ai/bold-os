@@ -590,6 +590,11 @@ service cloud.firestore {
         let ws = /databases/$(database)/documents/projectWorkspaces/$(cardId);
         return exists(ws) && email().lower() in get(ws).data.get('members', []);
       }
+      // Membership and its commitment are saved together by the project callables.
+      match /commitments/{member} {
+        allow read: if seesProject(cardId);
+        allow write: if false;
+      }
       function validPresentation(d) {
         return d.keys().hasOnly(['title', 'type', 'date', 'presenter', 'occasion', 'slidesUrl', 'recordingUrl', 'by', 'at']) &&
           d.get('type', '') in ['', 'research-talk', 'pitch', 'keynote'] &&

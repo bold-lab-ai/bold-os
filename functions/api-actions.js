@@ -8,6 +8,7 @@
 // So every check, Slack message and version-history entry is the page's own.
 // Not here: the Internal Review Board (it saves whole boards at once), files
 // (uploading slides) and the site's settings.
+const commitmentModel = require('./project-commitment');
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
 
@@ -393,6 +394,8 @@ module.exports = function(ctx){
   const cardPath = (c) => c.boardId ? 'boards/' + c.boardId + '/cards/' + c.id : 'projects/' + c.id;
   async function projects(who, a){
     const user = { name: nameOfMe(who), email: who.email };
+    const needsCommitment = ['register', 'join', 'set_commitment'].includes(a.action);
+    const commitment = needsCommitment ? commitmentModel.required(a.commitment, (_, msg) => httpError(400, msg)) : null;
     if (a.action === 'register') {
       const title = need(a.title, 'a title'), abstract = need(a.abstract, 'an abstract or pitch');
       // Proposed (#226): a PI or admin approves it, then its channel, meeting, slides and notes are made.
@@ -419,7 +422,7 @@ module.exports = function(ctx){
       card.proposal = Object.assign({ status: 'proposed', more, at: Date.now(), by: who.email }, more ? { gpuHours: Math.round(hours) } : {});
       if (a.meeting) card.setUpMeeting = a.meeting;
       const id = card.id; delete card.id;
-      await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card});
+      await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card, commitment});
       return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: ch ? '#' + ch.name : '', note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its channel, meeting, slides and notes are set up.' };
     }
     const c = await cardOf(a.id);
@@ -452,7 +455,10 @@ module.exports = function(ctx){
         return { ok: true, changed: Object.keys(patch).filter((k) => k !== 'updatedAt') };
       }
       case 'remove': await asUser(who, 'delete', cardPath(c)); return { ok: true };
-      case 'join': case 'leave': case 'start': case 'plan': case 'complete': case 'reopen': case 'pause_meeting': case 'resume_meeting':
+      case 'join': case 'set_commitment':
+        await act(who, 'projectWorkspace', {...ws, action: a.action === 'join' ? 'join' : 'setCommitment', commitment});
+        return {ok: true, project: c.data.title};
+      case 'leave': case 'start': case 'plan': case 'complete': case 'reopen': case 'pause_meeting': case 'resume_meeting':
         await act(who, 'projectWorkspace', Object.assign({ action: a.action.replace('_meeting', '') }, ws));
         return { ok: true, project: c.data.title };
       case 'set_meeting': case 'remove_meeting':
@@ -848,11 +854,13 @@ module.exports = function(ctx){
         remove: { type: 'boolean', description: 'A tool: propose removing it.' },
         note: str('propose: what you changed and why.'), proposal_id: str('withdraw, accept, decline: the proposed change’s id.') }, ['action', 'page']) },
     { name: 'projects', run: projects,
-      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
+      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
-        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Benchmark-building problems automatically use benchmark mode.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
+        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Benchmark-building problems automatically use benchmark mode.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
         id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
+        commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
+          properties: {roles: {type: 'array', minItems: 1, uniqueItems: true, items: ACTIONS(commitmentModel.roles)}, hoursPerWeek: {type: 'number', minimum: 0, description: 'Total across all selected roles.'}}},
         meeting: { type: 'object', description: 'register, set_meeting: London time.', properties: { day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM'), minutes: { type: 'integer', enum: [30, 45, 60, 90, 120] }, every: { type: 'integer', enum: [1, 2, 3, 4] }, until: str('YYYY-MM-DD (optional)') } },
         venue: str('submit_to_venue: the venue’s name, e.g. "ICLR 2027".'),
         level: ACTIONS(['northstar', 'moonshot', 'project']), parents: { type: 'array', items: { type: 'string' }, description: 'register, update: what it’s part of, by project id: a moonshot’s northstars, a stepping stone’s moonshots (list_projects gives each one’s level).' },

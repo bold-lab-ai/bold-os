@@ -443,7 +443,7 @@ module.exports = function(deps){
     },
     {
       name: 'get_project',
-      description: 'One project in full: abstract, authors, members, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
+      description: 'One project in full: abstract, authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
       inputSchema: { type: 'object', properties: {
         id: { type: 'string', description: 'The project id (its card id).' },
       }, required: ['id'] },
@@ -688,6 +688,8 @@ module.exports = function(deps){
     const pid = hit.data.projectId || hit.id;
     const mine = all.filter((c) => (c.data.projectId || c.id) === pid).sort((x, y) => (x.data.createdAt || 0) - (y.data.createdAt || 0));
     const card = mine[mine.length - 1].data, w = workspaces.find((x) => x._id === pid) || {};
+    const commitments = new Map((await db.collection('projectWorkspaces').doc(pid).collection('commitments').get()).docs.map(d => [d.id, d.data()]));
+    const members = w.members || [...new Set([card.submittedBy?.email, ...(card.authorEmails || [])].filter(Boolean).map(e => e.toLowerCase()))];
     const presentations = (await db.collection('projectWorkspaces').doc(pid).collection('presentations').get()).docs.map((d) => d.data())
       .map((t) => ({ title: t.title, type: t.type, date: t.date || '', presenter: t.presenter && (t.presenter.name || name(t.presenter.email)), slides: t.slidesUrl || '', recording: t.recordingUrl || '' }));
     // Its work board's own cards (the Board tab); its issues, pull requests and proposals come with the work tool's list.
@@ -712,7 +714,7 @@ module.exports = function(deps){
         .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),
       registered_by: card.submittedBy ? card.submittedBy.name || name(card.submittedBy.email) : '',
       authors: (card.authors || []).map((x) => ({ name: x.name || name(x.email), profile: profile(x.email) })),
-      members: (w.members || []).map((e) => ({ name: name(e), profile: profile(e) })),
+      members: members.map(e => ({name: name(e), profile: profile(e), commitment: commitments.get(e.toLowerCase()) || null})),
       slack_channel: card.slackChannel || '',
       meeting: w.meeting ? meetingText(w.meeting) + (w.pausedAt ? ' (paused)' : '') : '', meet_url: w.meetUrl || '',
       slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', repository: w.repoUrl || '',

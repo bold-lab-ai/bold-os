@@ -153,7 +153,7 @@
     var msg = document.createElement('span');
     msg.className = 'join-msg';
     msg.setAttribute('role', 'status');
-    join.addEventListener('click', function(){
+    join.addEventListener('click', async function(){
       // An invitation to answer: on its page. Below Projects' View and Edit: ask its lead.
       if (st.invite) { location.href = 'project.html#id=' + encodeURIComponent(p.projectId || p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : '') + '&invite=' + encodeURIComponent(st.invite); return; }
       if (st.talk) {
@@ -163,11 +163,13 @@
           text: 'Hi ' + first + '! I’m ' + (me.n || 'new to BOLD') + '. I saw “' + (p.title || 'your project') + '” on BOLD.OS and I’d love to hear more about it, and whether I could help with it. Would you have time for a quick chat?' });
         return;
       }
+      var commitment = await BoldCommitmentForm.prompt(p.title || 'Join project');
+      if (!commitment) return;
       if (st.ask) {
         BOLD.confirmAction({ title: 'Ask to join “' + (p.title || 'this project') + '”?', go: 'Ask', effects: ['Send its owner a Slack message asking to join; once they accept, you’re on it'] }).then(function(ok){
           if (!ok) return;
           join.disabled = true; join.textContent = 'Asking…'; msg.textContent = '';
-          firebase.app().functions('europe-west2').httpsCallable('projectInvite')({ action: 'ask', id: p.projectId || p.cardId, board: p.boardId || null })
+          firebase.app().functions('europe-west2').httpsCallable('projectInvite')({ action: 'ask', commitment: commitment, id: p.projectId || p.cardId, board: p.boardId || null })
             .then(function(){ p.asked = true; join.textContent = 'Asked'; join.title = 'Its owner decides'; cacheClear(); })
             .catch(function(err){ join.disabled = false; join.textContent = 'Ask to join'; msg.textContent = (err && err.message) || 'Couldn’t ask — try again.'; });
         });
@@ -176,21 +178,21 @@
       BOLD.confirmAlways({ title: 'Join \u201c' + (p.title || 'this project') + '\u201d?', go: 'Join', effects: [
         p.slackChannel ? { key: 'slack', text: 'Invite you to ' + p.slackChannel + ' on Slack' } : '',
         'Add you to its meeting on Google Calendar, if it has one (Google emails you the invitation)',
-        'Share its slides and notes on Google Drive with you'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack); });
+        'Share its slides and notes on Google Drive with you'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack, commitment); });
     });
     wrap.appendChild(msg);
     li.appendChild(wrap);
     return li;
   }
 
-  function joinProject(p, btn, msg, noSlack){
+  function joinProject(p, btn, msg, noSlack, commitment){
     btn.disabled = true;
     btn.textContent = 'Joining…';
     msg.textContent = '';
     var call;
     try {
       call = firebase.app().functions('europe-west2').httpsCallable('projectWorkspace')(
-        { action: 'join', id: p.projectId || p.cardId, board: p.boardId || null, slack: noSlack ? false : undefined });
+        { action: 'join', commitment: commitment, id: p.projectId || p.cardId, board: p.boardId || null, slack: noSlack ? false : undefined });
     } catch (e) { call = Promise.reject(e); }
     call.then(function(res){
       var slack = (res.data || {}).slack || {};

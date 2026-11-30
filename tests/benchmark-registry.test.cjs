@@ -334,7 +334,7 @@ test('a researcher can edit a problem with more than 100 incoming related links'
 const verificationSource = 'ak-'+'8'.repeat(24), researchQuestion = 'ak-'+'9'.repeat(24);
 function proposalRequest(plan) {
  const email='owner@example.invalid';
- return {action:'create_project_proposal',project_id:'card-new-test',card:{submittedBy:{email},title:'Learning signals',abstractText:'Test the conditions for a reliable result.',openProblemId:researchQuestion, verificationPlan:plan,proposal:{status:'proposed',more:false,by:email},setUpSkipped:['repo','channel']}};
+ return {action:'create_project_proposal',project_id:'card-new-test',commitment:{roles:['Hands-on contributor'],hoursPerWeek:2.5},card:{submittedBy:{email},title:'Learning signals',abstractText:'Test the conditions for a reliable result.',openProblemId:researchQuestion, verificationPlan:plan,proposal:{status:'proposed',more:false,by:email},setUpSkipped:['repo','channel']}};
 }
 function proposalFixtures(h) {
  h.data.set('problemBank/'+researchQuestion,{title:'Question',stage:'checked',archived:false});
@@ -556,4 +556,22 @@ test('required handoffs distinguish incomplete deployment from insufficient proj
   } finally {
     for (const [k,v] of Object.entries(previous)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;}
   }
+});
+
+test('registration needs the creator’s own roles and weekly hours and writes them atomically',async()=>{
+ const h=harness(), req=proposalRequest({mode:'benchmark'});
+ proposalFixtures(h);
+ const key='projectWorkspaces/'+req.project_id+'/commitments/owner@example.invalid';
+ for(const commitment of [null,{}, {roles:[],hoursPerWeek:2},{roles:['Lead'],hoursPerWeek:2},
+   {roles:['Advisor','Advisor'],hoursPerWeek:1},{roles:['Advisor'],hoursPerWeek:null},
+   {roles:['Advisor'],hoursPerWeek:-1},{roles:['Advisor'],hoursPerWeek:'0.5'}]){
+   await assert.rejects(h.call({...req,commitment}),{code:'invalid-argument'});
+   assert.equal(h.data.has(key),false);
+   assert.equal(h.data.has('projects/'+req.project_id),false);
+ }
+ req.commitment={roles:['Supervisor','Hands-on contributor'],hoursPerWeek:0.5};
+ await h.call(req);
+ assert.deepEqual(h.data.get(key),{roles:['Hands-on contributor','Supervisor'],hoursPerWeek:0.5});
+ await h.call(req);
+ await assert.rejects(h.call({...req,commitment:{roles:['Advisor'],hoursPerWeek:2}}),{code:'already-exists'});
 });

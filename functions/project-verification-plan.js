@@ -1,6 +1,7 @@
 // Write the project and its verified selection together. Firestore rules cannot
 // validate a variable list of releases and their separate source problems.
 const makeRegisteredCard = require('./make-registered-card');
+const commitmentModel = require('./project-commitment');
 const research = require('./research-map');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
 const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
@@ -60,8 +61,10 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
   const fields = {title:card.title.trim(), abstractText:card.abstractText.trim(), keywords:card.keywords || [], slackChannel:card.slackChannel || '', computeEstimate:card.computeEstimate || ''};
   const setup = Object.fromEntries(SETUP.filter(k => card[k] !== undefined).map(k => [k,card[k]]));
   const budget = proposal.more === false ? {more:false} : {more:true,gpuHours:proposal.gpuHours};
-  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links]);
+  const commitment = commitmentModel.required(input.commitment, error);
+  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links,commitment]);
   const project = db.collection('projects').doc(id), receipt = db.collection('projectProposalReceipts').doc(id);
+  const ownCommitment = db.collection('projectWorkspaces/' + id + '/commitments').doc(email);
   const bank = db.collection('problemBank'), releases = db.collection('benchmarks');
   return db.runTransaction(async tx => {
     const [saved,existing] = await Promise.all([tx.get(receipt),tx.get(project)]);
@@ -80,6 +83,7 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
       const now = Date.now(), base = makeRegisteredCard({email,name:name || email},fields,now);
       delete base.id;
       tx.set(project,{...base,...setup,...linkFields,proposal:{status:'proposed',more:false,at:now,by:email}});
+      tx.set(ownCommitment, commitment);
       tx.set(receipt,{by:email,hash});
       return {project_id:id};
     }
@@ -103,6 +107,7 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
     delete base.id;
     tx.set(project,{...base,...setup,...linkFields,openProblemId:card.openProblemId, verificationPlan:confirmed,
       proposal:{status:'proposed',...budget,at:now,by:email}});
+    tx.set(ownCommitment, commitment);
     tx.set(receipt,{by:email,hash});
     return {project_id:id};
   });

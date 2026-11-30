@@ -35,6 +35,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // project id is the card's projectId (a card submitted to another venue from here),
   // or the card's own id.
   var ws = null, wsLoaded = false, wsUnsub = null, wsBusy = false, wsMsg = '', wsKey = '';
+  var commitments = {}, commitmentsLoaded = false, commitmentsError = false, commitmentsUnsub = null;
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws
   // Its presentations, projectWorkspaces/{id}/presentations, newest first.
   var talks = [], talksUnsub = null, groupTalks = [], groupUnsub = null;
@@ -706,8 +707,20 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
   function membersHtml(){
     var list = memberEmails();
-    var names = list.map(function(e){ var p = personByEmail(e); return esc(p && p.name || e); }).join(', ');
-    return (names || missing()) + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
+    var mine = me && me.email && commitments[me.email.toLowerCase()];
+    var off = !commitmentsLoaded ? (commitmentsError ? 'Reload to retry loading commitments.' : 'Loading commitments…') :
+      !list.some(isMe) ? 'Only project members can edit their commitment.' : '';
+    var rows = list.map(function(email){
+      var p = personByEmail(email.toLowerCase()), value = commitments[email.toLowerCase()];
+      var empty = '<span class="detail-muted">' + (commitmentsLoaded ? 'Not specified' : commitmentsError ? 'Unavailable' : 'Loading…') + '</span>';
+      return '<tr><th scope="row">' + esc(p && p.name || email) + (isMe(email) ? ' <small>(you)</small>' : '') +
+        '</th><td>' + (value ? esc(value.roles.join(', ')) : empty) +
+        '</td><td>' + (value ? esc(String(value.hoursPerWeek)) : empty) + '</td></tr>';
+    }).join('');
+    var table = rows ? '<table class="project-people" aria-label="Project commitments"><thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col">Hours / week</th></tr></thead><tbody>' + rows + '</tbody></table>' : missing();
+    var editor = editing === 'commitment' ? BoldCommitmentForm.fields(mine) + saveCancelHtml('commitmentSave') :
+      '<button type="button" class="btn-text" id="editCommitment"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit my commitment</button>';
+    return table + editor + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
       (window.BoldProjectInvite && R.levelOf(card) === 'project' ? BoldProjectInvite.html() : '');
   }
   function joinButton(){
@@ -755,16 +768,21 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     slack: function(){ return { title: 'Join ' + card.slackChannel + '?', go: 'Join', effects: ['Invite you to ' + card.slackChannel + ' on Slack'] }; },
   };
 
-  function workspaceAction(action){
+  async function workspaceAction(action){
     if (wsBusy) return;
     if (!WS_CONFIRM[action]) return runWorkspaceAction(action, {});
-    BOLD.confirmAlways(WS_CONFIRM[action]()).then(function(ok){ if (ok) runWorkspaceAction(action, ok.skip || {}); });
+    var commitment;
+    if (action === 'join') {
+      commitment = await BoldCommitmentForm.prompt(card.title);
+      if (!commitment) return;
+    }
+    BOLD.confirmAlways(WS_CONFIRM[action]()).then(function(ok){ if (ok) runWorkspaceAction(action, ok.skip || {}, commitment); });
   }
-  function runWorkspaceAction(action, skip){
+  function runWorkspaceAction(action, skip, commitment){
     if (wsBusy) return;
     wsBusy = true; wsMsg = '';
     render();
-    callWorkspace({ action: action, slack: action === 'join' && skip.slack ? false : undefined }).then(function(r){
+    callWorkspace({ action: action, ...(commitment ? {commitment: commitment} : {}), slack: action === 'join' && skip.slack ? false : undefined }).then(function(r){
       var d = r.data || {};
       wsBusy = false;
       if (action === 'slack') wsMsg = d.url ? 'You\u2019re in <a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>.' : '';
@@ -1123,6 +1141,17 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!db || !key || !me || key === wsKey) return;
     if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); }
     wsKey = key;
+    if (commitmentsUnsub) commitmentsUnsub();
+    commitments = {}; commitmentsLoaded = false; commitmentsError = false;
+    commitmentsUnsub = db.collection('projectWorkspaces').doc(key).collection('commitments').onSnapshot(function(snap){
+      commitments = Object.fromEntries(snap.docs.map(function(d){ return [d.id, d.data()]; }));
+      commitmentsLoaded = true; commitmentsError = false;
+      if (card && !editing) render();
+    }, function(err){
+      console.error('[BOLD Lab] loading project commitments failed', err);
+      commitments = {}; commitmentsLoaded = false; commitmentsError = true;
+      if (card && !editing) render();
+    });
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot(function(snap){
       ws = snap.exists ? snap.data() : null;
       wsLoaded = true;
@@ -1190,9 +1219,24 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         });
       });
     });
+    if (el('editCommitment')) el('editCommitment').onclick = function(){
+      editing = 'commitment'; render();
+      el('projectBody').querySelector('.member-commitment input').focus();
+    };
     if (!editing) return;
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
-    if (editing === 'authors') {
+    if (editing === 'commitment') {
+      el('commitmentSave').onclick = async function(){
+        var result = BoldCommitmentForm.read(el('projectBody')), fail = failer();
+        if (result.error) return fail(result.error);
+        var save = this;
+        save.disabled = true;
+        try {
+          await callWorkspace({action: 'setCommitment', commitment: result.value});
+          if (save.isConnected) { editing = false; render(); el('editCommitment').focus(); }
+        } catch (err) { save.disabled = false; fail(err.message || 'Could not save your commitment.'); }
+      };
+    } else if (editing === 'authors') {
       renderAuthorRows('authorsWrap', authorRows, null, false);
       el('authorsAdd').addEventListener('click', function(){
         authorRows.splice(Math.max(authorRows.length - 1, 0), 0, { name: '', email: '', isNew: false });
@@ -1523,6 +1567,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     me = user;
     if (!user) {
       if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); wsUnsub = talksUnsub = groupUnsub = null; wsKey = ''; }
+      if (commitmentsUnsub) commitmentsUnsub();
+      commitmentsUnsub = null; commitments = {}; commitmentsLoaded = false; commitmentsError = false;
       return cacheClear();
     }
     // The Edit buttons depend on who's signed in; already right if the first paint used the same person.
