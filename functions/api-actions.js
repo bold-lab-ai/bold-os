@@ -741,6 +741,7 @@ module.exports = function(ctx){
       offer_slot: ['OfferShort', ['slotId', 'recipientSlackId']], offer_short: ['OfferShort', ['slotId', 'recipientSlackId']], cancel_offer: ['CancelOffer', ['id']],
       save_season: ['SaveSeason', ['id', 'label', 'regularTime', 'location', 'rotationDescription', 'publicationState']],
       save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
+      configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
       delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
     };
@@ -777,8 +778,8 @@ module.exports = function(ctx){
       meetings: visible.map((m) => { const mv = (series.meetingMoved || {})[m.date], mt = series.meeting || {}, moved = mv && !mv.cancelled ? mv : null;
         return { date: moved ? moved.date : m.date, ...(moved ? { moved_from: m.date } : {}), start_time: moved ? moved.time : mt.time || '', location: m.location || '',
           status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url('group-meetings.html?date=' + m.date) }; }),
-      slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber,
-        presenter: names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
+      slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, slot_type: s.slotType === 'discussion' ? 'discussion' : 'presentation',
+        presenter: s.slotType === 'discussion' ? 'BOLD' : names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: s.slotType === 'discussion' ? false : !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
         topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
         url: url('group-meetings.html?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
   }
@@ -808,14 +809,14 @@ module.exports = function(ctx){
   ];
   const WRITE = [
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons, meetings and their presentation slot counts, skip an upcoming meeting, or remove an untouched new meeting. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page.',
-      inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page.',
+      inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
         topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),
         reason: str('Private recusal reason.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
-        date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of presentation slots, for save_meeting.' }, seasonId: str('Season id.'),
+        date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),
         rotationDescription: str('Season rotation description.'), publicationState: ACTIONS(['draft', 'published']) }) },
     { name:'create_open_problem', description:'Save a scientific problem. Select its definer from the lab roster. Projects and collaborators are optional. Ask about verifier reminders unless the problem builds a benchmark.',

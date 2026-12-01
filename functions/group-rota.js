@@ -85,7 +85,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const requirePresenter = a => { if (!a.registered || !a.eligible) error('permission-denied', 'An active eligible rota registration is required.'); };
   const requireAdmin = a => { if (!a.admin) error('permission-denied', 'Only a rota administrator can do this.'); };
   const pending = s => !!s.pendingActionId;
-  const untouchedSlot = v => v.origin === 'site' && v.revision === 0 && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !v.topic && !v.projectId && !v.slidesUrl && v.outcome === 'unconfirmed' && !pending(v);
+  const discussion = s => s.slotType === 'discussion';
+  const untouchedSlot = v => !discussion(v) && v.origin === 'site' && v.revision === 0 && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !v.topic && !v.projectId && !v.slidesUrl && v.outcome === 'unconfirmed' && !pending(v);
   const packageOf = s => ({ presenterSlackId: s.presenterSlackId || '', legacyMemberId: s.legacyMemberId || '', legacyName: s.legacyName || '', topic: s.topic || '', projectId: s.projectId || '', slidesUrl: s.slidesUrl || '' });
   function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note }; }
   async function details(request) {
@@ -101,6 +102,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data(); if (v.seriesId !== a.seriesId) error('not-found', 'Slot not found.');
+      if (discussion(v)) error('failed-precondition', 'Use the discussion editor for a BOLD slot.');
       if (v.presenterSlackId !== a.slackId && !a.admin) error('permission-denied', 'This is another presenter’s slot.');
       const correction = a.admin && v.presenterSlackId !== a.slackId;
       const auditNote = clean(data.auditNote);
@@ -117,7 +119,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data(), m = await tx.get(meetingRef(a.seriesId, v.meetingId));
       const peers = await tx.get(slots.where('meetingId', '==', v.meetingId));
-      if (v.seriesId !== a.seriesId || !m.exists || !upcoming(m.data(), a.series) || v.presenterSlackId || v.legacyMemberId || v.legacyName || pending(v)) error('failed-precondition', 'This slot is not open for claims.');
+      if (v.seriesId !== a.seriesId || discussion(v) || !m.exists || !upcoming(m.data(), a.series) || v.presenterSlackId || v.legacyMemberId || v.legacyName || pending(v)) error('failed-precondition', 'This slot is not open for claims.');
       if (peers.docs.some(d => d.data().presenterSlackId === a.slackId)) error('failed-precondition', 'You already present at this meeting.');
       tx.update(ref, { presenterSlackId: a.slackId, legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Open slot claimed') });
     });
@@ -149,7 +151,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (!left.exists || !right.exists) error('not-found', 'Slot not found.');
       const x = left.data(), y = right.data();
       const [mx, my] = await Promise.all([tx.get(meetingRef(a.seriesId, x.meetingId)), tx.get(meetingRef(a.seriesId, y.meetingId))]);
-      if (x.seriesId !== a.seriesId || y.seriesId !== a.seriesId || x.presenterSlackId !== a.slackId || !y.presenterSlackId || y.presenterSlackId !== target.data().presenterSlackId || y.presenterSlackId === a.slackId || !recipient.registered || pending(x) || pending(y) || !mx.exists || !my.exists || !upcoming(mx.data(), a.series) || !upcoming(my.data(), a.series)) error('failed-precondition', 'These slots cannot be swapped.');
+      if (x.seriesId !== a.seriesId || y.seriesId !== a.seriesId || discussion(x) || discussion(y) || x.presenterSlackId !== a.slackId || !y.presenterSlackId || y.presenterSlackId !== target.data().presenterSlackId || y.presenterSlackId === a.slackId || !recipient.registered || pending(x) || pending(y) || !mx.exists || !my.exists || !upcoming(mx.data(), a.series) || !upcoming(my.data(), a.series)) error('failed-precondition', 'These slots cannot be swapped.');
       const deadline = Math.min(expiresAt, Date.parse(mx.data().date + 'T00:00:00Z'), Date.parse(my.data().date + 'T00:00:00Z'));
       tx.create(swapRef, { slotId: first.id, otherSlotId: second.id, slotRevision: x.revision, otherRevision: y.revision, requesterSlackId: a.slackId, recipientSlackId: y.presenterSlackId, createdAt: now(), expiresAt: deadline, status: 'pending', notificationState: 'queued' });
       tx.update(first, { pendingActionId: swapRef.id }); tx.update(second, { pendingActionId: swapRef.id });
@@ -172,7 +174,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const x = left.data(), y = right.data();
       if (!x || !y) error('failed-precondition', 'A slot is missing.');
       const [mx, my] = await Promise.all([tx.get(meetingRef(series.id, x.meetingId)), tx.get(meetingRef(series.id, y.meetingId))]);
-      const valid = x.seriesId === series.id && y.seriesId === series.id && x.revision === s.slotRevision && y.revision === s.otherRevision && x.pendingActionId === id && y.pendingActionId === id && x.presenterSlackId === s.requesterSlackId && y.presenterSlackId === s.recipientSlackId && requester.registered && recipient.registered && mx.exists && my.exists && upcoming(mx.data(), series) && upcoming(my.data(), series) && now() < s.expiresAt;
+      const valid = x.seriesId === series.id && y.seriesId === series.id && !discussion(x) && !discussion(y) && x.revision === s.slotRevision && y.revision === s.otherRevision && x.pendingActionId === id && y.pendingActionId === id && x.presenterSlackId === s.requesterSlackId && y.presenterSlackId === s.recipientSlackId && requester.registered && recipient.registered && mx.exists && my.exists && upcoming(mx.data(), series) && upcoming(my.data(), series) && now() < s.expiresAt;
       result = valid ? decision : now() >= s.expiresAt ? 'expired' : 'invalidated';
       if (result === 'confirmed') {
         tx.update(lref, { ...packageOf(y), revision: x.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
@@ -193,7 +195,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data(), m = await tx.get(meetingRef(a.seriesId, v.meetingId));
-      if (v.seriesId !== a.seriesId || !m.exists || when(m.data(), a.series).status === 'skipped' || upcoming(m.data(), a.series) || v.revision !== d.revision) error('failed-precondition', 'This meeting has not finished or the slot changed.');
+      if (v.seriesId !== a.seriesId || discussion(v) || !m.exists || when(m.data(), a.series).status === 'skipped' || upcoming(m.data(), a.series) || v.revision !== d.revision) error('failed-precondition', 'This meeting has not finished or the slot changed.');
       tx.update(ref, { outcome: d.outcome, revision: v.revision + 1, ...stamp(a, 'Presentation outcome updated') });
     }); return { ok: true };
   }
@@ -206,7 +208,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const snap = await tx.get(ref);
       if (!snap.exists) error('not-found', 'Slot not found.');
       const s = snap.data(), [m, peers] = await Promise.all([tx.get(meetingRef(a.seriesId, s.meetingId)), tx.get(slots.where('meetingId', '==', s.meetingId))]);
-      if (s.seriesId !== a.seriesId || !m.exists || !upcoming(m.data(), a.series) || s.presenterSlackId || pending(s) || !target.registered || peers.docs.some(x => x.data().presenterSlackId === recipient)) error('failed-precondition', 'This vacancy cannot be offered to that presenter.');
+      if (s.seriesId !== a.seriesId || discussion(s) || !m.exists || !upcoming(m.data(), a.series) || s.presenterSlackId || pending(s) || !target.registered || peers.docs.some(x => x.data().presenterSlackId === recipient)) error('failed-precondition', 'This vacancy cannot be offered to that presenter.');
       tx.create(offerRef, { slotId: ref.id, expectedRevision: s.revision, recipientSlackId: recipient, offeredBy: a.email, createdAt: now(), expiresAt: Math.min(now() + 7 * 86400000, Date.parse(s.date + 'T00:00:00Z')), status: 'pending', notificationState: 'queued' });
       tx.update(ref, { pendingActionId: offerRef.id });
     });
@@ -225,7 +227,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const sRef = slotRef(o.slotId), sSnap = await tx.get(sRef);
       const s = sSnap.data(); if (!s) error('failed-precondition', 'Slot missing.');
       const [m, peers] = await Promise.all([tx.get(meetingRef(series.id, s.meetingId)), tx.get(slots.where('meetingId', '==', s.meetingId))]);
-      const valid = s.seriesId === series.id && s.revision === o.expectedRevision && s.pendingActionId === id && !s.presenterSlackId && m.exists && upcoming(m.data(), series) && target.registered && !peers.docs.some(x => x.data().presenterSlackId === bySlackId) && now() < o.expiresAt;
+      const valid = s.seriesId === series.id && !discussion(s) && s.revision === o.expectedRevision && s.pendingActionId === id && !s.presenterSlackId && m.exists && upcoming(m.data(), series) && target.registered && !peers.docs.some(x => x.data().presenterSlackId === bySlackId) && now() < o.expiresAt;
       status = decision === 'cancelled' ? 'cancelled' : valid ? decision : now() >= o.expiresAt ? 'expired' : 'invalidated';
       if (status === 'accepted') tx.update(sRef, { presenterSlackId: bySlackId, legacyMemberId: '', legacyName: '', revision: s.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Open slot accepted' });
       else if (s.pendingActionId === id) tx.update(sRef, { pendingActionId: '' });
@@ -296,6 +298,20 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     });
     return { ok: true };
   }
+  async function configureSlot(request) {
+    const a = await actor(request); requireAdmin(a);
+    const d = request.data || {}, ref = slotRef(d.slotId), type = clean(d.slotType), title = clean(d.topic);
+    if (!['presentation', 'discussion'].includes(type) || title.length > 140 || (type === 'discussion' && !title)) error('invalid-argument', 'Choose a slot type and give the discussion a title (up to 140 characters).');
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
+      const v = s.data(), m = await tx.get(meetingRef(a.seriesId, v.meetingId));
+      if (v.seriesId !== a.seriesId || !m.exists || !upcoming(m.data(), a.series) || pending(v) || v.revision !== d.revision) error('failed-precondition', 'This slot changed or its meeting is no longer upcoming.');
+      if (!discussion(v) && (v.presenterSlackId || v.legacyMemberId || v.legacyName || v.topic || v.projectId || v.slidesUrl)) error('failed-precondition', 'Only an empty, unassigned presentation slot can become a BOLD discussion.');
+      if (type === 'presentation' && !discussion(v)) error('failed-precondition', 'This is already a presentation slot.');
+      tx.update(ref, { slotType: type, topic: type === 'discussion' ? title : '', revision: v.revision + 1, ...stamp(a, type === 'discussion' ? 'BOLD discussion configured' : 'Presentation slot restored') });
+    });
+    return { ok: true };
+  }
   async function createSlot(request) {
     const a = await actor(request); requireAdmin(a); const d = request.data || {}, date = clean(d.date), number = Number(d.slotNumber);
     if (!iso(date) || !Number.isInteger(number) || number < 1 || number > 12) error('invalid-argument', 'Invalid meeting or slot number.');
@@ -313,7 +329,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data();
-      if (v.seriesId !== a.seriesId || !untouchedSlot(v)) error('failed-precondition', 'Only a newly created, untouched open slot can be removed.');
+      const m = discussion(v) ? await tx.get(meetingRef(a.seriesId, v.meetingId)) : null;
+      if (v.seriesId !== a.seriesId || !(untouchedSlot(v) || discussion(v) && v.origin === 'site' && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !pending(v) && m.exists && upcoming(m.data(), a.series))) error('failed-precondition', 'Only an untouched open slot or a new upcoming BOLD discussion can be removed.');
       tx.delete(ref);
     }); return { ok: true };
   }
@@ -414,7 +431,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return {
       meetings: visible,
       slots: slotDocs.docs.filter(doc => doc.data().seriesId === a.seriesId && dates.has(doc.data().meetingId)).map(doc => pick(doc.id, doc.data(),
-        ['meetingId', 'date', 'slotNumber', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', 'outcome', 'revision', 'pendingActionId', 'origin'])),
+        ['meetingId', 'date', 'slotNumber', 'slotType', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', 'outcome', 'revision', 'pendingActionId', 'origin'])),
       members: projectId ? [] : a.people.filter(p => siteRole(p.email, admins, pis) || internalCategory((byEmail.get(p.email) || {}).category))
         .map(p => ({ id: p.slackId, active: !bySlack.has(p.slackId) || bySlack.get(p.slackId).active !== false })),
       seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState']))
@@ -529,7 +546,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const date = target.toISOString().slice(0, 10), m = await meetingRef(series.id, date).get();
     if (!m.exists || when(m.data(), series).status !== 'scheduled') return;
     const rows = await slots.where('meetingId', '==', date).get();
-    const lines = rows.docs.map(d => d.data()).sort((a,b) => a.slotNumber - b.slotNumber).map(s => s.presenterSlackId
+    const lines = rows.docs.map(d => d.data()).sort((a,b) => a.slotNumber - b.slotNumber).map(s => discussion(s) ? 'BOLD discussion — ' + (s.topic || 'Discussion')
+      : s.presenterSlackId
       ? '<@' + s.presenterSlackId + '> — ' + (s.topic || 'Topic to come') + (s.slidesUrl ? '' : ' · please add slides: ' + link(s))
       : 'Open presentation slot: ' + link(s));
     const ref = notifications.doc('reminder-' + date + '-' + config.reminderChannelId);
@@ -550,7 +568,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     groupRotaRetrySwap: onCall({ secrets: [botToken] }, retrySwap),
     groupRotaCancelSwap: onCall(cancelSwap), groupRotaOutcome: onCall(outcome),
     groupRotaOfferShort: onCall({ secrets: [botToken] }, offerSlot), groupRotaCancelOffer: onCall(cancelOffer),
-    groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason),
+    groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason), groupRotaConfigureSlot: onCall(configureSlot),
     groupRotaCreateSlot: onCall(createSlot), groupRotaDeleteSlot: onCall(deleteSlot), groupRotaDeleteMeeting: onCall(deleteMeeting),
     groupRotaReminder: onSchedule({ schedule: '0 14 * * 1', timeZone: 'Europe/London', secrets: [botToken] }, async () => remind(botToken.value())),
     groupRotaExpireSwaps: onSchedule({ schedule: 'every 30 minutes', timeZone: 'Europe/London' }, async () => {

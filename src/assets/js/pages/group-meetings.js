@@ -72,6 +72,7 @@
   function ownSlots(){ return slots.filter(function(s){ return mine(s) && !s.pendingActionId && future(meetings.filter(function(m){ return m.date === s.meetingId; })[0]); }); }
   function disabled(ok, reason){ return ok ? '' : ' disabled title="' + esc(reason) + '"'; }
   function slotLabel(s){ return 'Slot ' + s.slotNumber; }
+  function isDiscussion(s){ return s.slotType === 'discussion'; }
   function actionsHtml(id, label, controls){
     return '<div class="rota-actions"><button type="button" class="rota-actions-trigger" aria-label="' + esc(label) + '" aria-expanded="false" aria-controls="' + esc(id) + '" title="' + esc(label) + '">&#8943;</button><div class="rota-actions-menu" id="' + esc(id) + '">' + controls + '</div></div>';
   }
@@ -83,7 +84,18 @@
     var hint = ready ? 'Decline slot' : 'Decline slot · ' + reason;
     return '<span class="rota-swap-hint" data-rota-hint="' + esc(hint) + '"' + (ready ? '' : ' tabindex="0" aria-label="' + esc(hint) + '"') + '><button type="button" class="rota-swap-trigger" data-action="recuse" data-id="' + esc(s.id) + '" aria-label="Decline slot"' + (ready ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>';
   }
+  function discussionHtml(s){
+    var m = meetings.filter(function(x){ return x.date === s.meetingId; })[0];
+    var admin = access && access.admin;
+    var controls = admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m), 'Only upcoming discussions can be changed') + '>Edit discussion</button>' +
+      '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && s.origin === 'site', 'Only a new, upcoming discussion can be removed') + '>Remove slot</button>' : '';
+    return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3></div>' +
+      '<div class="rota-slot-content"><span class="rota-avatar rota-avatar--bold" aria-hidden="true"><img src="assets/img/bold-discussion.png" alt=""></span><div class="rota-slot-details">' +
+      '<div class="rota-person-row"><p class="rota-person">BOLD</p>' + (controls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), controls) : '') + '</div>' +
+      '<p class="rota-topic">' + esc(s.topic || 'Group discussion') + '</p></div></div></article>';
+  }
   function slotHtml(s){
+    if (isDiscussion(s)) return discussionHtml(s);
     var assigned = !!s.presenterSlackId || !!s.legacyMemberId || !!s.legacyName;
     var project = s.projectId ? projects.filter(function(p){ return p.id === s.projectId; })[0] : null;
     var m = meetings.filter(function(x){ return x.date === s.meetingId; })[0];
@@ -110,7 +122,8 @@
       (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
       (!own && !future(m) && admin ? '<button type="button" class="btn-text" data-action="outcome" data-id="' + esc(s.id) + '">Set outcome</button>' : '') +
-      (s.origin === 'site' && s.revision === 0 && !assigned && admin ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '">Remove slot</button>' : '');
+      (s.origin === 'site' && s.revision === 0 && !assigned && admin ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '">Remove slot</button>' : '') +
+      (!assigned && admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && !s.pendingActionId && !s.topic && !s.projectId && !s.slidesUrl, 'Only an empty upcoming slot can become a BOLD discussion') + '>Set as BOLD discussion</button>' : '');
     var slotActions = (own ? declineHtml(s, can, why) : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3>' + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
@@ -192,7 +205,7 @@
         return archive ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
       });
     var filtered = ordered.filter(function(m){
-      return !search || slots.some(function(s){ return s.meetingId === m.date && (name(s.presenterSlackId, s.legacyName) + ' ' + s.topic).toLowerCase().includes(search); });
+      return !search || slots.some(function(s){ return s.meetingId === m.date && ((isDiscussion(s) ? 'BOLD' : name(s.presenterSlackId, s.legacyName)) + ' ' + s.topic).toLowerCase().includes(search); });
     });
     if (pendingJump && !search) {
       var linkedIndex = filtered.findIndex(function(m){ return m.date === selectedDate; });
@@ -247,6 +260,10 @@
     return '<option value="">No project</option>' + mine.map(function(p){ return '<option value="' + esc(p.id) + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title || p.id) + '</option>'; }).join('');
   }
   function openAction(action, s, focusField){
+    if (action === 'configureSlot') {
+      showPanel('<h2>Configure ' + esc(slotLabel(s)) + '</h2><form id="rotaForm" data-submit="ConfigureSlot" data-id="' + esc(s.id) + '"><label>Slot type <select name="slotType"><option value="presentation"' + (isDiscussion(s) ? '' : ' selected') + '>Presenter</option><option value="discussion"' + (isDiscussion(s) ? ' selected' : '') + '>BOLD group discussion</option></select></label><label>Discussion title <input name="topic" maxlength="140" value="' + esc(s.topic || '') + '" placeholder="e.g. Outer Loop"></label><p class="event-form-hint">BOLD discussions have no assigned presenter and cannot be claimed or swapped. Choosing Presenter again clears the discussion title.</p><button type="submit">Save slot</button></form>');
+      return;
+    }
     if (action === 'edit') {
       showPanel('<h2>Edit talk</h2><form id="rotaForm" data-submit="Edit" data-id="' + esc(s.id) + '"><label>Title <input name="topic" maxlength="140" value="' + esc(s.topic || '') + '"></label><label>Project <select name="projectId">' + projectOptions(s.projectId) + '</select></label><label>Slides URL <input name="slidesUrl" type="url" value="' + esc(s.slidesUrl || '') + '" placeholder="https://…"></label>' + (access.admin && !mine(s) ? '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
       if (['topic', 'projectId', 'slidesUrl'].includes(focusField)) document.getElementById('rotaForm').elements[focusField].focus({ preventScroll: true });
@@ -357,7 +374,7 @@
     if (action === 'meeting') {
       var m = button.dataset.date ? meetings.filter(function(x){ return x.date === button.dataset.date; })[0] || {} : {};
       var count = slots.filter(function(x){ return x.meetingId === m.date; }).length || 3;
-      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Presentation slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched slots.</p><label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
+      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Meeting slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched presentation slots.</p><label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
     }
     if (s) openAction(action, s, button.dataset.focus);
   });

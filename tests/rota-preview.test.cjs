@@ -122,6 +122,31 @@ test('organisers can remove only newly added meetings with untouched slots', asy
   assert.equal(snapshot.slots.some(slot => slot.meetingId === other), false);
 });
 
+test('BOLD discussion slots keep their title locally and cannot be claimed', async () => {
+  const storage = new Map();
+  const date = '2026-12-14';
+  const preview = boot(storage, '?view=organisers');
+  await preview.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 3 });
+  const id = date + '-slot-2';
+  await assert.rejects(boot(storage).call('groupRotaConfigureSlot')({ slotId: id, revision: 0, slotType: 'discussion', topic: 'Outer Loop' }));
+  await assert.rejects(preview.call('groupRotaConfigureSlot')({ slotId: id, revision: 0, slotType: 'discussion', topic: '' }));
+  await preview.call('groupRotaConfigureSlot')({ slotId: id, revision: 0, slotType: 'discussion', topic: 'Outer Loop' });
+  const reloaded = boot(storage, '?view=organisers');
+  assert.equal(reloaded.slot(id).slotType, 'discussion');
+  assert.equal(reloaded.slot(id).topic, 'Outer Loop');
+  await assert.rejects(reloaded.call('groupRotaClaim')({ slotId: id }));
+  await reloaded.call('groupRotaSaveMeeting')({ date, seasonId: 's1', slotCount: 2 });
+  assert.equal(reloaded.slot(id).slotType, 'discussion');
+  await reloaded.call('groupRotaConfigureSlot')({ slotId: id, revision: 1, slotType: 'presentation' });
+  assert.equal(reloaded.slot(id).topic, '');
+  await reloaded.call('groupRotaClaim')({ slotId: id });
+  const other = date + '-slot-1';
+  await assert.rejects(reloaded.call('groupRotaConfigureSlot')({ slotId: id, revision: 3, slotType: 'discussion', topic: 'One Of' }));
+  await reloaded.call('groupRotaConfigureSlot')({ slotId: other, revision: 0, slotType: 'discussion', topic: 'One Of' });
+  await reloaded.call('groupRotaDeleteSlot')({ slotId: other });
+  assert.equal((await boot(storage, '?view=organisers').snapshot()).slots.some(slot => slot.id === other), false);
+});
+
 test('claim and talk edits stay local and survive a preview reload', async () => {
   const storage = new Map();
   const preview = boot(storage);

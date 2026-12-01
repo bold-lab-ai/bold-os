@@ -122,7 +122,7 @@ test('the meeting editor offers a presentation slot count', async () => {
   } : null } });
   assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="3"/);
   assert.doesNotMatch(p.panel.innerHTML, /name="format"/);
-  assert.match(p.panel.innerHTML, /Reducing the count removes only unclaimed, untouched slots/);
+  assert.match(p.panel.innerHTML, /Reducing the count removes only unclaimed, untouched presentation slots/);
 });
 
 test('an organiser can edit the slot count from a meeting without changing its date', async () => {
@@ -189,6 +189,20 @@ test('generic presentation slots can be claimed and swapped without format label
   assert.match(p.body.innerHTML, /data-action="claim" data-id="open">Claim slot/);
   assert.match(p.body.innerHTML, /data-action="swap" data-id="theirs"[^>]*aria-label="Request swap"/);
   assert.doesNotMatch(p.body.innerHTML, /Slot [123] · (Short|Long)/);
+});
+
+test('a BOLD discussion uses the regular slot layout and logo without presenter actions', async () => {
+  const date = '2099-02-02';
+  const slot = { id: 'discussion', meetingId: date, slotNumber: 2, slotType: 'discussion', topic: 'Outer Loop', origin: 'site', revision: 1 };
+  const snapshot = { meetings: [{ date, startTime: '11:00', status: 'scheduled' }], slots: [slot], members: [], seasons: [] };
+  const viewer = await page(false, false, { snapshot });
+  assert.match(viewer.body.innerHTML, /class="rota-slot" id="slot-2099-02-02-2"/);
+  assert.match(viewer.body.innerHTML, /assets\/img\/bold-discussion\.png/);
+  assert.match(viewer.body.innerHTML, /<p class="rota-person">BOLD<\/p>/);
+  assert.match(viewer.body.innerHTML, /<p class="rota-topic">Outer Loop<\/p>/);
+  assert.doesNotMatch(viewer.body.innerHTML, /data-action="claim"|data-action="swap"|person\.html/);
+  const organiser = await page(false, true, { snapshot });
+  assert.match(organiser.body.innerHTML, /data-action="configureSlot" data-id="discussion"[^>]*>Edit discussion</);
 });
 
 test('an existing archive link opens the Archive tab', async () => {
