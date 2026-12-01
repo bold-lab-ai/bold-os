@@ -36,7 +36,7 @@ window.BoldProjectInvite = (function(){
           (msg && !open ? '<span class="detail-hint">' + esc(msg) + '</span>' : '')) +
       (can && asks.length ? '<ul class="pj-inv-list">' + asks.map(function(i){
         return '<li>' + esc(i.name || i.email) + ' asks to join <span class="detail-muted">· ' + when(i.at) + '</span>' +
-          ' <button type="button" class="btn-text pj-inv-ask-yes" data-invite="' + esc(i.id) + '" data-name="' + esc(i.name || i.email) + '"' + (busy ? ' disabled' : '') + '>Accept</button>' +
+          ' <button type="button" class="btn-text pj-inv-ask-yes" data-needs-commitment="' + (!i.commitment) + '" data-invite="' + esc(i.id) + '" data-name="' + esc(i.name || i.email) + '"' + (busy ? ' disabled' : '') + '>Accept</button>' +
           ' <button type="button" class="btn-text danger pj-inv-withdraw" data-invite="' + esc(i.id) + '"' + (busy ? ' disabled' : '') + '>Decline</button></li>';
       }).join('') + '</ul>' : '') +
       (can && pending.length ? '<ul class="pj-inv-list">' + pending.map(function(i){
@@ -76,11 +76,11 @@ window.BoldProjectInvite = (function(){
       else if (b.classList.contains('pj-inv-send')) send();
       else if (b.classList.contains('pj-inv-ask-yes')) {
         var who = b.getAttribute('data-name');
-        BOLD.confirmAction({ title: 'Accept ' + who + ' on the project?', go: 'Accept', effects: ['Make them one of its people: they see it in full, and join its Slack channel, meeting, slides and notes', 'Send them a Slack message saying so'] }).then(function(ok){
+        BOLD.confirmAction({ title: 'Accept ' + who + ' on the project?', go: 'Accept', effects: b.dataset.needsCommitment === 'true' ? ['Send them a Slack message to enter their role and hours before joining'] : ['Make them one of its people: they see it in full, and join its Slack channel, meeting, slides and notes', 'Send them a Slack message saying so'] }).then(function(ok){
           if (!ok) return;
           busy = true; msg = ''; redraw();
           call({ action: 'admit', invite: b.getAttribute('data-invite') })
-            .then(function(){ msg = who + ' is on the project.'; invites = null; if (o.onAdmitted) o.onAdmitted(); })
+            .then(function(r){ msg = r.data.status === 'open' ? who + ' can now finish joining.' : who + ' is on the project.'; invites = null; if (o.onAdmitted) o.onAdmitted(); })
             .catch(function(err){ msg = (err && err.message) || 'Couldn’t accept them — try again.'; })
             .then(function(){ busy = false; redraw(); });
         });
@@ -109,13 +109,23 @@ window.BoldProjectInvite = (function(){
         box.hidden = false;
       };
       draw('');
-      box.onclick = function(e){
+      box.onclick = async function(e){
         var b = e.target.closest('button');
         if (!b || b.disabled) return;
         var join = b.classList.contains('pj-inv-join');
         if (!join && !b.classList.contains('pj-inv-decline')) return;
+        var answer = {action: join ? 'accept' : 'decline', invite: iid};
+        if (join) {
+          answer.commitment = await BoldCommitmentForm.prompt(inv.title);
+          if (!answer.commitment) return;
+          var ok = await BOLD.confirmAlways({title: 'Join “' + inv.title + '”?', go: 'Join', effects: [
+            'Join its Slack channel and meeting, if it has them, and get access to its project documents',
+            'Tell ' + inv.byName + ' that you joined'
+          ]});
+          if (!ok) return;
+        }
         Array.prototype.forEach.call(box.querySelectorAll('button'), function(x){ x.disabled = true; });
-        call({ action: join ? 'accept' : 'decline', invite: iid }).then(function(){
+        call(answer).then(function(){
           inv.status = join ? 'accepted' : 'declined'; draw('');
           if (join && o.onJoined) o.onJoined();
         }).catch(function(err){ draw((err && err.message) || 'That didn’t work — try again.'); });

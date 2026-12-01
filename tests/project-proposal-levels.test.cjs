@@ -34,7 +34,7 @@ const world = () => fakeDb({
   'projects/moon': {title: 'M', level: 'moonshot', parents: ['north']},
   'projects/stone': {title: 'S'}
 });
-const propose = (db, c, id = 'card-x') => createProposal({db, error, fingerprint}, {project_id: id, card: c}, ME, 'Me');
+const propose = (db, c, id = 'card-x') => createProposal({db, error, fingerprint}, {project_id: id, card: c, commitment: {roles: ['Supervisor'], hoursPerWeek: 1}}, ME, 'Me');
 
 test('a stepping stone explores its open problem, with its verifier plan and moonshots', async () => {
   const db = world();

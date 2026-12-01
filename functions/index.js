@@ -4829,7 +4829,7 @@ async function syncWorkspace(id, changes){
     const everyone = [];
     cards.forEach(function(c){ projectMembers(c.data, []).forEach(function(e){ if (everyone.indexOf(e) < 0) everyone.push(e); }); });
     patch.members = projectMembers({ authorEmails: everyone }, ws.joined);
-    patch.joined = ws.joined || [];
+    // Membership actions own joined. A sync must not write an older copy over a concurrent join.
     if (!ws.createdAt) patch.createdAt = Date.now();
     // Kept even if Google or GitHub fails below, so trying again picks them up.
     if (meeting !== undefined) patch.meeting = meeting;
@@ -5030,8 +5030,9 @@ async function syncWorkspace(id, changes){
     await wsRef.set({ error: err instanceof HttpsError ? err.message : 'Couldn\u2019t set up the project.', syncing: FieldValue.delete(), again: FieldValue.delete(), updatedAt: Date.now() }, { merge: true });
     return (await wsRef.get()).data();
   }
-  if ((await wsRef.get()).data().again) return syncWorkspace(id);
-  return (await wsRef.get()).data();
+  const latest = (await wsRef.get()).data();
+  if (latest.again || JSON.stringify(latest.joined || []) !== JSON.stringify(ws.joined || [])) return syncWorkspace(id);
+  return latest;
 }
 
 // A new project is set up at once (a card submitted to another venue from its
@@ -5048,7 +5049,11 @@ function onProjectCard(document){
     const wsRef = db.collection('projectWorkspaces').doc(pid);
     if (!after){
       const snap = await wsRef.get();
-      if (!snap.exists) return;
+      if (!snap.exists) {
+        // A pending proposal can already have a commitment before it has a workspace.
+        if (!(await projectCards(pid)).length) await db.recursiveDelete(wsRef.collection('commitments'));
+        return;
+      }
       if ((await projectCards(pid)).length) { await syncWorkspace(pid); return; }
       const ws = snap.data();
       if (ws.eventId){
@@ -5502,6 +5507,20 @@ exports.markdownImage = onCall(
   }
 );
 
+const commitmentModel = require('./project-commitment');
+function requiredCommitment(value){
+  return commitmentModel.required(value, (code, message) => new HttpsError(code, message));
+}
+// Save membership and the person's own answer together, also on retries.
+async function writeProjectMembership(wsRef, email, patch, commitment){
+  const batch = db.batch();
+  batch.set(wsRef, patch, {merge: true});
+  const own = wsRef.collection('commitments').doc(email);
+  if (commitment) batch.set(own, commitment);
+  else batch.delete(own);
+  await batch.commit();
+}
+
 exports.projectWorkspace = onCall(
   { secrets: [GOOGLE_OAUTH, SLACK_BOT_TOKEN, GITHUB_APP], timeoutSeconds: 540 },
   async (request) => {
@@ -5555,11 +5574,24 @@ exports.projectWorkspace = onCall(
     if (!cardSnap.exists) throw new HttpsError('not-found', 'That project isn’t there any more.');
     const card = cardSnap.data();
     // Proposed (#226): nothing is set up, joined or changed until a PI or admin approves it (projectProposal).
-    if (proposalPending(card)) throw new HttpsError('failed-precondition', card.proposal.status === 'declined' ? 'It was declined: change it and send it again first.' : 'It\u2019s waiting for a PI or admin to approve it.');
+    if (data.action !== 'setCommitment' && proposalPending(card)) throw new HttpsError('failed-precondition', card.proposal.status === 'declined' ? 'It was declined: change it and send it again first.' : 'It\u2019s waiting for a PI or admin to approve it.');
     const pid = projectIdOf(card, id);
     const wsRef = db.collection('projectWorkspaces').doc(pid);
     // Edit without View: joining, and then everything its people do.
     if (data.action !== 'join') await requireSeesProject(email, pid);
+
+    if (data.action === 'setCommitment') {
+      const value = requiredCommitment(data.commitment);
+      await db.runTransaction(async tx => {
+        const [workspace, project] = await Promise.all([tx.get(wsRef), tx.get(cardSnap.ref)]);
+        if (!project.exists || projectIdOf(project.data(), id) !== pid)
+          throw new HttpsError('not-found', 'Reload the project and try again.');
+        const members = workspace.data()?.members || projectMembers(project.data(), []);
+        if (!members.includes(email)) throw new HttpsError('permission-denied', 'Only project members can set their own commitment.');
+        tx.set(wsRef.collection('commitments').doc(email), value);
+      });
+      return {ok: true};
+    }
 
     if (data.action === 'setUp' || data.action === 'meeting' || data.action === 'repo'){
       if (!(await canEditCard(email, card))) throw new HttpsError('permission-denied', 'Only the project’s submitter, authors, PIs and admins can do this.');
@@ -5660,9 +5692,10 @@ exports.projectWorkspace = onCall(
         throw new HttpsError('failed-precondition', 'Its submitter and authors stay on the project — remove yourself from the authors first.');
       }
       const noSlack = joining && data.slack === false && !!card.slackChannel;
-      await wsRef.set({ joined: joining
+      const commitment = joining ? requiredCommitment(data.commitment) : null;
+      await writeProjectMembership(wsRef, email, { joined: joining
         ? FieldValue.arrayUnion(email)
-        : FieldValue.arrayRemove(email), slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }, { merge: true });
+        : FieldValue.arrayRemove(email), slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }, commitment);
       const out = workspaceView(await syncWorkspace(pid));
       // data.slack === false: not invited to the channel (they chose so).
       if (joining && card.slackChannel && data.slack !== false){
@@ -7741,7 +7774,13 @@ exports.requestToJoin = onCall(
     const recent = await db.collection('joinRequests').where('at', '>', Date.now() - 3600000).count().get();
     if (recent.data().count >= 30) throw new HttpsError('resource-exhausted', 'Too many requests right now: try again in an hour.');
     // Asked through an invitation to a project (projectInvite): they're put on it once approved.
-    if (validSlug(String(d.invite || ''))) r.projectInvite = String(d.invite);
+    if (d.invite) {
+      if (!validSlug(String(d.invite))) throw new HttpsError('invalid-argument', 'Invalid project invitation.');
+      const inv = (await db.collection('projectInvites').doc(String(d.invite)).get()).data();
+      if (!inv || inv.status !== 'open' || inv.email !== r.email) throw new HttpsError('failed-precondition', 'Use the open project invitation for this email address.');
+      r.projectInvite = String(d.invite);
+      r.projectCommitment = requiredCommitment(d.commitment);
+    }
     await db.collection('joinRequests').add(Object.assign(r, { status: 'open', at: Date.now() }));
     return { ok: true };
   }
@@ -7772,8 +7811,9 @@ function inviteRefusal(inv, action, who){
 function inviteUrl(inv, id){ return projectPageUrl(inv.cardId, inv.board) + '&invite=' + encodeURIComponent(id); }
 // Joins email to the project pid (its workspace's `joined`) and, if it has a channel and they're
 // on Slack, invites them to it. → { slack } (or {}).
-async function joinProjectAs(email, pid, card, slackToo){
-  await db.collection('projectWorkspaces').doc(pid).set({ joined: FieldValue.arrayUnion(email) }, { merge: true });
+async function joinProjectAs(email, pid, card, slackToo, commitment){
+  await writeProjectMembership(db.collection('projectWorkspaces').doc(pid), email,
+    { joined: FieldValue.arrayUnion(email) }, requiredCommitment(commitment));
   await syncWorkspace(pid);
   if (!slackToo || !card || !card.slackChannel) return {};
   try { return { slack: await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, normalizeProjectChannel(card.slackChannel).name) }; }
@@ -7824,7 +7864,7 @@ exports.projectInvite = onCall(
       const dup = await col.where('pid', '==', pid).where('email', '==', email).get();
       if (dup.docs.some((x) => x.data().status === 'asked' || x.data().status === 'open')) throw new HttpsError('already-exists', 'You’ve already asked, or been invited.');
       const lead = String((card.submittedBy || {}).email || '').toLowerCase();
-      const ref = await col.add({ pid, cardId: id, board: board || null, title: String(card.title || 'a project'), email, name, by: email, byName: name, status: 'asked', at: Date.now() });
+      const ref = await col.add({ pid, cardId: id, board: board || null, title: String(card.title || 'a project'), email, name, by: email, byName: name, commitment: requiredCommitment(d.commitment), status: 'asked', at: Date.now() });
       if (lead) await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [lead], headline: '📌 ' + slackText(name) + ' asks to join ' + linkedTitle(String(card.title || 'your project'), projectPageUrl(id, board)) + ': accept or decline, under People on its page.' });
       return { id: ref.id, status: 'asked' };
     }
@@ -7877,7 +7917,13 @@ exports.projectInvite = onCall(
       if (!inv || inv.status !== 'asked') throw new HttpsError('failed-precondition', inv ? 'It’s already been ' + inv.status + '.' : 'That request isn’t there.');
       const snap = await readProjectCard(inv.cardId, inv.board);
       if (!snap.exists || !(await canEditCard(email, snap.data()))) throw new HttpsError('permission-denied', 'Only the project’s owner, authors, PIs and admins accept a request to join it.');
-      const out = await joinProjectAs(inv.email, inv.pid, snap.data(), true);
+      // Older requests predate commitments. Let the requester finish their own answer.
+      if (!inv.commitment) {
+        await ref.update({status: 'open', by: email, byName: name, askedAt: inv.at});
+        await sendEvent(SLACK_BOT_TOKEN.value(), {key: 'project-invites', emails: [inv.email], headline: '📌 ' + slackText(name) + ' approved your request. Choose your role and hours to join ' + linkedTitle(inv.title, inviteUrl(inv, iid)) + '.'});
+        return {status: 'open'};
+      }
+      const out = await joinProjectAs(inv.email, inv.pid, snap.data(), true, inv.commitment);
       await ref.update({ status: 'accepted', decidedAt: Date.now(), decidedBy: email });
       await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [inv.email], headline: '📌 ' + slackText(name) + ' accepted your request to join ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ': you’re on it.' });
       return Object.assign({ status: 'accepted' }, out);
@@ -7891,7 +7937,7 @@ exports.projectInvite = onCall(
     if (why) throw new HttpsError('failed-precondition', why);
     if (d.action === 'accept') {
       const snap = await readProjectCard(inv.cardId, inv.board);
-      const out = await joinProjectAs(email, inv.pid, snap.exists ? snap.data() : null, true);
+      const out = await joinProjectAs(email, inv.pid, snap.exists ? snap.data() : null, true, d.commitment);
       await ref.update({ status: 'accepted', decidedAt: Date.now() });
       await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [inv.by], headline: '📌 ' + slackText(name) + ' joined ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ', as you invited them.' });
       return Object.assign({ status: 'accepted' }, out);
@@ -8093,14 +8139,17 @@ exports.decideJoinRequest = onCall(
       for (const x of g.docs) await x.ref.update({ status: 'withdrawn', decidedAt: Date.now(), why: 'joining declined' });
       return { status: r.status };
     }
-    // Invited to a project (projectInvite): on it now, as they asked to join through it.
-    const invs = await db.collection('projectInvites').where('email', '==', String(r.email || '').toLowerCase()).where('status', '==', 'open').get();
-    const extra = r.projectInvite && !invs.docs.some((x) => x.id === r.projectInvite) ? [await db.collection('projectInvites').doc(r.projectInvite).get()] : [];
-    for (const x of invs.docs.concat(extra.filter((y) => y.exists && y.data().status === 'open'))) {
-      try {
-        await joinProjectAs(String(r.email).toLowerCase(), x.data().pid, null, false);
-        await x.ref.update({ status: 'accepted', decidedAt: Date.now(), via: 'join' });
-      } catch (err){ logger.error('decideJoinRequest: joining the invited project failed', { invite: x.id, error: String(err) }); }
+    // Each project needs its own answer. Other invitations can still be accepted on Projects.
+    if (r.projectInvite && r.projectCommitment) {
+      const invite = db.collection('projectInvites').doc(r.projectInvite);
+      const inv = (await invite.get()).data();
+      const email = String(r.email).toLowerCase();
+      if (inv && inv.status === 'open' && inv.email === email) {
+        try {
+          await joinProjectAs(email, inv.pid, null, false, r.projectCommitment);
+          await invite.update({status: 'accepted', decidedAt: Date.now(), via: 'join'});
+        } catch (err){ logger.error('decideJoinRequest: joining the invited project failed', {invite: invite.id, error: String(err)}); }
+      }
     }
     return { status: r.status, welcome: await sendWelcome(d.id) };
   }

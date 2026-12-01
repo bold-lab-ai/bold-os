@@ -4,6 +4,7 @@
 
   var el = function(id){ return document.getElementById(id); };
   var form = el('projectForm'), errorBox = el('projectError'), submitBtn = el('submitBtn');
+  el('pfCommitment').innerHTML = BoldCommitmentForm.fields();
   var me, lastProposal;
   function registry(data){
     return firebase.app().functions('europe-west2').httpsCallable('benchmarkRegistry')(data).then(function(r){return r.data;});
@@ -137,6 +138,8 @@
     var problem = project ? el('pfProblem').value : '';
     if (project && (el('pfProblem').disabled || !problem)) { el('pfProblem').focus(); return showError('Choose an open problem for this project.'); }
     if (!title) return showError('Give the project a title.');
+    var commitment = BoldCommitmentForm.read(form);
+    if (commitment.error) return showError(commitment.error);
     if (!abstractText) return showError('Add an abstract or pitch.');
     if (level !== 'northstar' && !picker) return showError('Wait for what it can be part of to load.');
     // A stepping stone explores its open problem (#41) and is part of moonshots; a moonshot of northstars (#248).
@@ -189,14 +192,14 @@
       if (noMeeting) skip.meeting = true;
       if (!repo) skip.repo = true;
       if (!project) skip.docs = true;
-      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links);
+      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, commitment.value);
     });
   });
 
-  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links){
+  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, commitment){
     submitBtn.disabled = true;
     var keywords = keywordField.get();
-    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links]);
+    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, commitment]);
     // Its channel is made (or linked) once it's approved (projectProposal), under this name.
     Promise.resolve(null).then(function(){
       // A project is a card (card-model.js) \u2014 the same one "+ Register paper" makes.
@@ -221,7 +224,7 @@
       var id = card.id; delete card.id;
       // Keep the same request after a lost reply. A change to the form starts a new proposal.
       if (!lastProposal || lastProposal.key !== key) lastProposal = {key:key,id:id,card:card};
-      return registry({action:'create_project_proposal', project_id:lastProposal.id, card:lastProposal.card}).then(function(result){ return result.project_id; });
+      return registry({action:'create_project_proposal', project_id:lastProposal.id, card:lastProposal.card, commitment:commitment}).then(function(result){ return result.project_id; });
     }).then(function(id){
       // Drop the projects page's cached list so the new project shows at once.
       try { localStorage.removeItem('boldProjects:getAllProjects:' + me.email.toLowerCase()); } catch (err){}
