@@ -1324,10 +1324,11 @@ async function addCardFromSlack(token, payload){
   if (!sent.ok) await dmBySlackId(token, payload.user.id, text, '', { raw: true });
 }
 
-// ---------- /meeting (#325, 2026-11-11): a one-off meeting with everyone in the channel ----------
-// Typed in a channel BOLD OS is in, it opens a form (title, when, how long, a description, a link) naming
-// everyone it invites: the channel's members with a BOLD.OS address. Sending it is the go-ahead; closing
-// it sends nothing. oneOffMeetings/{id} (server only) then has onOneOffMeeting make the event from the
+// ---------- /meeting (#325, 2026-11-11): a meeting with everyone in the channel ----------
+// Typed in a channel BOLD OS is in, it opens a form (title, when, how long, how often, a description, a link)
+// naming everyone it invites: the channel's members with a BOLD.OS address. Sending it is the go-ahead; closing
+// it sends nothing. The Calendar's + Add meeting and the agents' `meetings` tool do the same from BOLD.OS
+// (exports.meeting, below: one of your channels, the same check and queue). oneOffMeetings/{id} (server only) then has onOneOffMeeting make the event from the
 // lab's Google account (functions/slack-meeting.js), Google emailing the invitations, and tell whoever
 // sent it, to them alone. For anyone signed in to BOLD.OS once.
 const slackMeeting = require('./slack-meeting');
@@ -1389,11 +1390,69 @@ async function handleMeetingSubmit(token, payload){
   const email = await emailForSlackId(slackId);
   if (!email) return { response_action: 'errors', errors: { title: 'Sign in to BOLD.OS once first, so it knows who you are.' } };
   const meta = JSON.parse(payload.view.private_metadata || '{}');
-  const person = (await db.collection('people').doc(String(slackId)).get()).data() || {};
-  await db.collection('oneOffMeetings').add(Object.assign({}, m, {
-    by: { email, name: person.name || email.split('@')[0], slackId }, channel: String(meta.channel || ''), channelName: String(meta.name || ''), at: Date.now() }));
+  await queueMeeting(m, { email, slackId }, String(meta.channel || ''), String(meta.name || ''), 'slack');
   return null;
 }
+// One meeting, checked (slackMeeting.checkMeeting), for onOneOffMeeting: from Slack's form or BOLD.OS's (`from`).
+async function queueMeeting(m, by, channel, channelName, from){
+  const person = (await db.collection('people').doc(String(by.slackId)).get()).data() || {};
+  return db.collection('oneOffMeetings').add(Object.assign({}, m, {
+    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }));
+}
+async function slackGet(token, method, params){
+  const r = await fetch('https://slack.com/api/' + method + '?' + new URLSearchParams(params), { headers: { Authorization: 'Bearer ' + token } });
+  return r.json().catch(() => ({ ok: false, error: 'bad_json' }));
+}
+// The caller's Slack channels BOLD OS can see (public ones, and the private ones it's in): [{ id, name, private }].
+async function myMeetingChannels(token, slackId){
+  const out = [];
+  let cursor = '';
+  do {
+    const r = await slackGet(token, 'users.conversations', Object.assign({ user: slackId, types: 'public_channel,private_channel', exclude_archived: 'true', limit: '200' }, cursor ? { cursor } : {}));
+    if (!r.ok) { logger.warn('Listing someone’s channels failed', { error: r.error }); throw new HttpsError('unavailable', 'Couldn’t read your Slack channels — try again.'); }
+    (r.channels || []).forEach((c) => { if (!c.is_ext_shared) out.push({ id: c.id, name: c.name, private: !!c.is_private }); });
+    cursor = (r.response_metadata && r.response_metadata.next_cursor) || '';
+  } while (cursor && out.length < 2000);
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+// One of the caller's channels (an id, or a name for agents) and whom a meeting there invites, as /meeting's form says.
+async function meetingChannel(token, slackId, channel){
+  let c = String(channel || '').trim().replace(/^#/, '');
+  if (!/^[CG][A-Z0-9]{8,}$/.test(c)) {
+    const found = (await myMeetingChannels(token, slackId)).filter((x) => x.name === c.toLowerCase())[0];
+    if (!found) throw new HttpsError('not-found', 'Choose one of your Slack channels.');
+    c = found.id;
+  }
+  const ids = await groupChannelMemberIds(token, c);
+  if (!ids) throw new HttpsError('failed-precondition', 'BOLD OS can’t see who’s in this channel: add it (/invite @BOLD OS), then try again.');
+  if (ids.indexOf(slackId) < 0) throw new HttpsError('permission-denied', 'You can only set up a meeting in a channel you’re in.');
+  const who = await meetingInvitees(token, c);
+  if (!who.emails.length) throw new HttpsError('failed-precondition', 'Nobody in this channel has a BOLD.OS account to invite.');
+  if (who.emails.length > slackMeeting.MAX_GUESTS) throw new HttpsError('failed-precondition', 'A meeting invites up to ' + slackMeeting.MAX_GUESTS + ' people, and this channel has ' + who.emails.length + '.');
+  const info = await slackGet(token, 'conversations.info', { channel: c });
+  return { id: c, name: (info.ok && info.channel && info.channel.name) || c, who };
+}
+// + Add meeting (Calendar) and the agents' `meetings` tool: /meeting from BOLD.OS. channels: yours;
+// invitees: whom one would invite; add: { channel, title, date, time (London), minutes, every, notes, link },
+// queued as /meeting's (onOneOffMeeting makes the event and Google emails the invitations: the page asks first).
+exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
+  const email = callerEmail(request), d = request.data || {};
+  await access.requireAccess(email, 'calendar', 'view');
+  const slackId = await slackIdForEmail(email);
+  if (!slackId) throw new HttpsError('failed-precondition', 'BOLD.OS doesn’t know your Slack account yet.');
+  const token = SLACK_BOT_TOKEN.value();
+  if (d.action === 'channels') return { channels: await myMeetingChannels(token, slackId) };
+  if (d.action !== 'invitees' && d.action !== 'add') throw new HttpsError('invalid-argument', 'Unknown action.');
+  const c = await meetingChannel(token, slackId, d.channel);
+  const names = c.who.names.slice().sort((a, b) => a.localeCompare(b));
+  if (d.action === 'invitees') return { channel: { id: c.id, name: c.name }, names, others: c.who.others };
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.date || '')), hm = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(d.time || ''));
+  const start = day && hm ? busy.wallToMs(+day[1], +day[2] - 1, +day[3], +hm[1], +hm[2], 0, slackMeeting.TZ) : NaN;
+  const m = slackMeeting.checkMeeting({ title: d.title, start, minutes: d.minutes, notes: d.notes, link: d.link, every: d.every }, Date.now());
+  if (m.errors) throw new HttpsError('invalid-argument', Object.values(m.errors).join(' '), { errors: m.errors });
+  const ref = await queueMeeting(m, { email, slackId }, c.id, c.name, 'calendar');
+  return { id: ref.id, invites: names.length, when: slackMeeting.whenText(m.start, m.minutes, m.every) };
+});
 
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
@@ -1944,7 +2003,7 @@ function newTags(before, after){
 // nobody here: bookkeeping and private collections, and guides and the
 // BOLDiquette (their comments and proposed changes tell, above). Pure.
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
-  'letterRequests', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
+  'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
   'conversations', 'conversationImports', 'cardImageImports', 'notifications'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
@@ -4071,7 +4130,8 @@ exports.joinProjectChannel = onCall(
 // ones, changes the meeting, and joins or leaves (projectWorkspace).
 //
 // GOOGLE_OAUTH: JSON { client_id, client_secret, refresh_token } for the lab's
-// Google account, with the scopes calendar.events, drive.file and gmail.send
+// Google account, with the scopes calendar.events, meetings.space.settings,
+// drive.file and gmail.send
 // (functions/tools/google-token.js makes it).
 const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 const { FieldValue } = require('firebase-admin/firestore');
@@ -4208,6 +4268,60 @@ async function googleFetch(method, url, body, contentType){
 }
 
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const MEET = 'https://meet.googleapis.com/v2/';
+
+// A Calendar-created Meet is a separate Meet "space". Calendar makes the link,
+// then the Meet API makes it Open: anyone with that link joins without knocking.
+// Calendar normally returns conferenceData.conferenceId; the URL is a fallback
+// while older events are brought into line.
+function meetCodeOf(ev){
+  const id = String(ev && ev.conferenceData && ev.conferenceData.conferenceId || '').trim().toLowerCase();
+  if (/^[a-z]+-[a-z]+-[a-z]+$/.test(id)) return id;
+  const m = String(ev && ev.hangoutLink || '').match(/^https:\/\/meet\.google\.com\/([a-z]+-[a-z]+-[a-z]+)(?:[/?#]|$)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+// Calendar can finish making conferenceData just after the event itself. Wait a
+// few seconds for its code, resolve the code to Meet's permanent space name, and
+// set that space to Open. → the latest Calendar event (which may now have its link).
+async function ensureMeetOpen(ev, eventId, options){
+  options = options || {};
+  const call = options.googleFetch || googleFetch;
+  const wait = options.wait || function(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); };
+  let now = ev;
+  for (let n = 0; n < 5 && !meetCodeOf(now); n++){
+    const status = now && now.conferenceData && now.conferenceData.createRequest && now.conferenceData.createRequest.status;
+    if (status && status.statusCode === 'failure') throw new Error('Google couldn\u2019t create the Meet link.');
+    await wait(250 * (n + 1));
+    now = await call('GET', CAL + '/' + encodeURIComponent(eventId));
+  }
+  const code = meetCodeOf(now);
+  if (!code) throw new Error('Google didn\u2019t finish creating the Meet link.');
+  const space = await call('GET', MEET + 'spaces/' + encodeURIComponent(code));
+  if (!space || !/^spaces\/[A-Za-z0-9_-]+$/.test(String(space.name || ''))) throw new Error('Google didn\u2019t return the Meet space.');
+  if (!space.config || space.config.accessType !== 'OPEN') {
+    await call('PATCH', MEET + space.name + '?updateMask=config.accessType', { config: { accessType: 'OPEN' } });
+  }
+  return now;
+}
+
+// In a sync: each Meet is made Open once (`opened`: the code made Open last time,
+// kept as meetOpenCode), and a failure never stops the sync (the Meet API not enabled
+// yet, the scope not granted, or a Meet a guest made, which the lab's account can't
+// change): it's logged and tried again next time. → { ev, code }: the latest event and
+// the code now Open ('' if none).
+async function openMeetOnce(ev, eventId, opened, where, options){
+  const code = meetCodeOf(ev);
+  if (code && code === opened) return { ev: ev, code: code };
+  try {
+    const now = await ensureMeetOpen(ev, eventId, options);
+    return { ev: now, code: meetCodeOf(now) };
+  } catch (err){
+    ((options && options.logger) || logger).warn('A Google Meet couldn\u2019t be made open', { where: where, eventId: eventId, error: String(err && err.message || err) });
+    return { ev: ev, code: '' };
+  }
+}
+
 // Google caps how many events and invitation emails the lab's (Gmail) account sends; past it,
 // Calendar writes fail for a few hours (2026-11-05). So guests are emailed only for what they
 // need to know (an invitation, a new time, who's on it; a cancellation), not for a new title,
@@ -4264,17 +4378,26 @@ exports.onOneOffMeeting = onDocumentCreated({ document: 'oneOffMeetings/{id}', s
   // Who's in the channel now, and whoever sent it.
   const who = await meetingInvitees(token, d.channel);
   const emails = ((who && who.emails) || []).concat(d.by.email).filter((e, i, a) => a.indexOf(e) === i).slice(0, slackMeeting.MAX_GUESTS + 1);
-  const footer = 'Set up by ' + d.by.name + ' for ' + (d.channelName === 'this conversation' ? 'a Slack conversation' : '#' + d.channelName) + ', with /meeting on BOLD.OS.';
+  const footer = 'Set up by ' + d.by.name + ' for ' + (d.channelName === 'this conversation' ? 'a Slack conversation' : '#' + d.channelName) + ', with ' + (d.from === 'calendar' ? 'the Calendar' : '/meeting') + ' on BOLD.OS.';
+  let created = null;
   try {
-    const ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', slackMeeting.eventOf(d, emails, 'bold-meeting-' + event.params.id, footer));
+    let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', slackMeeting.eventOf(d, emails, 'bold-meeting-' + event.params.id, footer));
+    created = ev;
+    // guests: who reads it, for their Calendar on BOLD.OS (firestore.rules); meeting, eventStart: what it draws.
+    await event.data.ref.set(Object.assign({ eventId: ev.id, eventLink: ev.htmlLink || '', meetUrl: d.link || ev.hangoutLink || '', invited: emails.length, guests: emails },
+      slackMeeting.calendarOf(d)), { merge: true });
+    let notOpen = false;
+    if (!d.link){ const o = await openMeetOnce(ev, ev.id, '', 'meeting ' + event.params.id); ev = o.ev; notOpen = !o.code; }
     const meet = d.link || ev.hangoutLink || '';
-    await event.data.ref.set({ doneAt: Date.now(), eventId: ev.id, eventLink: ev.htmlLink || '', meetUrl: meet, invited: emails.length }, { merge: true });
+    await event.data.ref.set({ doneAt: Date.now(), meetUrl: meet }, { merge: true });
     await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + (ev.htmlLink ? linkedTitle(slackText(d.title), ev.htmlLink) : '*' + slackText(d.title) + '*') +
-      ', ' + slackMeeting.whenText(d.start, d.minutes) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.');
+      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.' +
+      (notOpen ? ' BOLD.OS couldn’t make its Google Meet open to everyone, so people outside the lab’s account knock first: open its Calendar event and set Meeting access to Open.' : ''));
   } catch (err){
     logger.warn('A meeting from /meeting failed', { id: event.params.id, error: String(err && err.message || err) });
     await event.data.ref.set({ doneAt: Date.now(), error: String(err && err.message || err).slice(0, 300) }, { merge: true });
-    await tell(isCalendarLimit(err) ? 'Couldn’t send the invites for ' + slackText(d.title) + ': Google’s limit for the lab’s calendar was reached. Try again in a few hours.'
+    await tell(created ? 'The invitations for ' + slackText(d.title) + ' were sent, but BOLD.OS couldn’t finish setting it up.'
+      : isCalendarLimit(err) ? 'Couldn’t send the invites for ' + slackText(d.title) + ': Google’s limit for the lab’s calendar was reached. Try again in a few hours.'
       : 'Couldn’t send the invites for ' + slackText(d.title) + ' — try again.');
   }
 });
@@ -4760,7 +4883,7 @@ async function syncWorkspace(id, changes){
         }).map(function(m){ return { email: m }; }));
       };
       if (wantEvent && !ws.eventId){
-        const ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
+        let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
           summary: ws.title,
           description: eventDescription(ws),
           attendees: attendees([]),
@@ -4771,13 +4894,20 @@ async function syncWorkspace(id, changes){
         patch.eventId = ev.id; patch.eventLink = ev.htmlLink; patch.meetUrl = ws.meeting.link || ev.hangoutLink || '';
         patch.eventMeeting = ws.meeting; patch.eventStart = seriesStart(ev);
         await save();
+        if (!ws.meeting.link){
+          const o = await openMeetOnce(ev, ev.id, '', 'project ' + id);
+          ev = o.ev;
+          if (o.code) patch.meetOpenCode = o.code;
+          if (ev.hangoutLink) patch.meetUrl = ev.hangoutLink;
+          await save();
+        }
       } else if (!wantEvent && ws.eventId){
         await googleFetch('DELETE', CAL + '/' + ws.eventId + '?sendUpdates=all').catch(function(err){ if (err.status !== 410 && err.status !== 404) throw err; });
         patch.eventId = FieldValue.delete(); patch.eventLink = FieldValue.delete();
         patch.meetUrl = FieldValue.delete(); patch.eventMeeting = FieldValue.delete(); patch.eventPausedAt = FieldValue.delete();
-        patch.eventStart = FieldValue.delete();
+        patch.eventStart = FieldValue.delete(); patch.meetOpenCode = FieldValue.delete();
         await save();
-        ['eventId', 'eventLink', 'meetUrl', 'eventMeeting', 'eventPausedAt', 'eventStart'].forEach(function(k){ delete ws[k]; });
+        ['eventId', 'eventLink', 'meetUrl', 'eventMeeting', 'eventPausedAt', 'eventStart', 'meetOpenCode'].forEach(function(k){ delete ws[k]; });
       } else if (ws.eventId){
         const ev = await googleFetch('GET', CAL + '/' + ws.eventId);
         const change = {}, timesChanged = !sameMeetingTimes(ws.eventMeeting, ws.meeting);
@@ -4796,6 +4926,11 @@ async function syncWorkspace(id, changes){
           now = await googleFetch('PATCH', CAL + '/' + ws.eventId + '?conferenceDataVersion=1&sendUpdates=' + calendarUpdates(change), change) || ev;
           patch.eventMeeting = ws.meeting; patch.eventPausedAt = ws.pausedAt || FieldValue.delete(); patch.eventStart = seriesStart(now); await save();
         } else if (!ws.eventStart && seriesStart(ev)){ patch.eventStart = seriesStart(ev); await save(); }
+        if (!ws.meeting.link){
+          const o = await openMeetOnce(now, ws.eventId, ws.meetOpenCode || '', 'project ' + id);
+          now = o.ev;
+          if (o.code && o.code !== ws.meetOpenCode) patch.meetOpenCode = o.code;
+        }
         const url = ws.meeting.link || now.hangoutLink || '';
         if (url !== (ws.meetUrl || '')){ patch.meetUrl = url; await save(); }
         // Its dates moved one by one (a new time for all of them leaves none moved).
@@ -5821,10 +5956,10 @@ async function requestWork(email, full, person){
   const q = function(c, field){ return db.collection(c).where(field, '==', email).get().then(function(s){ return s.docs; }); };
   const all = function(c){ return db.collection(c).get().then(function(s){ return s.docs; }); };
   const uniq = function(lists){ const seen = {}; return [].concat.apply([], lists).filter(function(d){ if (seen[d.ref.path]) return false; seen[d.ref.path] = true; return true; }); };
-  const [joins, groups, lettersA, lettersB, introsA, introsB, studyA, studyB, tokens, boards] = await Promise.all([
+  const [joins, groups, lettersA, lettersB, lettersC, introsA, introsB, studyA, studyB, tokens, boards] = await Promise.all([
     full ? all('joinRequests') : q('joinRequests', 'invitedBy.email'),
     full ? all('groupRequests') : q('groupRequests', 'email'),   // PIs and admins decide them (groupRequest)
-    q('letterRequests', 'requesterEmail'), q('letterRequests', 'writerEmail'),
+    q('letterRequests', 'requesterEmail'), q('letterRequests', 'writerEmail'), q('letterRequests', 'drafterEmail'),
     q('introRequests', 'requesterEmail'), q('introRequests', 'offererEmail'),
     access.can(email, 'calendar', 'view').then(function(ok){ return ok ? q('studyRequests', 'email') : []; }),
     access.can(email, 'calendar', 'view').then(function(ok){ return ok ? q('studyRequests', 'student') : []; }),
@@ -5873,12 +6008,13 @@ async function requestWork(email, full, person){
       waiting: r.status === 'open' ? PIS_ADMINS : '', state: r.status },
     requestColumn(r.status === 'open', false, r.decidedAt, r.at, now));
   });
-  uniq([lettersA, lettersB]).forEach(function(d){
+  uniq([lettersA, lettersB, lettersC]).forEach(function(d){
     const r = d.data(), recips = r.recipients || [];
     const done = r.open === false || (recips.length && recips.every(function(x){ return x.submittedAt; }));
     const settled = r.open === false ? (r.updatedAt || 0) : Math.max.apply(null, [0].concat(recips.map(function(x){ return x.submittedAt || 0; })));
     add({ kind: 'letter', ref: d.ref.path, title: 'Recommendation letter: ' + (r.purpose || ''), url: letterUrl(d.id),
-      by: person(r.requesterEmail, r.requesterName), on: [person(r.writerEmail, r.writerName)], state: done ? 'done' : r.acknowledgedAt ? 'writing' : 'asked' },
+      by: person(r.requesterEmail, r.requesterName), on: [person(r.writerEmail, r.writerName)].concat(r.drafterEmail ? [person(r.drafterEmail, r.drafterName)] : []),
+      state: done ? 'done' : r.acknowledgedAt ? 'writing' : 'asked' },
     requestColumn(!done, !!r.acknowledgedAt, settled, r.acknowledgedAt || r.at, now));
   });
   uniq([introsA, introsB]).forEach(function(d){
@@ -6600,13 +6736,19 @@ async function syncStudyMeeting(email){
     // before it was made waits to be resumed.
     const want = !!s.meeting && !(s.pausedAt && !s.eventId);
     if (want && !s.eventId){
-      const ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
+      let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
         summary, description, attendees: attendees([]), guestsCanModify: true   // every guest can change it, as a project's
       }, eventConference(s.meeting, 'bold-study-' + crypto.randomBytes(6).toString('hex')), eventTimes(s.meeting)));
       Object.assign(patch, { eventId: ev.id, eventLink: ev.htmlLink, meetUrl: s.meeting.link || ev.hangoutLink || '', eventMeeting: s.meeting, eventStart: seriesStart(ev) });
+      if (!s.meeting.link){
+        const o = await openMeetOnce(ev, ev.id, '', 'study');
+        ev = o.ev;
+        patch.meetUrl = ev.hangoutLink || patch.meetUrl;
+        if (o.code) patch.meetOpenCode = o.code;
+      }
     } else if (!want && s.eventId){
       await googleFetch('DELETE', CAL + '/' + s.eventId + '?sendUpdates=all').catch(function(err){ if (err.status !== 410 && err.status !== 404) throw err; });
-      ['eventId', 'eventLink', 'meetUrl', 'eventMeeting', 'eventPausedAt', 'eventStart'].forEach(function(k){ patch[k] = FieldValue.delete(); });
+      ['eventId', 'eventLink', 'meetUrl', 'eventMeeting', 'eventPausedAt', 'eventStart', 'meetOpenCode'].forEach(function(k){ patch[k] = FieldValue.delete(); });
     } else if (s.eventId){
       const ev = await googleFetch('GET', CAL + '/' + s.eventId);
       const change = {}, timesChanged = !sameMeetingTimes(s.eventMeeting, s.meeting);
@@ -6623,6 +6765,11 @@ async function syncStudyMeeting(email){
         now = await googleFetch('PATCH', CAL + '/' + s.eventId + '?conferenceDataVersion=1&sendUpdates=' + calendarUpdates(change), change) || ev;
         patch.eventMeeting = s.meeting; patch.eventPausedAt = s.pausedAt || FieldValue.delete(); patch.eventStart = seriesStart(now);
       } else if (!s.eventStart && seriesStart(ev)) patch.eventStart = seriesStart(ev);
+      if (!s.meeting.link){
+        const o = await openMeetOnce(now, s.eventId, s.meetOpenCode || '', 'study');
+        now = o.ev;
+        if (o.code && o.code !== s.meetOpenCode) patch.meetOpenCode = o.code;
+      }
       const url = s.meeting.link || now.hangoutLink || '';
       if (url !== (s.meetUrl || '')) patch.meetUrl = url;
       if (!s.pausedAt){
@@ -8879,7 +9026,8 @@ exports.remindJoinInvite = onSchedule(
 // writerEmail, writerName, purpose, cv, statement, howWorked, best, extra,
 // recipients: [{ id, name, url,
 // deadline, sentBy: 'writer' | 'requester', submittedAt, letterUrl, reminded }],
-// acknowledgedAt, open, at, updatedAt }. Only the two of them read it; every
+// acknowledgedAt, open, at, updatedAt, drafterEmail, drafterName, draftAt }. Only
+// they read it (and the first drafter, if there is one); every
 // write goes through letterRequest, which DMs the other one on Slack. The letter
 // itself stays out of BOLD.OS: the writer marks each recipient submitted, and
 // shares the letter (letterUrl) only where the requester has to send it on.
@@ -8941,7 +9089,48 @@ function normalizeLetterRequest(d, was){
   return { request: out };
 }
 
+// The first draft: an applicant (often a Master student) may name someone they worked
+// with closely, such as the PhD student who supervised their project, to write a first
+// draft for the referee. The drafter reads the request (letterRequests' drafterEmail)
+// and sends the draft through letterRequest's `draft`; it's kept apart, in
+// letterDrafts/{request id} { writerEmail, drafterEmail, drafterName, text, url, note,
+// at, updatedAt }, read only by the referee and the drafter: the applicant sees only
+// that it's in (draftAt). Who drafts it can't change once it's in.
+const LETTER_DRAFT = { text: 20000, url: 1000, note: 2000 };
+
+// Pure: who drafts it → { drafter: { email, name } | null } or { error }. `raw`: the
+// email letters.html sent ('' for nobody); `writers`: letterWriters().
+function letterDrafterOf(raw, writers, requesterEmail, writerEmail){
+  const e = String(raw == null ? '' : raw).trim().toLowerCase();
+  if (!e) return { drafter: null };
+  if (e === requesterEmail) return { error: 'Your first drafter is someone else: the person you worked with.' };
+  if (e === writerEmail) return { error: 'Your referee can’t also write the first draft: choose someone else, or nobody.' };
+  const w = (writers || []).filter((x) => x.email === e)[0];
+  if (!w) return { error: 'Your first drafter hasn’t signed in to BOLD.OS yet.' };
+  return { drafter: { email: w.email, name: w.name } };
+}
+
+// Pure: the first draft as sent → { draft: { text, url, note } } or { error }: the text,
+// a link to it, or both.
+function normalizeLetterDraft(d){
+  d = d && typeof d === 'object' ? d : {};
+  const out = {};
+  for (const k of Object.keys(LETTER_DRAFT)) {
+    out[k] = String(d[k] == null ? '' : d[k]).trim();
+    if (out[k].length > LETTER_DRAFT[k]) return { error: 'That’s too long: the draft’s ' + k + '.' };
+  }
+  if (!out.text && !out.url) return { error: 'Paste the draft, or give a link to it.' };
+  if (out.url && !/^https?:\/\/\S+$/.test(out.url)) return { error: 'The link to the draft starts with https://.' };
+  return { draft: out };
+}
+
 const letterOpen = (recipients) => recipients.some((r) => !r.submittedAt);
+
+// Pure: why a first draft can't be sent now, or '': once every letter is in (or the
+// request is closed), no draft is needed.
+function letterDraftRefusal(q){
+  return q && q.open === false ? 'Every letter is in: no first draft is needed now.' : '';
+}
 
 // Pure: the reminders due today → [{ id, recipientId, days }]. `requests`: [{ id, recipients }].
 function letterRemindersDue(requests, today){
@@ -8961,12 +9150,21 @@ function letterDeadlines(recipients){
   return recipients.map((r) => slackText(r.name) + ' (' + (r.deadline || 'no deadline') + ')').join(', ');
 }
 
+// The DM asking someone for a first draft (on create, or when an update names them).
+function letterDrafterAsk(tag, requesterName, writerName, title, recipients){
+  return '📝 ' + (tag || '') + slackText(requesterName) + ' asked you to write a first draft of the recommendation letter ' +
+    slackText(writerName) + ' is writing for them: ' + title + '. Deadlines: ' + letterDeadlines(recipients) + '.\n' +
+    'Their materials are on the request; send the draft there, under "First draft", and ' + slackText(writerName) + ' gets it.';
+}
+
 // data: { action, … } → { id? }. Actions:
 //   create { writerEmail, purpose, links, notes, recipients }   anyone, for themselves
 //   update { id, purpose, links, notes, recipients }              the requester
 //   withdraw { id }                                               the requester (deletes it)
 //   acknowledge { id }                                            the writer
 //   submit { id, recipientId, letterUrl? }, unsubmit { id, recipientId }   the writer
+//   draft { id, text?, url?, note? }                              the first drafter
+// create and update take drafterEmail ('' for nobody; update without it keeps who it is).
 exports.letterRequest = onCall(
   { secrets: [SLACK_BOT_TOKEN] },
   async (request) => {
@@ -8981,21 +9179,28 @@ exports.letterRequest = onCall(
       const writerEmail = String(d.writerEmail || '').trim().toLowerCase();
       if (!writerEmail) throw new HttpsError('invalid-argument', 'Choose your referee.');
       if (writerEmail === email) throw new HttpsError('invalid-argument', 'Choose someone else as your referee.');
-      const writer = (await letterWriters()).filter((w) => w.email === writerEmail)[0];
+      const writers = await letterWriters();
+      const writer = writers.filter((w) => w.email === writerEmail)[0];
       if (!writer) throw new HttpsError('invalid-argument', 'They haven’t signed in to BOLD.OS yet.');
       const n = normalizeLetterRequest(d, []);
       if (n.error) throw new HttpsError('invalid-argument', n.error);
+      const dr = letterDrafterOf(d.drafterEmail, writers, email, writerEmail);
+      if (dr.error) throw new HttpsError('invalid-argument', dr.error);
       const open = await db.collection('letterRequests').where('requesterEmail', '==', email).where('open', '==', true).count().get();
       if (open.data().count >= 50) throw new HttpsError('resource-exhausted', 'You have fifty requests open: withdraw some first.');
       const now = Date.now();
       const ref = await db.collection('letterRequests').add(Object.assign(n.request, {
         requesterEmail: email, requesterName: myName, writerEmail, writerName: writer.name,
+        drafterEmail: dr.drafter ? dr.drafter.email : '', drafterName: dr.drafter ? dr.drafter.name : '', draftAt: null,
         acknowledgedAt: null, open: true, at: now, updatedAt: now,
       }));
-      await tell(writerEmail, '✉️ ' + await numberTag(ref.path) + slackText(myName) + ' asked you for a recommendation letter: ' +
-        linkedTitle(slackText(n.request.purpose), letterUrl(ref.id)) + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.\n' +
+      const tag = await numberTag(ref.path), title = linkedTitle(slackText(n.request.purpose), letterUrl(ref.id));
+      await tell(writerEmail, '✉️ ' + tag + slackText(myName) + ' asked you for a recommendation letter: ' +
+        title + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.\n' +
+        (dr.drafter ? '📝 ' + slackText(dr.drafter.name) + ' will send you a first draft through BOLD.OS; you’ll hear when it’s in.\n' : '') +
         '💡 To draft it, copy the prompt under "For your agent" on the request into Claude Code: it uses the <' +
         SITE_URL + 'skill.html?skill=bold-recommendation-letter|bold-recommendation-letter> skill.');
+      if (dr.drafter) await tell(dr.drafter.email, letterDrafterAsk(tag, myName, writer.name, title, n.request.recipients));
       return { id: ref.id };
     }
 
@@ -9006,7 +9211,12 @@ exports.letterRequest = onCall(
       const isRequester = q.requesterEmail === email, isWriter = q.writerEmail === email;
       if (['update', 'withdraw'].indexOf(d.action) !== -1 && !isRequester) throw new HttpsError('permission-denied', 'Only the applicant can do this.');
       if (['acknowledge', 'submit', 'unsubmit'].indexOf(d.action) !== -1 && !isWriter) throw new HttpsError('permission-denied', 'Only the referee can do this.');
+      if (d.action === 'draft' && !(q.drafterEmail && q.drafterEmail === email)) throw new HttpsError('permission-denied', 'Only the first drafter can do this.');
     };
+    // The drafter, when an update names one (read before the transaction: listing users isn't Firestore).
+    const writers = d.action === 'update' && d.drafterEmail !== undefined && String(d.drafterEmail || '').trim() ? await letterWriters() : [];
+    const draftRef = db.collection('letterDrafts').doc(id);
+    const notes = [];
     let note = null;
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -9017,12 +9227,40 @@ exports.letterRequest = onCall(
       if (d.action === 'update') {
         const n = normalizeLetterRequest(d, q.recipients);
         if (n.error) throw new HttpsError('invalid-argument', n.error);
-        tx.update(ref, Object.assign(n.request, { open: letterOpen(n.request.recipients), updatedAt: Date.now() }));
+        const was = q.drafterEmail || '';
+        let drafter = was ? { email: was, name: q.drafterName || was } : null;
+        if (d.drafterEmail !== undefined && String(d.drafterEmail || '').trim().toLowerCase() !== was) {
+          if (q.draftAt) throw new HttpsError('failed-precondition', 'The first draft is in already: who wrote it can’t change.');
+          const dr = letterDrafterOf(d.drafterEmail, writers, q.requesterEmail, q.writerEmail);
+          if (dr.error) throw new HttpsError('invalid-argument', dr.error);
+          drafter = dr.drafter;
+        }
+        tx.update(ref, Object.assign(n.request, { drafterEmail: drafter ? drafter.email : '', drafterName: drafter ? drafter.name : '',
+          open: letterOpen(n.request.recipients), updatedAt: Date.now() }));
+        const newTitle = linkedTitle(slackText(n.request.purpose), letterUrl(id));
+        const changed = (drafter ? drafter.email : '') !== was;
         note = { to: q.writerEmail, text: '✏️ ' + slackText(q.requesterName) + ' updated their letter request: ' +
-          linkedTitle(slackText(n.request.purpose), letterUrl(id)) + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.' };
+          newTitle + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.' +
+          (changed ? (drafter ? '\n📝 ' + slackText(drafter.name) + ' will send you a first draft through BOLD.OS.' : '\nNobody is writing a first draft now.') : '') };
+        if (changed && was) notes.push({ to: was, text: '↩️ ' + slackText(q.requesterName) + ' no longer needs a first draft from you: *' + slackText(q.purpose) + '*. Nothing more to do.' });
+        if (changed && drafter) notes.push({ to: drafter.email, text: letterDrafterAsk('', q.requesterName, q.writerName, newTitle, n.request.recipients) });
       } else if (d.action === 'withdraw') {
         tx.delete(ref);
+        tx.delete(draftRef);
         if (q.open) note = { to: q.writerEmail, text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter: *' + slackText(q.purpose) + '*. Nothing more to do.' };
+        if (q.open && q.drafterEmail && !q.draftAt) notes.push({ to: q.drafterEmail, text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter, so no first draft is needed: *' + slackText(q.purpose) + '*.' });
+      } else if (d.action === 'draft') {
+        const late = letterDraftRefusal(q);
+        if (late) throw new HttpsError('failed-precondition', late);
+        const n = normalizeLetterDraft(d);
+        if (n.error) throw new HttpsError('invalid-argument', n.error);
+        const now = Date.now(), again = !!q.draftAt;
+        tx.set(draftRef, Object.assign(n.draft, { writerEmail: q.writerEmail, drafterEmail: q.drafterEmail, drafterName: q.drafterName || q.drafterEmail,
+          at: q.draftAt || now, updatedAt: now }));
+        tx.update(ref, { draftAt: q.draftAt || now, updatedAt: now });
+        note = { to: q.writerEmail, text: '📝 ' + slackText(q.drafterName || email) + (again ? ' updated the first draft of ' : ' sent you the first draft of ') +
+          slackText(q.requesterName) + '’s letter: ' + title + '.' };
+        if (!again) notes.push({ to: q.requesterEmail, text: '📝 ' + slackText(q.drafterName || email) + ' sent ' + slackText(q.writerName) + ' the first draft of your letter: ' + title + '.' });
       } else if (d.action === 'acknowledge') {
         if (q.acknowledgedAt) return;
         tx.update(ref, { acknowledgedAt: Date.now() });
@@ -9051,6 +9289,7 @@ exports.letterRequest = onCall(
       }
     });
     if (note) await tell(note.to, note.text);
+    for (const x of notes) await tell(x.to, x.text);
     return { id };
   }
 );
@@ -9093,6 +9332,9 @@ exports.remindLetterWriters = onSchedule(
       const sent = await dmByEmail(SLACK_BOT_TOKEN.value(), q.writerEmail, '⏰ ' + slackText(q.requesterName) + '’s letter for ' + slackText(r.name) +
         ' is due ' + when + ' (' + r.deadline + '): ' + linkedTitle(slackText(q.purpose), letterUrl(x.id)) + '.', 'letters');
       if (!sent) continue;
+      // The first draft not in yet: its drafter hears too.
+      if (q.drafterEmail && !q.draftAt) await dmByEmail(SLACK_BOT_TOKEN.value(), q.drafterEmail, '⏰ ' + slackText(q.requesterName) + '’s letter for ' + slackText(r.name) +
+        ' is due ' + when + ' (' + r.deadline + '), and ' + slackText(q.writerName) + ' is waiting for your first draft: ' + linkedTitle(slackText(q.purpose), letterUrl(x.id)) + '.', 'letters');
       // Marks every reminder up to this one sent, so a missed one doesn't follow.
       await db.runTransaction(async (tx) => {
         const s = await tx.get(db.collection('letterRequests').doc(x.id));
@@ -9376,6 +9618,7 @@ async function interactionsFor(path, d, lookup){
     if (d.status === 'accepted' || d.status === 'done') add('introduced', d.offererEmail, d.requesterEmail, d.updatedAt || d.at, 'An introduction at ' + (d.org || 'an organisation'), introUrl(seg[1]));
   } else if (n === 2 && top === 'letterRequests'){
     add('letter', d.requesterEmail, d.writerEmail, d.at, 'A recommendation letter', letterUrl(seg[1]));
+    if (d.drafterEmail) add('letter', d.requesterEmail, d.drafterEmail, d.at, 'A first draft of a recommendation letter', letterUrl(seg[1]));
   } else if (n === 2 && ['skills', 'guides', 'events', 'collabWeekSessions'].indexOf(top) >= 0){
     const href = top === 'skills' ? SITE_URL + 'skill.html?skill=' + encodeURIComponent(seg[1]) : top === 'guides' ? guideUrl(seg[1])
       : top === 'events' ? eventUrl(seg[1], d) : SITE_URL + 'session.html?session=' + encodeURIComponent(seg[1]);
@@ -9654,7 +9897,7 @@ const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedServic
   tellStaff,
   tellPerson: (email, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
-  callables: () => ({ benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
+  callables: () => ({ meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation }) });
 exports.apiTokens = agentApi.apiTokens;
@@ -9663,7 +9906,7 @@ exports.boldApi = agentApi.boldApi;
 exports.calendarFeed = agentApi.calendarFeed;
 // Recurring lab meetings (series.html, Events): functions/series.js.
 const labSeries = require('./series')({ db, onCall, onDocumentWritten, HttpsError, logger, callerEmail, isFullWrite, access, rolesEmails,
-  googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, meetingRecurrence, sameMeetingTimes, seriesStart,
+  googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
   normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL, GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto,
   onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }) });
 exports.eventSeries = labSeries.eventSeries;
@@ -9779,7 +10022,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
   }
 });
 
-exports._internal = { ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit,
+exports._internal = { ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
   slackImagesOf, slackToPlain, pingText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
@@ -9793,7 +10036,7 @@ exports._internal = { ownDocs, proposalRoute, proposalHours, asksForMore, replac
   projectsFromDashboard, badgesForCard, skillMd, skillZip, versionContent, stableJson,
   normalizeMeeting, firstMeetingTimes, meetingRecurrence, projectMembers, normalizeRepo, projectRepoName,
   projectIdOf, projectGroupForCards, workspaceStarted, normalizeJoinRequest, welcomeEmail, mimeMessage, joinChangesRefusal, joinChangesKeyRefusal, joinChangesEmail, joinChangesView, joinChangesProposed, joinChangesLines, keyHash,
-  onboardingSteps, inviteRefusal, normalizeLetterRequest, letterRemindersDue, normalizeStudies, groupOf, channelGroupsFor, seriesStart, normalizeSupervisionChannel, supervisionChannelFor, inviteReminderStage, taggedIds, proposalNewTags, newTags, tagPlace, tagExcerpt, tagMessageId, venueCallsToCheck, venueCallMessage, interactionsFor, isInteractionSource, thingOf, slackExternal, groupMoveOf, currentGroupMove, groupMoveTitle, normalizeGpuHours, proposalPending, inviteChoices, validInviteTo, projectChannelChange, alignmentPlan, alignmentMessage, groupChannelsFor, allGroupChannels, alignmentNow, runAlignment
+  onboardingSteps, inviteRefusal, normalizeLetterRequest, letterRemindersDue, letterDrafterOf, normalizeLetterDraft, letterDraftRefusal, normalizeStudies, groupOf, channelGroupsFor, seriesStart, normalizeSupervisionChannel, supervisionChannelFor, inviteReminderStage, taggedIds, proposalNewTags, newTags, tagPlace, tagExcerpt, tagMessageId, venueCallsToCheck, venueCallMessage, interactionsFor, isInteractionSource, thingOf, slackExternal, groupMoveOf, currentGroupMove, groupMoveTitle, normalizeGpuHours, proposalPending, inviteChoices, validInviteTo, projectChannelChange, alignmentPlan, alignmentMessage, groupChannelsFor, allGroupChannels, alignmentNow, runAlignment
 };
 
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).

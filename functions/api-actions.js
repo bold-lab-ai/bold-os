@@ -541,22 +541,28 @@ module.exports = function(ctx){
   async function letters(who, a){
     const fields = (x) => ({ purpose: x.purpose, cv: x.cv, howWorked: x.how_worked, statement: x.statement, best: x.best, extra: x.extra });
     const recipients = (list) => (list || []).map((r) => ({ id: r.id, name: r.name, url: r.url || '', deadline: r.deadline || '', sentBy: r.sent_by === 'requester' ? 'requester' : 'writer' }));
+    // The first drafter: a name, '' (or "nobody") for none; left out, unchanged.
+    const people = async () => (await lab.people()).map((p) => ({ email: p.email, name: p.name || '' }));
+    const drafter = async (v) => v === undefined ? undefined : (!String(v).trim() || /^(nobody|none)$/i.test(String(v).trim())) ? '' : resolve(await people(), v, 'people in BOLD');
     if (a.action === 'ask') {
-      const pool = (await lab.people()).map((p) => ({ email: p.email, name: p.name || '' }));
+      const pool = await people();
       return act(who, 'letterRequest', Object.assign({ action: 'create', writerEmail: resolve(pool, a.referee, 'people in BOLD'), recipients: recipients(a.recipients) },
-        { purpose: a.purpose, cv: a.cv, howWorked: a.how_worked, statement: a.statement || '', best: a.best || '', extra: a.extra || '' }));
+        { purpose: a.purpose, cv: a.cv, howWorked: a.how_worked, statement: a.statement || '', best: a.best || '', extra: a.extra || '', drafterEmail: (await drafter(a.first_drafter)) || '' }));
     }
     const id = need(a.request_id, 'the request_id');
     const s = await db.collection('letterRequests').doc(id).get();
     const x = s.exists ? s.data() : null;
-    if (!x || (x.requesterEmail !== who.email && x.writerEmail !== who.email)) throw httpError(404, 'No such request.');
+    if (!x || (x.requesterEmail !== who.email && x.writerEmail !== who.email && !(x.drafterEmail && x.drafterEmail === who.email))) throw httpError(404, 'No such request.');
     switch (a.action) {
       case 'update': {
         // The whole request, as the page sends it: what's given replaces what was there.
         const f = fields(a), merged = {};
         Object.keys(f).forEach((k) => { merged[k] = f[k] !== undefined ? f[k] : x[k] || ''; });
+        const dr = await drafter(a.first_drafter);
+        if (dr !== undefined) merged.drafterEmail = dr;
         return act(who, 'letterRequest', Object.assign({ action: 'update', id, recipients: a.recipients ? recipients(a.recipients) : x.recipients }, merged));
       }
+      case 'send_draft': return act(who, 'letterRequest', { action: 'draft', id, text: a.draft_text || '', url: a.draft_url || '', note: a.draft_note || '' });
       case 'withdraw': case 'acknowledge': return act(who, 'letterRequest', { action: a.action, id });
       case 'mark_submitted': case 'unmark_submitted': {
         const rs = x.recipients || [], want = need(a.recipient, 'the recipient (its name)');
@@ -869,8 +875,9 @@ module.exports = function(ctx){
       inputSchema: S({ action: ACTIONS(['offer', 'edit_offer', 'withdraw_offer', 'ask', 'accept', 'decline', 'done', 'withdraw_request']), organisation: str(''), area: str(''),
         offer_id: str('list_introduction_offers'), why: str('ask: what you’d like and why'), request_id: str('my_items'), note: str('accept, decline: a note for them') }) },
     { name: 'letters', run: letters,
-      description: 'Recommendation letters (Service desk): ask someone in BOLD for one, update or withdraw your request; as a referee, acknowledge it and mark each recipient submitted (or not). Only the two of you see a request; the other gets a Slack message.',
-      inputSchema: S({ action: ACTIONS(['ask', 'update', 'withdraw', 'acknowledge', 'mark_submitted', 'unmark_submitted']), request_id: str('my_items'), referee: str('ask: their name'),
+      description: 'Recommendation letters (Service desk): ask someone in BOLD for one (optionally naming a first drafter, such as the PhD student you worked with, who writes a first draft for the referee), update or withdraw your request; as a referee, acknowledge it and mark each recipient submitted (or not); as a first drafter, send the draft (only the referee reads it). Only the people on a request see it; the others get a Slack message.',
+      inputSchema: S({ action: ACTIONS(['ask', 'update', 'withdraw', 'acknowledge', 'mark_submitted', 'unmark_submitted', 'send_draft']), request_id: str('my_items'), referee: str('ask: their name'),
+        first_drafter: str('ask, update: their name ("nobody" for none)'), draft_text: str('send_draft: the draft'), draft_url: str('send_draft: https://… link to it (text, link or both)'), draft_note: str('send_draft: a note for the referee (optional)'),
         purpose: str(''), cv: str('https://… link to your CV'), how_worked: str('How you have worked together, and what you did yourself.'), statement: str('https://… (optional)'), best: str('(optional)'), extra: str('(optional)'),
         recipients: { type: 'array', items: { type: 'object', properties: { name: str(''), url: str(''), deadline: str('YYYY-MM-DD'), sent_by: ACTIONS(['writer', 'requester']) }, required: ['name'] } },
         recipient: str('mark_submitted: the recipient’s name'), letter_url: str('mark_submitted, when you send it yourself') }) },
@@ -883,6 +890,12 @@ module.exports = function(ctx){
         title: str(''), description: str(''), day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM, London time'), minutes: { type: 'integer', description: '15–240, in 15s (default 60)' },
         every: { type: 'integer', description: 'Every N weeks, 1–4 (default 1)' }, until: str('YYYY-MM-DD, optional last day'), link: str('Its own meeting link (https), instead of a new Google Meet'),
         invite: ACTIONS(['join', 'everyone', 'associate', 'internal', 'staff', 'exec']), visible: ACTIONS(['public', 'everyone', 'associate', 'internal', 'staff', 'exec']) }) },
+    { name: 'meetings', run: (who, a) => act(who, 'meeting', { action: a.action === 'invitees' ? 'invitees' : a.action === 'add' ? 'add' : 'channels', channel: a.channel,
+        title: a.title, date: a.date, time: a.time, minutes: a.minutes || 60, every: a.every || 0, notes: a.description || '', link: a.link || '' }),
+      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, any guest edits it in Google Calendar.',
+      inputSchema: S({ action: ACTIONS(['channels', 'invitees', 'add']), channel: str('invitees, add: its id (channels lists them) or #name'), title: str('add'), date: str('add: YYYY-MM-DD'), time: str('add: HH:MM, London time'),
+        minutes: { type: 'integer', description: 'add: 5–480, in 5s (default 60)' }, every: { type: 'integer', description: 'add: 0 once (default), or every 1–4 weeks' },
+        description: str('add: what it’s about, an agenda (optional)'), link: str('add: its own meeting link (https), instead of a new Google Meet') }) },
     { name: 'profile', run: profile,
       description: 'Your profile and place in BOLD: update your details, ask to move to another group (Who is BOLD: gives the page where your person accepts what the group asks of them and sends it; the PIs and admins decide), withdraw that request, say who invited you to the BOLD Slack, confirm (or deny) that you invited someone who says you did, and set your profile photo (your Slack photo, a new image, or none: your initials).',
       inputSchema: S(Object.assign({ action: ACTIONS(['update', 'ask_group', 'withdraw_group_request', 'set_inviter', 'confirm_invite', 'deny_invite', 'use_slack_photo', 'set_photo', 'remove_photo']) },
