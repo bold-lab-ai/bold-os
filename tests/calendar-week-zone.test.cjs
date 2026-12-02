@@ -13,7 +13,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../src/assets/js', f),
 const page = read('pages/calendar.js');
 const slice = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
 // The reader's-time helpers and the week itself, as the page has them.
-const code = read('project-fields.js') + '\n' + slice('  var LT = window.BoldLocalTime;', '  function render(){') + '\n' + slice('  var HOUR = 48', '  function press(sel, attr, value){');
+const code = read('project-fields.js') + '\n' + page.match(/  function whenOf\(m\)\{.*\n/)[0] + slice('  var LT = window.BoldLocalTime;', '  function render(){') + '\n' + slice('  var HOUR = 48', '  function press(sel, attr, value){');
 
 // Wednesday 2 Dec 2026: the week shown is Mon 30 Nov – Sun 6 Dec.
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -26,7 +26,7 @@ function week(tz, meetings, evs){
   const ctx = {
     Date: FixedDate, window: { BoldLocalTime: L }, BoldLocalTime: L, BOLD: { timeZone: () => tz, escapeHtml: (s) => String(s) },
     esc: (s) => String(s), E: { when: () => '' }, pop: null, weekOffset: 0, kind: 'all', geom: null,
-    KIND_LABELS: { event: 'Event', project: 'Project', study: 'Supervision', series: 'Recurring' },
+    KIND_LABELS: { event: 'Event', project: 'Project', study: 'Supervision', series: 'Recurring', meeting: 'Meeting' },
     keyOf: (m) => m.kind + ':' + m.id, greyed: (m) => m.paused || m.hidden, groupBadge: () => '', ownBadge: () => '',
     timed: (x) => /^\d\d:\d\d$/.test(x.startTime || '') && (!x.endDate || x.endDate === x.startDate), evMinutes: (x) => +x.durationMinutes || 60,
     eventUrl: (x) => 'event.html?event=' + x.slug,
@@ -74,6 +74,15 @@ test('a moved occurrence and a timed event are drawn where the reader is too', (
   const moved = meeting('m', 'MO', '14:00', { moved: { '2026-11-30': { date: '2026-12-01', time: '23:00', minutes: 60 } } });
   const w = week('Asia/Tokyo', [moved], [{ slug: 'gm', title: 'Group meeting', startDate: '2026-12-02', startTime: '11:00', durationMinutes: 60 }]);
   assert.deepStrictEqual(w.blocks, [{ day: 'Wed 2', orig: '2026-11-30', time: '08:00', title: 'm' }, { day: 'Wed 2', orig: '2026-12-02', time: '20:00', title: 'Group meeting' }]);
+});
+
+test('a one-off meeting (/meeting, + Add meeting) is drawn and worded where the reader is', () => {
+  const once = { kind: 'meeting', id: 'x', title: 'Reading group', href: '', once: true, start: '2026-12-03', moved: {}, people: 3,
+    meeting: { day: 'TH', time: '16:00', minutes: 30, every: 1, until: '2026-12-03' } };
+  const w = week('America/New_York', [once]);
+  assert.deepStrictEqual(w.blocks, [{ day: 'Thu 3', orig: '2026-12-03', time: '11:00', title: 'Reading group' }]);
+  assert.strictEqual(w.ctx.whenOf(once), 'Thu 3 Dec, 11:00–11:30 your time (16:00 London)');
+  assert.strictEqual(week('Europe/London', [once]).ctx.whenOf(once), 'Thu 3 Dec, 16:00–16:30');
 });
 
 test('a drop where the reader is goes back to London’s day and time', () => {
