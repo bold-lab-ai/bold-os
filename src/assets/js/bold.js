@@ -724,6 +724,7 @@
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
     { label: 'Ask for a letter', href: 'letters.html#ask', can: may('service-desk', 'edit') },
     { label: 'Offer an introduction', href: 'introductions.html#offer', can: may('service-desk', 'edit') },
+    { label: 'Request coding agent access', href: 'coding-agents.html#ask', can: may('service-desk', 'edit') },
     { label: 'A paper for internal review', href: 'audit-board.html', can: function(){
       if (!BOLD.can('ml-cycle', 'view')) return BOLD.cannotReason('ml-cycle', 'view');
       return BOLD.can('ml-cycle', 'edit') || BOLD.can('projects', 'edit') ? '' : 'Requires editing access to Internal Review or Projects';
