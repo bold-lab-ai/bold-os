@@ -96,6 +96,9 @@ button.lt-open:hover{color:var(--link); text-decoration:underline; text-decorati
 /* Coding agent access (coding-agents.html): what was asked for on its own line, and whose is yours. */
 #agentRequests .lt-text{display:block; margin-top:4px;}
 #agentRequests .lt-meta .lt-status{margin-left:6px;}
+.ar-sponsored{margin-bottom:14px;}
+.ar-sponsored .ar-q{display:block; margin-bottom:8px; color:var(--muted);}
+.ar-sponsored label.jn-check{display:inline-flex; margin-right:20px;}
 .in-reply{display:block; width:100%; max-width:520px; box-sizing:border-box; margin-top:14px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 #intros .in-reply + .event-controls{margin-top:8px;}
 

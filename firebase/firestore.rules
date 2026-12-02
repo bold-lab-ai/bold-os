@@ -241,11 +241,13 @@ service cloud.firestore {
     }
     // Requests for a coding agent subscription on the lab's budget (coding-agents.html): one a
     // person, under their email; read by whoever sees the Service desk, written and withdrawn by
-    // its person (removed by a PI or admin too). `at`, when they first asked, doesn't change.
+    // its person (removed by a PI or admin too). `sponsored`: they already have an account BOLD
+    // pays for. `at`, when they first asked, doesn't change.
     function agentRequestOk(who) {
       let d = request.resource.data;
       return who == email().lower()
-        && d.keys().hasOnly(['by', 'accountEmail', 'provider', 'price', 'at', 'updatedAt'])
+        && d.keys().hasOnly(['by', 'sponsored', 'accountEmail', 'provider', 'price', 'at', 'updatedAt'])
+        && d.sponsored is bool
         && d.by.keys().hasOnly(['email', 'name']) && d.by.email == email().lower() && d.by.name is string && d.by.name.size() <= 200
         && d.accountEmail is string && d.accountEmail.size() <= 200 && d.accountEmail.matches('[^@\\s]+@[^@\\s]+[.][^@\\s]+')
         && d.provider is string && d.provider.size() > 0 && d.provider.size() <= 120

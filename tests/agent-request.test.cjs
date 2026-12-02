@@ -1,5 +1,5 @@
 // Requests for a coding agent subscription (coding-agents.html, src/assets/js/agent-request.js; 2026-12-02):
-// what the form takes, and the list's order and tally. Its rules: tests/agent-requests.emulator.cjs.
+// what the form takes, and the list's order and counts. Its rules: tests/agent-requests.emulator.cjs.
 // Run: npm test
 const test = require('node:test');
 const assert = require('node:assert');
@@ -13,13 +13,18 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/assets/js/agent-req
 const R = ctx.BoldAgentRequest;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-test('the three answers, trimmed, the email in lower case', () => {
-  assert.deepStrictEqual(plain(R.normalize({ accountEmail: ' Ada.Lovelace@Uni.ac.uk ', provider: ' Anthropic ', price: ' $100 a month ' })),
-    { value: { accountEmail: 'ada.lovelace@uni.ac.uk', provider: 'Anthropic', price: '$100 a month' } });
+test('the four answers, trimmed, the email in lower case', () => {
+  assert.deepStrictEqual(plain(R.normalize({ sponsored: false, accountEmail: ' Ada.Lovelace@Uni.ac.uk ', provider: ' Anthropic ', price: ' $100 a month ' })),
+    { value: { sponsored: false, accountEmail: 'ada.lovelace@uni.ac.uk', provider: 'Anthropic', price: '$100 a month' } });
+  assert.strictEqual(R.normalize({ sponsored: true, accountEmail: 'ada@uni.ac.uk', provider: 'Anthropic', price: '$100 a month' }).value.sponsored, true);
 });
 
 test('each is needed, and says which is missing', () => {
-  const ok = { accountEmail: 'ada@uni.ac.uk', provider: 'Anthropic', price: '$100 a month' };
+  const ok = { sponsored: false, accountEmail: 'ada@uni.ac.uk', provider: 'Anthropic', price: '$100 a month' };
+  // Whether BOLD already sponsors an account: yes or no, asked first, never taken as no when left out.
+  assert.strictEqual(R.normalize(Object.assign({}, ok, { sponsored: undefined })).field, 'sponsored');
+  assert.strictEqual(R.normalize(Object.assign({}, ok, { sponsored: 'yes' })).field, 'sponsored');
+  assert.strictEqual(R.normalize({ accountEmail: '' }).field, 'sponsored');
   assert.strictEqual(R.normalize(Object.assign({}, ok, { accountEmail: '' })).field, 'accountEmail');
   assert.strictEqual(R.normalize(Object.assign({}, ok, { accountEmail: 'ada at uni' })).field, 'accountEmail');
   assert.strictEqual(R.normalize(Object.assign({}, ok, { accountEmail: 'a b@uni.ac.uk' })).field, 'accountEmail');
@@ -27,7 +32,7 @@ test('each is needed, and says which is missing', () => {
   assert.strictEqual(R.normalize(Object.assign({}, ok, { price: '' })).field, 'price');
   assert.strictEqual(R.normalize(Object.assign({}, ok, { provider: 'x'.repeat(121) })).field, 'provider');
   assert.strictEqual(R.normalize(Object.assign({}, ok, { price: 'x'.repeat(121) })).field, 'price');
-  assert.strictEqual(R.normalize(undefined).field, 'accountEmail');
+  assert.strictEqual(R.normalize(undefined).field, 'sponsored');
   assert.ok(R.normalize(ok).value);
 });
 
@@ -36,6 +41,11 @@ test('the list: your own first, then the newest', () => {
   assert.deepStrictEqual(R.sorted(list, 'ME@x.org').map((q) => q.id), ['me', 'b', 'a']);
   assert.deepStrictEqual(R.sorted(list, '').map((q) => q.id), ['b', 'a', 'me']);
   assert.deepStrictEqual(plain(R.sorted(null, 'me@x.org')), []);
+});
+
+test('how many already have an account BOLD sponsors', () => {
+  assert.strictEqual(R.sponsoredCount([{ sponsored: true }, { sponsored: false }, {}, { sponsored: true }, null]), 2);
+  assert.strictEqual(R.sponsoredCount(null), 0);
 });
 
 test('how many asked for each provider, however it was typed', () => {
