@@ -31,7 +31,7 @@ const KINDS = [
   ] },
   { section: 'You, and what you asked', items: [
     { id: 'group', label: 'My group: changes, my first week in a new one, being ready for the next', features: ['group-changed', 'group-trial', 'group-ready'] },
-    { id: 'asks', label: 'Answers to what I asked, and asks waiting on me: letters, introductions, supervision, agents', features: ['letters', 'introductions', 'supervision-requests', 'agent-requests', 'inviter-confirm'] },
+    { id: 'asks', label: 'Answers to what I asked, and asks waiting on me: letters, introductions, supervision, agents, reviews', features: ['letters', 'introductions', 'supervision-requests', 'agent-requests', 'inviter-confirm', 'review-asked'] },
     { id: 'review', label: 'Internal Review: my papers, reviews and reviewers', features: ['irb-board', 'irb-author-cap', 'irb-reviews-out'] },
   ] },
   { section: 'For PIs and admins', items: [

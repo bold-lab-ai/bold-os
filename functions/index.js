@@ -1572,6 +1572,7 @@ const LIVE_FEATURES = {
   'inviter-confirm': 'Confirming who invited someone',
   'group-requests': 'Requests to change group',
   'invite-link-reminder': 'The Slack invite link expiring (to PIs and admins)',
+  'review-asked': 'Being asked to review a proposed change',
   'baseline-requests': 'AutoAstra baselines requested (to PIs and admins)',
   'letters': 'Recommendation letters',
   'introductions': 'Introductions',
@@ -1925,11 +1926,20 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
   const pagesText = (n) => n === 1 ? '' : ' (' + n + ' pages)';
   // A draft (Save draft) marked ready for review: as if opened now.
   const ready = before && before.status === 'draft' && after.status === 'open';
+  // Its preferred reviewer, once it's open: asked when it opens with one, or when one is chosen or changed.
+  const reviewer = String((after.reviewer && after.reviewer.email) || '').toLowerCase();
+  const askReviewer = async () => {
+    if (!reviewer || after.status !== 'open') return;
+    await sendEvent(token, { key: 'review-asked', emails: [reviewer],
+      headline: '👀 ' + tag + who + ' would like you to review ' + link + pagesText((after.pages || []).length) + '. Accept or decline it on its page.' });
+  };
   if (!before || ready) {
     // Made from a proposed change of before branches (the migration): its people heard of it then. A draft: nobody yet.
     if (after.status !== 'open' || after.migrated) return;
-    await sendEvent(token, { key: 'proposals', emails: await staff(), excludeEmail: author,
-      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. A PI or admin accepts or declines it; with no decision it’s accepted by itself on ' +
+    await askReviewer();
+    await sendEvent(token, { key: 'proposals', emails: (await staff()).filter((e) => e !== reviewer), excludeEmail: author,
+      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. ' + (reviewer ? slackText(after.reviewer.name || 'Someone') + ' is asked to review it; anyone' : 'Anyone') +
+        ' BOLD-internal who hasn’t committed to it accepts or declines it' + ((after.pages || []).some((p) => /^handbook\//.test(p)) ? ' (for the BOLDiquette, a PI or admin)' : '') + '; with no decision it’s accepted by itself on ' +
         new Date(branchLib.dueAt(after)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + '.' });
     return;
   }
@@ -1949,6 +1959,8 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
     await sendEvent(token, { key: 'proposal-decided', emails: people, headline: icon + tag + by + ' ' + after.status + ' ' + link + '.' });
     return;
   }
+  // A preferred reviewer chosen or changed while it's open.
+  if (reviewer && reviewer !== String((before.reviewer && before.reviewer.email) || '').toLowerCase()) await askReviewer();
   // Someone new committed to it: its author hears.
   const added = (after.contributors || []).filter((e) => (before.contributors || []).indexOf(e) < 0);
   if (after.status === 'open' && added.length && author && added.indexOf(author) < 0) {
@@ -2608,6 +2620,18 @@ exports.branchCommit = onCall(async (request) => {
 // branchMeta { id, title?, description? } (whoever has committed to it, or a PI) or { id, withdraw: true } (its
 // author, or a PI): its title and description, or withdrawn, its pages' proposals with it. { id, ready: true }
 // (whoever has committed to it, or a PI): a draft made a proposal, for a PI or admin to decide (onBranchWritten tells them).
+// branch b's preferred reviewer, from their Slack id → { email, name, slackId }: in BOLD, someone who may decide
+// it (branchLib.cannotDecide: BOLD-internal and above, a PI or admin for the BOLDiquette), and not who committed to it.
+async function reviewerFor(b, slackId){
+  if (!/^U[A-Z0-9]{2,20}$/.test(slackId)) throw new HttpsError('invalid-argument', 'Choose who you’d like to review it.');
+  const ps = await db.collection('people').where('slackId', '==', slackId).limit(1).get();
+  const person = ps.empty ? null : ps.docs[0].data(), email = String((person && person.email) || '').toLowerCase();
+  if (!email) throw new HttpsError('failed-precondition', 'They aren’t in BOLD.');
+  const full = await isFullWrite(email);
+  const why = branchLib.cannotDecide(Object.assign({}, b, { status: 'open' }), email, full, full ? 'exec' : await access.groupFor(email));
+  if (why) throw new HttpsError('failed-precondition', (person.name || 'They') + ' can’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
+  return { email, name: String(person.name || ''), slackId };
+}
 exports.branchMeta = onCall(async (request) => {
   const email = signedInEmail(request).toLowerCase(), data = request.data || {}, id = String(data.id || '');
   if (!branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
@@ -2635,6 +2659,9 @@ exports.branchMeta = onCall(async (request) => {
     const up = { editedAt: b.editedAt || b.at || now, metaAt: now };
     if (typeof data.title === 'string') { up.title = branchLib.text(data.title, branchLib.MAX_TITLE); if (!up.title) throw new HttpsError('invalid-argument', 'Give it a title.'); }
     if (typeof data.description === 'string') up.description = branchLib.text(data.description, branchLib.MAX_DESCRIPTION);
+    // A preferred reviewer (2026-12-03): someone who may decide it, asked to (onBranchWritten tells them). Anyone
+    // else who may still can; '' clears it.
+    if (typeof data.reviewer === 'string') up.reviewer = data.reviewer ? await reviewerFor(b, data.reviewer) : null;
     tx.update(bref, up);
     return { status: 'open' };
   });

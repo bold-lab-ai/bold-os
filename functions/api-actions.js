@@ -165,7 +165,10 @@ module.exports = function(ctx){
   // its id), or on a new one opened with it. → { branch, url (its page), note }.
   async function commitAs(who, a, target, change){
     if (a.branch !== undefined && !/^[A-Za-z0-9]{1,40}$/.test(String(a.branch))) throw httpError(400, 'branch is a proposed change’s id (from read_page or the branch’s address, proposal.html?b=<id>).');
+    if (a.reviewer !== undefined && !/^U[A-Z0-9]{2,20}$/.test(String(a.reviewer))) throw httpError(400, 'reviewer is a person’s Slack id (find_people: the id in their profile address, person.html?id=<id>).');
     const r = await act(who, 'branchCommit', Object.assign({ target, change }, a.branch ? { on: String(a.branch) } : {}));
+    // Its preferred reviewer, asked to review it (branchMeta checks they may decide it).
+    if (a.reviewer) await act(who, 'branchMeta', { id: r.id, reviewer: String(a.reviewer) });
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
       note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
   }
@@ -837,6 +840,7 @@ module.exports = function(ctx){
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
+        reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),
         branch: str('propose: the open proposed change to add this commit to (its id, from the result of an earlier propose or its page’s address, proposal.html?b=<id>). Without it, a new one is opened.'),
         part_id: str('edit, remove: the part. add: optional, its id (else a new one).'), title: str('The part’s title, or the skill’s.'), body: str('The part’s text (Markdown), or the skill’s instructions.'), section: str('Its section (tab).'),
         description: str('A skill’s description.'), files: { type: 'array', description: 'A skill: all its files (besides SKILL.md).', items: { type: 'object', properties: { path: str(''), content: str('') }, required: ['path'] } },

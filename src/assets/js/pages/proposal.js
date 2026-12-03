@@ -101,6 +101,30 @@
   }
   function canWithdraw(){ return !!(me && live() && (BOLD.isFullWrite() || (b.by && String(b.by.email || '').toLowerCase() === me))); }
 
+  // Its preferred reviewer (branchMeta reviewer; onBranchWritten asks them): shown, and chosen or changed by whoever
+  // has committed to it, or a PI or admin, while it's open or a draft. Anyone else who may decide it still can.
+  var picking = false, people = null, reviewerError = '';
+  function reviewerHtml(){
+    var r = b.reviewer, mine = r && String(r.email || '').toLowerCase() === me, can = canEdit() && !editing;
+    if (picking) return '<div class="pr-reviewer event-form"><label>Preferred reviewer <select class="pr-reviewer-in">' +
+        (people ? BoldPeopleSelect.options(people, r && r.slackId, 'Nobody in particular') : '<option>Loading…</option>') + '</select></label>' +
+        '<p class="ev-error"' + (reviewerError ? '' : ' hidden') + '>' + esc(reviewerError) + '</p>' +
+        '<div class="event-form-actions"><button type="button" class="ev-save pr-reviewer-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-reviewer-cancel">Cancel</button></div></div>';
+    if (!r && !(can && live())) return '';
+    return '<p class="pr-reviewer">' + (r ? (mine && b.status === 'open' ? '<strong>You’re asked to review it.</strong>' : 'Preferred reviewer: <strong>' + esc(r.name || 'someone') + '</strong>') : '') +
+      (can && live() ? ' <button type="button" class="btn-text pr-reviewer-pick">' + (r ? 'Change' : 'Ask someone to review it') + '</button>' : '') + '</p>';
+  }
+  function pickReviewer(){
+    picking = true; reviewerError = ''; render();
+    BoldPeopleSelect.load().then(function(list){ people = list; if (picking) render(); }, function(){ reviewerError = 'Couldn’t load people — try again.'; render(); });
+  }
+  function saveReviewer(){
+    var v = (root.querySelector('.pr-reviewer-in') || {}).value || '';
+    busy = true; render();
+    call('branchMeta', { id: id, reviewer: v }).then(function(){ busy = false; picking = false; render(); }, function(err){
+      busy = false; reviewerError = (err && err.message) || 'Couldn’t save — try again.'; render();
+    });
+  }
   function headHtml(){
     var st = b.status, n = (b.pages || []).length, people = (b.contributors || []).length;
     var chip = '<span class="pr-state pr-' + esc(st) + '">' + esc({ open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' }[st] || st) + '</span>';
@@ -116,6 +140,7 @@
         (b.decidedAt && st !== 'open' ? ' · ' + esc(st) + ' by ' + esc(b.decidedByName || b.decidedBy || '') + ' on ' + esc(dayOf(b.decidedAt)) : '') +
         // With no decision, accepted by itself (functions/branches.js dueAt: 7 days from its opening or its last commit).
         (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless someone decides first' : '') + '</span></p>' +
+      reviewerHtml() +
       (editing ? '' : '<div class="pr-actions">' +
         // On it, the site shows its changes and your edits are committed to it.
         (live() ? (BOLD.branchId() === id ? '<button type="button" class="btn-box pr-main">Back to main</button>'
@@ -256,6 +281,9 @@
     if (t.classList.contains('pr-commit-head')) { var k = t.getAttribute('data-key'); open[k] = !open[k]; render(); return; }
     if (t.classList.contains('pr-main')) { BOLD.setBranch(null); return; }
     if (t.classList.contains('pr-browse')) { BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: b.pages || [] }, { go: true }); return; }
+    if (t.classList.contains('pr-reviewer-pick')) { pickReviewer(); return; }
+    if (t.classList.contains('pr-reviewer-save')) { saveReviewer(); return; }
+    if (t.classList.contains('pr-reviewer-cancel')) { picking = false; reviewerError = ''; render(); return; }
     if (t.classList.contains('pr-accept')) { act('accept'); return; }
     if (t.classList.contains('pr-ready')) { act('ready'); return; }
     if (t.classList.contains('pr-decline')) { act('decline'); return; }
