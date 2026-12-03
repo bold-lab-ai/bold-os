@@ -119,6 +119,29 @@
       '<button class="btn-text" data-edit="family" type="button"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Edit family links</button></section>';
   }
 
+  function baselinePanel(release){
+    var baseline = release.baseline || {}, status = baseline.status;
+    if (status === 'completed') {
+      var s = baseline.summary;
+      return '<p><strong>AutoAstra baseline</strong> · ' + esc(s.metric) + ' (' + esc(s.direction) + ')' +
+        ' · Development ' + esc(String(s.development_fitness)) + ' · Final ' + esc(String(s.final_fitness)) + '</p>' +
+        '<details><summary>Baseline provenance</summary><dl class="detail-grid">' +
+        row('Run ID',esc(s.run_id)) + row('Candidate SHA-256',esc(s.candidate_sha256)) + '</dl></details>';
+    }
+    // Stopping it (cancel_baseline): its submitter while it waits, a PI or admin until it's done.
+    var stop = function(label){ return ' <button type="button" class="btn-text" data-cancel-baseline="' + esc(release.id) + '">' + label + '</button>'; };
+    if (status === 'pending') return '<p role="status">AutoAstra baseline requested. Awaiting compute assignment.' +
+      (p.can_edit || canApprove ? stop('Cancel request') : '') + '</p>';
+    if (status === 'claimed') return '<p role="status">An AutoAstra worker has claimed the request. Results are pending.' +
+      (canApprove ? stop('Stop this run') : '') + '</p>';
+    var failed = status === 'failed' ? '<p role="status">The AutoAstra baseline run failed' + (baseline.reason ? ': ' + esc(baseline.reason) : '.') + '</p>' : '';
+    var reason = p.archived ? 'Restore this problem first.' : release.stage !== 'validated' || !release.approval ?
+      'Validate this release on the research task and approve it in BOLD.OS first.' : !p.can_edit ?
+      'Only the problem submitter, a PI or an admin can request a baseline.' : '';
+    return failed + '<button type="button" class="btn" data-request-baseline="' + esc(release.id) + '"' +
+      (reason ? ' disabled title="' + esc(reason) + '"' : '') + '>' + (failed ? 'Request it again' : 'Request AutoAstra baseline') + '</button>';
+  }
+
   /* ---------- the tabs ---------- */
   var PANELS = {
     overview: function(){
@@ -162,7 +185,7 @@
           '<div class="talk-when">' + (a ? 'Approved by ' + esc(a.name) + ', ' + esc(when(a.at)) + (a.note ? ': ' + esc(a.note) : '') : 'Not approved in BOLD.OS') + '</div>' +
           '<dl class="detail-grid">' + contract.map(function(f){return row(f[0],f[0]==='Verifier repository' ? f[1] : text(f[1]));}).join('') + '</dl>' +
           '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)), 'Lite session') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)) + '&review=handoff', 'Manage handoff access') + approve + '</div>' +
-          '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
+          baselinePanel(r) + '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
           [['Commit', e.commit], ['Contract SHA-256', e.contract_sha256], ['Run command', details.run_command], ['Dependencies', details.dependencies]].concat(checks).map(function(x){ return row(x[0], text(x[1] == null ? '' : x[1])); }).join('') +
           '</dl></details></li>';
       }).join('') + '</ul>';
@@ -208,7 +231,8 @@
       var blocked = verifierUnavailable();
       html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
       if (blocked && handoffRequired) html += ' <small>' + esc(blocked) + '</small>';
-      html += '</li><li>Autoresearch baseline <small>Coming soon</small></li></ol>';
+      html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
+        'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
     }
     // Lite sessions linked to it (#43), newest first: each can be unlinked.
     if ((p.linked_sessions || []).length) html += '<div class="pb-sessions"><h3>Linked AutoKaggle Lite sessions</h3><ul>' + p.linked_sessions.map(function(x){
@@ -288,6 +312,35 @@
   }
 
   function wire(){
+    if (el('baselineReleases')) el('baselineReleases').onclick = function(){setTab('releases',true);};
+    Array.prototype.forEach.call(document.querySelectorAll('[data-request-baseline]'), function(button){
+      button.addEventListener('click', async function(){
+        var epoch = userEpoch;
+        button.disabled = true;
+        try {
+          var ok = await BOLD.confirmAction({title:'Request an AutoAstra baseline?', always:true, go:'Request baseline',
+            effects:['Queue a run for this verifier version, and tell the PIs and admins on BOLD.OS: one of them must assign compute.',
+              'When the run finishes, show the scores on this release and email the baseline report to the original problem submitter.']});
+          if (!ok || epoch !== userEpoch) return;
+          await call({action:'request_baseline',benchmark_id:button.getAttribute('data-request-baseline')});
+          if (epoch === userEpoch) await load();
+        } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cancel-baseline]'), function(button){
+      button.addEventListener('click', async function(){
+        var epoch = userEpoch, claimed = button.textContent === 'Stop this run';
+        button.disabled = true;
+        try {
+          var ok = await BOLD.confirmAction({title: claimed ? 'Stop this AutoAstra run?' : 'Cancel this baseline request?', go: claimed ? 'Stop the run' : 'Cancel request',
+            effects: [claimed ? 'Clear the claimed run from this release. The worker can no longer report a result; stop it on the machine running it too.' : 'Remove the request from this release.',
+              'Anyone who may can request the baseline again afterwards.']});
+          if (!ok || epoch !== userEpoch) return;
+          await call({action:'cancel_baseline',benchmark_id:button.getAttribute('data-cancel-baseline')});
+          if (epoch === userEpoch) await load();
+        } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
+      });
+    });
     if (el('retryFamily')) el('retryFamily').onclick = loadFamily;
     Array.prototype.forEach.call(el('problemBody').querySelectorAll('.tab:not(:disabled)'), function(t, i, all){
       t.addEventListener('click', function(){ setTab(t.getAttribute('data-tab')); });
