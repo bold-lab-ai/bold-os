@@ -490,6 +490,8 @@ service cloud.firestore {
       match /validations/{version} { allow read, write: if false; }
     }
     match /benchmarkSources/{id} { allow read, write: if false; }
+    // Contains private recipients and worker claim fingerprints. Only the callable handles these.
+    match /autoastraBaselineJobs/{id} { allow read, write: if false; }
     match /benchmarkReceipts/{id} { allow read, write: if false; }
     // The registry validates both endpoints and serializes hierarchy changes.
     match /problemRelationships/{id} { allow read, write: if false; }
@@ -766,6 +768,12 @@ service cloud.firestore {
     // shows when it couldn't be sent. Only the server writes it.
     match /eventInvites/{slug} {
       allow read: if may('events', 'view');
+      allow write: if false;
+    }
+    // Meetings set up with /meeting or the Calendar's + Add meeting: read by their guests only, for their
+    // Calendar (their query, guests array-contains them, is provable as written); written by the server.
+    match /oneOffMeetings/{id} {
+      allow read: if isSignedIn() && may('calendar', 'view') && email().lower() in resource.data.get('guests', []);
       allow write: if false;
     }
     match /eventSeries/{id} {
