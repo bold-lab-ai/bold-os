@@ -2660,13 +2660,14 @@ exports.branchRebase = onCall(async (request) => {
   return { ok: true };
 });
 
-// decideBranch { id, accept, editedAt } (a PI or admin who hasn't committed to it): every page it changes, as
+// decideBranch { id, accept, editedAt } (anyone BOLD-internal who hasn't committed to it; a PI or admin for the BOLDiquette): every page it changes, as
 // it proposes, in one go; if one can't be, none is.
 exports.decideBranch = onCall(async (request) => {
   const email = signedInEmail(request).toLowerCase(), data = request.data || {}, id = String(data.id || '');
   if (!branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const full = await isFullWrite(email), name = String(request.auth.token.name || '');
-  return decideBranchAs(id, { email, name, full, accept: !!data.accept, editedAt: data.editedAt });
+  const group = full ? 'exec' : await access.groupFor(email);
+  return decideBranchAs(id, { email, name, full, group, accept: !!data.accept, editedAt: data.editedAt });
 });
 // Deciding branch `id`: by a PI or admin (decideBranch), or, `auto`, accepted by itself once it's due
 // (branchLib.dueAt: nobody decided it for AUTO_DAYS; acceptDueBranches). Accepted by itself, its pages are changed
@@ -2680,7 +2681,7 @@ async function decideBranchAs(id, o){
     if (o.auto) {
       if (!branchLib.isDue(b, Date.now())) throw new HttpsError('failed-precondition', 'It isn’t due yet.');
     } else {
-      const why = branchLib.cannotDecide(b, o.email, o.full);
+      const why = branchLib.cannotDecide(b, o.email, o.full, o.group);
       if (why) throw new HttpsError(b.status !== 'open' ? 'failed-precondition' : 'permission-denied', why);
       if (typeof o.editedAt === 'number' && (b.editedAt || b.at || 0) !== o.editedAt) throw new HttpsError('failed-precondition', 'It has just changed. Have a look at it again.');
     }

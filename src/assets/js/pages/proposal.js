@@ -4,8 +4,8 @@
 // committed to it, and three tabs: Conversation (its description, its commits and what became of it, then its
 // conversation: talk.js), Commits (each, by day, with what it changed) and Changes (each page as it would leave it,
 // against main, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
-// BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: a PI or
-// admin who hasn't committed to it (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
+// BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: anyone
+// BOLD-internal who hasn't committed to it (a PI or admin for the BOLDiquette) (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
 (function(){
   var root = document.getElementById('proposal');
   if (!root || !BOLD.getAuth()) return;
@@ -82,11 +82,20 @@
 
   var live = function(){ return !!b && (b.status === 'open' || b.status === 'draft'); };
   function canEdit(){ return !!(me && live() && (BOLD.isFullWrite() || (b.contributors || []).indexOf(me) >= 0)); }
+  // Who decides (functions/branches.js cannotDecide): anyone BOLD-internal and above who hasn't committed to it;
+  // a change to the BOLDiquette, a PI or admin.
+  function whoOff(){
+    var full = BOLD.isFullWrite();
+    if (!full && ['internal', 'staff', 'exec'].indexOf(BOLD.myGroup()) < 0) return 'Only BOLD-internal members, PIs and admins accept or decline';
+    if (!full && (b.pages || []).some(function(p){ return /^handbook\//.test(p); })) return 'It changes the BOLDiquette: a PI or admin decides it';
+    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: someone else reviews it';
+    return '';
+  }
   function decideOff(){
     if (b && b.status === 'draft') return 'It’s a draft: it’s marked ready for review first';
     if (!b || b.status !== 'open') return 'It has been decided';
-    if (!BOLD.isFullWrite()) return 'Only PIs and admins accept or decline';
-    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: another PI or admin reviews it';
+    var why = whoOff();
+    if (why) return why;
     var bad = (b.pages || []).filter(function(p){ return stateOf(p) === 'conflict' || stateOf(p) === 'gone'; });
     return bad.length ? pageName(bad[0]) + ' needs rebasing on main first' : '';
   }
@@ -106,7 +115,7 @@
         ' · ' + (people > 1 ? people + ' people committed' : '1 person committed') + ' · opened ' + esc(dayOf(b.at || 0)) +
         (b.decidedAt && st !== 'open' ? ' · ' + esc(st) + ' by ' + esc(b.decidedByName || b.decidedBy || '') + ' on ' + esc(dayOf(b.decidedAt)) : '') +
         // With no decision, accepted by itself (functions/branches.js dueAt: 7 days from its opening or its last commit).
-        (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless a PI or admin decides first' : '') + '</span></p>' +
+        (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless someone decides first' : '') + '</span></p>' +
       (editing ? '' : '<div class="pr-actions">' +
         // On it, the site shows its changes and your edits are committed to it.
         (live() ? (BOLD.branchId() === id ? '<button type="button" class="btn-box pr-main">Back to main</button>'
@@ -125,8 +134,8 @@
   // Declining doesn't need it to apply cleanly.
   function decideOffSimple(){
     if (!b || b.status !== 'open') return 'It has been decided';
-    if (!BOLD.isFullWrite()) return 'Only PIs and admins accept or decline';
-    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: another PI or admin reviews it';
+    var why = whoOff();
+    if (why) return why;
     return '';
   }
   function tabsHtml(){
@@ -207,7 +216,7 @@
     var name = b.by && b.by.name;
     busy = true; notice = ''; render();
     var job = what === 'ready'
-      ? BOLD.confirmAction({ title: 'Ready for review?', go: 'Ask for review', effects: ['Make it a proposed change, for a PI or admin who hasn’t committed to it to accept or decline', 'Send every PI and admin a Slack message asking them to review it'], always: true })
+      ? BOLD.confirmAction({ title: 'Ready for review?', go: 'Ask for review', effects: ['Make it a proposed change, for someone BOLD-internal who hasn’t committed to it to accept or decline (a PI or admin, for the BOLDiquette)', 'Send every PI and admin a Slack message asking them to review it'], always: true })
           .then(function(ok){ if (!ok) throw { cancelled: true }; return call('branchMeta', { id: id, ready: true }); })
       : what === 'withdraw'
       ? BOLD.confirmAction({ title: 'Withdraw it?', go: 'Withdraw it', effects: ['Tell everyone who committed to it, and the PIs and admins, on Slack that it’s withdrawn'], always: true })
