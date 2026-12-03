@@ -57,7 +57,7 @@
         '<label>Code (the body of an async function (input, bold) returning JSON)<textarea class="tl-code mono no-tags" rows="18" spellcheck="false">' + esc(d.code || '') + '</textarea></label>' +
         '<p class="event-form-hint">It runs in a sandbox as whoever calls it, under the site’s rules: <code>bold.read(path)</code>, <code>bold.query(collection, { where, orderBy, limit, group })</code>, and for a tool that acts <code>bold.write(op, path, data)</code> and <code>bold.call(callable, data)</code>.</p>') +
       '<label>What you changed and why, for whoever reviews it<input type="text" class="tl-note" maxlength="300"></label>' +
-      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose opens a proposed change for ' + (fullWrite ? 'another' : 'a') + ' PI or admin to accept; Claude reviews it meanwhile. Save draft opens it as a draft: nobody is asked yet.') + '</p>' +
+      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose opens a proposed change for someone else BOLD-internal to accept; Claude reviews it meanwhile. Save draft opens it as a draft: nobody is asked yet.') + '</p>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save tl-save">' + (BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose') + '</button>' +
         (BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage tl-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';
   }
@@ -144,7 +144,7 @@
     if (isNew) {
       document.title = 'New agent tool | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + '<div><span class="eyebrow">Agent tool</span></div><h1>Propose a new agent tool</h1>' +
-        '<p class="hero-note">A new ability for every agent. Another PI or admin accepts it; Claude reviews it meanwhile.</p></div><main>' + formHtml() + '</main>';
+        '<p class="hero-note">A new ability for every agent. Someone else BOLD-internal accepts it; Claude reviews it meanwhile.</p></div><main>' + formHtml() + '</main>';
       bind();
       return;
     }
