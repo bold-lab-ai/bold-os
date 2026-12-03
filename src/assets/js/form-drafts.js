@@ -3,14 +3,19 @@
 // page (base.njk), after bold.js.
 //
 // - Kept in localStorage under boldDraft:<uid or anon>:<page>, the page being its path, query
-//   and hash (project.html#id=… is one project's page). Each field by fieldKey: its
-//   data-draft-key, else its id, else its name or its place under the nearest ancestor with an
-//   id; a field with none of these isn't kept.
-// - Text, numbers, dates and selects; never passwords, files, search boxes, checkboxes or radios,
-//   a field marked data-no-draft (or inside one), or one whose id or name says token or secret.
-// - Put back as the field appears (pages draw forms as they go), only while it still holds what
-//   it held before they typed (empty for a new form, the saved text for an edit), with an input
-//   event so the page sees it; a note by the first one says so and offers Discard.
+//   and hash (project.html#id=… is one project's page), followed through pushState and
+//   replaceState as well as hashchange (the board and project cards change it in place). Each
+//   field by fieldKey: its data-draft-key, else its id with its tag and aria-label (one id,
+//   fieldInput, is every field edited on project.html and problem.html). A field with neither
+//   isn't kept: by its place on the page, one thread's reply box would be another's (PR #54).
+// - Text, numbers and dates in inputs and textareas; never selects (some save the moment they
+//   change), passwords, files, search boxes, checkboxes or radios, a field marked data-no-draft
+//   (or inside one), or one whose id or name says token or secret.
+// - Put back as the field appears (pages draw forms as they go), 300 ms later and only if the
+//   page is still the one it appeared on, only while it still holds what it held before they
+//   typed (empty for a new form, the saved text for an edit), with an input event (never
+//   change, which some controls save on) so the page sees it; a note by the first one says so
+//   and offers Discard.
 // - Dropped once the form is sent: a field that leaves the page, or the page itself, within
 //   30 seconds of a submit or a Save/Send/… click; a field the page empties after sending; a
 //   form's reset; after 30 days; and every draft on sign-out (BOLD.signOut).
@@ -29,28 +34,18 @@ window.BoldDrafts = (function(){
     if (!el || !el.tagName) return false;
     var tag = el.tagName.toLowerCase();
     if (tag === 'input') { if (TEXT_TYPES.indexOf((el.getAttribute('type') || '').toLowerCase()) < 0) return false; }
-    else if (tag !== 'textarea' && tag !== 'select') return false;
+    else if (tag !== 'textarea') return false;
     if (SECRET.test(el.id || '') || SECRET.test(el.getAttribute('name') || '')) return false;
     if (el.getAttribute('role') === 'combobox' || el.getAttribute('role') === 'searchbox') return false;
     if (el.closest && el.closest('[data-no-draft], .search-box, [role="search"]')) return false;
     return true;
   }
 
-  function anchorOf(el){
-    for (var p = el.parentElement; p; p = p.parentElement) if (stableId(p.id)) return p;
-    return null;
-  }
-
   function fieldKey(el){
     var k = el.getAttribute('data-draft-key');
     if (k) return 'k:' + k;
-    if (stableId(el.id)) return '#' + el.id;
-    var a = anchorOf(el);
-    if (!a) return null;
-    var name = el.getAttribute('name');
-    if (name) return '#' + a.id + ' [name=' + name + ']';
-    var all = Array.prototype.filter.call(a.querySelectorAll('input, textarea, select'), eligible);
-    return '#' + a.id + ' ' + el.tagName.toLowerCase() + ':' + all.indexOf(el);
+    if (!stableId(el.id)) return null;
+    return '#' + el.id + '|' + el.tagName.toLowerCase() + '|' + (el.getAttribute('aria-label') || '');
   }
 
   function pageKey(loc){ return loc.pathname + loc.search + loc.hash; }
@@ -69,7 +64,7 @@ window.BoldDrafts = (function(){
   function start(){
     var uid = null, ready = false, draft = null, key = null;
     var base = new WeakMap(), touched = new Map(), restored = new WeakSet();
-    var lastSend = 0, saveTimer = null, note = null;
+    var lastSend = 0, saveTimer = null, note = null, page = pageKey(location);
 
     function storageKey(){ return PREFIX + (uid || 'anon') + ':' + pageKey(location); }
     function load(){
@@ -90,26 +85,27 @@ window.BoldDrafts = (function(){
 
     function scan(root){
       if (!ready) return;
-      var els = root.matches && root.matches('input, textarea, select') ? [root] : root.querySelectorAll ? root.querySelectorAll('input, textarea, select') : [];
+      var els = root.matches && root.matches('input, textarea') ? [root] : root.querySelectorAll ? root.querySelectorAll('input, textarea') : [];
+      var at = page;
       Array.prototype.forEach.call(els, function(el){
         if (!eligible(el) || base.has(el)) return;
         base.set(el, el.value);
         var k = fieldKey(el);
         if (!k) return;
-        // A tick later, so a page that fills an edit form just after drawing it has done so.
+        // A moment later, so a page that fills an edit form just after drawing it has done so; and
+        // not if the page has moved on meanwhile (a card drawn, then its URL pushed).
         setTimeout(function(){
-          if (!el.isConnected || el.disabled || el.readOnly) return;
+          if (at !== page || pageKey(location) !== page) return;
+          if (!el.isConnected || el.disabled || el.readOnly || touched.has(el)) return;
           var entry = draft.f[k], v = restoreValue(entry, el.value);
           if (v === null) return;
           base.set(el, entry.b || '');
           el.value = v;
-          if (el.value !== v) return;   // a select without that option
           restored.add(el);
           touched.set(el, k);
           el.dispatchEvent(new Event('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
           showNote(el);
-        }, 0);
+        }, 300);
       });
     }
 
@@ -169,7 +165,21 @@ window.BoldDrafts = (function(){
     }, true);
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') flush(); });
-    window.addEventListener('hashchange', function(){ flush(); touched.clear(); load(); scan(document); });
+    // A new page without a reload (hashchange, pushState, replaceState, Back): its own draft.
+    function moved(){
+      var now = pageKey(location);
+      if (now === page) return;
+      flush();
+      page = now; touched.clear(); base = new WeakMap(); restored = new WeakSet();
+      if (note) { note.remove(); note = null; }
+      if (ready) { load(); scan(document); }
+    }
+    ['pushState', 'replaceState'].forEach(function(m){
+      var orig = history[m];
+      if (typeof orig === 'function') history[m] = function(){ var r = orig.apply(this, arguments); moved(); return r; };
+    });
+    window.addEventListener('hashchange', moved);
+    window.addEventListener('popstate', moved);
 
     // A field that leaves the page just after a send was sent with it.
     new MutationObserver(function(list){
@@ -187,7 +197,7 @@ window.BoldDrafts = (function(){
       if (ready && id === uid) return;
       if (ready) flush();
       uid = id; ready = true;
-      base = new WeakMap(); touched.clear();
+      base = new WeakMap(); touched.clear(); page = pageKey(location);
       load();
       scan(document);
     }

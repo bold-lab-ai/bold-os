@@ -29,30 +29,30 @@ function el(tag, attrs = {}, kids = []){
 function find(root, test){ return [root, ...root.querySelectorAll('input, textarea, select, div')].find(test); }
 const byId = (root, id) => find(root, n => n.id === id);
 
-test('keeps text fields, textareas and selects, never secrets, files, search or checkboxes', () => {
+test('keeps text fields and textareas, never selects, secrets, files, search or checkboxes', () => {
   const d = el('body', {}, [
     el('input', { id: 'a', type: 'text' }), el('input', { id: 'b' }), el('textarea', { id: 'c' }), el('select', { id: 'd' }),
     el('input', { id: 'e', type: 'password' }), el('input', { id: 'f', type: 'file' }), el('input', { id: 'g', type: 'checkbox' }),
     el('input', { id: 'apiToken', type: 'text' }), el('div', { class: 'search-box' }, [el('input', { id: 'h' })]),
     el('div', { 'data-no-draft': '' }, [el('textarea', { id: 'i' })]), el('input', { id: 'j', role: 'combobox' })]);
-  const keep = ['a', 'b', 'c', 'd'], skip = ['e', 'f', 'g', 'apiToken', 'h', 'i', 'j'];
+  const keep = ['a', 'b', 'c'], skip = ['d', 'e', 'f', 'g', 'apiToken', 'h', 'i', 'j'];
   keep.forEach(id => assert.ok(D.eligible(byId(d, id)), id + ' kept'));
   skip.forEach(id => assert.ok(!D.eligible(byId(d, id)), id + ' not kept'));
 });
 
-test('a field is keyed by data-draft-key, its id, or its place under an ancestor with an id', () => {
-  const who = el('input', { name: 'who' }), tas = [el('textarea'), el('textarea')], loose = el('textarea', { class: 'loose' });
+test('a field is keyed by data-draft-key, or its id with its tag and label; never by its place (PR #54)', () => {
+  const who = el('input', { name: 'who' }), tas = [el('textarea'), el('textarea')];
+  const title = el('input', { id: 'fieldInput', 'aria-label': 'Title' }), collab = el('input', { id: 'fieldInput', 'aria-label': 'Collaborators' });
   const d = el('body', {}, [
     el('input', { id: 'pfTitle' }), el('input', { 'data-draft-key': 'note', id: 'x' }),
     el('div', { id: 'form1' }, [who, ...tas]),
-    el('div', {}, [el('textarea', { id: 'f-1700000000000' })]), loose]);
-  assert.strictEqual(D.fieldKey(byId(d, 'pfTitle')), '#pfTitle');
+    el('div', {}, [el('textarea', { id: 'f-1700000000000' })])]);
+  assert.strictEqual(D.fieldKey(byId(d, 'pfTitle')), '#pfTitle|input|');
   assert.strictEqual(D.fieldKey(byId(d, 'x')), 'k:note');
-  assert.strictEqual(D.fieldKey(who), '#form1 [name=who]');
-  assert.strictEqual(D.fieldKey(tas[0]), '#form1 textarea:1');
-  assert.strictEqual(D.fieldKey(tas[1]), '#form1 textarea:2');
+  assert.notStrictEqual(D.fieldKey(title), D.fieldKey(collab), 'one id for every edited field: told apart by label');
+  assert.strictEqual(D.fieldKey(who), null, 'a name under an ancestor is no key');
+  assert.strictEqual(D.fieldKey(tas[0]), null, 'a place on the page is no key: one thread\'s reply box would be another\'s');
   assert.strictEqual(D.fieldKey(byId(d, 'f-1700000000000')), null, 'a made-up id is no key');
-  assert.strictEqual(D.fieldKey(loose), null, 'nothing stable to key it by');
 });
 
 test('a draft goes back only into a field still holding what it held before they typed', () => {
