@@ -18,6 +18,11 @@
 .bs-views a{padding:6px 2px; margin-bottom:-1px; border-bottom:2px solid transparent; color:var(--muted); font:600 15px/1.5 var(--sans); text-decoration:none;}
 .bs-views a:hover, .bs-views a:focus-visible{color:var(--link);}
 .bs-views a[aria-current]{color:var(--ink); border-color:var(--accent);}
+/* The topics as tabs, and + New topic at the end of them. */
+.bs-views{column-gap:18px; row-gap:0;}
+.bs-tab-new{margin-left:auto; padding:6px 2px; border:0; background:none; color:var(--link); font:600 15px/1.5 var(--sans); cursor:pointer;}
+.bs-tab-new:hover{text-decoration:underline;}
+.bs-tab-new:disabled{color:var(--muted); cursor:default; text-decoration:none;}
 .bs-sortbtn{font:inherit; font-size:13px; font-weight:600; color:var(--muted); background:none; border:1px solid var(--line); border-radius:0; padding:5px 12px; cursor:pointer;}
 .bs-sortbtn[aria-pressed="true"]{color:var(--ink); border-color:var(--ink);}
 .bs-sort{display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;}

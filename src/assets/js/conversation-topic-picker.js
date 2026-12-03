@@ -210,3 +210,48 @@ conversationTopicPicker.prompt = function(){
     dialog.querySelector('details').open = true; dialog.querySelector('[type=search]').focus();
   });
 };
+
+// + New topic (the Conversations tabs): a topic on its own, before any conversation is in it. Everyone sees it,
+// and it can be removed while it's empty (the topic picker's Remove). → its id ('' if cancelled).
+conversationTopicPicker.create = function(topics){
+  return new Promise(function(resolve){
+    var dialog = document.createElement('dialog');
+    dialog.className = 'confirm-dialog';
+    dialog.setAttribute('aria-label', 'New topic');
+    dialog.innerHTML = '<h2>New topic</h2><div class="bs-topic-create">' +
+      '<label>Topic name<input class="bs-topic-name" maxlength="60"></label>' +
+      '<div class="bs-icon-field"><span>Icon</span><button type="button" class="bs-topic-icon" aria-label="Choose icon" aria-expanded="false"></button></div>' +
+      '<div class="bs-icon-panel" hidden><input type="search" class="no-emoji" aria-label="Search all icons" placeholder="Search all icons" maxlength="60">' +
+      '<p class="bs-icon-caption">Featured icons</p><div class="bs-icon-grid" role="group" aria-label="Icons"></div><button type="button" class="btn-text bs-icon-restore" hidden>Use suggested icon</button></div>' +
+      '<p class="bs-topic-hint">Everyone who sees Conversations sees it. It can be removed while it has no conversations.</p></div>' +
+      '<p class="ev-error" role="alert" hidden></p><div class="confirm-actions">' +
+      '<button type="button" class="btn-box" data-cancel>Cancel</button><button type="button" class="btn-box is-primary" data-create>Create topic</button></div>';
+    var editor = dialog.querySelector('.bs-topic-create'), name = dialog.querySelector('.bs-topic-name');
+    var icon = conversationIconChooser(editor), error = dialog.querySelector('.ev-error'), go = dialog.querySelector('[data-create]');
+    function report(m){ error.textContent = m; error.hidden = !m; }
+    function finish(id){ dialog.close(); dialog.remove(); resolve(id); }
+    name.addEventListener('input', function(){ icon.suggest(name.value); report(''); });
+    name.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
+    dialog.querySelector('[data-cancel]').onclick = function(){ finish(''); };
+    dialog.addEventListener('cancel', function(e){ e.preventDefault(); if (dialog.querySelector('.bs-icon-panel').hidden) finish(''); });
+    go.onclick = async function(){
+      var title = name.value.trim(), id = ConversationTopics.topicId(title);
+      if (!id) { report('Give the topic a name containing a letter or number.'); name.focus(); return; }
+      // Already there (the same name, however it's written): go to it.
+      if ((topics || []).some(function(t){ return t.id === id; })) { finish(id); return; }
+      go.disabled = true;
+      try {
+        var emoji = await icon.value(title);
+        await firebase.firestore(BOLD.getApp()).collection('conversationTopics').doc(id).set({ name: title, icon: emoji });
+        finish(id);
+      } catch (e){
+        go.disabled = false;
+        // Made meanwhile by someone else (the rules allow creating, not changing, a topic): go to it.
+        if (e && e.code === 'permission-denied' && (await firebase.firestore(BOLD.getApp()).collection('conversationTopics').doc(id).get().catch(function(){ return null; }) || {}).exists) { finish(id); return; }
+        report((e && e.message) || 'Couldn’t create the topic.');
+      }
+    };
+    document.body.appendChild(dialog); dialog.showModal();
+    icon.reset(''); name.focus();
+  });
+};
