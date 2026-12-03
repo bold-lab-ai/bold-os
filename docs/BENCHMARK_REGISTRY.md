@@ -40,7 +40,8 @@ Requested by the owner on 27 November 2026. Each problem has one category. The m
 - The server keeps `builds_benchmark` (true for a benchmark only) and still accepts it from an older page or agent. `category` and `builds_benchmark` must agree when a request sends both.
 - The link to Lite adds `category=method` to its fragment and keeps `builds_benchmark=0`, so a Lite release from before categories reads it as before.
 - Deploy the `benchmarkRegistry` and `problemInterview` functions with this page change. A function from before categories refuses a saved open question and a category edit; the other paths work with either version.
-- A project proposal on an open question problem still asks for a verifier plan (link one, defer it, or mark the project as a benchmark). The proposal has no open-question choice yet.
+- A project proposal on an open question asks for no verifier: its plan is recorded as `open_question`, and any other plan on an open question is refused. A method problem refuses an `open_question` plan.
+- A problem with a registered verifier can't become an open question. It can still become a benchmark and keep its releases.
 
 ## Onboard an open problem
 

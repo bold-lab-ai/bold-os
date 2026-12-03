@@ -2,6 +2,7 @@
 // validate a variable list of releases and their separate source problems.
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
+const categories = require('./problem-category');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
 const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
 const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpSkipped','announce'];
@@ -9,6 +10,11 @@ const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpSkipp
 function verificationPlan(plan, error) {
   function reject(message){ throw error('invalid-argument', message); }
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) reject('Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
+  // A project on an open question (functions/problem-category.js): nothing to score yet, so no verifier.
+  if (plan.mode === 'open_question') {
+    if (Object.keys(plan).length !== 1) reject('A project on an open question skips verifier selection and deferral.');
+    return {mode:'open_question'};
+  }
   if (plan.mode === 'benchmark') {
     if (Object.keys(plan).length !== 1) reject('A benchmark-building project skips verifier selection and deferral.');
     return {mode:'benchmark'};
@@ -89,12 +95,15 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
     const problemIds = new Set([card.openProblemId,...selected.map(doc=>doc.data().problem_id)]);
     const problems = await Promise.all([...problemIds].map(key => tx.get(bank.doc(key))));
     if (problems.some(doc => !doc.exists || doc.data().archived)) throw error('failed-precondition','The selected problem or a benchmark source problem is no longer active. Refresh the choices.');
-    if (problems[0].data().builds_benchmark === true) {
+    const category = categories.of(problems[0].data());
+    if (category === 'benchmark') {
       if (requested && requested.mode !== 'benchmark') throw error('failed-precondition','This problem builds a benchmark. Refresh your verifier selection.');
-    } else if (!requested) {
-      throw error('invalid-argument','Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
+    } else if (category === 'open_question') {
+      if (requested && requested.mode !== 'open_question') throw error('failed-precondition','This problem is an open question and needs no verifier. Refresh your verifier selection.');
+    } else if (!requested || requested.mode === 'open_question') {
+      throw error(requested ? 'failed-precondition' : 'invalid-argument','Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
     }
-    const plan = requested || {mode:'benchmark'};
+    const plan = requested || {mode:category};
     const confirmed = plan.mode === 'linked' ? {...plan, releases:selected.map(doc => {
       const release = doc.data();
       return {id:doc.id,title:release.title,version:release.evaluator.version,problem_id:release.problem_id};

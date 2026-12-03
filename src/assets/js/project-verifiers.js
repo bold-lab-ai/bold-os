@@ -2,7 +2,8 @@
   'use strict';
   var stages = {implemented:'Implemented', checked:'Checked', validated:'Validated on the actual task'};
 
-  function readPlan(deferred, ids, reason, expected, buildsBenchmark){
+  function readPlan(deferred, ids, reason, expected, buildsBenchmark, openQuestion){
+    if (openQuestion) return {plan:{mode:'open_question'}};
     if (buildsBenchmark) return {plan:{mode:'benchmark'}};
     if (!deferred) {
       if (!ids.length) return {error:'Choose a verifier, defer it, or indicate that this project is building a benchmark.', field:'pfDeferVerifier'};
@@ -20,16 +21,19 @@
     var el = function(id){ return document.getElementById(id); };
     var field = el('pfVerifierField'), choices = el('pfVerifierChoices'), more = el('pfVerifierMore');
     var status = el('pfVerifierStatus'), defer = el('pfDeferVerifier'), reason = el('pfVerifierReason'), expected = el('pfVerifierExpected');
-    var benchmark = el('pfBuildsBenchmark'), hint = el('pfBenchmarkHint'), selectedId = '', inherited = false;
+    var benchmark = el('pfBuildsBenchmark'), hint = el('pfBenchmarkHint'), selectedId = '', inherited = false, openQuestion = false;
     var generation = 0, cursor = null, loading = false, retryRefresh = false, seen = new Set();
     function showMode(){
-      el('pfVerifierPicker').hidden = defer.checked || benchmark.checked;
-      el('pfVerifierDeferral').hidden = !defer.checked || benchmark.checked;
-      reason.required = expected.required = defer.checked && !benchmark.checked;
+      // An open question (functions/problem-category.js) has nothing to score yet: no verifier to choose.
+      el('pfVerifierPicker').hidden = openQuestion || defer.checked || benchmark.checked;
+      el('pfVerifierDeferral').hidden = openQuestion || !defer.checked || benchmark.checked;
+      defer.parentNode.hidden = benchmark.parentNode.hidden = openQuestion;
+      reason.required = expected.required = !openQuestion && defer.checked && !benchmark.checked;
       defer.disabled = benchmark.checked;
       benchmark.disabled = inherited;
-      hint.hidden = !benchmark.checked;
-      hint.textContent = inherited ? 'The selected problem is building a benchmark. A separate verifier is not required.'
+      hint.hidden = !openQuestion && !benchmark.checked;
+      hint.textContent = openQuestion ? 'The selected problem is an open question. A verifier is not required.'
+        : inherited ? 'The selected problem is building a benchmark. A separate verifier is not required.'
         : 'A separate verifier is not required for this project.';
     }
     defer.addEventListener('change', showMode);
@@ -37,10 +41,11 @@
       if (benchmark.checked) defer.checked = false;
       showMode();
     });
-    function selectProblem(id, buildsBenchmark){
-      if (id === selectedId && buildsBenchmark === inherited) return;
-      selectedId = id; inherited = buildsBenchmark; benchmark.checked = inherited;
-      if (inherited) defer.checked = false;
+    function selectProblem(id, buildsBenchmark, isOpenQuestion){
+      isOpenQuestion = !!isOpenQuestion;
+      if (id === selectedId && buildsBenchmark === inherited && isOpenQuestion === openQuestion) return;
+      selectedId = id; inherited = buildsBenchmark; openQuestion = isOpenQuestion; benchmark.checked = inherited;
+      if (inherited || openQuestion) defer.checked = false;
       showMode();
     }
     function checked(){
@@ -98,7 +103,7 @@
     function reset(enabled){
       generation++; loading = false; retryRefresh = false; cursor = null; seen.clear(); choices.replaceChildren(); choices.inert = false;
       field.disabled = !enabled; more.hidden = true; more.disabled = false;
-      selectedId = ''; inherited = false; benchmark.checked = false;
+      selectedId = ''; inherited = false; openQuestion = false; benchmark.checked = false;
       defer.checked = false; reason.value = ''; expected.value = ''; showMode();
       status.textContent = enabled ? '' : 'Sign in to choose a verifier.';
       if (enabled) load();
@@ -109,7 +114,7 @@
       refresh:function(){return load(true);},
       read:function(){
         var ids = checked().map(function(box){return box.value;});
-        return readPlan(defer.checked,ids,reason.value,expected.value,benchmark.checked);
+        return readPlan(defer.checked,ids,reason.value,expected.value,benchmark.checked,openQuestion);
       }
     };
   }

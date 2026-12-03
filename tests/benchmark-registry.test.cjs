@@ -603,6 +603,22 @@ test('changing the purpose keeps existing releases and receipts and cancels pend
   assert.ok(h.data.get(path).verifierNoticeDue>0);
 });
 
+test('a project on an open question needs no verifier, and a method problem refuses that plan', async () => {
+  const h = harness(); proposalFixtures(h);
+  const problem = h.data.get('problemBank/'+researchQuestion);
+  await assert.rejects(h.call({...proposalRequest({mode:'open_question'}),project_id:'card-oq-method'}),{code:'failed-precondition'});
+  await assert.rejects(h.call({...proposalRequest({mode:'open_question',reason:'x'}),project_id:'card-oq-bad'}),{code:'invalid-argument'});
+  Object.assign(problem,{category:'open_question',inspiration:'An observation.'});
+  for (const stale of [{mode:'benchmark'},{mode:'deferred',reason:'pending',expectedOnboarding:'next week'}])
+    await assert.rejects(h.call({...proposalRequest(stale),project_id:'card-oq-stale'}),{code:'failed-precondition'});
+  const inherited = {...proposalRequest(undefined),project_id:'card-oq-child'};
+  await h.call(inherited);
+  assert.deepEqual(h.data.get('projects/'+inherited.project_id).verificationPlan,{mode:'open_question'});
+  const explicit = {...proposalRequest({mode:'open_question'}),project_id:'card-oq-explicit'};
+  await h.call(explicit);
+  assert.deepEqual(h.data.get('projects/'+explicit.project_id).verificationPlan,{mode:'open_question'});
+});
+
 test('a project can explicitly build a benchmark or inherit that purpose from its problem', async () => {
   const h = harness(), ids = proposalFixtures(h), problem = h.data.get('problemBank/'+researchQuestion);
   const req = proposalRequest({mode:'benchmark'});
