@@ -50,8 +50,10 @@ async function req(path, method, token, body, mask) {
     assert.equal(await req('problemDrafts?documentId=' + id + 'z', 'POST', jwt(me, false), row(me)), 403, 'Slack accounts only');
     assert.equal(await req('problemDrafts/' + id, 'DELETE', jwt(other)), 403, 'nobody else deletes it');
     assert.equal(await req('problemDrafts/' + id, 'DELETE', jwt(me)), 200, 'they delete it');
-    // The Problem Bank's own row (2026-11-27): without one, everyone signed in, PAN-BOLD included.
-    assert.equal(await req('problemDrafts?documentId=' + id + 'b', 'POST', jwt(pan), row(pan)), 200, 'PAN-BOLD, under a table saved before the row');
+    // The Problem Bank's own row (2026-11-27): without one, it has Projects' (nothing opens in code).
+    assert.equal(await req('problemDrafts?documentId=' + id + 'b', 'POST', jwt(pan), row(pan)), 403, 'not PAN-BOLD while Projects is BOLD-internal');
+    await table.set({ pages: { projects: { view: 'everyone', edit: 'everyone' } } });
+    assert.equal(await req('problemDrafts?documentId=' + id + 'b', 'POST', jwt(pan), row(pan)), 200, 'PAN-BOLD once Projects is open to everyone');
     assert.equal(await req('problemDrafts/' + id + 'b', 'PATCH', jwt(pan), row(pan, { done: true })), 200, 'and updates it');
     assert.equal(await req('problemDrafts?documentId=' + id + 'c', 'POST', jwt(pan, false), row(pan)), 403, 'Slack accounts only, still');
     assert.equal(await req('problemDrafts?documentId=' + id + 'd', 'POST', null, row(pan)), 403, 'nobody signed out');

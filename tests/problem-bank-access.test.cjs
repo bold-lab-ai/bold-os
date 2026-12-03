@@ -7,10 +7,19 @@ const access = require('../functions/access.js');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const literal = (source, pattern) => { const m = source.match(pattern); assert.ok(m, String(pattern)); return Function('return (' + m[1] + ')')(); };
 
-test('a page left out of the saved table: the same level in the functions, the rules and the pages', () => {
-  assert.deepEqual(access.UNLISTED, { 'problem-bank': 'everyone' });
-  assert.deepEqual(literal(read('firebase/firestore.rules'), /let unlisted = (\{[^}]*\})\.get\(page, 'internal'\);/), access.UNLISTED);
-  assert.deepEqual(literal(read('src/assets/js/bold.js'), /var UNLISTED = (\{[^}]*\});/), access.UNLISTED);
+test('a page left out of the saved table: the same page inherited in the functions, the rules and the pages', () => {
+  assert.deepEqual(access.INHERITS, { 'problem-bank': 'projects' });
+  assert.deepEqual(literal(read('firebase/firestore.rules'), /let inherited = pages\.get\((\{[^}]*\})\.get\(page, ''\)/), access.INHERITS);
+  assert.deepEqual(literal(read('src/assets/js/bold.js'), /var INHERITS = (\{[^}]*\});/), access.INHERITS);
+});
+
+test('without its own row, the Problem Bank has whatever Projects has', () => {
+  const t = access.parseEditTable('| Page | Edit |\n|---|---|\n| Projects | Everyone |\n| Your profile | Everyone |');
+  assert.deepEqual(t['problem-bank'], { view: 'everyone', edit: 'everyone' });
+  const u = access.parseEditTable('| Page | Edit |\n|---|---|\n| Projects | BOLD-associate |\n| Problem Bank | BOLD-internal |\n| Your profile | Everyone |');
+  assert.deepEqual(u['problem-bank'], { view: 'everyone', edit: 'internal' });
+  assert.deepEqual(access.DEFAULT_PAGES['problem-bank'], access.DEFAULT_PAGES.projects);
+  assert.match(access.accessTableMarkdown({ projects: { view: 'everyone', edit: 'associate' } }), /\| Problem Bank \| Everyone \| BOLD-associate \|/);
 });
 
 test('the pages name every page the table has', () => {

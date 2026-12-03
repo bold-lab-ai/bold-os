@@ -54,8 +54,8 @@ service cloud.firestore {
     // settings/access (written only by decideProposal, from the BOLDiquette's table). A
     // group is a member's `category` (only PIs and admins set it); without one, PAN-BOLD,
     // the same as Everyone (everyone signed in). Not signed in, nothing. PIs and admins count as
-    // BOLD-exec. A page missing from the table is BOLD-internal, but the Problem Bank, which is
-    // everyone signed in (functions/access.js UNLISTED, 2026-11-27). may() is on top of each
+    // BOLD-exec. A page missing from the table is BOLD-internal, but the Problem Bank, which keeps
+    // Projects' row until it has its own (functions/access.js INHERITS, 2026-11-27). may() is on top of each
     // rule's own conditions, which still apply.
     function levelRank(level) {
       return {'everyone': 1, 'pan': 1, 'associate': 2, 'internal': 3, 'staff': 4, 'exec': 5, 'none': 6}.get(level, 3);
@@ -69,8 +69,9 @@ service cloud.firestore {
     }
     function level(page, what) {
       let a = get(/databases/$(database)/documents/settings/access);
-      let unlisted = {'problem-bank': 'everyone'}.get(page, 'internal');
-      return a == null ? unlisted : a.data.get('pages', {}).get(page, {}).get(what, unlisted);
+      let pages = a == null ? {} : a.data.get('pages', {});
+      let inherited = pages.get({'problem-bank': 'projects'}.get(page, ''), {}).get(what, 'internal');
+      return pages.get(page, {}).get(what, inherited);
     }
     function need(page, what) { return myRank() >= levelRank(level(page, what)); }
     // Who sees an event series or an event (`visibleTo`, functions/access.js VISIBILITY; 2026-11-02):

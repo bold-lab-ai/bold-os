@@ -1024,15 +1024,15 @@
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
   var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
-  // A page the saved table has no row for, when it isn't BOLD-internal (functions/access.js UNLISTED).
-  var UNLISTED = { 'problem-bank': 'everyone' };
+  // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
+  var INHERITS = { 'problem-bank': 'projects' };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){
     // On a branch that changes Who can see what: the table it would make.
     var pages = (branch && branch.pages) || (access && access.pages);
-    var p = (pages && pages[area]) || {};
-    var l = (what === 'view' ? p.view : p.edit) || UNLISTED[area] || 'internal';
+    var p = (pages && pages[area]) || {}, q = (pages && INHERITS[area] && pages[INHERITS[area]]) || {};
+    var l = (what === 'view' ? p.view || q.view : p.edit || q.edit) || 'internal';
     return l === 'pan' ? 'everyone' : l;
   }
   // Whether the viewer may view | edit | propose on `area` (a page key: projects, …); list:
