@@ -726,7 +726,8 @@ window.BoldConversations = (function(){
       if (answerPid !== p.id) { answerPid = p.id; answer.reset(); }
       answer.into(slot);
     }
-    var unassigned = { id: '_unassigned', name: 'No topic', icon: '🗂️' };
+    // Conversations without a topic (before the migration, or made where none was chosen).
+    var unassigned = { id: '_unassigned', name: 'General', icon: '💬' };
     function groupOf(post){ return topicById(ConversationTopics.topicOf(post)) || unassigned; }
     function backLink(){
       var topic = topicById(currentTopic()) || (currentTopic() === unassigned.id && unassigned);
@@ -735,7 +736,7 @@ window.BoldConversations = (function(){
     }
     function topicControls(p){
       var t = groupOf(p);
-      var why = t === unassigned ? 'This conversation is awaiting a topic' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
+      var why = t === unassigned ? 'Only a conversation in a topic can be pinned' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
       return '<div class="bs-topic-tools"><a class="bs-open-topic" href="conversations.html' + topicHref(t.id) + '">' + esc(t.icon + ' ' + t.name) + '</a>' +
         '<button type="button" class="btn-text bs-pin" aria-pressed="' + !!p.pinned + '"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' +
         (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button></div>';
@@ -768,7 +769,7 @@ window.BoldConversations = (function(){
         (cards ? '<ul class="bs-highlights">' + cards + '</ul>' : '<p class="detail-muted">No conversations yet.</p>') + '</li>';
     }
     // The tabs: each topic (the starters first, in their order, then the rest by name),
-    // No topic while any conversation has none, All, and + New (a topic).
+    // General while any conversation has no topic, All, and + New (a topic).
     function tabTopics(){
       var order = ConversationTopics.starters.map(function(s){ return s.id; });
       return topics.slice().sort(function(a, b){
