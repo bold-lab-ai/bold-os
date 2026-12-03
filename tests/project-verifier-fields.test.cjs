@@ -52,4 +52,13 @@ test('project benchmark choice follows the selected problem and survives a refre
   form.selectProblem('third',false);
   assert.equal(picker.hidden,false);
   assert.equal(form.read().field,'pfDeferVerifier');
+  // An open question: no verifier to choose, and a plan that says so.
+  defer.checked = true;
+  form.selectProblem('fourth',false,true);
+  assert.equal(picker.hidden,true); assert.equal(defer.checked,false);
+  assert.equal(defer.parentNode.hidden,true); assert.equal(choice.parentNode.hidden,true);
+  assert.equal(document.getElementById('pfBenchmarkHint').hidden,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(form.read())),{plan:{mode:'open_question'}});
+  form.selectProblem('fifth',false,false);
+  assert.equal(defer.parentNode.hidden,false); assert.equal(picker.hidden,false);
 });
