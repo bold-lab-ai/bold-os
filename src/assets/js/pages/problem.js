@@ -128,13 +128,18 @@
         '<details><summary>Baseline provenance</summary><dl class="detail-grid">' +
         row('Run ID',esc(s.run_id)) + row('Candidate SHA-256',esc(s.candidate_sha256)) + '</dl></details>';
     }
-    if (status === 'pending') return '<p role="status">AutoAstra baseline requested. Awaiting compute assignment.</p>';
-    if (status === 'claimed') return '<p role="status">An AutoAstra worker has claimed the request. Results are pending.</p>';
+    // Stopping it (cancel_baseline): its submitter while it waits, a PI or admin until it's done.
+    var stop = function(label){ return ' <button type="button" class="btn-text" data-cancel-baseline="' + esc(release.id) + '">' + label + '</button>'; };
+    if (status === 'pending') return '<p role="status">AutoAstra baseline requested. Awaiting compute assignment.' +
+      (p.can_edit || canApprove ? stop('Cancel request') : '') + '</p>';
+    if (status === 'claimed') return '<p role="status">An AutoAstra worker has claimed the request. Results are pending.' +
+      (canApprove ? stop('Stop this run') : '') + '</p>';
+    var failed = status === 'failed' ? '<p role="status">The AutoAstra baseline run failed' + (baseline.reason ? ': ' + esc(baseline.reason) : '.') + '</p>' : '';
     var reason = p.archived ? 'Restore this problem first.' : release.stage !== 'validated' || !release.approval ?
       'Validate this release on the research task and approve it in BOLD.OS first.' : !p.can_edit ?
       'Only the problem submitter, a PI or an admin can request a baseline.' : '';
-    return '<button type="button" class="btn" data-request-baseline="' + esc(release.id) + '"' +
-      (reason ? ' disabled title="' + esc(reason) + '"' : '') + '>Request AutoAstra baseline</button>';
+    return failed + '<button type="button" class="btn" data-request-baseline="' + esc(release.id) + '"' +
+      (reason ? ' disabled title="' + esc(reason) + '"' : '') + '>' + (failed ? 'Request it again' : 'Request AutoAstra baseline') + '</button>';
   }
 
   /* ---------- the tabs ---------- */
@@ -314,10 +319,24 @@
         button.disabled = true;
         try {
           var ok = await BOLD.confirmAction({title:'Request an AutoAstra baseline?', always:true, go:'Request baseline',
-            effects:['Queue a run for this verifier version. A lab operator must assign compute.',
+            effects:['Queue a run for this verifier version, and tell the PIs and admins on BOLD.OS: one of them must assign compute.',
               'When the run finishes, show the scores on this release and email the baseline report to the original problem submitter.']});
           if (!ok || epoch !== userEpoch) return;
           await call({action:'request_baseline',benchmark_id:button.getAttribute('data-request-baseline')});
+          if (epoch === userEpoch) await load();
+        } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cancel-baseline]'), function(button){
+      button.addEventListener('click', async function(){
+        var epoch = userEpoch, claimed = button.textContent === 'Stop this run';
+        button.disabled = true;
+        try {
+          var ok = await BOLD.confirmAction({title: claimed ? 'Stop this AutoAstra run?' : 'Cancel this baseline request?', go: claimed ? 'Stop the run' : 'Cancel request',
+            effects: [claimed ? 'Clear the claimed run from this release. The worker can no longer report a result; stop it on the machine running it too.' : 'Remove the request from this release.',
+              'Anyone who may can request the baseline again afterwards.']});
+          if (!ok || epoch !== userEpoch) return;
+          await call({action:'cancel_baseline',benchmark_id:button.getAttribute('data-cancel-baseline')});
           if (epoch === userEpoch) await load();
         } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
       });

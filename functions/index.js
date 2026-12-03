@@ -1572,6 +1572,7 @@ const LIVE_FEATURES = {
   'inviter-confirm': 'Confirming who invited someone',
   'group-requests': 'Requests to change group',
   'invite-link-reminder': 'The Slack invite link expiring (to PIs and admins)',
+  'baseline-requests': 'AutoAstra baselines requested (to PIs and admins)',
   'letters': 'Recommendation letters',
   'introductions': 'Introductions',
   'agent-requests': 'Letting an agent act',
@@ -9871,7 +9872,16 @@ async function tellVerifierSessionLinked({ email, problem_id }) {
     emails: [email], text: 'AutoKaggle Lite linked a session to “' + title + '” for you. Not you? <' + href + '|Unlink it on the problem’s page>.'
   });
 }
-const problemBank = require('./benchmark-registry')({ db, onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, readDirectory: async function(includePapers){
+// PIs and admins are told of a new AutoAstra baseline request (#42): someone has to assign compute for it.
+async function tellBaselineRequested({ problem_id, benchmark_id, email }) {
+  const p = await db.collection('problemBank').doc(problem_id).get();
+  const by = String(email || '').toLowerCase();
+  const staff = (await rolesEmails('pis')).concat(await rolesEmails('admins')).filter((e) => String(e).toLowerCase() !== by);
+  await deliver(staff, { text: 'An AutoAstra baseline was requested for \u201c' + ((p.exists && p.data().title) || 'an open problem') + '\u201d. Assign compute to run it, or cancel it on the release.',
+    href: SITE_URL + 'problem.html?problem=' + encodeURIComponent(problem_id) + '#tab=releases&release=' + encodeURIComponent(benchmark_id),
+    feature: 'baseline-requests', source: 'bold', about: 'problem:' + problem_id });
+}
+const problemBank = require('./benchmark-registry')({ db, onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
   const fields = ['title','openProblemId','projectId','registrationKind','createdAt','updatedAt','status','outcome','proposal.status'];
   const [boardsSnap,cardsSnap,unassignedSnap] = await Promise.all([
     db.collection('boards').select('label','status','archived').get(),

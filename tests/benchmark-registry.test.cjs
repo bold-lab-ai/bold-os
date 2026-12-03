@@ -16,9 +16,10 @@ function harness(allowed = () => true, readDirectory = async includePapers => ({
  const db={collection:col,runTransaction:async fn=>{const writes=[];const result=await fn({get:async ref=>ref.path?snap(ref.path):ref.get(),set:(ref,x)=>writes.push(()=>data.set(ref.path,structuredClone(x))),delete:ref=>writes.push(()=>data.delete(ref.path)),update:(ref,x)=>writes.push(()=>data.set(ref.path,{...data.get(ref.path),...structuredClone(x)}))});writes.forEach(f=>f());return result;}};
  class ErrorWithCode extends Error{constructor(code,message){super(message);this.code=code;}}
  let denied=false;
- const registry=factory({db,readDirectory,onCall:(_,fn)=>fn,callerEmail:r=>{if(!r.auth?.slack)throw new ErrorWithCode('unauthenticated','Slack required');return r.auth.email;},isFullWrite:async e=>e==='admin@example.invalid',access:{requireAccess:async(email,page,op)=>{if(denied || !allowed(page,op))throw new ErrorWithCode('permission-denied','Access denied');},can:async(email,page,op)=>!denied && allowed(page,op)},HttpsError:ErrorWithCode});
+ const told=[];
+ const registry=factory({db,readDirectory,onBaselineRequested:async x=>{told.push(x);},onCall:(_,fn)=>fn,callerEmail:r=>{if(!r.auth?.slack)throw new ErrorWithCode('unauthenticated','Slack required');return r.auth.email;},isFullWrite:async e=>e==='admin@example.invalid',access:{requireAccess:async(email,page,op)=>{if(denied || !allowed(page,op))throw new ErrorWithCode('permission-denied','Access denied');},can:async(email,page,op)=>!denied && allowed(page,op)},HttpsError:ErrorWithCode});
  const call=(value,email='owner@example.invalid')=>registry.run({auth:{slack:true,email},data:value});
- return {call,data,db,registry,deny:()=>{denied=true;}};
+ return {call,data,db,registry,told,deny:()=>{denied=true;}};
 }
 for(const change of ['research','approval','commit','reference','score','zip','mode','extra_url'])test('registration rejects '+change,()=>{
  const r=record();if(change==='research')r.validation.research_data='not_run';if(change==='approval')r.human_approval={commit:'bad'};if(change==='commit')r.validation.research_evidence.commit='0'.repeat(40);if(change==='reference')delete r.validation.research_evidence.reference_sha256;if(change==='score')r.validation.research_evidence.observed_fitness=2;if(change==='zip')r.evaluator.zip_url='https://github.com/example/evaluator/archive/main.zip';if(change==='mode')r.validation.research_evidence.mode='synthetic';if(change==='extra_url')r.evaluator.repository+='?token=private';assert.throws(()=>factory.normalize(r));
@@ -486,6 +487,47 @@ test('AutoAstra binds request and recipient to the original submitter and hides 
  const privateJob=h.data.get('autoastraBaselineJobs/'+benchmark_id);
  assert.notEqual(privateJob.claimHash,claim_key);
  assert.equal(privateJob.recipient,owner);
+});
+
+test('AutoAstra requests tell PIs once, can be cancelled or failed, and can be requested again',async()=>{
+ const h=harness(), {problem_id,benchmark_id}=await h.call({action:'register',registration:record()});
+ const admin='admin@example.invalid', owner='owner@example.invalid', alias='another@example.invalid';
+ const key='c'.repeat(64), other='d'.repeat(64);
+ const act=(action,user=admin,extra={})=>h.call({action,benchmark_id,...extra},user);
+ const summary={run_id:'e'.repeat(32),candidate_sha256:'1'.repeat(64),development_fitness:1,final_fitness:2,metric:'Score',direction:'maximize'};
+ await h.call({action:'approve',benchmark_id},admin);
+ await assert.rejects(act('reset_baseline'),{code:'invalid-argument'});
+ assert.deepEqual(await act('cancel_baseline',owner),{status:'none'});
+ // A new request tells the PIs and admins once; asking again doesn't.
+ await act('request_baseline',owner); await act('request_baseline',owner);
+ assert.deepEqual(h.told,[{problem_id,benchmark_id,email:owner}]);
+ await assert.rejects(act('cancel_baseline',alias),{code:'permission-denied'});
+ assert.deepEqual(await act('cancel_baseline',owner),{status:'none'});
+ assert.equal(h.data.has('autoastraBaselineJobs/'+benchmark_id),false);
+ assert.equal(h.data.get('benchmarks/'+benchmark_id).baseline,null);
+ // Claimed: only a PI or admin can stop it, and the stopped worker can't report.
+ await act('request_baseline',owner); assert.equal(h.told.length,2);
+ await act('claim_baseline',admin,{claim_key:key});
+ await assert.rejects(act('cancel_baseline',owner),{code:'permission-denied'});
+ await act('cancel_baseline',admin);
+ await assert.rejects(act('finish_baseline',admin,{claim_key:key,summary}),{code:'failed-precondition'});
+ // A failed run: its reason shows, it can't be claimed again, and requesting again starts afresh.
+ await act('request_baseline',owner); await act('claim_baseline',admin,{claim_key:key});
+ await assert.rejects(act('fail_baseline',admin,{claim_key:other,reason:'x'}),{code:'permission-denied'});
+ await assert.rejects(act('fail_baseline',admin,{claim_key:key,reason:'two\nlines'}),{code:'invalid-argument'});
+ assert.deepEqual(await act('fail_baseline',admin,{claim_key:key,reason:'Out of GPU memory'}),{status:'failed'});
+ assert.deepEqual(await act('fail_baseline',admin,{claim_key:key,reason:'Out of GPU memory'}),{status:'failed'});
+ assert.deepEqual(h.data.get('benchmarks/'+benchmark_id).baseline,{status:'failed',reason:'Out of GPU memory'});
+ await assert.rejects(act('claim_baseline',admin,{claim_key:key}),{code:'failed-precondition'});
+ assert.deepEqual(await act('request_baseline',owner),{status:'pending'});
+ assert.equal(h.told.length,4);
+ assert.equal(h.data.get('autoastraBaselineJobs/'+benchmark_id).claimHash,undefined);
+ // A claimed run finishes even if the problem is archived meanwhile; a done one can't be cancelled.
+ await act('claim_baseline',admin,{claim_key:other});
+ h.data.get('problemBank/'+problem_id).archived=true;
+ assert.deepEqual(await act('finish_baseline',admin,{claim_key:other,summary}),{status:'completed'});
+ await assert.rejects(act('cancel_baseline',admin),{code:'failed-precondition'});
+ await assert.rejects(act('request_baseline',owner),{code:'failed-precondition'});
 });
 
 test('AutoAstra rechecks active problem and release approval before exposing the recipient',async()=>{
