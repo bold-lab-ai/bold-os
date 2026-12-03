@@ -15,7 +15,7 @@ test('every project title on the profile opens the project page with its board c
   // Open the real Projects tab with a cached getMyProjects response.
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/pages/profile.js'), 'utf8'), {
     document, window, location: { hash: '#projects' },
-    BOLD: { getAuth: () => ({}), authHint: () => ({ e: email }), onAccess() {}, onUser() {} },
+    BOLD: { getAuth: () => ({}), authHint: () => ({ e: email }), onAccess() {}, onUser() {}, getPhotoStyle: () => 'colour', setPhotoStyle() {} },
     localStorage: { getItem: key => key === 'boldProfile:getMyProjects:' + email ? JSON.stringify({ d: projects }) : null }
   });
 
