@@ -137,6 +137,8 @@ pre code{font-size:inherit; background:none; padding:0;}
 /* Text to copy (BOLD.copyBoxHtml in bold.js): the clipboard icon sits inside the box, top right. */
 .copy-box{position:relative;}
 .copy-box pre{margin:0; padding-right:48px; white-space:pre-wrap; overflow-wrap:anywhere;}
+/* A ``` code block in Markdown (markdown.js): a copy box, spaced like a paragraph. */
+.md-code{margin:1em 0;}
 .copy-btn{
   position:absolute; top:7px; right:7px; width:30px; height:30px; display:grid; place-items:center; padding:0;
   background:none; border:1px solid transparent; border-radius:var(--radius); color:var(--muted); cursor:pointer;
@@ -964,13 +966,13 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .member-photo img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;}
 .member-photo img.is-loaded{opacity:1;}
 .mast-avatar.member-photo{width:32px;height:32px;font-size:12px;}
-/* Photos in the site’s colours: mostly greyscale, lightly washed in the accent (its own in each theme), as an
-   engraving; their own colours come back under the pointer. Initials are left as they are. */
+/* Photos in the site’s colours by default: mostly greyscale, lightly washed in the accent (its own in each
+   theme), as an engraving; their own colours come back under the pointer or with Original colours chosen. */
 .member-photo img{filter:grayscale(.6) contrast(1.04); transition:filter .25s ease, opacity .25s ease;}
 .member-photo:has(img.is-loaded)::after{content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
   background:var(--accent); mix-blend-mode:color; opacity:.45; transition:opacity .25s ease;}
-.member-photo:hover img{filter:none;}
-.member-photo:hover::after{opacity:0;}
+.member-photo:hover img, :root[data-photo-style="original"] .member-photo img{filter:none;}
+.member-photo:hover::after, :root[data-photo-style="original"] .member-photo::after{opacity:0;}
 /* The tour of BOLD.OS (tour.js): the item lit up, everything else dimmed, and a note beside it. */
 .tour-spot{position:fixed; z-index:1400; pointer-events:none; border:2px solid var(--accent); border-radius:var(--radius);
   box-shadow:0 0 0 9999px color-mix(in srgb, var(--shade) 45%, transparent); transition:top .2s ease, left .2s ease, width .2s ease, height .2s ease;}
@@ -1247,9 +1249,10 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .rp-search{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:7px 10px; margin-bottom:6px;}
 .rp-list{max-height:280px; overflow-y:auto; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:4px 0;}
 .rp-head{font-family:var(--sans); font-size:11.5px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); padding:8px 10px 4px;}
-.rp-row{display:flex; align-items:baseline; gap:8px; padding:4px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
+.rp-list .rp-row{display:flex; margin:0; align-items:baseline; gap:8px; padding:4px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
 .rp-row:hover{background:color-mix(in srgb, var(--ink) 5%, transparent);}
-.rp-row input{width:auto; margin:0; flex:none;}
+/* .rp-list first: a form's .field label/input rules (pages' own css, loaded later) would stack the rows. */
+.rp-list .rp-row input{width:auto; margin:0; padding:0; flex:none;}
 .rp-title{flex:1 1 auto;}
 .rp-note{font-size:12px; color:var(--muted); text-align:right;}
 .rp-none{font-family:var(--sans); font-size:13px; color:var(--muted); margin:2px 10px 6px;}

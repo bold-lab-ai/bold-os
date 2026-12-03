@@ -7,7 +7,7 @@
 // (<collection>/<slug>/proposals/<branch id>, `branch: <id>`): on the BOLDiquette and the guides a batch whose
 // changes are its commits, each with who made it and when; on a skill or tool the whole of it as proposed, its
 // commits listed. Anyone who can edit a page commits to any open branch (branchCommit, the server only: the
-// rules allow no client writes); a PI or admin who hasn't committed to it accepts or declines it, all its pages
+// rules allow no client writes); anyone BOLD-internal who hasn't committed to it (a PI or admin, for the BOLDiquette) accepts or declines it, all its pages
 // together or none (decideBranch), or, with nobody deciding for AUTO_DAYS, it's accepted by itself (acceptDueBranches); its author or a PI withdraws it. The pages are drawn as the branch you're
 // on makes them (bold.js BOLD.branch), and each branch has its page, as a pull request (proposal.html?b=<id>).
 
@@ -85,11 +85,17 @@ function withCommit(prop, page, branchId, c, by, at, status){
 }
 
 // Pure: why `email` can't accept or decline branch b ('' if they can).
-function cannotDecide(b, email, full){
-  if (!full) return 'Only PIs and admins can do this.';
+// Who decides (2026-12-03): anyone BOLD-internal and above (`group`, access.js groupFor), so whoever knows a guide,
+// skill or tool can review changes to it; a change to the BOLDiquette (and with it Who can see what) still takes a
+// PI or admin. Never whoever committed to it.
+const DECIDERS = ['internal', 'staff', 'exec'];
+const touchesBoldiquette = (b) => ((b && b.pages) || []).some((p) => /^handbook\//.test(p));
+function cannotDecide(b, email, full, group){
+  if (!full && DECIDERS.indexOf(group) < 0) return 'Only BOLD-internal members, PIs and admins can do this.';
+  if (!full && touchesBoldiquette(b)) return 'It changes the BOLDiquette: a PI or admin decides it.';
   if (b && b.status === 'draft') return 'It’s a draft: it’s marked ready for review first.';
   if (!b || b.status !== 'open') return 'It has already been decided.';
-  if ((b.contributors || []).indexOf(String(email || '').toLowerCase()) >= 0) return 'You’ve committed to it: another PI or admin reviews it.';
+  if ((b.contributors || []).indexOf(String(email || '').toLowerCase()) >= 0) return 'You’ve committed to it: someone else reviews it.';
   return '';
 }
 // A branch nobody decides is accepted by itself (2026-11-24, as a project's proposal is): AUTO_DAYS after it was
@@ -131,4 +137,4 @@ function rebased(prop, page, changes, at){
   return Object.assign({}, prop, { changes: out, editedAt: at });
 }
 
-module.exports = { AUTO_DAYS, dueAt, isDue, rebased, isOpen, MAX_COMMITS, MAX_PAGES, MAX_TITLE, MAX_DESCRIPTION, ID, BranchError, pageKey, areaOf, isWhole, validChange, withCommit, cannotDecide, canWithdraw, commitsOf, text };
+module.exports = { DECIDERS, touchesBoldiquette, AUTO_DAYS, dueAt, isDue, rebased, isOpen, MAX_COMMITS, MAX_PAGES, MAX_TITLE, MAX_DESCRIPTION, ID, BranchError, pageKey, areaOf, isWhole, validChange, withCommit, cannotDecide, canWithdraw, commitsOf, text };

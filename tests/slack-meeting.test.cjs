@@ -44,7 +44,7 @@ test('a long list of names is cut short', () => {
 test('the form read back, and what to fix', () => {
   const when = Date.UTC(2026, 10, 12, 14) / 1000;
   assert.deepStrictEqual(M.meetingOf(values({ title: ' Sync ', when, minutes: 30, notes: 'Agenda' }), NOW),
-    { title: 'Sync', start: when * 1000, minutes: 30, notes: 'Agenda', link: '' });
+    { title: 'Sync', start: when * 1000, minutes: 30, notes: 'Agenda', link: '', every: 0 });
   const bad = M.meetingOf(values({ title: '', when: Date.UTC(2026, 10, 10) / 1000, minutes: 7, link: 'http://x' }), NOW);
   assert.deepStrictEqual(Object.keys(bad.errors).sort(), ['link', 'minutes', 'title', 'when']);
   assert.match(bad.errors.when, /past/);
@@ -128,4 +128,37 @@ test('defaultTitle: what was typed, else the channel\'s name, never for a group 
   assert.strictEqual(M.defaultTitle('  ', 'proj-x'), 'proj-x meeting');
   assert.strictEqual(M.defaultTitle('', 'privategroup'), '');
   assert.strictEqual(M.defaultTitle(undefined, ''), '');
+});
+
+test('repeats: the form offers it, and the event recurs at its London time', () => {
+  const v = M.formView({ triggerId: 't', title: 'Sync', channelId: 'C1', channelName: 'x', names: ['Ana'], others: 0, now: NOW }).view;
+  assert.strictEqual(blk(v, 'repeat').element.initial_option.value, '0');
+  const when = Date.UTC(2026, 10, 12, 14) / 1000;
+  const vals = values({ title: 'Sync', when, minutes: 60 });
+  vals.repeat = { v: { selected_option: { value: '2' } } };
+  assert.strictEqual(M.meetingOf(vals, NOW).every, 2);
+  vals.repeat = { v: { selected_option: { value: '9' } } };
+  assert.ok(M.meetingOf(vals, NOW).errors.repeat);
+  // 4 Jun 2026 09:00 UTC is 10:00 in London (summer time): kept as London's wall time.
+  const ev = M.eventOf({ title: 'Sync', start: Date.UTC(2026, 5, 4, 9), minutes: 30, notes: '', link: '', every: 2 }, [], 'r', '');
+  assert.deepStrictEqual(ev.recurrence, ['RRULE:FREQ=WEEKLY;INTERVAL=2']);
+  assert.strictEqual(ev.start.dateTime, '2026-06-04T10:00:00');
+  assert.strictEqual(ev.end.dateTime, '2026-06-04T10:30:00');
+  assert.strictEqual(ev.start.timeZone, 'Europe/London');
+  assert.strictEqual(M.eventOf({ title: 'x', start: Date.UTC(2026, 5, 4, 9), minutes: 30 }, [], 'r', '').recurrence, undefined);
+  assert.strictEqual(M.whenText(Date.UTC(2026, 10, 12, 14), 60, 2), 'Thu 12 Nov, 14:00–15:00 (London), every 2 weeks');
+});
+
+test('the same check for BOLD.OS’s form and agents', () => {
+  const ok = M.checkMeeting({ title: ' Co-supervision ', start: Date.UTC(2026, 10, 12, 14), minutes: '45', every: '1' }, NOW);
+  assert.deepStrictEqual(ok, { title: 'Co-supervision', start: Date.UTC(2026, 10, 12, 14), minutes: 45, notes: '', link: '', every: 1 });
+  const bad = M.checkMeeting({ title: '', start: NaN, minutes: 7, every: 5, link: 'ftp://x' }, NOW);
+  assert.deepStrictEqual(Object.keys(bad.errors).sort(), ['link', 'minutes', 'repeat', 'title', 'when']);
+});
+
+test('what the Calendar page draws: once ends on its day; repeating keeps every', () => {
+  assert.deepStrictEqual(M.calendarOf({ start: Date.UTC(2026, 5, 4, 9), minutes: 30, every: 0 }),
+    { meeting: { day: 'TH', time: '10:00', minutes: 30, every: 1, until: '2026-06-04' }, eventStart: '2026-06-04' });
+  assert.deepStrictEqual(M.calendarOf({ start: Date.UTC(2026, 10, 16, 14), minutes: 60, every: 2, link: 'https://zoom.us/j/1' }),
+    { meeting: { day: 'MO', time: '14:00', minutes: 60, every: 2, link: 'https://zoom.us/j/1' }, eventStart: '2026-11-16' });
 });
