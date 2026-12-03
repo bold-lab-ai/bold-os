@@ -17,6 +17,7 @@
   var urls = BOLDRegistryLinks.defaults;
 
   var p = null, releases = [], history = [], canApprove = false, canRemind = false, projects = [], projectsLoaded = false, editing = false, busy = false;
+  var handoffRequired = false, launching = false;
   var userEpoch = 0, familyGraph = null, familyError = '', familySaving = false, familyRead = 0;
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   var initialRelease = tab === 'releases' ? new URLSearchParams(location.hash.slice(1)).get('release') : null;
@@ -40,9 +41,51 @@
     if (!base) return '';
     var url = new URL(base);
     url.pathname = (url.pathname.replace(/\/$/, '') || '/lite') + '/from-problem';
-    url.hash = new URLSearchParams({ problem: p.id, project: project.id, board: project.board || '',
-      title: p.title, question: [p.objective || p.title, p.significance && 'Why it matters: ' + p.significance, p.difficulties && 'Difficulties: ' + p.difficulties, p.existing_solutions && 'Frontier: ' + p.existing_solutions].filter(Boolean).join('\n').slice(0,4000) }).toString();
+    var fields = new URLSearchParams({ problem: p.id, builds_benchmark: '0',
+      title: p.title, question: [p.objective || p.title, p.significance && 'Why it matters: ' + p.significance, p.difficulties && 'Difficulties: ' + p.difficulties, p.existing_solutions && 'Frontier: ' + p.existing_solutions].filter(Boolean).join('\n').slice(0,4000) });
+    if (project) { fields.set('project', project.id); if (project.board) fields.set('board', project.board); }
+    url.hash = fields.toString();
     return url.href;
+  }
+  function verifierUnavailable(){
+    if (p.archived) return 'Restore this problem first.';
+    if (handoffRequired && p.handoff_enabled !== true)
+      return p.handoff_unavailable_reason || 'The verifier handoff is unavailable. Ask a BOLD OS administrator to check access and settings.';
+    return BOLD.can('projects','edit') ? '' : BOLD.cannotReason('projects','edit');
+  }
+  async function openVerifier(){
+    if (launching || !p || p.builds_benchmark || this.disabled || verifierUnavailable()) return;
+    var picker = el('verifierProject');
+    var project = picker && picker.value !== '' ? p.projects[Number(picker.value)] : null;
+    var url = verifierLink(project);
+    if (!url) return alertLine(new Error('Check the AutoKaggle Lite address in Settings.'));
+    var epoch = userEpoch, scoped = handoffRequired;
+    launching = true; this.disabled = true;
+    try {
+      var effects = ['Share the problem ID, title, and research question' + (project ? ', plus the selected project ID' : '') + ' with AutoKaggle Lite.'];
+      if (scoped) effects.push('Sign in to Lite with your BOLD OS email so the session can return its verifier to this problem.',
+        'BOLD OS sends you a Slack message when Lite links the session, so you can unlink one you didn\u2019t make.');
+      var ok = await BOLD.confirmAction({ title: 'Open AutoKaggle Lite?', always: true, go: 'Open Lite', effects: effects });
+      if (!ok || epoch !== userEpoch) return;
+      if (scoped) {
+        var request = {action:'issue_verifier_handoff', problem_id:id};
+        if (project) {
+          request.project_id = project.id;
+          if (project.board) request.project_board = project.board;
+        }
+        var result = await call(request);
+        if (epoch !== userEpoch) return;
+        if (!result || !/^[a-f0-9]{64}$/.test(result.handoff || '')) throw new Error('Invalid verifier handoff');
+        var target = new URL(url), fragment = new URLSearchParams(target.hash.slice(1));
+        fragment.set('handoff', result.handoff);
+        target.hash = fragment.toString(); url = target.href;
+      }
+      location.assign(url);
+    } catch (e) {
+      if (epoch === userEpoch) alertLine(new Error('Could not start this verifier. Refresh the problem and try again.'));
+    } finally {
+      if (epoch === userEpoch) { launching = false; this.disabled = false; }
+    }
   }
   function editButton(what, why){
     var off = !canEdit() ? NOT_EDITOR : (why || '');
@@ -99,6 +142,10 @@
     overview: function(){
       var d = p.details || {};
       var html = '<dl class="detail-grid">';
+      html += editableRow('builds_benchmark','Problem type',p.builds_benchmark ? 'Benchmark' : 'Research problem',
+        '<label class="pb-purpose"><input id="fieldInput" type="checkbox"' + (p.builds_benchmark ? ' checked' : '') + '> This problem is building a benchmark</label>' +
+        '<p class="detail-muted">This skips the verifier step and turns off verifier reminders.</p>',
+        p.archived ? 'Restore this problem to change its type.' : '');
       html += editableRow('owner','Problem definer', d.owner ? (p.owner_id ? '<a href="person.html?id=' + encodeURIComponent(p.owner_id) + '">' + esc(d.owner) + '</a>' : esc(d.owner)) : missing(),
         '<select id="fieldInput" aria-label="Problem definer"></select>');
       [['significance','Why it matters'],['difficulties','What are the difficulties?'],['existing_solutions','Where is the frontier?']].forEach(function(f){
@@ -115,7 +162,7 @@
       return p.papers.length ? BoldProblemPapers.list(p.papers) : '<p class="detail-muted">No papers registered for this problem.</p>';
     },
     releases: function(){
-      if (!releases.length) return '<p class="detail-muted">Registered verifiers and their checks will appear here.</p>';
+      if (!releases.length) return '<p class="detail-muted">' + (p.builds_benchmark ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered verifiers and their checks will appear here.') + '</p>';
       return '<ul class="talk-list">' + releases.map(function(r){
         var e = r.evaluator, a = r.approval, ra = r.reported_approval, v = r.research;
         var details = r.details || (p.latest_benchmark === r.id && !p.has_linked_verifiers ? p.details : {}) || {};
@@ -157,7 +204,8 @@
     var html = '<div class="detail-head">' + (editing === 'title'
       ? '<div class="detail-title-edit"><input type="text" id="fieldInput" maxlength="180" value="' + esc(p.title || '') + '" aria-label="Title">' + saveCancelHtml() + '</div>'
       : '<h2>' + esc(p.title) + editButton('title', editableDefinition() ? '' : CONTRACT) + '</h2>');
-    if (!p.evaluator) html += '<span class="badge pb-missing">No verifier</span>';
+    if (p.builds_benchmark) html += '<span class="badge">Benchmark</span>';
+    else if (!p.evaluator) html += '<span class="badge pb-missing">No verifier</span>';
     html += '<div class="detail-badges">';
     if (!isOpen()) html += '<span class="badge badge-stage">' + esc(STAGES[p.stage] || p.stage) + '</span>';
     if (p.approval) html += '<span class="badge">Approved</span>';
@@ -167,15 +215,28 @@
       (p.archived ? 'Restore problem' : 'Archive problem') + '</button>';
     html += '</div></div>';
     var links=p.projects;
-    html += '<ol class="pb-steps" aria-label="Problem onboarding"><li>Problem defined</li><li>';
-    if(links.length>1) html += '<label for="verifierProject">Verifier project</label> <select id="verifierProject"><option value="">Choose a project</option>' +
-      links.map(function(x,i){return '<option value="'+i+'">'+esc(x.title)+'</option>';}).join('')+'</select> ';
-    var blocked = p.archived ? 'Restore this problem first.' : !BOLD.can('projects','edit') ? BOLD.cannotReason('projects','edit') : !links.length ? 'Link a project first.' : '';
-    html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
-    if(!links.length) html += ' Link a project in Overview or <a href="projects.html">open All projects</a>.';
-    html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
-      'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
-    if (canRemind && !p.archived && !p.evaluator) html += '<p><button type="button" class="btn-text" id="toggleReminder">' +
+    // Its steps: defined; then its verifier (the current step until it has one), or none needed for a benchmark.
+    html += '<ol class="pb-steps" aria-label="Problem onboarding"><li class="is-done">Problem defined</li>';
+    if (p.builds_benchmark) {
+      html += '<li class="is-done">Verifier not required</li></ol>';
+    } else {
+      html += p.evaluator ? '<li class="is-done"><span>Verifier added</span>' : '<li aria-current="step"><span>Add a verifier</span>';
+      if(links.length) html += '<label for="verifierProject">Project (optional)</label> <select id="verifierProject"><option value="">No project</option>' +
+        links.map(function(x,i){return '<option value="'+i+'">'+esc(x.title)+'</option>';}).join('')+'</select> ';
+      var blocked = verifierUnavailable();
+      html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
+      if (blocked && handoffRequired) html += ' <small>' + esc(blocked) + '</small>';
+      html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
+        'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
+    }
+    // Lite sessions linked to it (#43), newest first: each can be unlinked.
+    if ((p.linked_sessions || []).length) html += '<div class="pb-sessions"><h3>Linked AutoKaggle Lite sessions</h3><ul>' + p.linked_sessions.map(function(x){
+      var project = x.project_id ? (p.projects || []).filter(function(l){ return l.id === x.project_id && (l.board || '') === (x.project_board || ''); })[0] : null;
+      return '<li>' + (x.mine ? 'Yours' : 'A member\u2019s') + ', linked ' + esc(new Date(x.claimed_at).toLocaleString('en-GB', {dateStyle:'medium', timeStyle:'short'})) +
+        (x.project_id ? ', for ' + esc(project ? project.title : x.project_id) : '') +
+        (x.can_unlink ? ' <button type="button" class="btn-text" data-unlink="' + esc(x.session_id) + '">Unlink</button>' : '') + '</li>';
+    }).join('') + '</ul></div>';
+    if (canRemind && !p.archived && !p.evaluator && !p.builds_benchmark) html += '<p><button type="button" class="btn-text" id="toggleReminder">' +
       (p.reminders ? 'Turn off my weekly reminders' : 'Remind me to add a verifier') + '</button></p>';
     html += '<div class="tabs" role="tablist" aria-label="Problem">' + TABS.map(function(t){
       var on = t[0] === tab;
@@ -293,15 +354,17 @@
         await call({ action: 'reminders', problem_id: id, reminders: enable }); await load();
       } catch (e){ alertLine(e); } finally { button.disabled = false; }
     };
-    if (el('addVerifier')) el('addVerifier').onclick = async function(){
-      var picker = el('verifierProject');
-      if (picker && picker.value===''){picker.focus();return alertLine(new Error('Choose the verifier project.'));}
-      var url = verifierLink(p.projects[picker ? Number(picker.value) : 0]);
-      if (!url) return alertLine(new Error('Check the AutoKaggle Lite address in Settings.'));
-      var ok = await BOLD.confirmAction({ title: 'Open AutoKaggle Lite?', always: true, go: 'Open Lite',
-        effects: ['Share this title, research question, and project and problem IDs with AutoKaggle Lite to start a verifier.'] });
-      if (ok) location.assign(url);
-    };
+    if (el('addVerifier')) el('addVerifier').onclick = openVerifier;
+    document.querySelectorAll('[data-unlink]').forEach(function(button){
+      button.onclick = async function(){
+        var ok = await BOLD.confirmAction({ title: 'Unlink this Lite session?', always: true, go: 'Unlink',
+          effects: ['AutoKaggle Lite can no longer return a verifier to this problem through it. Releases already registered stay.'] });
+        if (!ok) return;
+        button.disabled = true;
+        try { await call({ action: 'unlink_verifier_session', problem_id: id, session_id: button.getAttribute('data-unlink') }); await load(); }
+        catch (e){ button.disabled = false; alertLine(e); }
+      };
+    });
     if (!editing) return;
     var input = el('fieldInput'), fail = failer();
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
@@ -312,9 +375,15 @@
       var v = input.value, patch = {};
       if (editing === 'projects') patch.projects=BoldProblemProjects.selected(input,projects);
       else if (editing === 'owner') { if (!v) return fail('Choose the problem definer.'); patch.owner_id=v; }
+      else if (editing === 'builds_benchmark') patch.builds_benchmark = input.checked;
       else { if (!v.trim() && editing!=='collaborators') return fail('Enter a value.'); patch[editing]=v.trim(); }
       el('fieldSave').disabled = true;
-      save(patch).then(function(){ editing = false; render(); }).catch(function(e){ el('fieldSave').disabled = false; fail((e && e.message) || 'Could not save — try again.'); });
+      save(patch).then(function(){
+        if ('builds_benchmark' in patch) {
+          try { localStorage.setItem('boldOpenProblemsChanged', crypto.randomUUID()); } catch (ignored) {}
+        }
+        editing = false; render();
+      }).catch(function(e){ el('fieldSave').disabled = false; fail((e && e.message) || 'Could not save — try again.'); });
     });
   }
   function alertLine(e){ el('detailMsg').hidden = false; el('detailMsg').textContent = (e && e.message) || 'Please try again.'; }
@@ -324,7 +393,8 @@
     var epoch = userEpoch;
     return call({ action: 'get', problem_id: id }).then(function(data){
       if (epoch !== userEpoch) return;
-      p = data.problem; releases = data.versions || []; history = data.history || []; canApprove = !!data.can_approve; canRemind = !!data.can_manage_reminders; busy = false;
+      p = data.problem; handoffRequired = data.handoff_enabled === true || p.handoff_enabled === true;
+      releases = data.versions || []; history = data.history || []; canApprove = !!data.can_approve; canRemind = !!data.can_manage_reminders; busy = false;
       render();
     });
   }
@@ -343,6 +413,7 @@
   BOLD.onUser(function(user){
     var epoch = ++userEpoch;
     familyRead++; familyGraph = null; familyError = ''; familySaving = false; p = null; editing = false;
+    handoffRequired = false; launching = false;
     projects = []; projectsLoaded = false; el('problemBody').replaceChildren(); el('problemBody').hidden = true;
     el('detailMsg').hidden = false; el('detailMsg').textContent = user ? 'Loading…' : 'Sign in to view this problem.';
     if (!user) return;

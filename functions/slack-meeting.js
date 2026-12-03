@@ -1,6 +1,9 @@
-// /meeting in Slack (#325, 2026-11-11): a one-off meeting with everyone in the channel, invited from the
-// lab's Google account. Pure: the form, reading it back, and the Calendar event. The I/O is in index.js
-// (handleMeetingCommand, handleMeetingSubmit, onOneOffMeeting).
+// /meeting in Slack (#325, 2026-11-11): a meeting with everyone in the channel, invited from the lab's
+// Google account. Once, or every 1–4 weeks (2026-11-30). The Calendar's + Add meeting (meeting-new.html, the
+// `meeting` callable) and the agents' `meetings` tool are the same thing from BOLD.OS: one check
+// (checkMeeting), one queue (oneOffMeetings), one event (eventOf). Pure: the form, reading it back, the
+// check and the Calendar event. The I/O is in index.js (handleMeetingCommand, handleMeetingSubmit,
+// meetingChannel, exports.meeting, onOneOffMeeting).
 'use strict';
 
 const TZ = 'Europe/London';
@@ -10,6 +13,10 @@ const CALLBACK = 'one_off_meeting';
 const SUGGEST = 'meeting_suggest', PICK = 'meeting_pick';
 const { wallToMs } = require('./busy');
 const okMinutes = (m) => m >= 5 && m <= 480 && m % 5 === 0;
+// How often: 0 once, else every n weeks.
+const REPEATS = [[0, 'Once'], [1, 'Every week'], [2, 'Every 2 weeks'], [3, 'Every 3 weeks'], [4, 'Every 4 weeks']];
+const okEvery = (n) => REPEATS.some((x) => x[0] === n);
+const repeatText = (n) => n ? (n === 1 ? 'every week' : 'every ' + n + ' weeks') : '';
 
 // Pure: a channel's members' Slack ids and the roster (people/{slackId} → { email, name }) →
 // { emails, names, others } of whom to invite (lowercase, once each); `others` counts the members with
@@ -116,6 +123,14 @@ function parseText(text, now, tz){
   return { title, start, minutes: minutes && okMinutes(minutes) ? minutes : null };
 }
 
+// Pure: the form's title. What was typed, else "<channel> meeting"; none for a group DM (Slack's
+// 'privategroup', which has no name to give), so its invite isn't called "this conversation meeting".
+function defaultTitle(typed, channelName){
+  const t = String(typed || '').trim(), n = String(channelName || '').trim();
+  if (t) return t;
+  return n && n !== 'privategroup' && n !== 'directmessage' ? n + ' meeting' : '';
+}
+
 // Pure: the form. in: { triggerId, title, channelId, channelName, names, others, now }.
 function formView(o){
   const typed = okMinutes(Number(o.minutes)) ? Number(o.minutes) : 60;
@@ -123,6 +138,7 @@ function formView(o){
     const text = m < 60 ? m + ' minutes' : m === 60 ? '1 hour' : m % 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : (m / 60) + ' hours';
     return { text: { type: 'plain_text', text }, value: String(m) };
   });
+  const repeats = REPEATS.map(function(x){ return { text: { type: 'plain_text', text: x[1] }, value: String(x[0]) }; });
   const who = 'Invites the ' + (o.names.length === 1 ? 'one person' : o.names.length + ' people') + ' in #' + o.channelName +
     ' from the lab’s Google account, with a Google Meet unless you give a link; every guest can change it: ' + namesText(o.names, 2200) + '.' +
     (o.others ? ' ' + o.others + (o.others === 1 ? ' member with no BOLD.OS account (a bot, or someone from outside BOLD) isn’t' : ' members with no BOLD.OS account (bots, or people from outside BOLD) aren’t') + ' invited.' : '');
@@ -138,6 +154,8 @@ function formView(o){
       { type: 'input', block_id: 'when', label: { type: 'plain_text', text: 'When' },
         element: { type: 'datetimepicker', action_id: 'v', initial_date_time: o.start > o.now ? Math.floor(o.start / 1000) : nextSlot(o.now) } },
       { type: 'actions', block_id: 'sg_go', elements: [{ type: 'button', action_id: SUGGEST, text: { type: 'plain_text', text: 'Suggest a time' }, value: 'go' }] },
+      { type: 'input', block_id: 'repeat', label: { type: 'plain_text', text: 'Repeats' },
+        element: { type: 'static_select', action_id: 'v', options: repeats, initial_option: repeats[0] } },
       { type: 'input', block_id: 'notes', optional: true, label: { type: 'plain_text', text: 'Description' },
         element: { type: 'plain_text_input', action_id: 'v', multiline: true, max_length: 3000, placeholder: { type: 'plain_text', text: 'What it’s about, an agenda' } } },
       { type: 'input', block_id: 'link', optional: true, label: { type: 'plain_text', text: 'Meeting link' },
@@ -146,26 +164,34 @@ function formView(o){
     ] } };
 }
 
-// Pure: the submitted form (view.state.values) → { title, start (ms), minutes, notes, link } or
-// { errors: { <block>: message } } (Slack shows them on the form).
-function meetingOf(values, now){
-  const v = values || {}, el = function(b){ return (v[b] && v[b].v) || {}; };
-  const title = String(el('title').value || '').trim().slice(0, 200);
-  // When: its block is 'when', or 'when-<ms>' once a suggestion was picked (a new block takes the new time).
-  const whenKey = Object.keys(v).filter(function(k){ return /^when(-\d+)?$/.test(k); }).pop() || 'when';
-  const start = Number(el(whenKey).selected_date_time) * 1000;
-  const minutes = Number((el('minutes').selected_option || {}).value);
-  const notes = String(el('notes').value || '').trim().slice(0, 3000);
-  const link = String(el('link').value || '').trim();
+// Pure: a meeting from anywhere (the Slack form, the Calendar's form, an agent) → { title, start (ms),
+// minutes, notes, link, every } or { errors: { title | when | minutes | link | repeat: message } }.
+function checkMeeting(raw, now){
+  const title = String(raw.title || '').trim().slice(0, 200);
+  const start = Number(raw.start), minutes = Number(raw.minutes), every = Number(raw.every || 0);
+  const notes = String(raw.notes || '').trim().slice(0, 3000);
+  const link = String(raw.link || '').trim();
   const errors = {};
   if (!title) errors.title = 'Give it a title.';
-  if (!(start > 0)) errors[whenKey] = 'Choose when.';
-  else if (start < now - 5 * 60000) errors[whenKey] = 'That’s in the past.';
-  else if (start > now + 366 * 86400000) errors[whenKey] = 'Choose a time within a year.';
+  if (!(start > 0)) errors.when = 'Choose when.';
+  else if (start < now - 5 * 60000) errors.when = 'That’s in the past.';
+  else if (start > now + 366 * 86400000) errors.when = 'Choose a time within a year.';
   if (!okMinutes(minutes)) errors.minutes = 'Choose how long.';
   if (link && !(link.length <= 500 && /^https:\/\/[^\s"<>]+$/.test(link))) errors.link = 'Give a link starting with https://';
+  if (!okEvery(every)) errors.repeat = 'Choose how often it repeats.';
   if (Object.keys(errors).length) return { errors };
-  return { title, start, minutes, notes, link };
+  return { title, start, minutes, notes, link, every };
+}
+// Pure: the submitted form (view.state.values) → checkMeeting's, its errors keyed by the form's blocks.
+function meetingOf(values, now){
+  const v = values || {}, el = function(b){ return (v[b] && v[b].v) || {}; };
+  // When: its block is 'when', or 'when-<ms>' once a suggestion was picked (a new block takes the new time).
+  const whenKey = Object.keys(v).filter(function(k){ return /^when(-\d+)?$/.test(k); }).pop() || 'when';
+  const m = checkMeeting({ title: el('title').value, start: Number(el(whenKey).selected_date_time) * 1000,
+    minutes: (el('minutes').selected_option || {}).value, notes: el('notes').value, link: el('link').value,
+    every: (el('repeat').selected_option || {}).value }, now);
+  if (m.errors && m.errors.when) { m.errors[whenKey] = m.errors.when; if (whenKey !== 'when') delete m.errors.when; }
+  return m;
 }
 
 // ---------- Suggest a time (the form's button) ----------
@@ -233,15 +259,34 @@ function eventOf(m, emails, requestId, footer){
   };
   if (m.link) ev.location = m.link;
   else ev.conferenceData = { createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } } };
+  // Repeating: its London wall time, so Google keeps it there when the clocks change.
+  if (m.every) {
+    ev.start.dateTime = londonWall(m.start); ev.end.dateTime = londonWall(m.start + m.minutes * 60000);
+    ev.recurrence = ['RRULE:FREQ=WEEKLY;INTERVAL=' + m.every];
+  }
   return ev;
 }
+const pad = (n) => String(n).padStart(2, '0');
+// Pure: ms → "2026-11-12T14:00:00" in London.
+function londonWall(t){
+  const x = dateIn(t, TZ);
+  return x.y + '-' + pad(x.m + 1) + '-' + pad(x.d) + 'T' + pad(x.h) + ':' + pad(x.mi) + ':00';
+}
+// Pure: the meeting → what the Calendar page draws (as a project's: { day, time, minutes, every, until? }
+// and its first date, eventStart); once, it ends on its first date.
+function calendarOf(m){
+  const w = londonWall(m.start), date = w.slice(0, 10);
+  const day = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][new Date(date + 'T12:00:00Z').getUTCDay()];
+  const meeting = Object.assign({ day, time: w.slice(11, 16), minutes: m.minutes, every: m.every || 1 }, m.every ? {} : { until: date }, m.link ? { link: m.link } : {});
+  return { meeting, eventStart: date };
+}
 
-// Pure: "Thu 12 Nov, 14:00–15:00 (London)".
-function whenText(start, minutes){
+// Pure: "Thu 12 Nov, 14:00–15:00 (London)", then ", every 2 weeks" when it repeats.
+function whenText(start, minutes, every){
   const f = function(t, o){ return new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: TZ }, o)).format(new Date(t)); };
   const hm = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
   return f(start, { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') + ', ' +
-    f(start, hm) + '–' + f(start + minutes * 60000, hm) + ' (London)';
+    f(start, hm) + '–' + f(start + minutes * 60000, hm) + ' (London)' + (every ? ', ' + repeatText(every) : '');
 }
 
-module.exports = { TZ, LENGTHS, SUGGEST, PICK, viewOf, slotText, withSuggestions, withWhen, minutesOf, parseText, MAX_GUESTS, CALLBACK, inviteesOf, nextSlot, namesText, formView, meetingOf, eventOf, whenText };
+module.exports = { REPEATS, checkMeeting, calendarOf, londonWall, repeatText, TZ, LENGTHS, SUGGEST, PICK, viewOf, slotText, withSuggestions, withWhen, minutesOf, parseText, MAX_GUESTS, CALLBACK, inviteesOf, nextSlot, namesText, defaultTitle, formView, meetingOf, eventOf, whenText };
