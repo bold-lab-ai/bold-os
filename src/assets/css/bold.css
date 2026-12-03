@@ -137,6 +137,8 @@ pre code{font-size:inherit; background:none; padding:0;}
 /* Text to copy (BOLD.copyBoxHtml in bold.js): the clipboard icon sits inside the box, top right. */
 .copy-box{position:relative;}
 .copy-box pre{margin:0; padding-right:48px; white-space:pre-wrap; overflow-wrap:anywhere;}
+/* A ``` code block in Markdown (markdown.js): a copy box, spaced like a paragraph. */
+.md-code{margin:1em 0;}
 .copy-btn{
   position:absolute; top:7px; right:7px; width:30px; height:30px; display:grid; place-items:center; padding:0;
   background:none; border:1px solid transparent; border-radius:var(--radius); color:var(--muted); cursor:pointer;
