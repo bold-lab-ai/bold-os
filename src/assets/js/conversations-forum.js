@@ -726,11 +726,11 @@ window.BoldConversations = (function(){
       if (answerPid !== p.id) { answerPid = p.id; answer.reset(); }
       answer.into(slot);
     }
-    var unassigned = { id: '_unassigned', name: 'Awaiting a topic', icon: '🗂️' };
+    var unassigned = { id: '_unassigned', name: 'No topic', icon: '🗂️' };
     function groupOf(post){ return topicById(ConversationTopics.topicOf(post)) || unassigned; }
     function backLink(){
       var topic = topicById(currentTopic()) || (currentTopic() === unassigned.id && unassigned);
-      var label = !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : allView() ? 'All conversations' : 'All topics';
+      var label = !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : 'All conversations';
       return '<a class="back-link" href="' + esc(listHref()) + '">&larr; ' + esc(label) + '</a>';
     }
     function topicControls(p){
@@ -767,8 +767,8 @@ window.BoldConversations = (function(){
         (more ? '<span class="bs-topic-all">View all ' + list.length + ' conversations' + arrow + '</span>' : '') + '</a></h2>' +
         (cards ? '<ul class="bs-highlights">' + cards + '</ul>' : '<p class="detail-muted">No conversations yet.</p>') + '</li>';
     }
-    // The tabs: the overview, each topic (the starters first, in their order, then the rest by name),
-    // Awaiting a topic while any conversation is, All conversations, and + New topic.
+    // The tabs: each topic (the starters first, in their order, then the rest by name),
+    // No topic while any conversation has none, All, and + New (a topic).
     function tabTopics(){
       var order = ConversationTopics.starters.map(function(s){ return s.id; });
       return topics.slice().sort(function(a, b){
@@ -779,11 +779,10 @@ window.BoldConversations = (function(){
     function drawTabs(active, all){
       var waiting = (posts || []).some(function(p){ return !(p.opened && !(p.replies > 0)) && groupOf(p) === unassigned; });
       var tab = function(href, label, on){ return '<a href="' + esc(href) + '"' + (on ? ' aria-current="page"' : '') + '>' + label + '</a>'; };
-      var html = tab('#', 'Topics', !active && !all) +
-        tabTopics().map(function(t){ return tab(topicHref(t.id), '<span aria-hidden="true">' + esc(t.icon) + '</span> ' + esc(t.name), active === t.id); }).join('') +
+      var html = tabTopics().map(function(t){ return tab(topicHref(t.id), '<span aria-hidden="true">' + esc(t.icon) + '</span> ' + esc(t.name), active === t.id); }).join('') +
         (waiting || active === unassigned.id ? tab(topicHref(unassigned.id), '<span aria-hidden="true">' + unassigned.icon + '</span> ' + esc(unassigned.name), active === unassigned.id) : '') +
-        tab('#view=all', 'All conversations', all) +
-        '<button type="button" class="bs-tab-new"' + (canPost ? '' : ' disabled title="' + esc(BOLD.cannotReason('conversations', 'edit')) + '"') + '>+ New topic</button>';
+        tab('#view=all', 'All', all) +
+        '<button type="button" class="bs-tab-new" title="' + esc(canPost ? 'A new topic' : BOLD.cannotReason('conversations', 'edit')) + '"' + (canPost ? '' : ' disabled') + '>+ New</button>';
       if (viewNav.innerHTML !== html) viewNav.innerHTML = html;
     }
     if (viewNav) viewNav.addEventListener('click', function(e){
@@ -802,6 +801,9 @@ window.BoldConversations = (function(){
       postsEl.hidden = !!open; sortEl.hidden = !!open; if (filtersEl) filtersEl.hidden = !!open || !showFilters; threadEl.hidden = !open;
       syncReplySearch();
       topicNav.hidden = true;
+      // No topic chosen (Conversations as it opens): the first topic's tab. Search and filters still span them all.
+      if (topicPage && !open && !currentTopic() && !allView() && !find.trim() && !filtering() && topicsReady && topics.length)
+        history.replaceState(history.state, '', location.pathname + location.search + topicHref(tabTopics()[0].id));
       var active = currentTopic(), query = find.trim(), all = allView(), directory = topicPage && !all && !active && !query && !filtering();
       if (viewNav) {
         viewNav.hidden = !!open;
@@ -864,7 +866,7 @@ window.BoldConversations = (function(){
       var t = topicById(active) || (active === unassigned.id && unassigned);
       if (topicPage) {
         topicNav.hidden = !query && (all || !!active);
-        topicNav.innerHTML = '<a href="#">All topics</a> / ' + (query ? 'Search results' : t ? esc(t.icon + ' ' + t.name) : active ? 'Unknown topic' : 'Filtered conversations');
+        topicNav.innerHTML = '<a href="#view=all">All conversations</a> / ' + (query ? 'Search results' : t ? esc(t.icon + ' ' + t.name) : active ? 'Unknown topic' : 'Filtered conversations');
         if (active && !query) list = list.filter(function(p){ return groupOf(p).id === active; }).sort(function(a,b){ return Number(!!b.pinned) - Number(!!a.pinned); });
       }
       var empty = active && !query ? 'No conversations in this topic yet.' : project ? 'No conversations about this project yet.' : 'No posts yet.';

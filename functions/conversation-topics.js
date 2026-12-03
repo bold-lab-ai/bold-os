@@ -2,17 +2,21 @@
 // installed by the migration. This module is also served as a classic script.
 const ConversationTopics = (function(){
   const starters = [
-    { id: 'about-bold', name: 'BOLD Outer Loop', icon: '🦋' },
-    { id: 'bold-os-feedback', name: 'BOLD.OS feedback', icon: '⚙️' },
-    { id: 'research-brainstorms', name: 'Research brainstorms', icon: '🧠' },
-    { id: 'project-proposals', name: 'Project proposals', icon: '📄' },
+    // Short names, so the tabs fit on one line (2026-12-03); the ids are kept.
+    { id: 'about-bold', name: 'Outer Loop', icon: '🦋' },
+    { id: 'bold-os-feedback', name: 'BOLD.OS', icon: '⚙️' },
+    { id: 'research-brainstorms', name: 'Research', icon: '🧠' },
+    { id: 'project-proposals', name: 'Proposals', icon: '📄' },
     { id: 'advice', name: 'Advice', icon: '☎️' },
   ];
+  const ALIASES = { 'bold-outer-loop': 'about-bold', 'outer-loop': 'about-bold', 'bold-os': 'bold-os-feedback',
+    'research': 'research-brainstorms', 'proposals': 'project-proposals' };
   function topicId(name){
     const slug = String(name).trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
     // Keep the original document ID in existing assignments, drafts and shared links.
-    return slug === 'bold-outer-loop' ? 'about-bold' : slug;
+    // A starter's earlier or short name is that starter, so nobody makes a second one by its name.
+    return ALIASES[slug] || slug;
   }
   // Lab vocabulary supplements the site's named emoji. Match whole words so "planet" doesn't match "plan".
   const keywords = new Map();

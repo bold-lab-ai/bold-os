@@ -181,7 +181,7 @@ test('the connector and its minus button fold their own branch and share the hea
 test('topic previews are capped and searching within a topic links to a reply in another topic', async () => {
   const forum = openThread(new Map(), 'sam', '');
   forum.publish('conversationTopics', [
-    { id: 'advice', name: 'Advice', icon: '☎️' }, { id: 'about-bold', name: 'BOLD Outer Loop', icon: '🦋' }
+    { id: 'advice', name: 'Advice', icon: '☎️' }, { id: 'about-bold', name: 'Outer Loop', icon: '🦋' }
   ]);
   const rows = ['first', 'second', 'third', 'fourth', 'old'].map((id, i) => ({
     ...post, id, title: id, topicId: id === 'old' ? 'advice' : 'about-bold', at: i, pinned: id === 'first'
@@ -233,7 +233,7 @@ test('All conversations includes every visible topic and preserves the chosen or
   const order = () => Array.from(forum.document.querySelectorAll('.bs-post'), el => el.id);
   const button = sort => forum.document.querySelector('[data-sort="' + sort + '"]');
   assert.deepEqual(order(), ['m-popular', 'm-welcome', 'm-newest']);
-  assert.equal(forum.document.querySelector('.bs-views [aria-current]').textContent, 'All conversations');
+  assert.equal(forum.document.querySelector('.bs-views [aria-current]').textContent, 'All');
   assert.equal(button('top').hidden, false);
   button('new').click();
   assert.deepEqual(order(), ['m-newest', 'm-welcome', 'm-popular']);
