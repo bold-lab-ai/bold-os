@@ -21,6 +21,7 @@
 // (prefix), tool, args, at, expireAt } (expireAt: for a Firestore TTL policy, 90 days).
 const crypto = require('crypto');
 const keycloak = require('./keycloak');
+const verifierHandoff = require('./verifier-handoff');
 const { isPastPaper } = require('./past-paper');
 const { seesEvent, rank: groupRank } = require('./access');
 // Search ranking, shared with the site: copied here at deploy (firebase.json's predeploy),
@@ -176,19 +177,25 @@ module.exports = function(deps){
     const m = /^Bearer\s+(bold_[A-Za-z0-9_-]{20,})\s*$/.exec(req.get('authorization') || '');
     if (!m) throw httpError(401, 'Send your BOLD.OS token: Authorization: Bearer bold_…  Make one on your BOLD.OS profile, in its Agents tab.');
     const ref = db.collection('apiTokens').doc(sha(m[1]));
+    const currentLiteService = ref.id === verifierHandoff.serviceHash();
     const minute = Math.floor(Date.now() / 60000);
     const t = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) return null;
       const x = snap.data(), count = x.minute === minute ? (x.count || 0) + 1 : 1;
-      if (count > RATE_PER_MINUTE) return Object.assign({ limited: true }, x);
-      tx.update(ref, { minute, count, lastUsedAt: Date.now() });
+      // The Lite service token carries every member's handoffs: it has ten times the limit, and each member
+      // has their own (verifier-handoff.js, countFor).
+      if (count > (currentLiteService ? RATE_PER_MINUTE * 10 : RATE_PER_MINUTE)) return Object.assign({ limited: true }, x);
+      // A rotated service credential must never fall back to the owner's general tools.
+      tx.update(ref, { minute, count, lastUsedAt: Date.now(), ...(currentLiteService ? {liteVerifierOnly:true} : {}) });
       return x;
     });
-    if (!t) throw httpError(401, 'That token isn’t valid: it may have been revoked.');
-    if (t.limited) throw httpError(429, 'At most ' + RATE_PER_MINUTE + ' requests a minute: wait a moment.');
-    if (!(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
-    return { email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
+    if (!t || t.revoked) throw httpError(401, 'That token isn’t valid: it may have been revoked.');
+    if (t.limited) throw httpError(429, 'At most ' + (currentLiteService ? RATE_PER_MINUTE * 10 : RATE_PER_MINUTE) + ' requests a minute: wait a moment.');
+    // The Lite service token acts only on members' handoffs, each checked as that member: it doesn't
+    // depend on whoever made it still being in the BOLD Slack.
+    if (!currentLiteService && !(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
+    return { liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
   }
   // Someone using BOLD.OS through Sofya's chat: their access is an entry among their tokens (apiTokens/<sha of
   // 'sofya:' + email>, kind 'sofya', made the first time), so their profile's Agents tab shows it and its activity, and
@@ -210,7 +217,9 @@ module.exports = function(deps){
       const x = snap.data();
       if (x.revoked) return x;
       const count = x.minute === minute ? (x.count || 0) + 1 : 1;
-      if (count > RATE_PER_MINUTE) return Object.assign({ limited: true }, x);
+      // The Lite service token carries every member's handoffs: it has ten times the limit, and each member
+      // has their own (verifier-handoff.js, countFor).
+      if (count > (currentLiteService ? RATE_PER_MINUTE * 10 : RATE_PER_MINUTE)) return Object.assign({ limited: true }, x);
       tx.update(ref, { minute, count, lastUsedAt: Date.now() });
       return x;
     });
@@ -422,9 +431,10 @@ module.exports = function(deps){
     },
     {
       name: 'list_projects',
-      description: 'The lab’s research projects, as on the Projects page: proposed (waiting for a PI or admin to approve them), approved (planned: not started yet), ongoing (being worked on), in submission (on a venue’s board) and completed, most recently updated first. Filter by group, keyword, words, or only yours.',
+      description: 'The lab’s research projects, as on the Projects page, each a northstar, a moonshot or a stepping stone (level: project) with what it’s part of (part_of: their ids): proposed (waiting for a PI or admin to approve them), approved (planned: not started yet), ongoing (being worked on), in submission (on a venue’s board) and completed, most recently updated first. Filter by group, keyword, words, or only yours.',
       inputSchema: { type: 'object', properties: {
         group: { type: 'string', enum: ['proposed', 'planned', 'ongoing', 'submission', 'completed'] },
+        level: { type: 'string', enum: ['northstar', 'moonshot', 'project'], description: 'Only northstars, moonshots or stepping stones (project).' },
         keyword: { type: 'string', description: 'A project keyword, e.g. "reinforcement learning".' },
         query: { type: 'string', description: 'Words in the title, abstract, keywords or people.' },
         mine: { type: 'boolean', description: 'Only projects you are a member of.' },
@@ -469,7 +479,7 @@ module.exports = function(deps){
     },
     {
       name: 'my_items',
-      description: 'Your own things on BOLD.OS, with their ids: the projects you are on, your studies, recommendation letters you asked for or write, introductions (asked, asked of you, your offers), requests to join supervision meetings, and an open request to change group.',
+      description: 'Your own things on BOLD.OS, with their ids: the projects you are on, your studies, recommendation letters you asked for, write or write a first draft of, introductions (asked, asked of you, your offers), requests to join supervision meetings, and an open request to change group.',
       inputSchema: { type: 'object', properties: {} },
       run: myItems,
     },
@@ -640,6 +650,8 @@ module.exports = function(deps){
       venue: p.boardLabel || null, owner: p.owner || '',
       authors: (p.authors || []).map((x) => x.name || name(x.email)), keywords: p.keywords || [],
       slack_channel: p.slackChannel || '', url: url(projectHref(p.projectId || p.cardId, p.boardId)),
+      // Its level and what it's part of (#248): northstar, moonshot or project (a stepping stone).
+      level: p.level || 'project', part_of: p.parents || [], problems: p.problems || [],
     };
   }
   async function listProjects(who, a){
@@ -653,6 +665,7 @@ module.exports = function(deps){
       (g[group] || []).forEach((p) => {
         const id = p.pid || p.projectId || p.cardId;
         if (kw && !(p.keywords || []).some((k) => fold(k) === kw)) return;
+        if (a.level && (p.level || 'project') !== a.level) return;
         if (ws.length && !matches([p.title, p.abstract, (p.keywords || []).join(' '), p.owner, (p.authors || []).map((x) => x.name).filter((n) => n !== p.owner).join(' ')].join(' '), ws)) return;
         const team = (members[id] || []).map((e) => String(e).toLowerCase());
         if (a.mine && team.indexOf(who.email) === -1 && !(p.authors || []).some((x) => String(x.email).toLowerCase() === who.email)) return;
@@ -694,6 +707,9 @@ module.exports = function(deps){
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
       abstract: card.abstractText || '', keywords: card.keywords || [],
+      level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
+      parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
+        .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),
       registered_by: card.submittedBy ? card.submittedBy.name || name(card.submittedBy.email) : '',
       authors: (card.authors || []).map((x) => ({ name: x.name || name(x.email), profile: profile(x.email) })),
       members: (w.members || []).map((e) => ({ name: name(e), profile: profile(e) })),
@@ -775,6 +791,11 @@ module.exports = function(deps){
       out.supervision_meetings = studies.filter((s) => s.meeting && (s.eventId || s.pausedAt))
         .map((s) => ({ student: s.name || name(s._id), title: s.title || '', when: meetingText(s.meeting), paused: !!s.pausedAt,
           you_are_in_it: (s.everyone || []).some((e) => String(e).toLowerCase() === who.email) }));
+      // Yours set up with /meeting or the Calendar's + Add meeting (what its guests read on the Calendar).
+      out.channel_meetings = (await db.collection('oneOffMeetings').where('guests', 'array-contains', who.email).get()).docs.map((d) => d.data())
+        .filter((x) => x.meeting && x.eventId && !x.error && !(x.meeting.until && x.meeting.until < from))
+        .map((x) => ({ title: x.title, when: x.every ? meetingText(x.meeting) : x.eventStart + ', ' + x.meeting.time + ' (London), ' + x.minutes + ' minutes',
+          channel: '#' + (x.channelName || ''), set_up_by: (x.by && x.by.name) || '', join: x.meetUrl || '' }));
       if (await access.can(who.email, 'events', 'view')) {
         out.lab_meetings = (await lab.seriesFor(who.email)).filter((x) => x.hidden === false && x.meeting && (x.eventId || x.pausedAt))
           .map((x) => ({ id: x._id, title: x.title, when: meetingText(x.meeting), paused: !!x.pausedAt,
@@ -856,8 +877,8 @@ module.exports = function(deps){
   async function myItems(who){
     const e = who.email;
     const q = (col, field) => db.collection(col).where(field, '==', e).get().then((s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data())));
-    const [lettersAsked, lettersToWrite, introsAsked, introsOfMe, me, name, studyAsked, studyOfMe, offers, groupReqs] = await Promise.all([
-      q('letterRequests', 'requesterEmail'), q('letterRequests', 'writerEmail'), q('introRequests', 'requesterEmail'), q('introRequests', 'offererEmail'),
+    const [lettersAsked, lettersToWrite, lettersToDraft, introsAsked, introsOfMe, me, name, studyAsked, studyOfMe, offers, groupReqs] = await Promise.all([
+      q('letterRequests', 'requesterEmail'), q('letterRequests', 'writerEmail'), q('letterRequests', 'drafterEmail'), q('introRequests', 'requesterEmail'), q('introRequests', 'offererEmail'),
       getPerson(who, { _email: e }), nameOf(), q('studyRequests', 'email'), q('studyRequests', 'student'), q('introOffers', 'by.email'), q('groupRequests', 'email'),
     ]);
     const study = (x, asStudent) => ({ id: x.id, with: asStudent ? x.name : x.studentName, note: x.note || '', status: x.status });
@@ -865,13 +886,15 @@ module.exports = function(deps){
       with: asWriter ? x.requesterName || name(x.requesterEmail) : x.writerName || name(x.writerEmail),
       id: x.id, purpose: x.purpose || '', open: x.open !== false,
       recipients: (x.recipients || []).map((r) => ({ name: r.name || '', deadline: r.deadline || '', submitted: !!r.submittedAt })),
+      first_drafter: x.drafterEmail ? x.drafterName || name(x.drafterEmail) : '', first_draft_in: !!x.draftAt,
       url: url('letters.html#l=' + x.id),
     });
     const intro = (x, asOfferer) => ({ id: x.id, organisation: x.org, with: asOfferer ? x.requesterName : x.offererName, status: x.status, url: url('introductions.html#i=' + x.id) });
     return {
       you: { name: me.name, profile: me.profile, group: me.group || '' },
       projects: me.projects, studies: me.studies,
-      letters: { you_asked: lettersAsked.map((x) => letter(x, false)), you_write: lettersToWrite.map((x) => letter(x, true)) },
+      letters: { you_asked: lettersAsked.map((x) => letter(x, false)), you_write: lettersToWrite.map((x) => letter(x, true)),
+        you_draft: lettersToDraft.map((x) => Object.assign(letter(x, true), { referee: x.writerName || name(x.writerEmail) })) },
       introductions: { you_asked: introsAsked.map((x) => intro(x, false)), asked_of_you: introsOfMe.map((x) => intro(x, true)),
         your_offers: offers.map((x) => ({ id: x.id, organisation: x.org, area: x.area || '' })) },
       supervision_requests: { you_asked: studyAsked.map((x) => study(x, false)), asked_of_you: studyOfMe.map((x) => study(x, true)) },
@@ -962,7 +985,9 @@ module.exports = function(deps){
   const boldApi = onRequest({ cors: true, memory: '512MiB', timeoutSeconds: 300, secrets }, async (req, res) => {
     const path = req.path.replace(/\/+$/, '') || '/';
     if (path === '/' && req.method === 'GET') {
-      return res.json({ name: 'BOLD.OS API', mcp: '/mcp', mcp_also: 'prompts (the skills) and resources (every page, bold://…)', read: TOOLS.filter((t) => !t.write && !t.setup).map((t) => 'GET /v1/' + t.name), act: TOOLS.filter((t) => t.write).map((t) => 'POST /v1/' + t.name), auth: 'Authorization: Bearer <token from the Agents tab of your BOLD.OS profile>' });
+      return res.json({ name: 'BOLD.OS API', mcp: '/mcp', mcp_also: 'prompts (the skills) and resources (every page, bold://…)', read: TOOLS.filter((t) => !t.write && !t.setup).map((t) => 'GET /v1/' + t.name), act: TOOLS.filter((t) => t.write).map((t) => 'POST /v1/' + t.name),
+        // Each with what it does, for the MCP server page (tools.html); the same text agents get (public in the repo too).
+        tools: TOOLS.filter((t) => !t.setup).map((t) => ({ name: t.name, description: t.description, acting: !!t.write })), auth: 'Authorization: Bearer <token from the Agents tab of your BOLD.OS profile>' });
     }
     // A Calendar subscription (calendarFeed): the link is the key, as calendar apps can't send one.
     const cal = /^\/calendar\/([^/]+)\.ics$/.exec(path);
@@ -984,6 +1009,22 @@ module.exports = function(deps){
       if (!err.status) { logger.error('boldApi auth failed', { error: String(err.stack || err) }); return res.status(500).json({ error: 'Something went wrong.' }); }
       if (err.status === 401) res.set('WWW-Authenticate', 'Bearer realm="BOLD.OS"');
       return res.status(err.status).json(path === '/mcp' ? { jsonrpc: '2.0', id: null, error: { code: -32001, message: err.message } } : { error: err.message });
+    }
+    // This service credential can act only on member-authorized Lite handoffs.
+    const linked = /^\/v1\/(claim_verifier_handoff|register_linked_verifier)$/.exec(path);
+    if (linked || who.liteService) {
+      if (!linked || !who.currentLiteService || !who.write)
+        return res.status(403).json({error:'Use a dedicated approved Lite handoff credential for this operation.'});
+      if (req.method !== 'POST') return res.status(405).set('Allow','POST').json({error:'Send a POST with a JSON body.'});
+      if (!verifierHandoff.configured()) return res.status(409).json({error:'Linked verifier handoffs are disabled.'});
+      // Handoffs are bearer secrets. Store the operation name only in the audit log.
+      log(who,linked[1],{});
+      try { return res.json(await deps.runLinkedService(linked[1],req.body || {})); }
+      catch (err) {
+        const status = CODE_STATUS[err.code] || 500;
+        if (status === 500) logger.error('Linked verifier request failed',{operation:linked[1]});
+        return res.status(status).json({error:status === 500 ? 'Linked verifier request failed.' : err.message});
+      }
     }
     if (path === '/mcp') {
       const body = req.body;

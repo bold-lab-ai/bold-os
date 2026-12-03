@@ -9,6 +9,7 @@
 // Not here: the Internal Review Board (it saves whole boards at once), files
 // (uploading slides) and the site's settings.
 const makeRegisteredCard = require('./make-registered-card');
+const research = require('./research-map');
 
 // The web app's public key (src/_data/site.js): it names the project, grants nothing.
 const WEB_API_KEY = 'AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY';
@@ -166,7 +167,7 @@ module.exports = function(ctx){
     if (a.branch !== undefined && !/^[A-Za-z0-9]{1,40}$/.test(String(a.branch))) throw httpError(400, 'branch is a proposed change’s id (from read_page or the branch’s address, proposal.html?b=<id>).');
     const r = await act(who, 'branchCommit', Object.assign({ target, change }, a.branch ? { on: String(a.branch) } : {}));
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
-      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; a PI or admin who hasn’t committed to it accepts or declines it.' };
+      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; a PI or admin who hasn’t committed to it accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
   }
   // Withdraw, accept or decline a proposed change (a branch), by its id (proposal_id).
   async function decideBranchAs(who, a){
@@ -399,17 +400,27 @@ module.exports = function(ctx){
       const more = a.gpu_hours !== undefined && a.gpu_hours !== null && a.gpu_hours !== '';
       const hours = more ? Number(String(a.gpu_hours).replace(/[,\s]/g, '')) : 0;
       if (more && (!isFinite(hours) || hours <= 0)) throw httpError(400, 'Give the GPU hours it needs (gpu_hours), or leave it out for the standard allowance.');
-      const problem=need(a.problem_id,'an open Problem Bank ID');
-      const ch = await act(who, 'projectChannel', { name: need(a.slack_channel, 'its Slack channel (proj-…)'), mode: 'check' });
+      // Its level and what it's part of (#248): required, as on the form. A stepping stone explores its
+      // open problem (#41) and has a verifier plan; a northstar or moonshot has neither.
+      const links = research.normalizeLinks({ level: a.level, parents: a.parents, problems: a.problems, connection: a.connection });
+      const stone = links.level === 'project';
+      const problem = stone ? need(a.problem_id, 'an open Problem Bank ID') : '';
+      if (stone && links.problems.indexOf(problem) < 0) links.problems.unshift(problem);
+      const issue = research.linkIssue(links);
+      if (issue) throw httpError(400, issue + ' (parents: their project ids, from list_projects)');
+      if (more && !stone) throw httpError(400, 'Only a stepping stone asks for more compute.');
+      // A stepping stone needs its channel; a northstar or moonshot may have one.
+      const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: need(a.slack_channel, 'its Slack channel (proj-…)'), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
-      card.openProblemId=problem;
-      card.verificationPlan=a.verification_plan;
-      card.setUpChannel = '#' + ch.name;
+      if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
+      Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
+      card.setUpChannel = ch ? '#' + ch.name : '';
+      if (!stone) { card.setUpDocs = false; card.setUpSkipped = ['docs', 'repo', 'meeting'].concat(ch ? [] : ['channel']); }
       card.proposal = Object.assign({ status: 'proposed', more, at: Date.now(), by: who.email }, more ? { gpuHours: Math.round(hours) } : {});
       if (a.meeting) card.setUpMeeting = a.meeting;
       const id = card.id; delete card.id;
       await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card});
-      return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: '#' + ch.name, note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its channel, meeting, slides and notes are set up.' };
+      return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: ch ? '#' + ch.name : '', note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its channel, meeting, slides and notes are set up.' };
     }
     const c = await cardOf(a.id);
     const ws = { id: c.id, board: c.boardId };
@@ -421,6 +432,15 @@ module.exports = function(ctx){
         Object.keys(LINKS).forEach((k) => { if (a[k] !== undefined) patch[LINKS[k]] = http(String(a[k]).trim()); });
         if (patch.title === '') throw httpError(400, 'The title can’t be blank.');
         if (a.keywords !== undefined) patch.keywords = (a.keywords || []).map(String);
+        // Its level and what it's part of (#248): the whole set, checked as on the page.
+        if (a.level !== undefined || a.parents !== undefined || a.problems !== undefined || a.connection !== undefined) {
+          const d = c.data, links = research.normalizeLinks({ level: a.level !== undefined ? a.level : research.levelOf(d), parents: a.parents !== undefined ? a.parents : d.parents,
+            problems: a.problems !== undefined ? a.problems : d.problems, connection: a.connection !== undefined ? a.connection : d.connection });
+          const issue = research.linkIssue(links);
+          if (issue) throw httpError(400, issue);
+          if (links.parents.indexOf(c.data.projectId || c.id) >= 0) throw httpError(400, 'It can’t be part of itself.');
+          Object.assign(patch, { level: links.level, parents: links.parents, problems: links.problems, connection: links.connection });
+        }
         if (a.slack_channel !== undefined) {
           // As on the page: a new name renames the old channel in Slack (or links one that exists).
           const r = await act(who, 'projectChannel', { name: a.slack_channel, mode: 'rename', from: c.data.slackChannel || '', project: ws });
@@ -445,7 +465,7 @@ module.exports = function(ctx){
         if (!b) throw httpError(404, 'No venue “' + v + '”. Venues: ' + boards.filter((x) => (x.status || 'approved') !== 'pending').map((x) => x.label).join(', '));
         const d = c.data;
         const next = makeRegisteredCard(user, { title: d.title, abstractText: d.abstractText, keywords: d.keywords, slackChannel: d.slackChannel, computeEstimate: d.computeEstimate });
-        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink'].forEach((k) => { if (d[k]) next[k] = d[k]; });
+        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
         const r = await act(who, 'projectWorkspace', Object.assign({ action: 'submit', venue: b._id, card: next }, ws));
         return { ok: true, url: url('project.html#id=' + encodeURIComponent(r.cardId) + '&board=' + encodeURIComponent(r.boardId)) };
       }
@@ -521,22 +541,28 @@ module.exports = function(ctx){
   async function letters(who, a){
     const fields = (x) => ({ purpose: x.purpose, cv: x.cv, howWorked: x.how_worked, statement: x.statement, best: x.best, extra: x.extra });
     const recipients = (list) => (list || []).map((r) => ({ id: r.id, name: r.name, url: r.url || '', deadline: r.deadline || '', sentBy: r.sent_by === 'requester' ? 'requester' : 'writer' }));
+    // The first drafter: a name, '' (or "nobody") for none; left out, unchanged.
+    const people = async () => (await lab.people()).map((p) => ({ email: p.email, name: p.name || '' }));
+    const drafter = async (v) => v === undefined ? undefined : (!String(v).trim() || /^(nobody|none)$/i.test(String(v).trim())) ? '' : resolve(await people(), v, 'people in BOLD');
     if (a.action === 'ask') {
-      const pool = (await lab.people()).map((p) => ({ email: p.email, name: p.name || '' }));
+      const pool = await people();
       return act(who, 'letterRequest', Object.assign({ action: 'create', writerEmail: resolve(pool, a.referee, 'people in BOLD'), recipients: recipients(a.recipients) },
-        { purpose: a.purpose, cv: a.cv, howWorked: a.how_worked, statement: a.statement || '', best: a.best || '', extra: a.extra || '' }));
+        { purpose: a.purpose, cv: a.cv, howWorked: a.how_worked, statement: a.statement || '', best: a.best || '', extra: a.extra || '', drafterEmail: (await drafter(a.first_drafter)) || '' }));
     }
     const id = need(a.request_id, 'the request_id');
     const s = await db.collection('letterRequests').doc(id).get();
     const x = s.exists ? s.data() : null;
-    if (!x || (x.requesterEmail !== who.email && x.writerEmail !== who.email)) throw httpError(404, 'No such request.');
+    if (!x || (x.requesterEmail !== who.email && x.writerEmail !== who.email && !(x.drafterEmail && x.drafterEmail === who.email))) throw httpError(404, 'No such request.');
     switch (a.action) {
       case 'update': {
         // The whole request, as the page sends it: what's given replaces what was there.
         const f = fields(a), merged = {};
         Object.keys(f).forEach((k) => { merged[k] = f[k] !== undefined ? f[k] : x[k] || ''; });
+        const dr = await drafter(a.first_drafter);
+        if (dr !== undefined) merged.drafterEmail = dr;
         return act(who, 'letterRequest', Object.assign({ action: 'update', id, recipients: a.recipients ? recipients(a.recipients) : x.recipients }, merged));
       }
+      case 'send_draft': return act(who, 'letterRequest', { action: 'draft', id, text: a.draft_text || '', url: a.draft_url || '', note: a.draft_note || '' });
       case 'withdraw': case 'acknowledge': return act(who, 'letterRequest', { action: a.action, id });
       case 'mark_submitted': case 'unmark_submitted': {
         const rs = x.recipients || [], want = need(a.recipient, 'the recipient (its name)');
@@ -789,24 +815,25 @@ module.exports = function(ctx){
         format: ACTIONS(['short', 'long']),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),
         rotationDescription: str('Season rotation description.'), publicationState: ACTIONS(['draft', 'published']) }) },
-    { name:'create_open_problem', description:'Save a scientific problem. Select its definer from the lab roster. Projects and collaborators are optional. Confirm Slack reminders before saving.',
+    { name:'create_open_problem', description:'Save a scientific problem. Select its definer from the lab roster. Projects and collaborators are optional. Ask about verifier reminders unless the problem builds a benchmark.',
       inputSchema:S({title:str('Problem title'),owner_id:str('Slack ID of the problem definer'),significance:str('Why it matters'),
         difficulties:str('What makes it difficult'),existing_solutions:str('Current frontier'),collaborators:str('Collaborator names'),
         projects:{type:'array',items:{type:'object',properties:{id:str('Project ID'),board:str('Board ID if applicable')},required:['id']}},
-        reminders:{type:'boolean'},request_id:str('Stable request UUID')},['title','owner_id','significance','difficulties','existing_solutions','reminders','request_id']),
+        builds_benchmark:{type:'boolean',description:'This problem builds a benchmark and skips the verifier step.'},
+        reminders:{type:'boolean',description:'Required unless this problem builds a benchmark. Choose whether to receive verifier reminders.'},request_id:str('Stable request UUID')},['title','owner_id','significance','difficulties','existing_solutions','request_id']),
       run:(who,a)=>act(who,'benchmarkRegistry',{...a,action:'create'}) },
     { name: 'register_benchmark', description: 'Register an implemented evaluator from AutoKaggle Lite in the Problem Bank, linked to its Lite session. A project is optional. The server derives its stage from the evidence, shown as reported by AutoKaggle. Approval is a PI’s or admin’s, on the page; a release is written once. Retries reuse the same registration key. This saves lab records; it sends no messages or invitations.',
       inputSchema: S({registration:{type:'object',description:'The bold.autokaggle.registration.v1 record from the validated release.'}},['registration']),
       run: (who,a) => act(who,'benchmarkRegistry',{action:'register',registration:a.registration}) },
     { name:'edit_problem',description:'Edit a field of a problem or archive it. A verifier contract belongs to its released version.',
-      inputSchema:S({problem_id:str('Problem Bank ID'),changes:{type:'object',description:'Only fields to change: title, owner_id, significance, difficulties, existing_solutions, projects, collaborators, archived.'}},['problem_id','changes']),
+      inputSchema:S({problem_id:str('Problem Bank ID'),changes:{type:'object',description:'Only fields to change: title, owner_id, significance, difficulties, existing_solutions, projects, collaborators, archived, builds_benchmark.'}},['problem_id','changes']),
       run:(who,a)=>act(who,'benchmarkRegistry',{...a,action:'update'}) },
     { name: 'comments', run: comments,
       description: 'Comment on the BOLDiquette or a guide, as on the page: add (on words quoted from a part), reply, on_proposal (discuss a proposed change: its conversation, started or added to), edit or delete your own, resolve, or to_conversation: make a thread a conversation (copied to Conversations with its replies, each by whoever wrote it; it goes on there and takes no more replies here: everyone who sees Conversations is told, so ask your person first). People tagged or replied to get Slack messages.',
       inputSchema: S({ action: ACTIONS(['add', 'reply', 'on_proposal', 'edit', 'resolve', 'delete', 'to_conversation']), page: str('"boldiquette" or a guide’s slug.'), part_id: str('add: the part (read_page).'),
         quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
     { name: 'proposals', run: proposals,
-      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. A PI or admin who hasn’t committed to it accepts it, all its pages at once. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for PIs and admins, accept or decline (proposal_id: its id). ' +
+      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. A PI or admin who hasn’t committed to it accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for PIs and admins, accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
@@ -821,13 +848,16 @@ module.exports = function(ctx){
         remove: { type: 'boolean', description: 'A tool: propose removing it.' },
         note: str('propose: what you changed and why.'), proposal_id: str('withdraw, accept, decline: the proposed change’s id.') }, ['action', 'page']) },
     { name: 'projects', run: projects,
-      description: 'Projects, as on the Projects page and a project’s page: propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
-      inputSchema: S({ problem_id:str('Required to register. Choose an active problem from list_benchmarks(view=problem_choices).'),
-        verification_plan:{type:'object',description:'Required to register. Link existing benchmark releases from list_benchmarks(view=releases), or explain why and when you will onboard the verifier.',properties:{mode:ACTIONS(['linked','deferred']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
+      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
+      inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
+        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Benchmark-building problems automatically use benchmark mode.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
         id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         meeting: { type: 'object', description: 'register, set_meeting: London time.', properties: { day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM'), minutes: { type: 'integer', enum: [30, 45, 60, 90, 120] }, every: { type: 'integer', enum: [1, 2, 3, 4] }, until: str('YYYY-MM-DD (optional)') } },
-        venue: str('submit_to_venue: the venue’s name, e.g. "ICLR 2027".') }) },
+        venue: str('submit_to_venue: the venue’s name, e.g. "ICLR 2027".'),
+        level: ACTIONS(['northstar', 'moonshot', 'project']), parents: { type: 'array', items: { type: 'string' }, description: 'register, update: what it’s part of, by project id: a moonshot’s northstars, a stepping stone’s moonshots (list_projects gives each one’s level).' },
+        problems: { type: 'array', items: { type: 'string' }, description: 'register, update: a stepping stone’s problems in the Problem Bank, by id, if it explores them (instead of, or as well as, moonshots).' },
+        connection: str('register, update: how it connects to what it’s part of.') }) },
     { name: 'work', run: work,
       description: 'A project’s board (its Board tab): list everything on it (its cards, its repositories’ issues and pull requests, and on BOLD OS’s everything on BOLD.OS waiting on someone that you can see: proposed changes and requests), each with its type (code, content, request), who it’s from and who’s on it, or add, update, move or remove a card, or read (comments) and add to (comment) a card’s conversation: a thread in Conversations, about the project (the first message starts it; whoever made the card, its assignees and whoever’s in it hear of a reply: tell your person first). A card can be in one of the board’s milestones (set in Board settings), whose progress the board shows, and have labels, several (e.g. Good first issue: something someone new can take on by themselves). Anyone who can edit projects adds a card; whoever made it and whom it’s assigned to change and move it, as do the project’s people, PIs and admins. Link the card to its pull request, issue or proposal so it moves along with it. Adding one posts it in the project’s Slack channel: tell your person that first, or pass post_in_channel: false. A comment sends whoever made the card, its assignees and whoever has commented a Slack message, and moving a card to done tells whoever raised it: tell your person first. Move the cards you work on as you go: doing when you start, review while it waits on someone, done once it’s live.',
       inputSchema: S({ post_in_channel: { type: 'boolean', description: 'add: post it in the project’s Slack channel (default true)' }, action: ACTIONS(['list', 'add', 'update', 'move', 'remove', 'comments', 'comment', 'to_conversation']), project_id: str('The project id (list_projects).'), card_id: str('update, move, remove, comments, comment, to_conversation (list gives it).'), text: str('comment: what you say (Markdown).'),
@@ -845,8 +875,9 @@ module.exports = function(ctx){
       inputSchema: S({ action: ACTIONS(['offer', 'edit_offer', 'withdraw_offer', 'ask', 'accept', 'decline', 'done', 'withdraw_request']), organisation: str(''), area: str(''),
         offer_id: str('list_introduction_offers'), why: str('ask: what you’d like and why'), request_id: str('my_items'), note: str('accept, decline: a note for them') }) },
     { name: 'letters', run: letters,
-      description: 'Recommendation letters (Service desk): ask someone in BOLD for one, update or withdraw your request; as a referee, acknowledge it and mark each recipient submitted (or not). Only the two of you see a request; the other gets a Slack message.',
-      inputSchema: S({ action: ACTIONS(['ask', 'update', 'withdraw', 'acknowledge', 'mark_submitted', 'unmark_submitted']), request_id: str('my_items'), referee: str('ask: their name'),
+      description: 'Recommendation letters (Service desk): ask someone in BOLD for one (optionally naming a first drafter, such as the PhD student you worked with, who writes a first draft for the referee), update or withdraw your request; as a referee, acknowledge it and mark each recipient submitted (or not); as a first drafter, send the draft (only the referee reads it). Only the people on a request see it; the others get a Slack message.',
+      inputSchema: S({ action: ACTIONS(['ask', 'update', 'withdraw', 'acknowledge', 'mark_submitted', 'unmark_submitted', 'send_draft']), request_id: str('my_items'), referee: str('ask: their name'),
+        first_drafter: str('ask, update: their name ("nobody" for none)'), draft_text: str('send_draft: the draft'), draft_url: str('send_draft: https://… link to it (text, link or both)'), draft_note: str('send_draft: a note for the referee (optional)'),
         purpose: str(''), cv: str('https://… link to your CV'), how_worked: str('How you have worked together, and what you did yourself.'), statement: str('https://… (optional)'), best: str('(optional)'), extra: str('(optional)'),
         recipients: { type: 'array', items: { type: 'object', properties: { name: str(''), url: str(''), deadline: str('YYYY-MM-DD'), sent_by: ACTIONS(['writer', 'requester']) }, required: ['name'] } },
         recipient: str('mark_submitted: the recipient’s name'), letter_url: str('mark_submitted, when you send it yourself') }) },
@@ -859,6 +890,12 @@ module.exports = function(ctx){
         title: str(''), description: str(''), day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM, London time'), minutes: { type: 'integer', description: '15–240, in 15s (default 60)' },
         every: { type: 'integer', description: 'Every N weeks, 1–4 (default 1)' }, until: str('YYYY-MM-DD, optional last day'), link: str('Its own meeting link (https), instead of a new Google Meet'),
         invite: ACTIONS(['join', 'everyone', 'associate', 'internal', 'staff', 'exec']), visible: ACTIONS(['public', 'everyone', 'associate', 'internal', 'staff', 'exec']) }) },
+    { name: 'meetings', run: (who, a) => act(who, 'meeting', { action: a.action === 'invitees' ? 'invitees' : a.action === 'add' ? 'add' : 'channels', channel: a.channel,
+        title: a.title, date: a.date, time: a.time, minutes: a.minutes || 60, every: a.every || 0, notes: a.description || '', link: a.link || '' }),
+      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, any guest edits it in Google Calendar.',
+      inputSchema: S({ action: ACTIONS(['channels', 'invitees', 'add']), channel: str('invitees, add: its id (channels lists them) or #name'), title: str('add'), date: str('add: YYYY-MM-DD'), time: str('add: HH:MM, London time'),
+        minutes: { type: 'integer', description: 'add: 5–480, in 5s (default 60)' }, every: { type: 'integer', description: 'add: 0 once (default), or every 1–4 weeks' },
+        description: str('add: what it’s about, an agenda (optional)'), link: str('add: its own meeting link (https), instead of a new Google Meet') }) },
     { name: 'profile', run: profile,
       description: 'Your profile and place in BOLD: update your details, ask to move to another group (Who is BOLD: gives the page where your person accepts what the group asks of them and sends it; the PIs and admins decide), withdraw that request, say who invited you to the BOLD Slack, confirm (or deny) that you invited someone who says you did, and set your profile photo (your Slack photo, a new image, or none: your initials).',
       inputSchema: S(Object.assign({ action: ACTIONS(['update', 'ask_group', 'withdraw_group_request', 'set_inviter', 'confirm_invite', 'deny_invite', 'use_slack_photo', 'set_photo', 'remove_photo']) },
