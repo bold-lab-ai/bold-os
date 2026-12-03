@@ -728,6 +728,9 @@ test('the category of a problem can change, and an open question always keeps an
   for (const note of ['Changed the category from Method to Open question: it no longer needs a verifier','Changed the category from Open question to Benchmark',
       'Changed the category from Benchmark to Method: it now needs a verifier','Updated the problem definition']) assert.ok(notes.includes(note),note);
   assert.equal((await h.call({action:'register',registration:{...record(),problem_id}})).problem_id,problem_id);
+  // With a registered verifier, it can't be an open question (a benchmark keeps its releases, as before).
+  await assert.rejects(h.call(edit({category:'open_question',inspiration:'An idea.'})),e=>e.code==='failed-precondition' && /registered verifier/.test(e.message));
+  assert.equal(h.data.get(path).category,'method');
 });
 
 test('a verifier handoff is issued only for a method problem', async () => {

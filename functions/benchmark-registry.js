@@ -486,7 +486,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         try {
           for (const key of ['title', 'significance', 'difficulties', 'existing_solutions']) {
             // An open question is defined by its inspiration: its other descriptions can be emptied.
-            if (key in changes) patch[key] = key !== 'title' && changes[key] === '' && categories.of({...was, category: changes.category || was.category}) === 'open_question'
+            if (key in changes) patch[key] = key !== 'title' && changes[key] === '' && categories.of({...was, category: categories.chosen(changes.category, changes.builds_benchmark) || categories.of(was)}) === 'open_question'
               ? '' : text(changes[key], key === 'title' ? 180 : 8000, key);
           }
           if ('inspiration' in changes) patch.inspiration = text(changes.inspiration, 4000, 'the inspiration');
@@ -518,6 +518,9 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           try { next = categories.chosen(changes.category, changes.builds_benchmark); } catch (e) { throw error('invalid-argument', e.message); }
           if (!next) throw error('invalid-argument','Choose the problem’s category: method, benchmark or open_question.');
           patch.category = next; patch.builds_benchmark = next === 'benchmark';
+          // An open question has nothing to score yet: a problem with a registered verifier can't become one.
+          if (next === 'open_question' && (was.evaluator || was.latest_version))
+            throw error('failed-precondition', 'This problem has a registered verifier, so it can’t be an open question.');
           if (next !== 'method') Object.assign(patch, {reminders:false, verifierNoticeDue:null, verifierNoticeCycle:null});
         }
         if (categories.of({...was,...patch}) === 'open_question' && !({...was,...patch}).inspiration)
