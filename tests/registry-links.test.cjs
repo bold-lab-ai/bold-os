@@ -35,6 +35,9 @@ test('a benchmark launch goes to the Lite base without a session or handoff',()=
   const demo = {window:{BOLD_TEST:true}, URL};
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/registry-links.js'),'utf8'), demo);
   assert.equal(demo.window.BOLDRegistryLinks.serviceUrl('http://localhost:8888/lite'), 'http://localhost:8888/lite');
+  assert.match(context.window.BOLDRegistryLinks.defaults.autokaggleLiteUrl, /\/lite\/v2$/);
+  assert.match(context.window.BOLDRegistryLinks.defaults.arenaLeaderboardUrl, /^https:\/\/verifier\./);
+  assert.equal(context.window.BOLDRegistryLinks.studioOrigin('https://v2.example.org/lite/v2'), 'https://v2.example.org');
 });
 
 test('Research lists the Problem Bank; old Benchmarks bookmarks lead there', async () => {

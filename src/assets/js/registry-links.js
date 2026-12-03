@@ -17,7 +17,8 @@
   // Defaults used until an administrator saves the service addresses in Settings › Problem Bank.
   var defaults = Object.freeze({
     autokaggleUrl: 'https://ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/',
-    autokaggleLiteUrl: 'https://lite.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite'
+    autokaggleLiteUrl: 'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite/v2',
+    arenaLeaderboardUrl: 'https://verifier.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com'
   });
   function serviceUrl(value){
     if (typeof value !== 'string') return '';
@@ -30,13 +31,19 @@
       return url.href;
     } catch (e){ return ''; }
   }
+  function studioOrigin(value){
+    var clean = serviceUrl(value);
+    if (!clean) return '';
+    try { return new URL(clean).origin; } catch (e){ return ''; }
+  }
   async function loadServiceUrls(){
     var snap = await firebase.firestore(BOLD.getApp()).collection('settings').doc('problemBank').get();
     var saved = snap.exists ? snap.data() : {};
     return {
       autokaggleUrl: saved.autokaggleUrl || defaults.autokaggleUrl,
-      autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
+      autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl,
+      arenaLeaderboardUrl: saved.arenaLeaderboardUrl || defaults.arenaLeaderboardUrl
     };
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls};
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, studioOrigin:studioOrigin, loadServiceUrls:loadServiceUrls};
 })(window);

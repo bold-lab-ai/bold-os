@@ -7,6 +7,9 @@ main{font-family:var(--sans); font-size:16px; line-height:1.55; max-width:var(--
 main button{font-family:inherit;}
 .hero{max-width:var(--content-max); margin:0 auto; padding:64px var(--gutter) 10px;}
 .hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; text-wrap:balance;}
+.pb-arena-bar{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:10px; font-family:var(--sans); font-size:13.5px;}
+.pb-arena-bar a{color:var(--link); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;}
+.pb-arena-bar a:hover{text-decoration-color:currentColor;}
 .actions{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:28px; flex-wrap:wrap;}
 .btn{
   font-family:var(--sans); font-weight:600; font-size:14px; color:var(--ink);

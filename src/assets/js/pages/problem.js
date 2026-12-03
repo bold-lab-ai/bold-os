@@ -62,10 +62,10 @@
     var epoch = userEpoch, scoped = handoffRequired;
     launching = true; this.disabled = true;
     try {
-      var effects = ['Share the problem ID, title, and research question' + (project ? ', plus the selected project ID' : '') + ' with AutoKaggle Lite.'];
-      if (scoped) effects.push('Sign in to Lite with your BOLD OS email so the session can return its verifier to this problem.',
-        'BOLD OS sends you a Slack message when Lite links the session, so you can unlink one you didn\u2019t make.');
-      var ok = await BOLD.confirmAction({ title: 'Open AutoKaggle Lite?', always: true, go: 'Open Lite', effects: effects });
+      var effects = ['Share the problem ID, title, and research question' + (project ? ', plus the selected project ID' : '') + ' with Open Intelligence Arena Studio.'];
+      if (scoped) effects.push('Sign in to Arena Studio with your BOLD OS email so the session can return its verifier to this problem.',
+        'BOLD OS sends you a Slack message when Arena Studio links the session, so you can unlink one you didn\u2019t make.');
+      var ok = await BOLD.confirmAction({ title: 'Open Arena Studio?', always: true, go: 'Open Studio', effects: effects });
       if (!ok || epoch !== userEpoch) return;
       if (scoped) {
         var request = {action:'issue_verifier_handoff', problem_id:id};
@@ -171,14 +171,45 @@
       return p.papers.length ? BoldProblemPapers.list(p.papers) : '<p class="detail-muted">No papers registered for this problem.</p>';
     },
     releases: function(){
-      if (!releases.length) return '<p class="detail-muted">' + (p.builds_benchmark ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered verifiers and their checks will appear here.') + '</p>';
+      if (!releases.length) return '<p class="detail-muted">' + (p.builds_benchmark ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered Open Intelligence Arena verifiers and their checks will appear here.') + '</p>';
       return '<ul class="talk-list">' + releases.map(function(r){
-        var e = r.evaluator, a = r.approval, ra = r.reported_approval, v = r.research;
+        var e = r.evaluator || {}, a = r.approval, ra = r.reported_approval, v = r.research;
         var details = r.details || (p.latest_benchmark === r.id && !p.has_linked_verifiers ? p.details : {}) || {};
+        var isV2 = r.schema === 'bold.autokaggle.registration.v2' || !!e.verifier_id;
+        var sessionId = r.source_id ? r.source_id.slice(11) : '';
+        var checks = Object.keys(r.validation || {}).map(function(k){ return [k.replace(/_/g, ' '), r.validation[k]]; });
+        if (isV2) {
+          var v2Contract = [
+            ['Arena ID', e.verifier_id],
+            ['Private test split', e.has_private_test === false ? 'Public fixture only' : 'Isolated on scoring container'],
+            ['Execution boundary', e.process_split === false ? 'Single runner process' : 'Two-process split (grader & model worker)'],
+            ['Data and assets', details.data_assets],
+            ['Metrics and score format', [details.metrics, details.score_format].filter(Boolean).join(' · ')],
+            ['Submission format', details.submission_format],
+          ];
+          var approveV2 = !a && (r.stage === 'validated' || r.stage === 'checked')
+            ? '<button class="btn-text" type="button" data-approve="' + esc(r.id) + '"' + (canApprove ? '' : ' disabled title="Only a PI or admin approves a release"') + '>Approve</button>' : '';
+          var v2Actions = [
+            e.leaderboard_url ? external(e.leaderboard_url, 'Open Leaderboard') : '',
+            e.user_kit_url ? external(e.user_kit_url, 'Download Participant Kit (.zip)') : '',
+            e.verifier_code_url ? external(e.verifier_code_url, 'Inspect verifier.py') : '',
+            sessionId ? external(urls.autokaggleLiteUrl + '?session=' + encodeURIComponent(sessionId), 'Open in Arena Studio') : '',
+            approveV2,
+          ].filter(Boolean).join('');
+          var v2Meta = [['Arena ID', e.verifier_id], ['Lock SHA-256', e.lock_sha256], ['Contract SHA-256', e.contract_sha256]];
+          if (e.cohort_sha256) v2Meta.push(['Cohort SHA-256', e.cohort_sha256]);
+          return '<li id="release-' + esc(r.id) + '"><div class="talk-when">Registered ' + esc(when(r.createdAt)) + ' · ' + esc(STAGES[r.stage] || r.stage) + ' · Open Intelligence Arena</div>' +
+            '<div class="talk-title">' + esc(r.title) + ' · protocol v' + esc(String(e.version)) + '</div>' +
+            '<div class="talk-when">' + (a ? 'Approved by ' + esc(a.name) + ', ' + esc(when(a.at)) + (a.note ? ': ' + esc(a.note) : '') : 'Not approved in BOLD.OS') + '</div>' +
+            '<dl class="detail-grid">' + v2Contract.map(function(f){ return row(f[0], text(f[1])); }).join('') + '</dl>' +
+            '<div class="talk-actions">' + v2Actions + '</div>' +
+            baselinePanel(r) + '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
+            v2Meta.concat(checks).map(function(x){ return row(x[0], text(x[1] == null ? '' : x[1])); }).join('') +
+            '</dl></details></li>';
+        }
         var contract = [['Data and assets',details.data_assets],['Verifier repository',external(e.repository,'GitHub repository')],
           ['Metrics and score format',[details.metrics,details.score_format].filter(Boolean).join(' · ')],['Submission format',details.submission_format],
           ['Constraints',[details.constraints || details.compute,details.seeds,details.limitations].filter(Boolean).join(' · ')]];
-        var checks = Object.keys(r.validation || {}).map(function(k){ return [k.replace(/_/g, ' '), r.validation[k]]; });
         if (v) checks = checks.concat([['Measured fitness', v.observed_fitness], ['Expected fitness', v.expected_fitness], ['Tolerance', v.tolerance], ['Expected-score basis', v.expected_basis],
           ['Reference SHA-256', v.reference_sha256], ['Artifact SHA-256', v.artifact_sha256], ['Report SHA-256', v.report_sha256], ['Controlled run', v.checked_by]]);
         if (ra) checks = checks.concat([['AutoKaggle reports approval', ra.approved_at], ['Its approval note', ra.note]]);
@@ -188,7 +219,7 @@
           '<div class="talk-title">' + esc(r.title) + ' · version ' + esc(String(e.version)) + '</div>' +
           '<div class="talk-when">' + (a ? 'Approved by ' + esc(a.name) + ', ' + esc(when(a.at)) + (a.note ? ': ' + esc(a.note) : '') : 'Not approved in BOLD.OS') + '</div>' +
           '<dl class="detail-grid">' + contract.map(function(f){return row(f[0],f[0]==='Verifier repository' ? f[1] : text(f[1]));}).join('') + '</dl>' +
-          '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)), 'Lite session') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)) + '&review=handoff', 'Manage handoff access') + approve + '</div>' +
+          '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(sessionId), 'Lite session') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(sessionId) + '&review=handoff', 'Manage handoff access') + approve + '</div>' +
           baselinePanel(r) + '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
           [['Commit', e.commit], ['Contract SHA-256', e.contract_sha256], ['Run command', details.run_command], ['Dependencies', details.dependencies]].concat(checks).map(function(x){ return row(x[0], text(x[1] == null ? '' : x[1])); }).join('') +
           '</dl></details></li>';

@@ -5,13 +5,19 @@ description: "Open research problems, their projects, registered papers and veri
 sdk: ["firestore", "functions"]
 css: "problems"
 styles: ["problem-steps", "problem-tree", "research-graph"]
-scripts: ["problem-projects.js", "problem-papers.js", "problem-tree.js", "research-graph-model.js", "research-graph.js", "pages/problems.js"]
+scripts: ["registry-links.js", "problem-projects.js", "problem-papers.js", "problem-tree.js", "research-graph-model.js", "research-graph.js", "pages/problems.js"]
 permalink: "problems.html"
 nav: "problems.html"
 ---
 <!-- Laid out as Projects (projects.html); each problem has its own page, problem.html. -->
 <div class="hero" id="pbHero">
   <h1>Problem Bank</h1>
+  <nav class="pb-arena-bar" id="pbArenaBar" aria-label="Open Intelligence Arena">
+    <a id="pbArenaStudio" href="https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite/v2" target="_blank" rel="noopener noreferrer">Open Arena Studio ↗</a>
+    <a id="pbArenaLeaderboard" href="https://verifier.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com" target="_blank" rel="noopener noreferrer">Arena Leaderboard ↗</a>
+    <a id="pbArenaUserGuide" href="https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold-os/user-guide" target="_blank" rel="noopener noreferrer">User Guide ↗</a>
+    <a id="pbArenaSystemGuide" href="https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold-os/guide" target="_blank" rel="noopener noreferrer">System Guide ↗</a>
+  </nav>
 </div>
 
 <main id="pbList">

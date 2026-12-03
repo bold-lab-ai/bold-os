@@ -43,7 +43,17 @@ function boardId(value){
 
 const CHECKS = ['build', 'contract_coverage', 'code_review', 'synthetic', 'known_score', 'invalid_submission', 'clean_clone', 'research_data'];
 const SOFTWARE = ['code_review', 'synthetic', 'known_score', 'invalid_submission', 'clean_clone'];
+const ARENA_CHECKS = ['build', 'contract_coverage', 'valid_fixture', 'invalid_fixture', 'constraint_fixture', 'cohort_registered'];
+const ARENA_FIXTURES = ['valid_fixture', 'invalid_fixture', 'constraint_fixture'];
 const DETAIL_FIELDS = ['owner', 'collaborators', 'submission_format', 'metrics', 'score_format', 'constraints', 'run_command', 'dependencies', 'seeds', 'compute', 'data_assets', 'limitations', 'open_issues', 'next_action'];
+
+function safeHttpsUrl(value, label){
+  if (typeof value !== 'string' || !value.trim() || value.length > 500) throw new Error('Supply a valid HTTPS ' + label + '.');
+  let parsed;
+  try { parsed = new URL(value.trim()); } catch (e) { throw new Error('Supply a valid HTTPS ' + label + '.'); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) throw new Error('Use an HTTPS ' + label + ' without credentials.');
+  return parsed.href;
+}
 
 function details(input){
   if (input == null) return {};
@@ -52,22 +62,62 @@ function details(input){
   for (const k of DETAIL_FIELDS) if (input[k] != null && input[k] !== '') out[k] = text(input[k], 8000, k.replace(/_/g, ' '));
   return out;
 }
-// Every verifier starts in an AutoKaggle Lite session (docs/BENCHMARK_REGISTRY.md).
-function session(input, source){
-  if (!input || input.application !== 'lite') throw new Error('Register a problem through an AutoKaggle Lite session.');
+// Every verifier starts in an AutoKaggle Lite or Open Intelligence Arena v2 session (docs/BENCHMARK_REGISTRY.md).
+function session(input, source, isV2){
+  const allowed = isV2 ? ['arena_v2', 'lite'] : ['lite'];
+  if (!input || !allowed.includes(input.application)) throw new Error('Register a problem through an AutoKaggle Lite or Arena Studio session.');
   return { application: input.application, project_id: source.replace('autokaggle:', '') };
 }
 
-// Pure: a bold.autokaggle.registration.v1 record → what's stored, or throws. Only the
+// Pure: a bold.autokaggle.registration.v1 or v2 record -> what's stored, or throws. Only the
 // fields named here are kept: no file paths, emails, tokens or extra fields.
 function normalize(input){
-  if (!input || input.schema !== 'bold.autokaggle.registration.v1' || Buffer.byteLength(JSON.stringify(input)) > 128000) throw new Error('Use a bounded AutoKaggle registration record.');
+  const isV1 = Boolean(input && input.schema === 'bold.autokaggle.registration.v1');
+  const isV2 = Boolean(input && input.schema === 'bold.autokaggle.registration.v2');
+  if ((!isV1 && !isV2) || Buffer.byteLength(JSON.stringify(input)) > 128000) throw new Error('Use a bounded AutoKaggle registration record.');
   if (!/^autokaggle:[a-f0-9-]{36}$/.test(input.source_id || '') || !hex(input.idempotency_key, 64)) throw new Error('Supply the stable source ID and request key.');
   if (canonical(input.destinations) !== canonical(['problem_bank'])) throw new Error('Register in the Problem Bank.');
   const project_id = input.project_id === undefined ? '' : text(input.project_id, 160, 'the BOLD OS project ID');
   if (project_id && !/^[A-Za-z0-9_-]+$/.test(project_id)) throw new Error('Use a valid BOLD OS project ID.');
   const project_board = boardId(input.project_board);
   if (project_board && !project_id) throw new Error('A project board needs a project ID.');
+
+  if (isV2) {
+    const e = input.evaluator || {}, v = input.validation || {};
+    if (!hex(e.verifier_id, 16) || !hex(e.lock_sha256, 64) || !hex(e.contract_sha256, 64) || !Number.isSafeInteger(e.version) || e.version < 1)
+      throw new Error('Pin the Arena verifier ID, lock SHA-256, contract SHA-256, and protocol version.');
+    const leaderboard_url = safeHttpsUrl(e.leaderboard_url, 'Arena leaderboard URL');
+    const user_kit_url = e.user_kit_url ? safeHttpsUrl(e.user_kit_url, 'Participant Kit URL') : '';
+    const verifier_code_url = e.verifier_code_url ? safeHttpsUrl(e.verifier_code_url, 'verifier code URL') : '';
+    const cohort_sha256 = e.cohort_sha256 ? (hex(e.cohort_sha256, 64) ? e.cohort_sha256 : (() => { throw new Error('Invalid cohort SHA-256.'); })()) : '';
+    if (['build', 'contract_coverage'].some((k) => v[k] !== 'passed')) throw new Error('Implementation and full contract coverage must pass.');
+    const checked = ARENA_FIXTURES.every((k) => v[k] === 'passed');
+    const validated = v.cohort_registered === 'validated';
+    if (validated && !checked) throw new Error('Complete all acceptance fixture checks before cohort validation.');
+    return {
+      ...(input.problem_id === undefined ? {} : { problem_id: problemId(input.problem_id) }),
+      schema: input.schema, source_id: input.source_id, idempotency_key: input.idempotency_key,
+      project_id, project_board,
+      stage: validated ? 'validated' : checked ? 'checked' : 'implemented',
+      validation: Object.fromEntries(ARENA_CHECKS.map((k) => [k, v[k] || 'not_run'])),
+      details: details(input.details), session: session(input.session, input.source_id, true),
+      title: text(input.title, 180, 'the title'), objective: text(input.objective, 8000, 'the objective'), task_kind: text(input.task_kind, 80, 'the task kind'),
+      evaluator: {
+        verifier_id: e.verifier_id,
+        version: e.version,
+        lock_sha256: e.lock_sha256,
+        contract_sha256: e.contract_sha256,
+        leaderboard_url,
+        ...(user_kit_url ? { user_kit_url } : {}),
+        ...(verifier_code_url ? { verifier_code_url } : {}),
+        ...(cohort_sha256 ? { cohort_sha256 } : {}),
+        has_private_test: e.has_private_test !== false,
+        process_split: e.process_split !== false,
+      },
+      research: null,
+      reported_approval: null,
+    };
+  }
 
   const e = input.evaluator || {}, v = input.validation || {}, r = v.research_evidence || {}, a = input.human_approval || {};
   if (!hex(e.commit, 40) || !hex(e.contract_sha256, 64) || !Number.isSafeInteger(e.version) || e.version < 1) throw new Error('Pin the evaluator commit, contract, and version.');
@@ -94,7 +144,7 @@ function normalize(input){
     project_id, project_board,
     stage: validated ? 'validated' : checked ? 'checked' : 'implemented',
     validation: Object.fromEntries(CHECKS.map((k) => [k, v[k] || 'not_run'])),
-    details: details(input.details), session: session(input.session, input.source_id),
+    details: details(input.details), session: session(input.session, input.source_id, false),
     title: text(input.title, 180, 'the title'), objective: text(input.objective, 8000, 'the objective'), task_kind: text(input.task_kind, 80, 'the task kind'),
     evaluator: { repository: e.repository, commit: e.commit, version: e.version, zip_url: e.zip_url, contract_sha256: e.contract_sha256 },
     research: validated ? { reference_sha256: r.reference_sha256, artifact_sha256: r.artifact_sha256, report_sha256: r.report_sha256, checked_by: r.checked_by,
@@ -256,7 +306,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       }).concat(releases.docs.filter((x) => live.has(x.data().problem_id)).map((x) => {
         const b = x.data();
         return { kind: 'benchmarks', problem_id: b.problem_id, title: b.title, label: 'Evaluator version ' + b.evaluator.version,
-          text: [b.task_kind, b.evaluator.commit, (b.research || {}).expected_basis].filter(Boolean).join(' ') };
+          text: [b.task_kind, b.evaluator.commit || b.evaluator.verifier_id, (b.research || {}).expected_basis].filter(Boolean).join(' ') };
       })) };
     }
 
@@ -342,12 +392,16 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     if (action === 'register') {
       let data;
       try { data = normalize(d.registration); } catch (e) { throw error('invalid-argument', e.message); }
+      const isV2 = data.schema === 'bold.autokaggle.registration.v2';
+      const releaseKey = isV2 ? data.evaluator.verifier_id : data.evaluator.commit;
       const sourceKey = 'ak-' + sha(data.source_id).slice(0, 24);
-      const pid = data.problem_id || sourceKey, bid = sourceKey + '-' + data.evaluator.commit;
+      const pid = data.problem_id || sourceKey, bid = sourceKey + '-' + releaseKey;
       const stream = db.collection('benchmarkSources').doc(sourceKey);
       const problem = db.collection('problemBank').doc(pid), benchmark = db.collection('benchmarks').doc(bid), receipt = db.collection('benchmarkReceipts').doc(data.idempotency_key);
       const fingerprint = sha(canonical(data)), release = releaseFingerprint(data), at = Date.now();
-      const out = { problem_id: pid, benchmark_id: bid, commit: data.evaluator.commit, idempotency_key: data.idempotency_key };
+      const out = isV2
+        ? { problem_id: pid, benchmark_id: bid, verifier_id: data.evaluator.verifier_id, idempotency_key: data.idempotency_key }
+        : { problem_id: pid, benchmark_id: bid, commit: data.evaluator.commit, idempotency_key: data.idempotency_key };
       return db.runTransaction(async (tx) => {
         const [p, b, r, project, streamDoc, legacy, claim] = await Promise.all([tx.get(problem), tx.get(benchmark), tx.get(receipt),
           data.project_id ? tx.get(projectRef(data.project_id, data.project_board)) : null, tx.get(stream),
@@ -358,8 +412,12 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           if (!bound || bound.email !== serviceMember || bound.problem_id !== data.problem_id ||
               bound.project_id !== data.project_id || bound.project_board !== data.project_board)
             throw error('permission-denied','The release must return to the problem and project selected in BOLD OS.');
-          if (data.stage !== 'validated' || !data.reported_approval)
+          if (isV2) {
+            if (data.stage !== 'checked' && data.stage !== 'validated')
+              throw error('failed-precondition','Pass all Arena acceptance checks before registering this release.');
+          } else if (data.stage !== 'validated' || !data.reported_approval) {
             throw error('failed-precondition','Validate this release on the declared research data and record its human approval.');
+          }
         } else if (claim.exists) {
           throw error('permission-denied','Register this session through the linked verifier service.');
         }
@@ -379,9 +437,9 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           stable_id:project.data().projectId || data.project_id};
         if (linked && target && !storedProjects(prior).some(link => sameProject(link,target)) && project.data().openProblemId !== pid)
           throw error('failed-precondition', 'Link the selected project to this open problem first.');
-        // A release is written once: the same commit again must be the same release.
+        // A release is written once: the same commit/verifier_id again must be the same release.
         if (b.exists) {
-          if (b.data().fingerprint !== release || (b.data().details !== undefined && canonical(b.data().details) !== canonical(data.details))) throw error('already-exists', 'This commit is already registered with different evidence. Register the change as a new version.');
+          if (b.data().fingerprint !== release || (b.data().details !== undefined && canonical(b.data().details) !== canonical(data.details))) throw error('already-exists', 'This release is already registered with different evidence. Register the change as a new version.');
           tx.set(receipt, { fingerprint, receipt: out, createdBy: email, createdAt: at });
           return out;
         }
@@ -394,10 +452,10 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           ...primary(target ? [target] : storedProjects(prior)),
           details: Object.assign({}, p.exists ? p.data().details : {}, data.details), session: data.session, stage: data.stage,
           reported_approval: data.reported_approval, approval: null, evaluator: data.evaluator,
-          latest_benchmark: bid, latest_commit: data.evaluator.commit, latest_version: data.evaluator.version,
+          latest_benchmark: bid, latest_commit: releaseKey, latest_version: data.evaluator.version,
           archived: p.exists ? !!p.data().archived : false, notes: p.exists ? (p.data().notes || '') : '',
           createdBy: author, createdAt: p.exists ? p.data().createdAt : at, updatedBy: email, updatedAt: at };
-        const benchmarkData = { problem_id: pid, source_id: data.source_id, title: data.title, task_kind: data.task_kind, evaluator: data.evaluator,
+        const benchmarkData = { schema: data.schema, problem_id: pid, source_id: data.source_id, title: data.title, task_kind: data.task_kind, evaluator: data.evaluator,
           details: data.details, project_id:data.project_id, project_board:data.project_board, project_stable_id:target?.stable_id || '', research: data.research, reported_approval: data.reported_approval, approval: null, stage: data.stage, validation: data.validation,
           fingerprint: release, createdBy: streamOwner || email, createdAt: at, updatedBy: email, updatedAt: at };
         // A verifier release cannot replace the scientific definition or its submitter.
@@ -420,13 +478,15 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     if (action === 'approve') {
       // A PI or admin approves a validated release, on its page. Not offered to agents.
       if (!full) throw error('permission-denied', 'Only a PI or admin approves a release.');
-      if (typeof d.benchmark_id !== 'string' || !/^ak-[a-f0-9]{24}-[a-f0-9]{40}$/.test(d.benchmark_id)) throw error('invalid-argument', 'Supply the release ID.');
+      if (typeof d.benchmark_id !== 'string' || !/^ak-[a-f0-9]{24}-(?:[a-f0-9]{40}|[a-f0-9]{16})$/.test(d.benchmark_id)) throw error('invalid-argument', 'Supply the release ID.');
       const note = typeof d.note === 'string' ? d.note.trim().slice(0, 4000) : '';
       const benchmark = db.collection('benchmarks').doc(d.benchmark_id), name = await nameOf(email), at = Date.now();
       await db.runTransaction(async (tx) => {
         const b = await tx.get(benchmark);
         if (!b.exists) throw error('not-found', 'This release is not registered.');
-        if (b.data().stage !== 'validated') throw error('failed-precondition', 'Only a release validated on the actual task can be approved.');
+        const isV2 = b.data().schema === 'bold.autokaggle.registration.v2' || Boolean(b.data().evaluator && b.data().evaluator.verifier_id);
+        const approvable = isV2 ? (b.data().stage === 'validated' || b.data().stage === 'checked') : b.data().stage === 'validated';
+        if (!approvable) throw error('failed-precondition', 'Only a release validated on the actual task can be approved.');
         if (b.data().approval) throw error('already-exists', 'This release is already approved.');
         const problem = db.collection('problemBank').doc(b.data().problem_id), p = await tx.get(problem);
         const approval = { name, at, note };

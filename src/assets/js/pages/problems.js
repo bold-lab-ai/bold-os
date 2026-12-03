@@ -193,11 +193,24 @@
   el('pbMore').addEventListener('click', function(){ loadList(true); });
 
   /* ---------- start ---------- */
+  function syncArenaLinks(){
+    if (!window.BOLDRegistryLinks) return;
+    BOLDRegistryLinks.loadServiceUrls().then(function(cfg){
+      var studio = BOLDRegistryLinks.serviceUrl(cfg.autokaggleLiteUrl);
+      var board = BOLDRegistryLinks.serviceUrl(cfg.arenaLeaderboardUrl);
+      var origin = BOLDRegistryLinks.studioOrigin(cfg.autokaggleLiteUrl);
+      if (studio && el('pbArenaStudio')) el('pbArenaStudio').href = studio;
+      if (board && el('pbArenaLeaderboard')) el('pbArenaLeaderboard').href = board;
+      if (origin && el('pbArenaUserGuide')) el('pbArenaUserGuide').href = origin + '/bold-os/user-guide';
+      if (origin && el('pbArenaSystemGuide')) el('pbArenaSystemGuide').href = origin + '/bold-os/guide';
+    }).catch(function(){});
+  }
   BOLD.onUser(function(user){
     generation++; signedIn = !!user; loaded = false; listPending = false; rows = []; cursor = null; listError = '';
     el('problems').querySelectorAll('.proj-list').forEach(function(list){ list.replaceChildren(); });
     revealArchive = !!focusId;
     tree.reset();
+    if (user) syncArenaLinks();
     setView(view);
   });
   BOLD.onAccess(function(){

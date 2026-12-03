@@ -4,7 +4,15 @@ The Research menu has one Problem Bank page. It holds research problems and thei
 
 Open the problem in **Research → Problem Bank**. Its **Verifiers** tab holds the pinned evaluator releases, their checks, and their approvals. An old Benchmarks bookmark opens the Problem Bank.
 
-Select **Add verifier** on the problem to take its ID, title, and research question to AutoKaggle Lite. After research-data validation and human approval, the configured member-only registration service attaches the release to that problem. The return link opens its verifier. If the problem is to build a benchmark, select **This problem is building a benchmark** in the definition. Its badge reads **Benchmark** and it skips verifier setup.
+Select **Add verifier** on the problem to take its ID, title, and research question to **Open Intelligence Arena Studio** (`/lite/v2`). Studio builds a locked verifier harness (`verifier.yaml`, `verifier.py`, `evaluator.lock.json`) with three automated acceptance fixtures (valid, invalid, and constraint-violating), optionally registers a disjoint dataset cohort (`train`, `validation`, `private_test`), and ships the sealed release to the detached Blackbox Scoring Container and Leaderboard. If the problem is to build a benchmark, select **This problem is building a benchmark** in the definition. Its badge reads **Benchmark** and it skips verifier setup.
+
+### Open Intelligence Arena v2 registration (`bold.autokaggle.registration.v2`)
+
+New verifiers register with schema `bold.autokaggle.registration.v2` (replacing the legacy GitHub-repository `v1` flow while keeping existing `v1` records readable):
+
+- `evaluator` pins `verifier_id` (16-char hex), `version` (`protocol_version`), `lock_sha256`, `contract_sha256`, `leaderboard_url`, optional `user_kit_url`, `verifier_code_url`, `cohort_sha256`, `has_private_test`, and `process_split`.
+- `validation` records `build`, `contract_coverage`, `valid_fixture`, `invalid_fixture`, `constraint_fixture`, and `cohort_registered` (`validated` when a real disjoint cohort is registered; otherwise `checked` once all three acceptance fixtures pass).
+- Service addresses (`autokaggleUrl`, `autokaggleLiteUrl`, and `arenaLeaderboardUrl`) are configured in **Settings › Problem Bank** (`settings/problemBank`). The Problem Bank header links directly to Arena Studio, the detached Arena Leaderboard, the Arena User Guide, and the Arena System Guide.
 
 ## Project and evidence requirements
 

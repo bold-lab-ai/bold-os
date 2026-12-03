@@ -1,7 +1,7 @@
 'use strict';
 
 const PAGE_SIZE = 25;
-const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
+const RELEASE_ID = /^ak-[a-f0-9]{24}-(?:[a-f0-9]{40}|[a-f0-9]{16})$/;
 
 // Serve only the fields displayed in the catalogue. Full evidence stays on the release page.
 async function listBenchmarkReleases(db, data, error) {
