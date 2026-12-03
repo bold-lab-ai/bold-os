@@ -31,7 +31,7 @@ const KINDS = [
   ] },
   { section: 'You, and what you asked', items: [
     { id: 'group', label: 'My group: changes, my first week in a new one, being ready for the next', features: ['group-changed', 'group-trial', 'group-ready'] },
-    { id: 'asks', label: 'Answers to what I asked, and asks waiting on me: letters, introductions, supervision, agents', features: ['letters', 'introductions', 'supervision-requests', 'agent-requests', 'inviter-confirm'] },
+    { id: 'asks', label: 'Answers to what I asked, and asks waiting on me: letters, introductions, supervision, agents, reviews', features: ['letters', 'introductions', 'supervision-requests', 'agent-requests', 'inviter-confirm', 'review-asked'] },
     { id: 'review', label: 'Internal Review: my papers, reviews and reviewers', features: ['irb-board', 'irb-author-cap', 'irb-reviews-out'] },
   ] },
   { section: 'For PIs and admins', items: [
@@ -39,6 +39,7 @@ const KINDS = [
     { id: 'pi-proposals', label: 'Proposed changes and projects to decide, and the reviewer’s concerns', features: ['proposals', 'proposal-reviewer', 'project-proposals'] },
     { id: 'pi-venues', label: 'Venues proposed for Internal Review, and new calls for papers', features: ['venue-proposed', 'venue-calls'] },
     { id: 'pi-link', label: 'The Slack invite link expiring', features: ['invite-link-reminder'] },
+    { id: 'pi-baselines', label: 'AutoAstra baselines requested, waiting for compute', features: ['baseline-requests'] },
   ], pi: true },
 ];
 const IDS = KINDS.reduce((a, s) => a.concat(s.items.map((i) => i.id)), []);

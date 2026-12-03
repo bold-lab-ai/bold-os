@@ -145,7 +145,7 @@ module.exports = function(ctx){
       // Make it a conversation (commentConversation): the whole thread, copied to Conversations; it goes on there.
       case 'to_conversation': {
         const c = await existing();
-        const r = await act(who, 'commentConversation', { on: pg.col + '/' + pg.slug, id: c.parent || c.id });
+        const r = await act(who, 'commentConversation', { on: pg.col + '/' + pg.slug, id: c.parent || c.id, topicId: a.topic_id });
         return Object.assign({}, r, { url: url('conversations.html#post=' + encodeURIComponent(r.id)) });
       }
       case 'edit': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { text: text(), editedAt: now }); return { ok: true }; }
@@ -165,9 +165,12 @@ module.exports = function(ctx){
   // its id), or on a new one opened with it. → { branch, url (its page), note }.
   async function commitAs(who, a, target, change){
     if (a.branch !== undefined && !/^[A-Za-z0-9]{1,40}$/.test(String(a.branch))) throw httpError(400, 'branch is a proposed change’s id (from read_page or the branch’s address, proposal.html?b=<id>).');
+    if (a.reviewer !== undefined && !/^U[A-Z0-9]{2,20}$/.test(String(a.reviewer))) throw httpError(400, 'reviewer is a person’s Slack id (find_people: the id in their profile address, person.html?id=<id>).');
     const r = await act(who, 'branchCommit', Object.assign({ target, change }, a.branch ? { on: String(a.branch) } : {}));
+    // Its preferred reviewer, asked to review it (branchMeta checks they may decide it).
+    if (a.reviewer) await act(who, 'branchMeta', { id: r.id, reviewer: String(a.reviewer) });
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
-      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; a PI or admin who hasn’t committed to it accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
+      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
   }
   // Withdraw, accept or decline a proposed change (a branch), by its id (proposal_id).
   async function decideBranchAs(who, a){
@@ -841,12 +844,13 @@ module.exports = function(ctx){
     { name: 'comments', run: comments,
       description: 'Comment on the BOLDiquette or a guide, as on the page: add (on words quoted from a part), reply, on_proposal (discuss a proposed change: its conversation, started or added to), edit or delete your own, resolve, or to_conversation: make a thread a conversation (copied to Conversations with its replies, each by whoever wrote it; it goes on there and takes no more replies here: everyone who sees Conversations is told, so ask your person first). People tagged or replied to get Slack messages.',
       inputSchema: S({ action: ACTIONS(['add', 'reply', 'on_proposal', 'edit', 'resolve', 'delete', 'to_conversation']), page: str('"boldiquette" or a guide’s slug.'), part_id: str('add: the part (read_page).'),
-        quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
+        topic_id: str('to_conversation: the topic chosen by your person (list_conversation_topics).'), quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
     { name: 'proposals', run: proposals,
-      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. A PI or admin who hasn’t committed to it accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for PIs and admins, accept or decline (proposal_id: its id). ' +
+      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
+        reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),
         branch: str('propose: the open proposed change to add this commit to (its id, from the result of an earlier propose or its page’s address, proposal.html?b=<id>). Without it, a new one is opened.'),
         part_id: str('edit, remove: the part. add: optional, its id (else a new one).'), title: str('The part’s title, or the skill’s.'), body: str('The part’s text (Markdown), or the skill’s instructions.'), section: str('Its section (tab).'),
         description: str('A skill’s description.'), files: { type: 'array', description: 'A skill: all its files (besides SKILL.md).', items: { type: 'object', properties: { path: str(''), content: str('') }, required: ['path'] } },

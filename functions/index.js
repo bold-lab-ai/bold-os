@@ -1572,6 +1572,8 @@ const LIVE_FEATURES = {
   'inviter-confirm': 'Confirming who invited someone',
   'group-requests': 'Requests to change group',
   'invite-link-reminder': 'The Slack invite link expiring (to PIs and admins)',
+  'review-asked': 'Being asked to review a proposed change',
+  'baseline-requests': 'AutoAstra baselines requested (to PIs and admins)',
   'letters': 'Recommendation letters',
   'introductions': 'Introductions',
   'agent-requests': 'Letting an agent act',
@@ -1924,11 +1926,20 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
   const pagesText = (n) => n === 1 ? '' : ' (' + n + ' pages)';
   // A draft (Save draft) marked ready for review: as if opened now.
   const ready = before && before.status === 'draft' && after.status === 'open';
+  // Its preferred reviewer, once it's open: asked when it opens with one, or when one is chosen or changed.
+  const reviewer = String((after.reviewer && after.reviewer.email) || '').toLowerCase();
+  const askReviewer = async () => {
+    if (!reviewer || after.status !== 'open') return;
+    await sendEvent(token, { key: 'review-asked', emails: [reviewer],
+      headline: '👀 ' + tag + who + ' would like you to review ' + link + pagesText((after.pages || []).length) + '. Accept or decline it on its page.' });
+  };
   if (!before || ready) {
     // Made from a proposed change of before branches (the migration): its people heard of it then. A draft: nobody yet.
     if (after.status !== 'open' || after.migrated) return;
-    await sendEvent(token, { key: 'proposals', emails: await staff(), excludeEmail: author,
-      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. A PI or admin accepts or declines it; with no decision it’s accepted by itself on ' +
+    await askReviewer();
+    await sendEvent(token, { key: 'proposals', emails: (await staff()).filter((e) => e !== reviewer), excludeEmail: author,
+      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. ' + (reviewer ? slackText(after.reviewer.name || 'Someone') + ' is asked to review it; anyone' : 'Anyone') +
+        ' BOLD-internal who hasn’t committed to it accepts or declines it' + ((after.pages || []).some((p) => /^handbook\//.test(p)) ? ' (for the BOLDiquette, a PI or admin)' : '') + '; with no decision it’s accepted by itself on ' +
         new Date(branchLib.dueAt(after)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + '.' });
     return;
   }
@@ -1948,6 +1959,8 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
     await sendEvent(token, { key: 'proposal-decided', emails: people, headline: icon + tag + by + ' ' + after.status + ' ' + link + '.' });
     return;
   }
+  // A preferred reviewer chosen or changed while it's open.
+  if (reviewer && reviewer !== String((before.reviewer && before.reviewer.email) || '').toLowerCase()) await askReviewer();
   // Someone new committed to it: its author hears.
   const added = (after.contributors || []).filter((e) => (before.contributors || []).indexOf(e) < 0);
   if (after.status === 'open' && added.length && author && added.indexOf(author) < 0) {
@@ -2607,6 +2620,18 @@ exports.branchCommit = onCall(async (request) => {
 // branchMeta { id, title?, description? } (whoever has committed to it, or a PI) or { id, withdraw: true } (its
 // author, or a PI): its title and description, or withdrawn, its pages' proposals with it. { id, ready: true }
 // (whoever has committed to it, or a PI): a draft made a proposal, for a PI or admin to decide (onBranchWritten tells them).
+// branch b's preferred reviewer, from their Slack id → { email, name, slackId }: in BOLD, someone who may decide
+// it (branchLib.cannotDecide: BOLD-internal and above, a PI or admin for the BOLDiquette), and not who committed to it.
+async function reviewerFor(b, slackId){
+  if (!/^U[A-Z0-9]{2,20}$/.test(slackId)) throw new HttpsError('invalid-argument', 'Choose who you’d like to review it.');
+  const ps = await db.collection('people').where('slackId', '==', slackId).limit(1).get();
+  const person = ps.empty ? null : ps.docs[0].data(), email = String((person && person.email) || '').toLowerCase();
+  if (!email) throw new HttpsError('failed-precondition', 'They aren’t in BOLD.');
+  const full = await isFullWrite(email);
+  const why = branchLib.cannotDecide(Object.assign({}, b, { status: 'open' }), email, full, full ? 'exec' : await access.groupFor(email));
+  if (why) throw new HttpsError('failed-precondition', (person.name || 'They') + ' can’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
+  return { email, name: String(person.name || ''), slackId };
+}
 exports.branchMeta = onCall(async (request) => {
   const email = signedInEmail(request).toLowerCase(), data = request.data || {}, id = String(data.id || '');
   if (!branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
@@ -2634,6 +2659,9 @@ exports.branchMeta = onCall(async (request) => {
     const up = { editedAt: b.editedAt || b.at || now, metaAt: now };
     if (typeof data.title === 'string') { up.title = branchLib.text(data.title, branchLib.MAX_TITLE); if (!up.title) throw new HttpsError('invalid-argument', 'Give it a title.'); }
     if (typeof data.description === 'string') up.description = branchLib.text(data.description, branchLib.MAX_DESCRIPTION);
+    // A preferred reviewer (2026-12-03): someone who may decide it, asked to (onBranchWritten tells them). Anyone
+    // else who may still can; '' clears it.
+    if (typeof data.reviewer === 'string') up.reviewer = data.reviewer ? await reviewerFor(b, data.reviewer) : null;
     tx.update(bref, up);
     return { status: 'open' };
   });
@@ -2659,13 +2687,14 @@ exports.branchRebase = onCall(async (request) => {
   return { ok: true };
 });
 
-// decideBranch { id, accept, editedAt } (a PI or admin who hasn't committed to it): every page it changes, as
+// decideBranch { id, accept, editedAt } (anyone BOLD-internal who hasn't committed to it; a PI or admin for the BOLDiquette): every page it changes, as
 // it proposes, in one go; if one can't be, none is.
 exports.decideBranch = onCall(async (request) => {
   const email = signedInEmail(request).toLowerCase(), data = request.data || {}, id = String(data.id || '');
   if (!branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const full = await isFullWrite(email), name = String(request.auth.token.name || '');
-  return decideBranchAs(id, { email, name, full, accept: !!data.accept, editedAt: data.editedAt });
+  const group = full ? 'exec' : await access.groupFor(email);
+  return decideBranchAs(id, { email, name, full, group, accept: !!data.accept, editedAt: data.editedAt });
 });
 // Deciding branch `id`: by a PI or admin (decideBranch), or, `auto`, accepted by itself once it's due
 // (branchLib.dueAt: nobody decided it for AUTO_DAYS; acceptDueBranches). Accepted by itself, its pages are changed
@@ -2679,7 +2708,7 @@ async function decideBranchAs(id, o){
     if (o.auto) {
       if (!branchLib.isDue(b, Date.now())) throw new HttpsError('failed-precondition', 'It isn’t due yet.');
     } else {
-      const why = branchLib.cannotDecide(b, o.email, o.full);
+      const why = branchLib.cannotDecide(b, o.email, o.full, o.group);
       if (why) throw new HttpsError(b.status !== 'open' ? 'failed-precondition' : 'permission-denied', why);
       if (typeof o.editedAt === 'number' && (b.editedAt || b.at || 0) !== o.editedAt) throw new HttpsError('failed-precondition', 'It has just changed. Have a look at it again.');
     }
@@ -5153,6 +5182,7 @@ exports.onProjectRegistered = onDocumentCreated(
 // A project proposed (#226): approved at once, or PIs and admins hear (their Inbox, To do) and decide it with
 // projectProposal; asking for more compute, by its `dueAt` (approveDueProposals approves it after that).
 async function routeProposal(card, cardId){
+  await proposalThread(cardId, card);
   const route = proposalRoute(await access.groupFor(lowerEmail(card.submittedBy)), card.proposal);
   if (route === 'approve') { await approveProposal(cardId, card, null, ''); return; }
   if (route === 'deadline') {
@@ -5269,7 +5299,7 @@ function normalizeGpuHours(v){
 // announces it if they asked, and tells them; declining tells them, with the note.
 // A proposed project's conversation (2026-11-06): conversations/cm-proposal-<card id>, about the project, started as
 // its proposer (its budget and abstract); where the proposer and the PIs and admins discuss it, and where each
-// decision (approved, declined, sent again) is written. Made when first needed, so older proposals have one too.
+// decision (approved, declined, sent again) is written. Made on registration, or on first visit for older proposals.
 // Its decisions are source 'proposal' (onConversationMessage leaves them: the proposer is told by deliver).
 async function proposalThread(id, card){
   const pid = 'cm-proposal-' + id, ref = db.collection('conversations').doc(pid);
@@ -5278,7 +5308,7 @@ async function proposalThread(id, card){
   const post = { title: ('Proposal: ' + String(card.title || 'a project')).slice(0, 200),
     body: '**' + String(card.title || 'A project') + '**, asking for ' + proposalHours(prop) + '.' + (abstract ? '\n\n' + abstract : ''),
     name: String(by.name || by.email || 'Someone').slice(0, 200), createdBy: String(by.email || '').toLowerCase(), at: prop.at || card.createdAt || Date.now(),
-    source: 'proposal', project: projectIdOf(card, id), projectTitle: String(card.title || '').slice(0, 300), private: false, readers: [], votes: {}, replies: 0 };
+    source: 'proposal', topicId: 'project-proposals', project: projectIdOf(card, id), projectTitle: String(card.title || '').slice(0, 300), private: false, readers: [], votes: {}, replies: 0 };
   await ref.create(post).catch((e) => { if (e.code !== 6) throw e; });   // 6: made meanwhile
   return pid;
 }
@@ -9888,7 +9918,17 @@ async function tellVerifierSessionLinked({ email, problem_id }) {
     emails: [email], text: 'AutoKaggle Lite linked a session to “' + title + '” for you. Not you? <' + href + '|Unlink it on the problem’s page>.'
   });
 }
-const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, readDirectory: async function(includePapers){
+// PIs and admins are told of a new AutoAstra baseline request (#42): someone has to assign compute for it.
+async function tellBaselineRequested({ problem_id, benchmark_id, email }) {
+  const p = await db.collection('problemBank').doc(problem_id).get();
+  const by = String(email || '').toLowerCase();
+  const staff = (await rolesEmails('pis')).concat(await rolesEmails('admins')).filter((e) => String(e).toLowerCase() !== by);
+  await deliver(staff, { text: 'An AutoAstra baseline was requested for \u201c' + ((p.exists && p.data().title) || 'an open problem') + '\u201d. Assign compute to run it, or cancel it on the release.',
+    href: SITE_URL + 'problem.html?problem=' + encodeURIComponent(problem_id) + '#tab=releases&release=' + encodeURIComponent(benchmark_id),
+    feature: 'baseline-requests', source: 'bold', about: 'problem:' + problem_id });
+}
+const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
+
   const fields = ['title','openProblemId','projectId','registrationKind','createdAt','updatedAt','status','outcome','proposal.status'];
   const [boardsSnap,cardsSnap,unassignedSnap] = await Promise.all([
     db.collection('boards').select('label','status','archived').get(),
@@ -9998,6 +10038,11 @@ exports.publicEvent = require('./public-event')({ db, onCall, HttpsError }).publ
 // Slack threads into Conversations (functions/slack-thread.js): Import from Slack on the page, Take it to the BOLD OS in Slack.
 const conversationsSlack = require('./slack-thread')({ db, onCall, onDocumentCreated, onDocumentUpdated, HttpsError, logger, SLACK_BOT_TOKEN, signedInEmail, access, slackIdForEmail, FieldValue, SITE_URL, postInChannel, slackText, nudgeInThread, noteFor, dmByEmail, emailForSlackId, rolesEmails });
 exports.slackThread = conversationsSlack.slackThread;
+exports.removeConversationTopic = onCall(async request => {
+  await access.requireAccess(signedInEmail(request).toLowerCase(), 'conversations', 'edit');
+  await require('./conversation-topic-writes').removeEmpty(db, (request.data || {}).topicId);
+  return { removed: true };
+});
 // A comment thread on the BOLDiquette or a guide, or a board card's comments, made a conversation (functions/comment-conversation.js).
 exports.commentConversation = require('./comment-conversation')({ db, onCall, HttpsError, signedInEmail, access, FieldValue, SITE_URL, rank: accessLib.rank, guideArea: accessLib.guideArea, projectPageUrl }).commentConversation;
 exports.onConversationImport = conversationsSlack.onConversationImport;
@@ -10042,7 +10087,7 @@ exports.problemTrial = onCall(async (request) => {
     if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see the comparison.');
     return { rows: await problemTrial.list() };
   }
-  await access.requireAccess(email, 'projects', 'change');
+  await access.requireAccess(email, 'problem-bank', 'change');
   let out;
   try { out = await problemTrial.record(email, d); } catch (err) { throw new HttpsError('invalid-argument', err.message); }
   if (d.event === 'start') {
@@ -10055,7 +10100,7 @@ const problemInterview = require('./problem-interview');
 const sofyaForProblems = require('./sofya')({ key: () => BOLD_LLM_KEY.value() });
 exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);
-  await access.requireAccess(email, 'projects', 'change');
+  await access.requireAccess(email, 'problem-bank', 'change');
   const [family, dir] = await Promise.all([problemBank.run({ data: { action: 'family' } }, email), problemBank.run({ data: { action: 'projects' } }, email)]);
   const lab = {
     objectives: (family.objectives || []).filter((o) => !o.archived).map((o) => ({ id: o.id, title: o.title, kind: o.kind })),

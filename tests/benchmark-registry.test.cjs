@@ -16,9 +16,10 @@ function harness(allowed = () => true, readDirectory = async includePapers => ({
  const db={collection:col,runTransaction:async fn=>{const writes=[];const result=await fn({get:async ref=>ref.path?snap(ref.path):ref.get(),set:(ref,x)=>writes.push(()=>data.set(ref.path,structuredClone(x))),delete:ref=>writes.push(()=>data.delete(ref.path)),update:(ref,x)=>writes.push(()=>data.set(ref.path,{...data.get(ref.path),...structuredClone(x)}))});writes.forEach(f=>f());return result;}};
  class ErrorWithCode extends Error{constructor(code,message){super(message);this.code=code;}}
  let denied=false;
- const registry=factory({db,readDirectory,onCall:(_,fn)=>fn,callerEmail:r=>{if(!r.auth?.slack)throw new ErrorWithCode('unauthenticated','Slack required');return r.auth.email;},isFullWrite:async e=>e==='admin@example.invalid',access:{requireAccess:async(email,page,op)=>{if(denied || !allowed(page,op))throw new ErrorWithCode('permission-denied','Access denied');},can:async(email,page,op)=>!denied && allowed(page,op)},HttpsError:ErrorWithCode});
+ const told=[];
+ const registry=factory({db,readDirectory,onBaselineRequested:async x=>{told.push(x);},onCall:(_,fn)=>fn,callerEmail:r=>{if(!r.auth?.slack)throw new ErrorWithCode('unauthenticated','Slack required');return r.auth.email;},isFullWrite:async e=>e==='admin@example.invalid',access:{requireAccess:async(email,page,op)=>{if(denied || !allowed(page,op))throw new ErrorWithCode('permission-denied','Access denied');},can:async(email,page,op)=>!denied && allowed(page,op)},HttpsError:ErrorWithCode});
  const call=(value,email='owner@example.invalid')=>registry.run({auth:{slack:true,email},data:value});
- return {call,data,db,registry,deny:()=>{denied=true;}};
+ return {call,data,db,registry,told,deny:()=>{denied=true;}};
 }
 for(const change of ['research','approval','commit','reference','score','zip','mode','extra_url'])test('registration rejects '+change,()=>{
  const r=record();if(change==='research')r.validation.research_data='not_run';if(change==='approval')r.human_approval={commit:'bad'};if(change==='commit')r.validation.research_evidence.commit='0'.repeat(40);if(change==='reference')delete r.validation.research_evidence.reference_sha256;if(change==='score')r.validation.research_evidence.observed_fitness=2;if(change==='zip')r.evaluator.zip_url='https://github.com/example/evaluator/archive/main.zip';if(change==='mode')r.validation.research_evidence.mode='synthetic';if(change==='extra_url')r.evaluator.repository+='?token=private';assert.throws(()=>factory.normalize(r));
@@ -444,6 +445,105 @@ test('a standalone review paper cannot stand in for the project sponsoring a ben
   await assert.rejects(h.call({action:'register',registration}),{code:'failed-precondition'});
 });
 
+test('AutoAstra binds request and recipient to the original submitter and hides private job data',async()=>{
+ const h=harness(), r=record();
+ const {problem_id,benchmark_id}=await h.call({action:'register',registration:r});
+ const admin='admin@example.invalid', alias='another@example.invalid';
+ const owner='owner@example.invalid', claim_key='a'.repeat(64);
+ const ask=(user,extra={})=>h.call({action:'request_baseline',benchmark_id,...extra},user);
+ const claim=(key=claim_key,user=admin)=>h.call({action:'claim_baseline',benchmark_id,claim_key:key},user);
+ const finish=summary=>h.call({action:'finish_baseline',benchmark_id,claim_key,summary},admin);
+ const summary={run_id:'f'.repeat(32),candidate_sha256:'3'.repeat(64),development_fitness:0,final_fitness:-0.42,metric:'Return',direction:'maximize'};
+ await assert.rejects(ask(owner),{code:'failed-precondition'});
+ await h.call({action:'approve',benchmark_id},admin);
+ await assert.rejects(claim(),{code:'failed-precondition'});
+ await assert.rejects(ask(alias),{code:'permission-denied'});
+ // The requesting PI and a forged client email must never receive the report.
+ assert.deepEqual(await ask(admin,{recipient:alias}),{status:'pending'});
+ assert.deepEqual(await ask(owner),{status:'pending'});
+ await assert.rejects(claim(claim_key,owner),{code:'permission-denied'});
+ await assert.rejects(claim('short'),{code:'invalid-argument'});
+ await assert.rejects(finish(summary),{code:'failed-precondition'});
+ const handoff=await claim();
+ assert.equal(handoff.recipient,owner);
+ assert.equal(handoff.release.id,benchmark_id);
+ assert.equal(handoff.release.evaluator.commit,r.evaluator.commit);
+ assert.deepEqual(await claim(),handoff);
+ await assert.rejects(claim('b'.repeat(64)),{code:'permission-denied'});
+ await assert.rejects(finish({...summary,final_fitness:NaN}),{code:'invalid-argument'});
+ await assert.rejects(finish({...summary,recipient:alias}),{code:'invalid-argument'});
+ assert.deepEqual(await finish(summary),{status:'completed'});
+ assert.deepEqual(await finish({...summary}),{status:'completed'});
+ await assert.rejects(finish({...summary,final_fitness:7}),{code:'already-exists'});
+ assert.deepEqual(await claim(),handoff);
+ h.data.get('problemBank/'+problem_id).archived=true;
+ assert.deepEqual(await finish(summary),{status:'completed'});
+ await assert.rejects(claim(),{code:'failed-precondition'});
+ const view=await h.call({action:'get',problem_id},alias);
+ assert.deepEqual(view.versions[0].baseline,{status:'completed',summary});
+ const viewJson=JSON.stringify(view);
+ assert.doesNotMatch(viewJson,/@example|claimHash|claimedBy|requestedBy|recipient/);
+ assert.ok(!viewJson.includes(claim_key));
+ const privateJob=h.data.get('autoastraBaselineJobs/'+benchmark_id);
+ assert.notEqual(privateJob.claimHash,claim_key);
+ assert.equal(privateJob.recipient,owner);
+});
+
+test('AutoAstra requests tell PIs once, can be cancelled or failed, and can be requested again',async()=>{
+ const h=harness(), {problem_id,benchmark_id}=await h.call({action:'register',registration:record()});
+ const admin='admin@example.invalid', owner='owner@example.invalid', alias='another@example.invalid';
+ const key='c'.repeat(64), other='d'.repeat(64);
+ const act=(action,user=admin,extra={})=>h.call({action,benchmark_id,...extra},user);
+ const summary={run_id:'e'.repeat(32),candidate_sha256:'1'.repeat(64),development_fitness:1,final_fitness:2,metric:'Score',direction:'maximize'};
+ await h.call({action:'approve',benchmark_id},admin);
+ await assert.rejects(act('reset_baseline'),{code:'invalid-argument'});
+ assert.deepEqual(await act('cancel_baseline',owner),{status:'none'});
+ // A new request tells the PIs and admins once; asking again doesn't.
+ await act('request_baseline',owner); await act('request_baseline',owner);
+ assert.deepEqual(h.told,[{problem_id,benchmark_id,email:owner}]);
+ await assert.rejects(act('cancel_baseline',alias),{code:'permission-denied'});
+ assert.deepEqual(await act('cancel_baseline',owner),{status:'none'});
+ assert.equal(h.data.has('autoastraBaselineJobs/'+benchmark_id),false);
+ assert.equal(h.data.get('benchmarks/'+benchmark_id).baseline,null);
+ // Claimed: only a PI or admin can stop it, and the stopped worker can't report.
+ await act('request_baseline',owner); assert.equal(h.told.length,2);
+ await act('claim_baseline',admin,{claim_key:key});
+ await assert.rejects(act('cancel_baseline',owner),{code:'permission-denied'});
+ await act('cancel_baseline',admin);
+ await assert.rejects(act('finish_baseline',admin,{claim_key:key,summary}),{code:'failed-precondition'});
+ // A failed run: its reason shows, it can't be claimed again, and requesting again starts afresh.
+ await act('request_baseline',owner); await act('claim_baseline',admin,{claim_key:key});
+ await assert.rejects(act('fail_baseline',admin,{claim_key:other,reason:'x'}),{code:'permission-denied'});
+ await assert.rejects(act('fail_baseline',admin,{claim_key:key,reason:'two\nlines'}),{code:'invalid-argument'});
+ assert.deepEqual(await act('fail_baseline',admin,{claim_key:key,reason:'Out of GPU memory'}),{status:'failed'});
+ assert.deepEqual(await act('fail_baseline',admin,{claim_key:key,reason:'Out of GPU memory'}),{status:'failed'});
+ assert.deepEqual(h.data.get('benchmarks/'+benchmark_id).baseline,{status:'failed',reason:'Out of GPU memory'});
+ await assert.rejects(act('claim_baseline',admin,{claim_key:key}),{code:'failed-precondition'});
+ assert.deepEqual(await act('request_baseline',owner),{status:'pending'});
+ assert.equal(h.told.length,4);
+ assert.equal(h.data.get('autoastraBaselineJobs/'+benchmark_id).claimHash,undefined);
+ // A claimed run finishes even if the problem is archived meanwhile; a done one can't be cancelled.
+ await act('claim_baseline',admin,{claim_key:other});
+ h.data.get('problemBank/'+problem_id).archived=true;
+ assert.deepEqual(await act('finish_baseline',admin,{claim_key:other,summary}),{status:'completed'});
+ await assert.rejects(act('cancel_baseline',admin),{code:'failed-precondition'});
+ await assert.rejects(act('request_baseline',owner),{code:'failed-precondition'});
+});
+
+test('AutoAstra rechecks active problem and release approval before exposing the recipient',async()=>{
+ const h=harness(), {problem_id,benchmark_id}=await h.call({action:'register',registration:record()});
+ const admin='admin@example.invalid';
+ await h.call({action:'approve',benchmark_id},admin);
+ await h.call({action:'request_baseline',benchmark_id});
+ const claim=()=>h.call({action:'claim_baseline',benchmark_id,claim_key:'9'.repeat(64)},admin);
+ h.data.get('problemBank/'+problem_id).archived=true;
+ await assert.rejects(claim(),{code:'failed-precondition'});
+ h.data.get('problemBank/'+problem_id).archived=false;
+ h.data.get('benchmarks/'+benchmark_id).approval=null;
+ await assert.rejects(claim(),{code:'failed-precondition'});
+ assert.equal(h.data.get('autoastraBaselineJobs/'+benchmark_id).status,'pending');
+});
+
 test('benchmark-building problems skip verifier registration and notices without acquiring validation evidence', async () => {
   const h = harness();
   const create = {...openProblem, builds_benchmark:true};
@@ -536,7 +636,7 @@ test('a disabled handoff never issues a credential or accepts a service release'
   assert.ok([...h.data.keys()].every(key=>!key.startsWith('verifierHandoffs/')));
 });
 
-test('required handoffs distinguish incomplete deployment from insufficient project access', async () => {
+test('required handoffs distinguish incomplete deployment from insufficient Problem Bank access', async () => {
   const flag='BOLD_LINKED_VERIFIER_HANDOFF_ENABLED', digest='BOLD_LINKED_VERIFIER_SERVICE_TOKEN_SHA256';
   const previous={[flag]:process.env[flag],[digest]:process.env[digest]};
   try {
@@ -551,10 +651,54 @@ test('required handoffs distinguish incomplete deployment from insufficient proj
     readonly.data.set('problemBank/'+problem_id,h.data.get('problemBank/'+problem_id));
     const blocked=await readonly.call(query);
     assert.equal(blocked.handoff_enabled,true); assert.equal(blocked.problem.handoff_enabled,false);
-    assert.match(blocked.problem.handoff_unavailable_reason,/permission to edit projects/);
+    assert.match(blocked.problem.handoff_unavailable_reason,/permission to edit the Problem Bank/);
     await assert.rejects(readonly.call({action:'issue_verifier_handoff',problem_id}),{code:'permission-denied'});
     const ready=await h.call(query);
     assert.equal(ready.problem.handoff_enabled,true); assert.equal(ready.problem.handoff_unavailable_reason,undefined);
+  } finally {
+    for (const [k,v] of Object.entries(previous)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;}
+  }
+});
+
+// The Problem Bank has its own row in Who can do what (2026-11-27): PAN-BOLD reads and adds
+// problems without Projects access, and gets nothing of Projects through it.
+const directoryWithVenue = async includePapers => ({projects:[{id:'diverging-runs',stable_id:'diverging-runs',board:'',title:'Diverging runs',venue:'ICLR 2027',openProblemId:''}],papers:includePapers ? new Map() : null});
+test('Problem Bank access alone reads, adds and edits problems', async () => {
+  const h = harness(page => page === 'problem-bank', directoryWithVenue);
+  const {problem_id} = await h.call(openProblem);
+  assert.equal((await h.call({action:'list'})).items.length, 1);
+  assert.equal((await h.call({action:'get',problem_id})).problem.title, openProblem.title);
+  assert.ok((await h.call({action:'search'})).items.some(x => x.problem_id === problem_id));
+  assert.ok((await h.call({action:'family'})).problems.some(x => x.id === problem_id));
+  assert.ok((await h.call({action:'open_choices'})).items.some(x => x.id === problem_id));
+  await h.call({action:'update',problem_id,changes:{title:'Estimate kinetics from sparse data'}});
+  assert.equal(h.data.get('problemBank/'+problem_id).title, 'Estimate kinetics from sparse data');
+});
+test('Problem Bank access alone gives no Projects action and no venue', async () => {
+  const h = harness(page => page === 'problem-bank', directoryWithVenue);
+  const {problem_id} = await h.call(openProblem);
+  await assert.rejects(h.call({action:'create_project_proposal'}), {code:'permission-denied'});
+  await assert.rejects(h.call({action:'register_past_paper'}), {code:'permission-denied'});
+  await assert.rejects(h.call({action:'past_paper_problem_choices'}), {code:'permission-denied'});
+  const titles = [(await h.call({action:'projects'})).items, (await h.call({action:'get',problem_id})).problem.projects, (await h.call({action:'list'})).items[0].projects];
+  for (const rows of titles) { assert.equal(rows[0].title, 'Diverging runs'); assert.equal('venue' in rows[0], false); }
+  const all = harness(() => true, directoryWithVenue);
+  assert.equal((await all.call({action:'projects'})).items[0].venue, 'ICLR 2027');
+});
+test('Projects access alone keeps the project form’s choices and gets no Problem Bank page', async () => {
+  const h = harness(page => page === 'projects', directoryWithVenue);
+  assert.deepEqual((await h.call({action:'open_choices'})).items, []);
+  await assert.rejects(h.call({action:'list'}), {code:'permission-denied'});
+  await assert.rejects(h.call(openProblem), {code:'permission-denied'});
+});
+test('Lite claims a handoff for a member with Problem Bank access, not Projects access', async () => {
+  const flag='BOLD_LINKED_VERIFIER_HANDOFF_ENABLED', digest='BOLD_LINKED_VERIFIER_SERVICE_TOKEN_SHA256';
+  const previous={[flag]:process.env[flag],[digest]:process.env[digest]};
+  try {
+    process.env[flag]='true'; process.env[digest]='a'.repeat(64);
+    const claim = h => h.registry.runLinkedService('claim_verifier_handoff',{email:'owner@example.invalid',handoff:'none',session_id:'none'});
+    await assert.rejects(claim(harness(page => page === 'projects')), {code:'permission-denied'});
+    await assert.rejects(claim(harness(page => page === 'problem-bank')), e => e.code !== 'permission-denied');
   } finally {
     for (const [k,v] of Object.entries(previous)) {if(v===undefined) delete process.env[k]; else process.env[k]=v;}
   }

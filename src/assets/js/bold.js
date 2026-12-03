@@ -709,7 +709,7 @@
   var may = function(area, what){ return function(){ return BOLD.can(area, what) ? '' : BOLD.cannotReason(area, what); }; };
   var CREATE = [
     { head: 'New' },
-    { label: 'Open problem', href: 'problem-new.html', can: may('projects', 'edit') },
+    { label: 'Open problem', href: 'problem-new.html', can: may('problem-bank', 'edit') },
     { label: 'Project', href: 'projects-register.html', can: may('projects', 'edit') },
     { label: 'Moonshot', href: 'projects-register.html#level=moonshot', can: may('projects', 'edit') },
     { label: 'Northstar', href: 'projects-register.html#level=northstar', can: may('projects', 'edit') },
@@ -860,6 +860,24 @@
     BOLD.onAccess(draw);
   }
 
+  // Profile > Settings chooses how everyone’s portraits look in this browser, independently of the theme.
+  BOLD.getPhotoStyle = function(){
+    return document.documentElement.getAttribute('data-photo-style') === 'original' ? 'original' : 'greyscale';
+  };
+  function applyPhotoStyle(style){
+    var root = document.documentElement;
+    if (style === 'original') root.setAttribute('data-photo-style', 'original'); else root.removeAttribute('data-photo-style');
+    document.dispatchEvent(new Event('bold:photostyle'));
+  }
+  BOLD.setPhotoStyle = function(style){
+    style = style === 'original' ? 'original' : 'greyscale';
+    try { localStorage.setItem('boldPhotoStyle', style); } catch (e){}
+    applyPhotoStyle(style);
+  };
+  window.addEventListener('storage', function(e){
+    if (e.key === 'boldPhotoStyle' || e.key === null) applyPhotoStyle(e.newValue);
+  });
+
   // The theme: the masthead's sun/moon button shows the one in use, and opens a menu choosing Light, Dark
   // or Auto (light from sunrise to sunset in London, dark otherwise: sun.js, inlined in base.njk). The choice is
   // kept in localStorage (boldTheme: light, dark, auto, or the lamp) and applied before the page paints by the
@@ -1006,13 +1024,15 @@
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
   var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
+  // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
+  var INHERITS = { 'problem-bank': 'projects' };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){
     // On a branch that changes Who can see what: the table it would make.
     var pages = (branch && branch.pages) || (access && access.pages);
-    var p = (pages && pages[area]) || {};
-    var l = (what === 'view' ? p.view : p.edit) || 'internal';
+    var p = (pages && pages[area]) || {}, q = (pages && INHERITS[area] && pages[INHERITS[area]]) || {};
+    var l = (what === 'view' ? p.view || q.view : p.edit || q.edit) || 'internal';
     return l === 'pan' ? 'everyone' : l;
   }
   // Whether the viewer may view | edit | propose on `area` (a page key: projects, …); list:
@@ -1144,7 +1164,7 @@
   // there, as a proposal on the BOLDiquette that another PI or admin accepts, and the chip
   // says while one waits.
   // The pages, as the table names them (functions/access.js PAGES, kept in sync by hand).
-  var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
+  var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', 'problem-bank': 'Problem Bank', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
     experimental: 'Experimental', conversations: 'Conversations' };

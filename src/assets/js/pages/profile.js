@@ -319,6 +319,19 @@
     }
   });
 
+  // Profile settings: this browser’s picture style, applied to every portrait at once.
+  function drawPhotoStyle(){
+    var style = BOLD.getPhotoStyle();
+    Array.prototype.forEach.call(el('photoStyle').querySelectorAll('input[name="photoStyle"]'), function(input){
+      input.checked = input.value === style;
+    });
+  }
+  el('photoStyle').addEventListener('change', function(e){
+    if (e.target.name === 'photoStyle' && e.target.checked) BOLD.setPhotoStyle(e.target.value);
+  });
+  document.addEventListener('bold:photostyle', drawPhotoStyle);
+  drawPhotoStyle();
+
   // Delete my profile (deleteMyProfile): always asks, saying what goes and what stays; then they're signed out.
   // PIs and admins see it greyed: another takes them off the role lists first.
   BOLD.onUser(function(user){
@@ -428,13 +441,11 @@
     });
   }
 
-  function renderProject(p, member){
+  function renderProject(p){
     var li = document.createElement('li');
     var a = document.createElement('a');
     a.className = 'proj-title';
-    // A paper on a venue opens on the board; a project with no venue (or one you're only a member of), its project page.
-    a.href = p.boardId && !member ? 'audit-board.html#board=' + encodeURIComponent(p.boardId) + '&card=' + encodeURIComponent(p.cardId)
-      : 'project.html#id=' + encodeURIComponent(p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : '');
+    a.href = 'project.html#id=' + encodeURIComponent(p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : '');
     a.textContent = p.title;
     var meta = document.createElement('span');
     meta.className = 'proj-meta';
@@ -466,7 +477,7 @@
         li.innerHTML = '<p class="proj-empty">None</p>';
         ul.appendChild(li);
       }
-      items.forEach(function(p){ ul.appendChild(renderProject(p, g[0] === 'projMember')); });
+      items.forEach(function(p){ ul.appendChild(renderProject(p)); });
     });
     el('projMsg').hidden = true;
     el('projGroups').hidden = false;
@@ -489,8 +500,8 @@
   /* ---------- tabs ---------- */
   // Your details, Studies (PhD and Master students; pages/studies.js shows its tab),
   // Projects, Connections (connections.js, drawn the first time it's shown), Linked
-  // accounts and Agents (pages/profile-api.js), one shown at a time; the #hash names it.
-  var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents'];
+  // accounts, Agents (pages/profile-api.js) and Settings, one shown at a time; the #hash names it.
+  var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents', 'settings'];
   var connectionsFor = '', connectionsUser = null;
   function drawConnections(){
     // connections.js loads after this script.
