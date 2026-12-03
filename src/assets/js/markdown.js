@@ -1,6 +1,6 @@
 // A small, safe Markdown renderer for text people write on the site (a guide's
 // parts): headings (#…####), paragraphs, bullet and numbered lists (nested by
-// indent), > quotes, ``` code blocks, **bold**, *italic* (asterisks only), ~~struck~~, `code` and
+// indent), > quotes, ``` code blocks (in a copy box), **bold**, *italic* (asterisks only), ~~struck~~, `code` and
 // [links](https://…). Everything is escaped first; links are kept only when they
 // are http(s), mailto, a page of this site or an #anchor. Tables: a | row, a
 // |---| row under it, then | rows. @[Name](SlackId), a tagged person (mentions.js),
@@ -167,7 +167,8 @@ window.BoldMarkdown = (function(){
         var code = [];
         for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
         i++;
-        out += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
+        // The site's copy box (bold.js), so code in a guide copies like any other on the site.
+        out += BOLD.copyBoxHtml ? '<div class="md-code">' + BOLD.copyBoxHtml(code.join('\n')) + '</div>' : '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
         continue;
       }
       // A displayed formula: $$ on its own lines around it, or $$…$$ a line of its own.

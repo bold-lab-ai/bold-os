@@ -126,7 +126,7 @@ function primary(links){
 // Pure: what makes a release itself; registering it again must match exactly.
 const releaseFingerprint = (data) => sha(canonical({ evaluator: data.evaluator, validation: data.validation, research: data.research, reported_approval: data.reported_approval, stage: data.stage }));
 
-module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked }){
+module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested }){
   const error = (code, message) => new HttpsError(code, message);
   const family = require('./problem-family')(db,error);
   // What a page or agent sees of a document: no emails.
@@ -233,6 +233,9 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       let pid;
       try { pid = problemId(d.problem_id); } catch(e) { throw error('invalid-argument',e.message); }
       return handoffs.unlink(pid,d.session_id,email,full);
+    }
+    if (require('./autoastra-baseline').ACTIONS.includes(action)) {
+      return require('./autoastra-baseline').changeBaseline({db, error, publicRow, full, canEdit, email, onRequested:onBaselineRequested}, d);
     }
     if (action === 'create_project_proposal') {
       return require('./project-verification-plan').createProposal({db,error,fingerprint:value=>sha(canonical(value))},d,email,request.auth?.token?.name);
