@@ -125,6 +125,25 @@ test('the meeting editor offers a presentation slot count', async () => {
   assert.match(p.panel.innerHTML, /Reducing the count removes only unclaimed, untouched presentation slots/);
 });
 
+test('choosing an existing date makes the Add meeting form explain the update', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: {
+    meetings: [{ date, seasonId: 's2', location: 'Seminar room' }],
+    slots: [{ meetingId: date }, { meetingId: date }], members: [],
+    seasons: [{ id: 's1', label: 'First' }, { id: 's2', label: 'Second' }],
+  } });
+  const notice = { textContent: '', hidden: true };
+  const form = { id: 'rotaForm', dataset: { submit: 'SaveMeeting' }, querySelector: () => notice,
+    elements: { seasonId: { value: '' }, slotCount: { value: '' }, location: { value: '' } } };
+  p.handlers.input({ target: { form, name: 'date', value: date, readOnly: false } });
+  assert.equal(notice.hidden, false);
+  assert.match(notice.textContent, /editing an existing meeting/);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s2', 2, 'Seminar room']);
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-09', readOnly: false } });
+  assert.equal(notice.hidden, true);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s1', 3, '']);
+});
+
 test('an organiser can edit the slot count from a meeting without changing its date', async () => {
   const date = '2099-02-02';
   const p = await page(false, true, { snapshot: {
@@ -159,7 +178,8 @@ test('skipping confirms the Calendar effect and targets one series occurrence', 
     disabled: false, dataset: { action: 'skipMeeting', date }, closest: () => null,
   } : null } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.ok(p.confirms[0].effects.some(effect => /Google emails/.test(effect)));
+  assert.ok(p.confirms[0].effects.some(effect => /Google.*email/.test(effect)));
+  assert.ok(p.confirms[0].effects.some(effect => /outside BOLD.OS/.test(effect)));
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'moveMeeting').data)),
     { kind: 'series', id: 'group-meetings-afb58e', scope: 'once', date, to: { cancelled: true } });
 });

@@ -6932,7 +6932,7 @@ exports.moveMeeting = onCall({ timeoutSeconds: 120, secrets: [GOOGLE_OAUTH, GITH
   } else {
     const today = todayIsoLondon();
     // Cancelled ({ cancelled: true }), or moved.
-    const move = to.cancelled ? (meetingMoves.isOccurrence(doc.meeting, doc.eventStart || '', String(data.date || '')) && String(data.date) >= today ? { cancelled: true } : { error: 'That isn’t one of its coming dates.' })
+    const move = to.cancelled ? (meetingMoves.canCancelOccurrence(doc.meeting, doc.eventStart || '', doc.meetingMoved, String(data.date || ''), today) ? { cancelled: true } : { error: 'That isn’t one of its coming dates.' })
       : meetingMoves.normalizeMove(doc.meeting, doc.eventStart || '', String(data.date || ''), to, today);
     if (move.error) throw new HttpsError('invalid-argument', move.error);
     const moved = meetingMoves.withMove(doc.meetingMoved, doc.meeting, String(data.date), move, today);
@@ -9899,7 +9899,9 @@ const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedServic
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
   callables: () => ({ meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
-    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation }) });
+    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
+    moveMeeting: exports.moveMeeting,
+    ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps').map(k => [k, exports[k]])) }) });
 exports.apiTokens = agentApi.apiTokens;
 exports.boldApi = agentApi.boldApi;
 // Subscribing to the Calendar: one private .ics link a person (calendar.html; served by boldApi).

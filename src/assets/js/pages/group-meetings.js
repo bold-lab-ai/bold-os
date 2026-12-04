@@ -345,7 +345,7 @@
     if (action === 'skipMeeting') {
       var skipDate = button.dataset.date;
       BOLD.confirmAction({ title: 'Skip the meeting on ' + fmt(skipDate) + '?', go: 'Skip meeting', always: true,
-        effects: ['Mark this occurrence as skipped on the rota and BOLD Calendar', 'Cancel this occurrence in Google Calendar; Google emails its guests if any'] })
+        effects: ['Mark this occurrence as skipped on the rota and BOLD Calendar', 'If BOLD.OS manages its Google Calendar invite, Google may cancel this occurrence and email guests', 'If the invite is managed outside BOLD.OS, its owner must cancel that occurrence separately'] })
         .then(function(ok){ if (ok) { busy = true; text('Saving…'); moveCall(skipDate).then(function(result){
           busy = false;
           return refresh().then(function(){ if (result.data && result.data.error) text('Saved on BOLD.OS, but Google Calendar said: ' + result.data.error); });
@@ -374,7 +374,7 @@
     if (action === 'meeting') {
       var m = button.dataset.date ? meetings.filter(function(x){ return x.date === button.dataset.date; })[0] || {} : {};
       var count = slots.filter(function(x){ return x.meetingId === m.date; }).length || 3;
-      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Meeting slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched presentation slots.</p><label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
+      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><p class="event-form-hint" id="rotaExistingMeetingNotice" role="status" hidden></p><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Meeting slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched presentation slots.</p><label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
     }
     if (s) openAction(action, s, button.dataset.focus);
   });
@@ -394,6 +394,19 @@
       return;
     }
     act(f.dataset.submit, data);
+  });
+  body.addEventListener('input', function(e){
+    var input = e.target, form = input && input.form;
+    if (!form || form.id !== 'rotaForm' || form.dataset.submit !== 'SaveMeeting' || input.name !== 'date' || input.readOnly) return;
+    var existing = meetings.filter(function(m){ return m.date === input.value; })[0];
+    var notice = form.querySelector('#rotaExistingMeetingNotice');
+    if (notice) {
+      notice.textContent = existing ? 'You’re editing an existing meeting. Saving will update its season, location and slot count.' : '';
+      notice.hidden = !existing;
+    }
+    form.elements.seasonId.value = existing ? existing.seasonId : (seasons[0] || {}).id || '';
+    form.elements.slotCount.value = existing ? slots.filter(function(s){ return s.meetingId === existing.date; }).length || 3 : 3;
+    form.elements.location.value = existing ? existing.location || '' : '';
   });
   document.querySelector('.rota-tabs').addEventListener('click', function(e){
     var button = e.target.closest('.rota-tab');
