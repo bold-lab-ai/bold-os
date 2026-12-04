@@ -118,3 +118,70 @@ test('newTagsInText returns only newly added Slack tags', () => {
   assert.deepStrictEqual(plain(M.newTagsInText(before, after)), [{ id: 'UTESTIN', name: 'Ines Internal' }]);
   assert.deepStrictEqual(plain(M.newTagsInText(after, after)), []);
 });
+
+test('validateAck validates scope and template fields', () => {
+  assert.strictEqual(M.validateAck(null).ok, true);
+  assert.strictEqual(M.validateAck({ scope: 'person', grantId: 'UKRI5149', template: '{names} {is_are} funded.' }).ok, true);
+  assert.strictEqual(M.validateAck({ scope: 'invalid', template: 'Test.' }).ok, false);
+  assert.strictEqual(M.validateAck({ scope: 'project', template: '' }).ok, false);
+});
+
+test('compileProjectAcks compiles full names (default), initials, LaTeX, project compute, lab defaults, and missing authors', () => {
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', '_data', 'partnerships.json'), 'utf8')).concat([
+    {
+      id: 'lab-default-test',
+      name: 'Lab Sponsor',
+      status: 'active',
+      contributionType: 'funding',
+      contribution: 'Lab-wide support',
+      ack: { scope: 'lab', template: 'We thank BOLD Lab & Friends for 100% support.' },
+    },
+  ]);
+
+  const authors = [
+    { name: 'Ines Internal', email: 'ines@example.com' },
+    { name: 'Jakob Foerster', email: 'jakob@example.com' },
+    { name: 'Antoine Cully', email: 'antoine@example.com' },
+    { name: 'Ari Visitor', email: 'ari@example.com' },
+  ];
+  const membersByEmail = {
+    'ines@example.com': { name: 'Ines Internal', fundingSources: ['epsrc-ukri-bold', 'unknown-id'] },
+    'jakob@example.com': { name: 'Jakob Foerster', fundingSources: ['jpmc-faculty-award'] },
+    'antoine@example.com': { name: 'Antoine Cully', fundingSources: ['ukri-wlrf', 'jpmc-faculty-award'] },
+    'ari@example.com': { name: 'Ari Visitor', fundingSources: [] },
+  };
+
+  // Default: full names
+  const full = plain(M.compileProjectAcks({
+    authors,
+    membersByEmail,
+    projectSources: ['isambard-ai', 'nscale', 'isambard-ai'],
+    partnerships: catalog,
+  }));
+  assert.strictEqual(full.hasAcks, true);
+  assert.match(full.text, /Ines Internal is funded by the Engineering and Physical Sciences Research Council \[grant number UKRI5149\]\./);
+  assert.match(full.text, /Antoine Cully is supported by a UKRI AI World Leading Researcher Fellowship \[EP\/W002949\/1\]\./);
+  assert.match(full.text, /Jakob Foerster and Antoine Cully are supported by a JPMorgan Chase Faculty Research Award\./);
+  assert.match(full.text, /This work used compute resources provided by NScale\./);
+  assert.match(full.text, /ST\/AIRR\/I-A-I\/1023/);
+  assert.match(full.text, /We thank BOLD Lab & Friends for 100% support\./);
+  assert.match(full.latex, /^\\section\*\{Acknowledgments\}\n/);
+  assert.match(full.latex, /BOLD Lab \\& Friends for 100\\% support/);
+  assert.deepStrictEqual(full.authorsWithoutFunding, ['Ari Visitor']);
+
+  // Initials mode
+  const init = plain(M.compileProjectAcks({
+    authors,
+    membersByEmail,
+    projectSources: [],
+    partnerships: catalog,
+    nameStyle: 'initials',
+  }));
+  assert.match(init.text, /II is funded by the Engineering and Physical Sciences Research Council/);
+  assert.match(init.text, /JF and AC are supported by a JPMorgan Chase Faculty Research Award\./);
+  assert.doesNotMatch(init.text, /Isambard-AI/);
+
+  // 3+ authors Oxford comma check
+  assert.strictEqual(M.joinNames(['Alice', 'Bob', 'Carol']), 'Alice, Bob, and Carol');
+  assert.strictEqual(M.initialsOf('Jack Parker-Holder'), 'JPH');
+});

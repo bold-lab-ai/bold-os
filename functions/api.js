@@ -546,6 +546,56 @@ module.exports = function(deps){
     } catch (e){ return []; }
   }
 
+  function compileAcksServer({ authors, membersByEmail, projectSources, partnerships }){
+    const byId = {};
+    (partnerships || []).forEach((p) => { if (p && p.id) byId[p.id] = p; });
+    const joinNames = (list) => list.length <= 1 ? (list[0] || '') : list.length === 2 ? list[0] + ' and ' + list[1] : list.slice(0, -1).join(', ') + ', and ' + list[list.length - 1];
+    const escTex = (s) => String(s || '').replace(/\\/g, '\\textbackslash{}').replace(/([&%$#_{}])/g, '\\$1').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}');
+    const fill = (tpl, names) => String(tpl || '').replace(/\{names\}/g, joinNames(names)).replace(/\{is_are\}/g, names.length === 1 ? 'is' : 'are')
+      .replace(/\{was_were\}/g, names.length === 1 ? 'was' : 'were').replace(/\{has_have\}/g, names.length === 1 ? 'has' : 'have').replace(/\s+/g, ' ').trim();
+    const personAuthors = {}, missing = [], seen = {};
+    (authors || []).forEach((a) => {
+      const email = String((a && a.email) || '').trim().toLowerCase();
+      const fullName = String((a && a.name) || (email && membersByEmail[email] && membersByEmail[email].name) || '').trim();
+      if (!fullName || (email && seen[email])) return;
+      if (email) seen[email] = true;
+      const list = email && membersByEmail[email] && Array.isArray(membersByEmail[email].fundingSources) ? membersByEmail[email].fundingSources : [];
+      let matched = 0;
+      list.forEach((sid) => {
+        const p = byId[sid];
+        if (!p || !p.ack || p.ack.scope !== 'person') return;
+        matched++;
+        if (!personAuthors[sid]) personAuthors[sid] = [];
+        if (personAuthors[sid].indexOf(fullName) === -1) personAuthors[sid].push(fullName);
+      });
+      if (!matched) missing.push(fullName);
+    });
+    const projectSet = new Set((projectSources || []).map(String));
+    const sentences = [], used = new Set();
+    (partnerships || []).forEach((p) => {
+      if (!p || !p.id || !p.ack || used.has(p.id)) return;
+      if (p.ack.scope === 'person' && personAuthors[p.id] && personAuthors[p.id].length) {
+        used.add(p.id);
+        const text = fill(p.ack.template, personAuthors[p.id]);
+        sentences.push({ id: p.id, text, latex: p.ack.latex ? fill(p.ack.latex, personAuthors[p.id].map(escTex)) : escTex(text) });
+      }
+    });
+    (partnerships || []).forEach((p) => {
+      if (!p || !p.id || !p.ack || used.has(p.id)) return;
+      if ((p.ack.scope === 'project' && projectSet.has(p.id)) || (p.ack.scope === 'lab' && p.status === 'active')) {
+        used.add(p.id);
+        const text = String(p.ack.template || '').trim();
+        sentences.push({ id: p.id, text, latex: p.ack.latex ? String(p.ack.latex).trim() : escTex(text) });
+      }
+    });
+    return {
+      text: sentences.map((s) => s.text).join(' '),
+      latex: sentences.length ? '\\section*{Acknowledgments}\n' + sentences.map((s) => s.latex).join(' ') : '',
+      project_sources: (projectSources || []).filter((id) => byId[id] && byId[id].ack && byId[id].ack.scope === 'project'),
+      authors_without_funding: missing,
+    };
+  }
+
   async function listPartnerships(who, a){
     const ORDER = { active: 0, discussion: 1, inactive: 2 };
     const LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
@@ -567,6 +617,7 @@ module.exports = function(deps){
         since: p.since || '',
         link: p.url || '',
         notes: p.notes || '',
+        ack: p.ack || null,
         url: url('partnerships.html#' + encodeURIComponent(p.id || '')),
       }));
     return { total: rows.length, partnerships: rows };
@@ -711,7 +762,7 @@ module.exports = function(deps){
   async function getProject(who, a){
     const id = String(a.id || '');
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw httpError(400, 'Give a project id, from list_projects.');
-    const [cards, unassigned, boards, workspaces, name, profile] = await Promise.all([lab.cards(), lab.unassigned(), lab.boards(), lab.workspaces(), nameOf(), profileUrlOf()]);
+    const [cards, unassigned, boards, workspaces, members, partnerships, name, profile] = await Promise.all([lab.cards(), lab.unassigned(), lab.boards(), lab.workspaces(), lab.members(), loadPartnerships(), nameOf(), profileUrlOf()]);
     const labels = {};
     boards.forEach((b) => { if ((b.status || 'approved') !== 'pending') labels[b._id] = b.label || b._id; });
     // Its cards: the one asked for, and every card of the same project.
@@ -734,6 +785,12 @@ module.exports = function(deps){
           links: (c.links || []).map((l) => l.url), made_by: c.by && (c.by.name || name(c.by.email)) };
       }),
     } : null;
+    // Auto-compiled paper acknowledgments from authors' signed-up fundingSources + project compute/grants.
+    const membersByEmail = {};
+    members.forEach((m) => { const e = String(m.email || m._id || '').toLowerCase(); if (e) membersByEmail[e] = m; });
+    const authorsForAck = (card.authors && card.authors.length ? card.authors : card.submittedBy ? [card.submittedBy] : [])
+      .map((x) => ({ email: x.email || '', name: x.name || name(x.email) }));
+    const acknowledgments = compileAcksServer({ authors: authorsForAck, membersByEmail, projectSources: card.fundingSources || [], partnerships });
     return {
       id: pid, title: card.title || 'Untitled', url: url(projectHref(mine[mine.length - 1].id, mine[mine.length - 1].boardId)),
       group: projectGroupForCards(mine, !!w.completedAt, workspaceStarted(w)),
@@ -747,6 +804,7 @@ module.exports = function(deps){
       meeting: w.meeting ? meetingText(w.meeting) + (w.pausedAt ? ' (paused)' : '') : '', meet_url: w.meetUrl || '',
       slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', repository: w.repoUrl || '',
       links: { overleaf: card.overleafLink || '', arxiv: card.arxivLink || '', pitch: card.pitchLink || '', submission: card.submissionLink || '', camera_ready: card.cameraReadyLink || '' },
+      acknowledgments,
       presentations, work,
     };
   }

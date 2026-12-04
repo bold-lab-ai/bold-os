@@ -9,7 +9,12 @@
     "contact": "NScale Cluster",
     "since": "2026",
     "url": "",
-    "notes": "Listed under Partner compute in BOLDiquette › Computiquette. Reach out to Jarek Liesen on Slack for access or troubleshooting."
+    "notes": "Listed under Partner compute in BOLDiquette › Computiquette. Reach out to Jarek Liesen on Slack for access or troubleshooting.",
+    "ack": {
+      "scope": "project",
+      "grantId": "",
+      "template": "This work used compute resources provided by NScale."
+    }
   },
   {
     "id": "isambard-ai",
@@ -21,23 +26,50 @@
     "contact": "University of Bristol / STFC (ST/AIRR/I-A-I/1023)",
     "since": "2026",
     "url": "",
-    "notes": "Funded by DBIST / UKRI & STFC. Paper acknowledgment required: STFC grant [ST/AIRR/I-A-I/1023]."
+    "notes": "Funded by DSIT / UKRI & STFC. Tick this on any project that ran experiments on Isambard-AI.",
+    "ack": {
+      "scope": "project",
+      "grantId": "ST/AIRR/I-A-I/1023",
+      "template": "This work used the Isambard-AI National AI Research Resource (AIRR) operated by the University of Bristol and funded by the UK Government's Department for Science, Innovation and Technology (DSIT) via UK Research and Innovation; and the Science and Technology Facilities Council [ST/AIRR/I-A-I/1023]."
+    }
   },
   {
-    "id": "epsrc-ukri",
-    "name": "EPSRC / UKRI (BOLD Grant UKRI5149)",
+    "id": "epsrc-ukri-bold",
+    "name": "EPSRC / UKRI — BOLD Grant",
     "status": "active",
     "contributionType": "funding",
-    "contribution": "Core BOLD lab grant funding researcher positions, salaries, and lab resources, plus UKRI AI World Leading Researcher Fellowship (EP/W002949/1)",
-    "owner": "BOLD PIs & Antoine Cully",
+    "contribution": "Core BOLD lab grant (UKRI5149) funding researcher positions, salaries, and lab resources",
+    "owner": "BOLD PIs",
     "contact": "EPSRC / UKRI",
     "since": "2026",
     "url": "",
-    "notes": "Standard paper acknowledgment: Engineering and Physical Sciences Research Council [grant number UKRI5149] and [EP/W002949/1]."
+    "notes": "Sign up if your position or work on BOLD is funded by the core BOLD UKRI grant [UKRI5149].",
+    "ack": {
+      "scope": "person",
+      "grantId": "UKRI5149",
+      "template": "{names} {is_are} funded by the Engineering and Physical Sciences Research Council [grant number UKRI5149]."
+    }
   },
   {
-    "id": "jpmc",
-    "name": "JPMorgan Chase (JPMC)",
+    "id": "ukri-wlrf",
+    "name": "UKRI AI World Leading Researcher Fellowship",
+    "status": "active",
+    "contributionType": "funding",
+    "contribution": "UKRI AI World Leading Researcher Fellowship (EP/W002949/1)",
+    "owner": "Antoine Cully",
+    "contact": "UKRI",
+    "since": "2026",
+    "url": "",
+    "notes": "Fellowship grant acknowledged on papers with supported authors (BOLDiquette › Paper Metadata).",
+    "ack": {
+      "scope": "person",
+      "grantId": "EP/W002949/1",
+      "template": "{names} {is_are} supported by a UKRI AI World Leading Researcher Fellowship [EP/W002949/1]."
+    }
+  },
+  {
+    "id": "jpmc-faculty-award",
+    "name": "JPMorgan Chase — Faculty Research Award",
     "status": "active",
     "contributionType": "funding",
     "contribution": "JPMC Faculty Research Award supporting BOLD PI research",
@@ -45,19 +77,29 @@
     "contact": "JPMC Faculty Research Awards",
     "since": "2026",
     "url": "",
-    "notes": "Included in standard BOLD paper acknowledgments (BOLDiquette › Paper Metadata)."
+    "notes": "Sign up if your research is supported by a JPMC Faculty Research Award (BOLDiquette › Paper Metadata).",
+    "ack": {
+      "scope": "person",
+      "grantId": "",
+      "template": "{names} {is_are} supported by a JPMorgan Chase Faculty Research Award."
+    }
   },
   {
     "id": "aria-safeguarded-ai",
-    "name": "ARIA (Safeguarded AI Programme)",
+    "name": "ARIA — Safeguarded AI Programme",
     "status": "active",
     "contributionType": "funding",
-    "contribution": "Research programme funding and scope for SAGEflex: Safeguarded AI Agents for Grid-Edge Flexibility",
+    "contribution": "Research programme funding and scope for Safeguarded AI projects (e.g. SAGEflex)",
     "owner": "Dylan Cope",
     "contact": "ARIA Safeguarded AI Programme",
     "since": "2026",
     "url": "",
-    "notes": "Part of the ARIA Safeguarded AI programme (University of Oxford)."
+    "notes": "Tick this on projects funded through the ARIA Safeguarded AI programme (University of Oxford).",
+    "ack": {
+      "scope": "project",
+      "grantId": "",
+      "template": "This work was supported in part by the ARIA Safeguarded AI programme."
+    }
   },
   {
     "id": "google-deepmind-cloud",

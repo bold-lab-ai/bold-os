@@ -3,13 +3,14 @@ area: "partnerships"
 title: "Partnerships | BOLD Lab"
 description: "Active, in-discussion, and inactive partnerships, and what each contributes to BOLD."
 css: "partnerships"
+sdk: ["firestore"]
 scripts: ["partnerships-model.js", "pages/partnerships.js"]
 permalink: "partnerships.html"
 nav: "partnerships.html"
 ---
 <div class="hero">
   <h1>Partnerships</h1>
-  <p class="hero-note">Lab partnerships, what each contributes, and where each stands. Managed via GitHub pull requests.</p>
+  <p class="hero-note">Lab partnerships, what each contributes, and funding sources you can sign up to for automatic paper acknowledgments. Managed via GitHub pull requests.</p>
 </div>
 
 <main id="partnerships">
@@ -48,6 +49,7 @@ nav: "partnerships.html"
       <option value="infrastructure">Infrastructure</option>
       <option value="other">Other</option>
     </select>
+    <button type="button" class="btn pt-mine-btn" id="ptMine" aria-pressed="false" hidden>My funding<span class="proj-count" id="cntMine"></span></button>
     <button type="button" class="btn-text" id="ptClear" hidden>Clear filters</button>
   </div>
 

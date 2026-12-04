@@ -129,6 +129,41 @@ a.pt-name:hover{text-decoration-color:currentColor;}
 .pt-notes-body p:first-child{margin-top:0;}
 .pt-notes-body p:last-child{margin-bottom:0;}
 
+/* ---------- funding sign-up & ack wording ---------- */
+.pt-mine-btn[aria-pressed="true"]{background:var(--accent); color:var(--on-fill); border-color:var(--accent);}
+.pt-mine-btn[aria-pressed="true"] .proj-count{color:var(--on-fill); opacity:.85;}
+.pt-grant-badge{
+  font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace; font-size:11px;
+  padding:2px 7px; border:1px solid var(--line); border-radius:var(--radius);
+  color:var(--ink-soft); background:var(--wash);
+}
+.pt-funding-bar{
+  display:flex; align-items:center; justify-content:space-between; gap:10px 14px; flex-wrap:wrap;
+  margin-top:12px; padding-top:10px; border-top:1px solid var(--rule);
+}
+.pt-funding-info{font-size:13px; color:var(--muted); min-width:0;}
+.pt-funding-info strong{color:var(--ink-soft); font-weight:600;}
+.pt-signup-btn{
+  flex:none; font-family:var(--sans); font-size:13px; font-weight:600;
+  padding:6px 13px; border-radius:var(--radius); cursor:pointer;
+  background:var(--surface); color:var(--link); border:1px solid var(--accent);
+}
+.pt-signup-btn:hover{background:var(--accent); color:var(--on-fill);}
+.pt-signup-btn.is-signed{
+  background:var(--success-bg); color:var(--success-text); border-color:var(--success-line);
+}
+.pt-signup-btn.is-signed:hover{
+  background:var(--surface); color:var(--danger-text); border-color:var(--danger-line);
+}
+.pt-signup-btn:disabled{opacity:.55; cursor:default;}
+.pt-ack-quote{
+  margin:0; font-family:var(--serif); font-size:15px; color:var(--ink); line-height:1.5;
+}
+.pt-ack-scope{
+  display:inline-block; margin-top:6px; font-size:12px; color:var(--muted);
+}
+.pt-signup-err{margin:6px 0 0; font-size:12.5px; color:var(--danger-text);}
+
 .proj-views[data-view="grid"] .pt-list{
   display:grid; grid-template-columns:repeat(auto-fill, minmax(275px, 1fr)); gap:16px;
 }

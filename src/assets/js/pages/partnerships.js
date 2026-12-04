@@ -1,5 +1,7 @@
-// Partnerships page (partnerships.html): read-only view of BOLD's partnerships
-// from src/_data/partnerships.json (edited only via GitHub PRs).
+// Partnerships page (partnerships.html): read-only directory of BOLD's partnerships
+// from src/_data/partnerships.json (edited only via GitHub PRs), plus one-click
+// member sign-up to person-scoped funding sources (stored on members/{email}.fundingSources)
+// so project pages can auto-compile paper acknowledgments.
 (function(){
   'use strict';
   var main = document.getElementById('partnerships');
@@ -7,6 +9,8 @@
   var esc = BOLD.escapeHtml;
   var M = window.BoldPartnerships;
   var el = function(id){ return document.getElementById(id); };
+  var db = null;
+  try { if (window.firebase && firebase.firestore) db = firebase.firestore(BOLD.getApp()); } catch (e){ db = null; }
 
   var VIEW_KEY = 'boldPartnerships:view';
   var rows = [];
@@ -16,9 +20,15 @@
     if (!Array.isArray(rows)) rows = [];
   } catch (e){ rows = []; }
 
-  var activeTab = 'all', q = '', typeFilter = '';
+  var validPersonIds = {};
+  rows.forEach(function(p){ if (p && p.id && p.ack && p.ack.scope === 'person') validPersonIds[p.id] = true; });
+
+  var activeTab = 'all', q = '', typeFilter = '', onlyMine = false;
+  var me = null, myRecord = null, mySources = [], membersBySource = {}, busyId = '', signupError = {};
+  var unsubMe = null, unsubMembers = null;
+
   var msg = el('ptMsg'), views = el('ptViews'), listEl = el('ptList');
-  var searchInput = el('ptSearch'), typeSelect = el('ptType'), clearBtn = el('ptClear');
+  var searchInput = el('ptSearch'), typeSelect = el('ptType'), mineBtn = el('ptMine'), clearBtn = el('ptClear');
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
   var summaryBtns = Array.prototype.slice.call(main.querySelectorAll('.tl-card'));
 
@@ -41,6 +51,47 @@
     return '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
   }
 
+  function fundingBarHtml(p){
+    if (!p.ack) return '';
+    if (p.ack.scope === 'person') {
+      var signed = mySources.indexOf(p.id) !== -1;
+      var people = membersBySource[p.id] || [];
+      var whoText = people.length
+        ? '<strong>Signed up (' + people.length + '):</strong> ' + people.map(esc).join(', ')
+        : 'No members signed up yet';
+      var canToggle = !!(me && db && BOLD.can('profile', 'edit'));
+      var reason = !me ? 'Sign in to sign up to funding sources.' : !canToggle ? BOLD.cannotReason('profile', 'edit') : '';
+      var isBusy = busyId === p.id;
+      var btnLabel = isBusy ? 'Saving…' : signed ? 'Signed up ✓' : 'I’m funded by this';
+      var err = signupError[p.id] ? '<p class="pt-signup-err">' + esc(signupError[p.id]) + '</p>' : '';
+      return '<div class="pt-funding-bar">' +
+        '<div class="pt-funding-info">' + whoText + err + '</div>' +
+        '<button type="button" class="pt-signup-btn' + (signed ? ' is-signed' : '') + '" data-signup="' + esc(p.id) + '"' +
+          (canToggle && !isBusy ? '' : ' disabled' + (reason ? ' title="' + esc(reason) + '"' : '')) +
+          ' aria-pressed="' + String(signed) + '">' + esc(btnLabel) + '</button>' +
+      '</div>';
+    }
+    if (p.ack.scope === 'project') {
+      return '<div class="pt-funding-bar"><div class="pt-funding-info">Project-level attribution — tick on any project’s page to include in its paper acknowledgments.</div></div>';
+    }
+    if (p.ack.scope === 'lab') {
+      return '<div class="pt-funding-bar"><div class="pt-funding-info">Lab-wide default — included automatically in every project’s paper acknowledgments.</div></div>';
+    }
+    return '';
+  }
+
+  function ackDetailsHtml(p){
+    if (!p.ack || !p.ack.template) return '';
+    var sample = p.ack.scope === 'person'
+      ? M.fillAckTemplate(p.ack.template, ['Author Name'])
+      : p.ack.template;
+    return '<details class="pt-notes"><summary>Acknowledgment wording</summary><div class="pt-notes-body">' +
+      '<p class="pt-ack-quote">' + esc(sample) + '</p>' +
+      '<span class="pt-ack-scope">Scope: ' + esc(M.ackScopeLabel(p.ack.scope)) +
+        (p.ack.grantId ? ' · Grant ' + esc(p.ack.grantId) : '') + '</span>' +
+    '</div></details>';
+  }
+
   function rowHtml(p){
     var st = M.normalizeStatus(p.status);
     var info = M.statusInfo(st);
@@ -57,6 +108,7 @@
       '<div class="pt-row-head">' +
         '<div class="pt-title-group">' + nameHtml + '</div>' +
         '<div class="pt-badges">' +
+          (p.ack && p.ack.grantId ? '<span class="pt-grant-badge">' + esc(p.ack.grantId) + '</span>' : '') +
           (typeLabel ? '<span class="pt-type-badge">' + esc(typeLabel) + '</span>' : '') +
           '<span class="tl-badge is-' + st + '"><span class="tl-dot is-' + st + '" aria-hidden="true"></span>' + esc(info.label) + '</span>' +
         '</div>' +
@@ -64,6 +116,8 @@
       '<p class="pt-contribution"><span class="pt-contribution-label">Contributing</span>' + esc(p.contribution || '') + '</p>' +
       (meta.length ? '<div class="pt-meta">' + meta.map(function(m){ return '<span>' + m + '</span>'; }).join('') + '</div>' : '') +
       (p.notes ? '<details class="pt-notes"><summary>Notes</summary><div class="pt-notes-body md-desc">' + renderNotes(p.notes) + '</div></details>' : '') +
+      ackDetailsHtml(p) +
+      fundingBarHtml(p) +
     '</div>';
   }
 
@@ -80,15 +134,20 @@
     var allSum = M.summarizePartnerships(rows);
     updateSummary(allSum);
 
-    var filteredAll = M.filterPartnerships(rows, { tab: 'all', type: typeFilter, query: q });
-    var filteredSum = M.summarizePartnerships(filteredAll);
-    el('cntAll').textContent = filteredSum.total || (q || typeFilter ? '0' : '');
-    el('cntActive').textContent = filteredSum.active || (q || typeFilter ? '0' : '');
-    el('cntDiscussion').textContent = filteredSum.discussion || (q || typeFilter ? '0' : '');
-    el('cntInactive').textContent = filteredSum.inactive || (q || typeFilter ? '0' : '');
-    clearBtn.hidden = !(q || typeFilter);
+    mineBtn.hidden = !me;
+    mineBtn.setAttribute('aria-pressed', String(onlyMine));
+    el('cntMine').textContent = mySources.length ? String(mySources.length) : '';
 
-    var shown = M.filterPartnerships(rows, { tab: activeTab, type: typeFilter, query: q });
+    var filteredAll = M.filterPartnerships(rows, { tab: 'all', type: typeFilter, query: q, onlyMine: onlyMine, mySources: mySources });
+    var filteredSum = M.summarizePartnerships(filteredAll);
+    var hasFilter = !!(q || typeFilter || onlyMine);
+    el('cntAll').textContent = filteredSum.total || (hasFilter ? '0' : '');
+    el('cntActive').textContent = filteredSum.active || (hasFilter ? '0' : '');
+    el('cntDiscussion').textContent = filteredSum.discussion || (hasFilter ? '0' : '');
+    el('cntInactive').textContent = filteredSum.inactive || (hasFilter ? '0' : '');
+    clearBtn.hidden = !hasFilter;
+
+    var shown = M.filterPartnerships(rows, { tab: activeTab, type: typeFilter, query: q, onlyMine: onlyMine, mySources: mySources });
 
     if (!rows.length) {
       msg.hidden = false;
@@ -101,8 +160,9 @@
     msg.hidden = true;
     views.hidden = false;
     if (!shown.length) {
-      var emptyMsg = q || typeFilter
-        ? 'No partnerships match these filters.'
+      var emptyMsg = onlyMine && !mySources.length
+        ? 'You haven’t signed up to any funding sources yet.'
+        : hasFilter ? 'No partnerships match these filters.'
         : activeTab === 'all' ? 'No partnerships yet.' : 'No ' + M.statusInfo(activeTab).label.toLowerCase() + ' partnerships.';
       listEl.innerHTML = '<li class="proj-none"><p class="proj-empty">' + esc(emptyMsg) + '</p></li>';
       return;
@@ -112,6 +172,36 @@
       var st = M.normalizeStatus(p.status);
       return '<li id="' + esc(p.id || '') + '" class="is-' + st + '">' + rowHtml(p) + '</li>';
     }).join('');
+  }
+
+  function toggleFunding(id){
+    if (!me || !db || !validPersonIds[id] || busyId) return;
+    if (!BOLD.can('profile', 'edit')) return;
+    var next = mySources.filter(function(x){ return validPersonIds[x]; });
+    var idx = next.indexOf(id);
+    if (idx === -1) next.push(id); else next.splice(idx, 1);
+    if (next.length > 20) {
+      signupError[id] = 'You can select at most 20 funding sources.';
+      render();
+      return;
+    }
+    busyId = id;
+    delete signupError[id];
+    render();
+    var ref = db.collection('members').doc(me.email);
+    var write = myRecord
+      ? ref.update({ fundingSources: next, updatedAt: Date.now() })
+      : ref.set({ name: me.name || me.email, email: me.email, fundingSources: next, updatedAt: Date.now() }, { merge: true });
+    write.then(function(){
+      busyId = '';
+      mySources = next;
+      render();
+    }).catch(function(err){
+      console.error('[BOLD Partnerships] saving funding source failed', err);
+      busyId = '';
+      signupError[id] = 'Couldn’t save — try again.';
+      render();
+    });
   }
 
   function setTab(tab){
@@ -140,7 +230,7 @@
   });
   try { setView(localStorage.getItem(VIEW_KEY)); } catch (e){}
 
-  /* ---------- tabs & summary cards ---------- */
+  /* ---------- tabs, filters & sign-up clicks ---------- */
   tabs.forEach(function(t, i){
     t.addEventListener('click', function(){
       var tab = t.getAttribute('data-tab');
@@ -163,22 +253,71 @@
     });
   });
 
-  /* ---------- search & filters ---------- */
   searchInput.addEventListener('input', function(){ q = searchInput.value.trim(); render(); });
   typeSelect.addEventListener('change', function(){ typeFilter = typeSelect.value; render(); });
+  mineBtn.addEventListener('click', function(){ onlyMine = !onlyMine; render(); });
   clearBtn.addEventListener('click', function(){
-    q = ''; typeFilter = '';
+    q = ''; typeFilter = ''; onlyMine = false;
     searchInput.value = ''; typeSelect.value = '';
     render();
   });
 
-  /* ---------- initial hash & render ---------- */
-  var initialHash = (location.hash || '').slice(1);
-  if (M.STATUS_META[initialHash]) setTab(initialHash);
-  else render();
+  main.addEventListener('click', function(e){
+    var btn = e.target.closest && e.target.closest('[data-signup]');
+    if (btn && !btn.disabled) toggleFunding(btn.getAttribute('data-signup'));
+  });
 
-  if (initialHash && !M.STATUS_META[initialHash] && initialHash !== 'all') {
+  /* ---------- watch member funding sign-ups ---------- */
+  function startWatch(){
+    if (unsubMe) { unsubMe(); unsubMe = null; }
+    if (unsubMembers) { unsubMembers(); unsubMembers = null; }
+    if (!me || !db) return;
+    unsubMe = db.collection('members').doc(me.email).onSnapshot(function(snap){
+      myRecord = snap.exists ? snap.data() : null;
+      var list = myRecord && Array.isArray(myRecord.fundingSources) ? myRecord.fundingSources : [];
+      mySources = list.filter(function(id){ return validPersonIds[id]; });
+      render();
+    }, function(err){ console.warn('[BOLD Partnerships] reading your funding sources failed', err); });
+
+    if (BOLD.can('people', 'view')) {
+      unsubMembers = db.collection('members').onSnapshot(function(snap){
+        var map = {};
+        snap.docs.forEach(function(d){
+          var x = d.data();
+          if (!x || x.test) return;
+          var name = String(x.name || '').trim();
+          var list = Array.isArray(x.fundingSources) ? x.fundingSources : [];
+          list.forEach(function(sid){
+            if (!validPersonIds[sid]) return;
+            if (!map[sid]) map[sid] = [];
+            if (name && map[sid].indexOf(name) === -1) map[sid].push(name);
+          });
+        });
+        Object.keys(map).forEach(function(k){ map[k].sort(function(a, b){ return a.localeCompare(b); }); });
+        membersBySource = map;
+        render();
+      }, function(){ /* People view not open to this user; still works with their own sign-ups */ });
+    }
+  }
+
+  /* ---------- initial hash & auth ---------- */
+  var initialHash = (location.hash || '').slice(1);
+  if (initialHash === 'mine') onlyMine = true;
+  else if (M.STATUS_META[initialHash]) setTab(initialHash);
+  render();
+
+  if (initialHash && !M.STATUS_META[initialHash] && initialHash !== 'all' && initialHash !== 'mine') {
     var target = document.getElementById(initialHash);
     if (target) target.scrollIntoView({ block: 'center' });
   }
+
+  BOLD.onAccess(function(){ if (me) startWatch(); else render(); });
+  BOLD.onUser(function(user){
+    if (unsubMe) { unsubMe(); unsubMe = null; }
+    if (unsubMembers) { unsubMembers(); unsubMembers = null; }
+    me = user && user.email ? { email: user.email.toLowerCase(), name: user.displayName || '' } : null;
+    myRecord = null; mySources = []; membersBySource = {}; busyId = ''; signupError = {};
+    if (me) startWatch();
+    render();
+  });
 })();

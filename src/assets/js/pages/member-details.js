@@ -11,6 +11,24 @@
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var me = null, rec = undefined, opt = null, editing = false, unsub = null;
+  var partnerships = null;
+  fetch('partnerships.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
+    partnerships = Array.isArray(list) ? list : [];
+    render();
+  }).catch(function(){ partnerships = []; });
+
+  function fundingHtml(){
+    var ids = (rec && Array.isArray(rec.fundingSources)) ? rec.fundingSources : [];
+    var byId = {};
+    (partnerships || []).forEach(function(p){ if (p && p.id) byId[p.id] = p; });
+    var names = ids.map(function(id){
+      var p = byId[id];
+      return p ? p.name + (p.ack && p.ack.grantId ? ' [' + p.ack.grantId + ']' : '') : id;
+    });
+    var list = names.length ? names.map(esc).join(' · ') : '<span class="proj-msg" style="margin:0">None selected</span>';
+    return '<div class="fact"><dt>Funding sources</dt><dd>' + list +
+      ' <a class="btn-text" href="partnerships.html#mine">Manage on Partnerships</a></dd></div>';
+  }
   // Their group (Who is BOLD) and their open request for another (groupRequest in functions/index.js),
   // made on group-request.html, where they accept what the group asks of them; PIs and admins decide.
   var groupReq = null, gBusy = false, gError = '', unsubReq = null;
@@ -62,8 +80,9 @@
       return;
     }
     var who = { name: me.name, email: me.email };
-    box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml() }, who)) + '<div class="event-controls"><button type="button" class="btn-text md-edit">Edit your details</button></div>' :
-      BoldJoin.factsHtml({}, who) + '<p class="proj-msg">Add your role, institution, research interests and dates, so the lab knows who you are.</p>' +
+    var fundingRow = '<dl class="facts" style="margin-top:0;border-top:none;">' + fundingHtml() + '</dl>';
+    box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml() }, who)) + fundingRow + '<div class="event-controls"><button type="button" class="btn-text md-edit">Edit your details</button></div>' :
+      BoldJoin.factsHtml({}, who) + fundingRow + '<p class="proj-msg">Add your role, institution, research interests and dates, so the lab knows who you are.</p>' +
       '<div class="event-controls"><button type="button" class="btn-text md-edit">Add your details</button></div>';
   }
 

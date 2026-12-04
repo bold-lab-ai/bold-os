@@ -276,6 +276,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
             ? '<div class="abstract-render">' + renderAbstractHtml(card.abstractText) + '</div>'
             : missing()) + '</div>';
       }
+      html += acksHtml();
       return html;
     },
     // Its meeting, slides and notes; talks about the project; the pitch deck is the card's own (the board uses it).
@@ -574,7 +575,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       title: card.title, abstractText: card.abstractText, keywords: card.keywords, slackChannel: card.slackChannel,
       computeEstimate: card.computeEstimate
     });
-    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
+    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'fundingSources'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
     el('submitSave').disabled = true;
     callWorkspace({ action: 'submit', venue: venue, card: next }).then(function(r){
       try { localStorage.removeItem(CACHE_KEY + me.email.toLowerCase()); } catch (e){}
@@ -1094,7 +1095,121 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
   }
 
+  var ackCatalog = null, ackMembers = {}, ackMembersLoadedFor = '', ackNameStyle = 'full', ackFormat = 'text', ackSaving = false, ackErr = '';
+  function loadAckCatalog(){
+    if (ackCatalog !== null) return;
+    ackCatalog = [];
+    fetch('partnerships.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
+      ackCatalog = Array.isArray(list) ? list : [];
+      if (card && !editing) render();
+    }).catch(function(){ ackCatalog = []; });
+  }
+  function projectAuthorsList(){
+    if (!card) return [];
+    if (card.authors && card.authors.length) return card.authors;
+    return card.submittedBy ? [card.submittedBy] : [];
+  }
+  function loadAckMembers(){
+    if (!card || !db) return;
+    var emails = projectAuthorsList().map(function(a){ return String((a && a.email) || '').trim().toLowerCase(); })
+      .filter(function(e, i, all){ return e && all.indexOf(e) === i; }).sort();
+    var key = emails.join(',');
+    if (!key || key === ackMembersLoadedFor) return;
+    ackMembersLoadedFor = key;
+    Promise.all(emails.map(function(e){
+      return db.collection('members').doc(e).get().then(function(snap){
+        return [e, snap.exists ? snap.data() : null];
+      }).catch(function(){ return [e, null]; });
+    })).then(function(pairs){
+      pairs.forEach(function(pair){ if (pair[1]) ackMembers[pair[0]] = pair[1]; });
+      if (card && !editing) render();
+    });
+  }
+  function acksHtml(){
+    if (!window.BoldPartnerships || !card) return '';
+    loadAckCatalog();
+    loadAckMembers();
+    var M = window.BoldPartnerships;
+    var list = ackCatalog || [];
+    var projectOpts = list.filter(function(p){ return p && p.ack && p.ack.scope === 'project'; });
+    var selected = Array.isArray(card.fundingSources) ? card.fundingSources : [];
+    var compiled = M.compileProjectAcks({
+      authors: projectAuthorsList(),
+      membersByEmail: ackMembers,
+      projectSources: selected,
+      partnerships: list,
+      nameStyle: ackNameStyle,
+    });
+    var can = canEdit();
+    var picksHtml = projectOpts.length ? '<div class="ack-project-picks">' +
+      '<span class="ack-project-label">Project compute &amp; grants:</span>' +
+      projectOpts.map(function(p){
+        var checked = selected.indexOf(p.id) !== -1;
+        var label = p.name + (p.ack.grantId ? ' [' + p.ack.grantId + ']' : '');
+        return '<label class="' + (can ? '' : 'is-off') + '"' + (can ? '' : ' title="' + esc(NOT_EDITOR) + '"') + '>' +
+          '<input type="checkbox" class="ack-proj-check" value="' + esc(p.id) + '"' + (checked ? ' checked' : '') +
+          (can && !ackSaving ? '' : ' disabled') + '> ' + esc(label) + '</label>';
+      }).join('') +
+    '</div>' : '';
+    var output = ackFormat === 'latex' ? compiled.latex : compiled.text;
+    var boxHtml = compiled.hasAcks
+      ? BOLD.copyBoxHtml(output)
+      : '<p class="ack-note">No acknowledgments compiled yet. Authors can sign up to their funding sources on <a href="partnerships.html">Partnerships</a>, or tick project compute/grants above.</p>';
+    var missingHtml = compiled.authorsWithoutFunding.length
+      ? '<p class="ack-missing">No personal funding sources signed up yet for: ' + compiled.authorsWithoutFunding.map(esc).join(', ') +
+        ' — <a href="partnerships.html">sign up on Partnerships</a>.</p>'
+      : '';
+    var errHtml = ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '';
+    return '<div class="detail-acks" id="projectAcks">' +
+      '<div class="ack-head">' +
+        '<div class="detail-abstract-label">Acknowledgments</div>' +
+        '<div class="ack-toggles">' +
+          '<div class="ack-seg" role="group" aria-label="Author name format">' +
+            '<button type="button" data-ack-names="full" aria-pressed="' + (ackNameStyle === 'full') + '">Full names</button>' +
+            '<button type="button" data-ack-names="initials" aria-pressed="' + (ackNameStyle === 'initials') + '">Initials</button>' +
+          '</div>' +
+          '<div class="ack-seg" role="group" aria-label="Output format">' +
+            '<button type="button" data-ack-fmt="text" aria-pressed="' + (ackFormat === 'text') + '">Plain text</button>' +
+            '<button type="button" data-ack-fmt="latex" aria-pressed="' + (ackFormat === 'latex') + '">LaTeX</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      picksHtml +
+      errHtml +
+      boxHtml +
+      missingHtml +
+    '</div>';
+  }
+  function toggleProjectFunding(id, on){
+    if (!canEdit() || !db || ackSaving) return;
+    var cur = Array.isArray(card.fundingSources) ? card.fundingSources.slice() : [];
+    var idx = cur.indexOf(id);
+    if (on && idx === -1) cur.push(id);
+    if (!on && idx !== -1) cur.splice(idx, 1);
+    ackSaving = true; ackErr = ''; render();
+    projectRef().update({ fundingSources: cur, updatedAt: Date.now() }).then(function(){
+      card.fundingSources = cur;
+      ackSaving = false;
+      cachePut();
+      render();
+    }).catch(function(err){
+      console.error('[BOLD Lab] saving project funding sources failed', err);
+      ackSaving = false;
+      ackErr = 'Could not save project funding sources — try again.';
+      render();
+    });
+  }
+
   function wireAbstract(){
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
+      btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ack-fmt]'), function(btn){
+      btn.addEventListener('click', function(){ ackFormat = btn.getAttribute('data-ack-fmt'); render(); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.ack-proj-check'), function(cb){
+      cb.addEventListener('change', function(){ toggleProjectFunding(cb.value, cb.checked); });
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk]'), function(btn){
       btn.addEventListener('click', function(){ editing = 'talk:' + btn.getAttribute('data-talk'); render(); });
     });
