@@ -122,6 +122,16 @@
             id ? 'person.html?id=' + encodeURIComponent(id) : 'people.html'); });
       });
     },
+    partnerships: function(){
+      var LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+      return db.collection('partnerships').get().then(function(s){
+        return s.docs.map(function(d){
+          var x = d.data();
+          var where = ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · ');
+          return item(x.name || d.id, where, [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
+        });
+      });
+    },
     board: function(){
       return allCards().then(function(cs){
         return cs.map(function(c){ return item(c.x.title, c.boardLabel, c.x.abstractText || c.x.abstract, cardHref(c)); });

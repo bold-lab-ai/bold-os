@@ -1,0 +1,68 @@
+---
+area: "partnerships"
+title: "Partnerships | BOLD Lab"
+description: "Active, in-discussion, and ended partnerships, and what each contributes to BOLD."
+css: "partnerships"
+sdk: ["firestore", "functions"]
+scripts: ["partnerships-model.js", "pages/partnerships.js"]
+permalink: "partnerships.html"
+nav: "partnerships.html"
+---
+<div class="hero">
+  <h1>Partnerships</h1>
+  <p class="hero-note">Lab partnerships, what each contributes, and where each stands.</p>
+</div>
+
+<main id="partnerships">
+
+  <div class="tl-summary" id="ptSummary" aria-label="Partnership status summary">
+    <button type="button" class="tl-card is-active" data-pick="active">
+      <span class="tl-card-head"><span class="tl-dot is-active" aria-hidden="true"></span>Active</span>
+      <strong class="tl-card-num" id="sumActive">&mdash;</strong>
+    </button>
+    <button type="button" class="tl-card is-discussion" data-pick="discussion">
+      <span class="tl-card-head"><span class="tl-dot is-discussion" aria-hidden="true"></span>In discussion</span>
+      <strong class="tl-card-num" id="sumDiscussion">&mdash;</strong>
+    </button>
+    <button type="button" class="tl-card is-dead" data-pick="dead">
+      <span class="tl-card-head"><span class="tl-dot is-dead" aria-hidden="true"></span>Dead</span>
+      <strong class="tl-card-num" id="sumDead">&mdash;</strong>
+    </button>
+  </div>
+
+  <div class="actions">
+    <div class="view-toggle" role="group" aria-label="View">
+      <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
+      <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
+    </div>
+    <button type="button" class="btn btn-primary pt-new" id="ptNew" disabled title="Only BOLD-exec (PIs and admins) can edit Partnerships.">+ Add partnership</button>
+  </div>
+
+  <div class="filters" role="search">
+    <input type="search" id="ptSearch" placeholder="Search partners, contributions, or contacts" aria-label="Search partnerships" autocomplete="off">
+    <select id="ptType" aria-label="Filter by contribution">
+      <option value="">All contributions</option>
+      <option value="compute">Compute</option>
+      <option value="funding">Funding</option>
+      <option value="data">Data</option>
+      <option value="research">Research</option>
+      <option value="infrastructure">Infrastructure</option>
+      <option value="other">Other</option>
+    </select>
+    <button type="button" class="btn-text" id="ptClear" hidden>Clear filters</button>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Partnership status">
+    <button class="tab active" type="button" data-tab="all" role="tab" aria-selected="true">All<span class="proj-count" id="cntAll"></span></button>
+    <button class="tab" type="button" data-tab="active" role="tab" aria-selected="false" tabindex="-1"><span class="tl-dot is-active" aria-hidden="true"></span>Active<span class="proj-count" id="cntActive"></span></button>
+    <button class="tab" type="button" data-tab="discussion" role="tab" aria-selected="false" tabindex="-1"><span class="tl-dot is-discussion" aria-hidden="true"></span>In discussion<span class="proj-count" id="cntDiscussion"></span></button>
+    <button class="tab" type="button" data-tab="dead" role="tab" aria-selected="false" tabindex="-1"><span class="tl-dot is-dead" aria-hidden="true"></span>Dead<span class="proj-count" id="cntDead"></span></button>
+  </div>
+
+  <p class="proj-msg" id="ptMsg">Loading&hellip;</p>
+  <div id="ptForm"></div>
+  <div class="proj-views" id="ptViews" data-view="list" hidden>
+    <ul class="proj-list pt-list" id="ptList"></ul>
+  </div>
+
+</main>

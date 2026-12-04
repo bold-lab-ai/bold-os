@@ -170,3 +170,9 @@ If the process moved relative to BOLDiquette, update `docs/DIFF.md` (and `docs/p
 ## Problem Bank
 
 See [BENCHMARK_REGISTRY.md](BENCHMARK_REGISTRY.md) for the page, project requirement, authenticated registration API, Firestore collections, validation gates, and activation steps.
+
+## Partnerships
+
+- `src/pages/partnerships.html`, `src/assets/js/partnerships-model.js`, `src/assets/js/pages/partnerships.js`, `src/assets/css/pages/partnerships.css`: Lists the lab's partnerships (`partnerships/{id}` in Firestore), what each contributes, and a traffic-light status (`active` green, `discussion` amber, `dead` red) with summary counts, tabs, contribution-type filter, search, and List/Grid view.
+- Access (`area: "partnerships"`): everyone signed in views it by default; BOLD-exec (PIs and admins) adds, edits, updates status, and removes entries, governed by `Who can do what` (`functions/access.js`, `firebase/firestore.rules`, `bold.js`).
+- Integrated with site search (`search-box.js`, `pages/search.js`), `@` tag notifications (`tagPlace` in `functions/index.js`, confirmed first via `BOLD.confirmAction`), and the agents MCP API (`list_partnerships` and `search` in `functions/api.js`).

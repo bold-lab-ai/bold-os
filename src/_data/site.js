@@ -57,6 +57,7 @@ export default {
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
+      { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
     // Its sub-pages are the released events (Firestore), filled in by bold.js.

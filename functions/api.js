@@ -407,7 +407,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'];
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'partnerships', 'board', 'conversations', 'comments'];
   const TOOLS = [
     {
       name: 'search',
@@ -478,6 +478,15 @@ module.exports = function(deps){
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words in the organisation, area or who offers.' } } },
       run: listOffers,
     },
+    {
+      name: 'list_partnerships',
+      description: 'The lab’s partnerships (Partnerships page): active, in discussion, and dead partnerships, with what each contributes and who leads it.',
+      inputSchema: { type: 'object', properties: {
+        status: { type: 'string', enum: ['active', 'discussion', 'dead'], description: 'Filter by traffic-light status.' },
+        query: { type: 'string', description: 'Words in the partner name, contribution, lead, or notes.' },
+      } },
+      run: listPartnerships,
+    },
     // Acting, and what it needs to read: functions/api-actions.js.
     ...actions.READ,
     ...actions.WRITE,
@@ -488,7 +497,7 @@ module.exports = function(deps){
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
   const TOOL_PAGE = { list_benchmarks: 'projects', register_benchmark: 'projects', edit_problem: 'projects', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page){
@@ -526,6 +535,32 @@ module.exports = function(deps){
           you_asked: mine ? { id: mine.id, status: mine.status } : null, url: url('introductions.html') };
       });
     return { total: rows.length, offers: rows };
+  }
+
+  async function listPartnerships(who, a){
+    const ORDER = { active: 0, discussion: 1, dead: 2 };
+    const LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+    const snap = await db.collection('partnerships').get();
+    const ws = words(a.query);
+    const statusFilter = a.status && ORDER[a.status] !== undefined ? a.status : '';
+    const rows = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+      .filter((p) => !statusFilter || p.status === statusFilter)
+      .filter((p) => !ws.length || matches([p.name, p.contribution, p.contributionType, p.owner, p.contact, p.notes, LABELS[p.status]].join(' '), ws))
+      .sort((x, y) => (ORDER[x.status] ?? 9) - (ORDER[y.status] ?? 9) || fold(x.name).localeCompare(fold(y.name)))
+      .map((p) => ({
+        id: p.id,
+        name: p.name || '',
+        status: p.status || 'discussion',
+        contribution_type: p.contributionType || '',
+        contribution: p.contribution || '',
+        owner: p.owner || '',
+        contact: p.contact || '',
+        since: p.since || '',
+        link: p.url || '',
+        notes: p.notes || '',
+        url: url('partnerships.html#' + encodeURIComponent(p.id)),
+      }));
+    return { total: rows.length, partnerships: rows };
   }
 
   async function search(who, a){
@@ -590,6 +625,14 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
+    if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(db.collection('partnerships').get().then((s) => {
+      const LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+      s.docs.forEach((d) => {
+        const x = d.data();
+        item('partnerships', x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
+          [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
+      });
+    }));
     const approved = async () => {
       const boards = {};
       (await lab.boards()).forEach((b) => { if ((b.status || 'approved') === 'approved') boards[b._id] = b.label || b._id; });

@@ -16,6 +16,7 @@ window.BoldSearch = (function(){
     { key: 'problems', label: 'Problem Bank', pages: /^problems\.html$/ },
     { key: 'benchmarks', label: 'Evaluator releases', pages: /^problems\.html$/ },
     { key: 'people', label: 'People', pages: /^(people|join-requests)\.html$/ },
+    { key: 'partnerships', label: 'Partnerships', pages: /^partnerships\.html$/ },
     { key: 'board', label: 'Internal Review', pages: /^(audit-board|how-to-submit-a-paper)\.html$/ },
     { key: 'conversations', label: 'Conversations', pages: /^conversations\.html$/ },
     { key: 'comments', label: 'Comments', pages: /^comments\.html$/ },
