@@ -55,13 +55,13 @@ test('validatePartnership rejects missing required fields, bad status, bad URL o
   assert.strictEqual(M.validatePartnership({ name: 'Acme', status: 'active', contribution: 'Credits', url: 'http://insecure.example' }).ok, false);
   assert.strictEqual(M.validatePartnership({ name: 'Acme', status: 'active', contribution: 'Credits', since: 'June 2026' }).ok, false);
   assert.strictEqual(M.validatePartnership({ name: 'Acme', status: 'discussion', contribution: 'Credits', since: '2026' }).ok, true);
-  assert.strictEqual(M.validatePartnership({ name: 'Acme', status: 'dead', contribution: 'Credits', since: '2026-03-15' }).ok, true);
+  assert.strictEqual(M.validatePartnership({ name: 'Acme', status: 'inactive', contribution: 'Credits', since: '2026-03-15' }).ok, true);
 });
 
-test('sortPartnerships orders by traffic light (active -> discussion -> dead), then name', () => {
+test('sortPartnerships orders by traffic light (active -> discussion -> inactive), then name', () => {
   const sorted = M.sortPartnerships([
     { name: 'Zeta', status: 'active' },
-    { name: 'Alpha', status: 'dead' },
+    { name: 'Alpha', status: 'inactive' },
     { name: 'Beta', status: 'discussion' },
     { name: 'Acme', status: 'active' },
     { name: 'Gamma', status: 'discussion' },
@@ -74,13 +74,13 @@ test('summarizePartnerships counts each traffic-light bucket and contribution ty
     { status: 'active', contributionType: 'compute' },
     { status: 'active', contributionType: 'funding' },
     { status: 'discussion', contributionType: 'compute' },
-    { status: 'dead', contributionType: '' },
+    { status: 'inactive', contributionType: '' },
   ]);
   assert.deepStrictEqual(plain(sum), {
     total: 4,
     active: 2,
     discussion: 1,
-    dead: 1,
+    inactive: 1,
     byType: { compute: 2, funding: 1 },
   });
 });
@@ -89,13 +89,13 @@ test('filterPartnerships filters by status tab, contribution type, and multi-wor
   const list = [
     { name: 'Aurora Compute', status: 'active', contributionType: 'compute', contribution: '120k H100 hours', owner: 'Pat PI', notes: '' },
     { name: 'Northstar', status: 'discussion', contributionType: 'funding', contribution: 'PhD fellowships', owner: 'Ines', notes: 'ICML travel' },
-    { name: 'Meridian', status: 'dead', contributionType: 'data', contribution: 'Robotics dataset', owner: 'Pat PI', notes: '' },
+    { name: 'Meridian', status: 'inactive', contributionType: 'data', contribution: 'Robotics dataset', owner: 'Pat PI', notes: '' },
   ];
   assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'active' }).map((x) => x.name)), ['Aurora Compute']);
   assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'all', type: 'funding' }).map((x) => x.name)), ['Northstar']);
   assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'all', query: 'pat h100' }).map((x) => x.name)), ['Aurora Compute']);
   assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'discussion', query: 'icml' }).map((x) => x.name)), ['Northstar']);
-  assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'dead', query: 'icml' })), []);
+  assert.deepStrictEqual(plain(M.filterPartnerships(list, { tab: 'inactive', query: 'icml' })), []);
 });
 
 test('newTagsInText returns only newly added Slack tags', () => {

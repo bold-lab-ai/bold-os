@@ -480,9 +480,9 @@ module.exports = function(deps){
     },
     {
       name: 'list_partnerships',
-      description: 'The lab’s partnerships (Partnerships page): active, in discussion, and dead partnerships, with what each contributes and who leads it.',
+      description: 'The lab’s partnerships (Partnerships page): active, in discussion, and inactive partnerships, with what each contributes and who leads it.',
       inputSchema: { type: 'object', properties: {
-        status: { type: 'string', enum: ['active', 'discussion', 'dead'], description: 'Filter by traffic-light status.' },
+        status: { type: 'string', enum: ['active', 'discussion', 'inactive'], description: 'Filter by traffic-light status.' },
         query: { type: 'string', description: 'Words in the partner name, contribution, lead, or notes.' },
       } },
       run: listPartnerships,
@@ -538,8 +538,8 @@ module.exports = function(deps){
   }
 
   async function listPartnerships(who, a){
-    const ORDER = { active: 0, discussion: 1, dead: 2 };
-    const LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+    const ORDER = { active: 0, discussion: 1, inactive: 2 };
+    const LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
     const snap = await db.collection('partnerships').get();
     const ws = words(a.query);
     const statusFilter = a.status && ORDER[a.status] !== undefined ? a.status : '';
@@ -626,7 +626,7 @@ module.exports = function(deps){
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
     if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(db.collection('partnerships').get().then((s) => {
-      const LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+      const LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
       s.docs.forEach((d) => {
         const x = d.data();
         item('partnerships', x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),

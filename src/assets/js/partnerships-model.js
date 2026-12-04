@@ -5,11 +5,11 @@
 (function(root){
   'use strict';
 
-  var STATUSES = ['active', 'discussion', 'dead'];
+  var STATUSES = ['active', 'discussion', 'inactive'];
   var STATUS_META = {
     active:     { key: 'active',     label: 'Active',        light: 'green', rank: 0 },
     discussion: { key: 'discussion', label: 'In discussion', light: 'amber', rank: 1 },
-    dead:       { key: 'dead',       label: 'Dead',          light: 'red',   rank: 2 },
+    inactive:   { key: 'inactive',   label: 'Inactive',      light: 'red',   rank: 2 },
   };
 
   var CONTRIBUTION_TYPES = [
@@ -63,7 +63,7 @@
 
     if (!name) return { ok: false, error: 'Give the partner a name.' };
     if (name.length > 120) return { ok: false, error: 'Partner name must be 120 characters or fewer.' };
-    if (!STATUS_META[status]) return { ok: false, error: 'Choose a status: Active, In discussion, or Dead.' };
+    if (!STATUS_META[status]) return { ok: false, error: 'Choose a status: Active, In discussion, or Inactive.' };
     if (!contribution) return { ok: false, error: 'Describe what they are contributing.' };
     if (contribution.length > 500) return { ok: false, error: 'Contribution summary must be 500 characters or fewer.' };
     if (owner.length > 120) return { ok: false, error: 'BOLD lead must be 120 characters or fewer.' };
@@ -98,7 +98,7 @@
   }
 
   function summarizePartnerships(list){
-    var out = { total: 0, active: 0, discussion: 0, dead: 0, byType: {} };
+    var out = { total: 0, active: 0, discussion: 0, inactive: 0, byType: {} };
     (list || []).forEach(function(p){
       if (!p) return;
       out.total++;

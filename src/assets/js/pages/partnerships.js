@@ -1,5 +1,5 @@
 // Partnerships page (partnerships.html): lists the lab's partnerships, what each
-// contributes, and a traffic-light status (active / in discussion / dead).
+// contributes, and a traffic-light status (active / in discussion / inactive).
 // Everyone signed in views it; BOLD-exec (PIs and admins) add, edit, change status,
 // and remove entries (Who can do what: area 'partnerships').
 (function(){
@@ -141,7 +141,7 @@
   function updateSummary(sum){
     el('sumActive').textContent = String(sum.active);
     el('sumDiscussion').textContent = String(sum.discussion);
-    el('sumDead').textContent = String(sum.dead);
+    el('sumInactive').textContent = String(sum.inactive);
     summaryBtns.forEach(function(b){
       b.classList.toggle('is-selected', b.getAttribute('data-pick') === activeTab);
     });
@@ -168,7 +168,7 @@
     el('cntAll').textContent = filteredSum.total || (q || typeFilter ? '0' : '');
     el('cntActive').textContent = filteredSum.active || (q || typeFilter ? '0' : '');
     el('cntDiscussion').textContent = filteredSum.discussion || (q || typeFilter ? '0' : '');
-    el('cntDead').textContent = filteredSum.dead || (q || typeFilter ? '0' : '');
+    el('cntInactive').textContent = filteredSum.inactive || (q || typeFilter ? '0' : '');
     clearBtn.hidden = !(q || typeFilter);
 
     var shown = M.filterPartnerships(rows, { tab: activeTab, type: typeFilter, query: q });

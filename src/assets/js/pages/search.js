@@ -123,7 +123,7 @@
       });
     },
     partnerships: function(){
-      var LABELS = { active: 'Active', discussion: 'In discussion', dead: 'Dead' };
+      var LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
       return db.collection('partnerships').get().then(function(s){
         return s.docs.map(function(d){
           var x = d.data();

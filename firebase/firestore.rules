@@ -1096,7 +1096,7 @@ service cloud.firestore {
     match /partnerships/{id} {
       function validPartnership(d) {
         return d.name is string && d.name.size() > 0 && d.name.size() <= 120
-          && d.status in ['active', 'discussion', 'dead']
+          && d.status in ['active', 'discussion', 'inactive']
           && d.contribution is string && d.contribution.size() > 0 && d.contribution.size() <= 500
           && d.get('contributionType', '') is string
           && d.get('contributionType', '') in ['', 'compute', 'funding', 'data', 'research', 'infrastructure', 'other']

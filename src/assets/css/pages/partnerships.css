@@ -23,11 +23,11 @@ main button{font-family:inherit;}
 .tl-card:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
 .tl-card.is-active{border-left-color:var(--success-text);}
 .tl-card.is-discussion{border-left-color:var(--warn-text);}
-.tl-card.is-dead{border-left-color:var(--danger-text);}
+.tl-card.is-inactive{border-left-color:var(--danger-text);}
 .tl-card.is-selected{border-color:var(--accent); background:var(--wash);}
 .tl-card.is-active.is-selected{border-left-color:var(--success-text);}
 .tl-card.is-discussion.is-selected{border-left-color:var(--warn-text);}
-.tl-card.is-dead.is-selected{border-left-color:var(--danger-text);}
+.tl-card.is-inactive.is-selected{border-left-color:var(--danger-text);}
 .tl-card-head{
   display:inline-flex; align-items:center; gap:7px;
   font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted);
@@ -41,7 +41,7 @@ main button{font-family:inherit;}
 }
 .tl-dot.is-active{background:var(--success-text);}
 .tl-dot.is-discussion{background:var(--warn-text);}
-.tl-dot.is-dead{background:var(--danger-text);}
+.tl-dot.is-inactive{background:var(--danger-text);}
 
 .tl-badge{
   display:inline-flex; align-items:center; gap:6px;
@@ -50,7 +50,7 @@ main button{font-family:inherit;}
 }
 .tl-badge.is-active{color:var(--success-text); background:var(--success-bg); border-color:var(--success-line);}
 .tl-badge.is-discussion{color:var(--warn-text); background:var(--warn-bg); border-color:var(--warn-line);}
-.tl-badge.is-dead{color:var(--danger-text); background:var(--danger-bg); border-color:var(--danger-line);}
+.tl-badge.is-inactive{color:var(--danger-text); background:var(--danger-bg); border-color:var(--danger-line);}
 
 .pt-type-badge{
   font-family:var(--sans); font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em;
@@ -102,7 +102,7 @@ main .btn-text.is-danger{color:var(--danger-text);}
 .pt-list li{
   display:block; padding:18px 0; border-bottom:1px solid var(--rule);
 }
-.pt-list li.is-dead .pt-name{color:var(--muted);}
+.pt-list li.is-inactive .pt-name{color:var(--muted);}
 .pt-list li.pt-editing{padding:14px 0;}
 .pt-row-head{
   display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;

@@ -56,7 +56,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   // Demo partnerships (partnerships.html): one per traffic-light status.
   [['demo-compute', 'Aurora Compute', 'active', 'compute', '120,000 H100 GPU hours for 2026–2027 research runs', 'Pat PI', 'Alex Partner', '2026-06', 'https://example.com/aurora', 'Quarterly allocation reviews with the research engineering team.'],
    ['demo-fellowship', 'Northstar Foundation', 'discussion', 'funding', 'Two PhD fellowships and travel grants for ICML/NeurIPS', 'Pat PI', 'Dr. Morgan Lee', '2026-11', '', 'Draft MOU under review.'],
-   ['demo-dataset', 'Meridian Robotics', 'dead', 'data', 'Shared embodied manipulation benchmark dataset', 'Pat PI', 'Sam Ops', '2025-04', '', 'Paused after team reorganisation at Meridian.']]
+   ['demo-dataset', 'Meridian Robotics', 'inactive', 'data', 'Shared embodied manipulation benchmark dataset', 'Pat PI', 'Sam Ops', '2025-04', '', 'Paused after team reorganisation at Meridian.']]
     .forEach(([id, name, status, contributionType, contribution, owner, contact, since, url, notes]) => set('partnerships/' + id, {
       name, status, contributionType, contribution, owner, contact, since, url, notes,
       createdAt: Date.now(), updatedAt: Date.now(), updatedBy: 'pi@example.com',
