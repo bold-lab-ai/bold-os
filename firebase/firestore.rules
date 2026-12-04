@@ -541,6 +541,13 @@ service cloud.firestore {
       );
     }
 
+    // Each person's role on a project and % FTE (functions/project-roles.js): seen by
+    // whoever sees the project, written only by the projectRoles callable.
+    match /projectRoles/{pid} {
+      allow read: if seesProject(pid);
+      allow write: if false;
+    }
+
     // Each project's meeting, slides, notes and members (projectWorkspaces/{card id}),
     // written only by the functions (projectWorkspace, onProjectWritten,
     // onVenueCardWritten); the lab reads them for the project and meetings pages.
