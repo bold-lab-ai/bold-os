@@ -9963,6 +9963,11 @@ exports.panProjects = onCall({ secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }
   if (r.data?.operation === 'create') throw new HttpsError('invalid-argument','Propose a pan-project through the normal project registration form or projects register tool.');
   return panProjects.call(r);
 });
+
+// Project roles: your own role and % FTE on a project, approved by its leader (functions/project-roles.js).
+const projectRoles = require('./project-roles')({ db, HttpsError, signedIn: signedInEmail,
+  access: (e,p,w) => access.requireAccess(e,p,w), isFullWrite, readCard: readProjectCard, projectMembers });
+exports.projectRoles = onCall({}, r => projectRoles.call(r));
 // Watch source cards as well: workspace resource synchronization may still be in
 // flight when two author changes arrive close together. Read the current card.
 exports.onPanLinkedProject = onDocumentWritten({ document: 'projects/{pid}', secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async event => {

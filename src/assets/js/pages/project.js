@@ -35,6 +35,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // project id is the card's projectId (a card submitted to another venue from here),
   // or the card's own id.
   var ws = null, wsLoaded = false, wsUnsub = null, wsBusy = false, wsMsg = '', wsKey = '';
+  // My role on the project (Leader, Supervisor, Contributor) and % FTE, and the requests
+  // waiting for the leader: projectRoles/{project id}, kept by functions/project-roles.js.
+  var roles = null, rolesUnsub = null, rolesBusy = false;
+  var ROLE_NAMES = { lead: 'Leader', supervisor: 'Supervisor', contributor: 'Contributor' };
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws
   // Its presentations, projectWorkspaces/{id}/presentations, newest first.
   var talks = [], talksUnsub = null, groupTalks = [], groupUnsub = null;
@@ -714,10 +718,75 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
   function membersHtml(){
     var list = memberEmails();
-    var names = list.map(function(e){ var p = personByEmail(e); return esc(p && p.name || e); }).join(', ');
-    return (names || missing()) + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
+    var names = list.map(personWithRole).join(', ');
+    return (names || missing()) + myRoleEditor() + requestsForLeader() + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
       (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : '');
   }
+  // --- Roles: click your own name to set your role and % FTE; the leader approves. ---
+  function leaders(){
+    var r = (roles && roles.roles) || {};
+    var leads = Object.keys(r).filter(function(e){ return r[e] && r[e].role === 'lead'; });
+    return leads.length ? leads : [String(card.submittedBy && card.submittedBy.email || '').toLowerCase()];
+  }
+  function isLeader(){ return fullWrite || leaders().some(isMe); }
+  function roleText(x){ return esc(ROLE_NAMES[x.role] || x.role) + (x.fte != null ? ' · ' + x.fte + '% FTE' : ''); }
+  // A name in the People list, with its role; your own name is a button that opens your role.
+  function personWithRole(e){
+    var key = String(e).toLowerCase(), p = personByEmail(e), name = esc(p && p.name || e);
+    var mine = (roles && roles.roles || {})[key], asked = (roles && roles.requests || {})[key];
+    var label = mine ? ' <span class="detail-muted">(' + roleText(mine) + ')</span>' : '';
+    if (!isMe(e)) return name + label;
+    return '<button class="btn-text" type="button" data-myrole title="Set your role">' + name + '</button>' + label +
+      (asked ? ' <span class="detail-muted">(asked: ' + roleText(asked) + ', waiting for the leader)</span>' : '');
+  }
+  function myRoleEditor(){
+    if (editing !== 'myrole' || !me) return '';
+    var key = me.email.toLowerCase(), x = (roles && ((roles.requests || {})[key] || (roles.roles || {})[key])) || {};
+    return '<div class="my-role"><div class="detail-hint">Which role do you want on this project?' +
+        (isLeader() ? '' : ' The project’s leader will approve it.') + '</div>' +
+      '<select id="myRole" aria-label="Role"><option value="">Choose…</option>' + Object.keys(ROLE_NAMES).map(function(k){
+        return '<option value="' + k + '"' + (k === x.role ? ' selected' : '') + '>' + ROLE_NAMES[k] + '</option>'; }).join('') + '</select> ' +
+      '<input id="myFte" type="number" min="0" max="100" step="5" placeholder="% FTE" aria-label="% FTE" value="' + (x.fte != null ? x.fte : '') + '"> % FTE' +
+      saveCancelHtml('myRoleSave') + '</div>';
+  }
+  // The leader sees who asked for a role, with Accept and Decline.
+  function requestsForLeader(){
+    var req = (roles && roles.requests) || {};
+    if (!isLeader() || !Object.keys(req).length) return '';
+    return Object.keys(req).map(function(e){
+      var p = personByEmail(e), off = rolesBusy ? ' disabled' : '';
+      return '<div class="detail-hint">' + esc(p && p.name || e) + ' asks to be ' + roleText(req[e]) +
+        ' <button class="btn-text" type="button" data-role-decide="' + esc(e) + '" data-accept' + off + '>Accept</button>' +
+        ' <button class="btn-text" type="button" data-role-decide="' + esc(e) + '"' + off + '>Decline</button></div>';
+    }).join('');
+  }
+  function callRoles(args){
+    return firebase.app().functions('europe-west2').httpsCallable('projectRoles')(Object.assign({ id: projectId, board: boardId || null }, args));
+  }
+  function saveMyRole(){
+    var fail = failer(), role = el('myRole').value, v = el('myFte').value.trim();
+    if (!role) return fail('Choose a role.');
+    var fte = v === '' ? null : Number(v);
+    if (fte != null && !(Number.isInteger(fte) && fte >= 0 && fte <= 100)) return fail('FTE is a whole percentage from 0 to 100.');
+    el('myRoleSave').disabled = true;
+    callRoles({ action: 'set', role: role, fte: fte }).then(function(r){
+      wsMsg = r.data && r.data.applied ? '' : 'Sent to the project’s leader to approve.';
+      editing = false; render();
+    }).catch(function(err){
+      console.error('[BOLD Lab] setting the role failed', err);
+      el('myRoleSave').disabled = false;
+      fail((err && err.message) || 'Could not save — try again.');
+    });
+  }
+  function decideRole(email, accept){
+    if (rolesBusy) return;
+    rolesBusy = true; render();
+    callRoles({ action: 'decide', email: email, accept: accept }).catch(function(err){
+      console.error('[BOLD Lab] deciding the role failed', err);
+      window.alert((err && err.message) || 'That didn’t work — try again.');
+    }).then(function(){ rolesBusy = false; if (!editing) render(); });
+  }
+
   function joinButton(){
     var mine = memberEmails().some(isMe), joined = ws && (ws.joined || []).some(isMe);
     var off = wsBusy || !wsLoaded ? ' disabled' : '';
@@ -781,6 +850,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         wsMsg = d.slack.error ? esc(d.slack.error)
           : 'You\u2019re invited to the meeting' + (d.slack.url ? ' and in <a href="' + esc(d.slack.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>' : '') + '.';
       } else if (action === 'join') wsMsg = 'You\u2019re invited to the meeting.';
+      if (action === 'join') { editing = 'myrole'; return render(); }   // ask which role they want
       if (!editing) render();
     }).catch(function(err){
       console.error('[BOLD Lab] projectWorkspace ' + action + ' failed', err);
@@ -1131,6 +1201,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!db || !key || !me || key === wsKey) return;
     if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); }
     wsKey = key;
+    if (rolesUnsub) rolesUnsub();
+    rolesUnsub = db.collection('projectRoles').doc(key).onSnapshot(function(snap){
+      roles = snap.exists ? snap.data() : null;
+      if (card && !editing) render();
+    }, function(err){ console.error('[BOLD Lab] loading the roles failed', err); });
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot(function(snap){
       ws = snap.exists ? snap.data() : null;
       wsLoaded = true;
@@ -1198,8 +1273,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         });
       });
     });
+    var myRoleBtn = document.querySelector('[data-myrole]');
+    if (myRoleBtn) myRoleBtn.addEventListener('click', function(){ wsMsg = ''; editing = 'myrole'; render(); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-role-decide]'), function(btn){
+      btn.addEventListener('click', function(){ decideRole(btn.getAttribute('data-role-decide'), btn.hasAttribute('data-accept')); });
+    });
     if (!editing) return;
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
+    if (editing === 'myrole') el('myRoleSave').addEventListener('click', saveMyRole);
     if (editing === 'authors') {
       renderAuthorRows('authorsWrap', authorRows, null, false);
       el('authorsAdd').addEventListener('click', function(){
