@@ -127,7 +127,8 @@ function primary(links){
 // Pure: what makes a release itself; registering it again must match exactly.
 const releaseFingerprint = (data) => sha(canonical({ evaluator: data.evaluator, validation: data.validation, research: data.research, reported_approval: data.reported_approval, stage: data.stage }));
 
-module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested }){
+module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested, validatePanLinks }){
+
   const error = (code, message) => new HttpsError(code, message);
   const family = require('./problem-family')(db,error);
   // What a page or agent sees of a document: no emails.
@@ -239,7 +240,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       return require('./autoastra-baseline').changeBaseline({db, error, publicRow, full, canEdit, email, onRequested:onBaselineRequested}, d);
     }
     if (action === 'create_project_proposal') {
-      return require('./project-verification-plan').createProposal({db,error,fingerprint:value=>sha(canonical(value))},d,email,request.auth?.token?.name);
+      return require('./project-verification-plan').createProposal({db,error,fingerprint:value=>sha(canonical(value)),validatePanLinks},d,email,request.auth?.token?.name);
     }
     if (action === 'family') return family.list(full);
     if (action === 'set_family') return family.setFamily(d,email,canEdit);

@@ -603,23 +603,21 @@ test('changing the purpose keeps existing releases and receipts and cancels pend
   assert.ok(h.data.get(path).verifierNoticeDue>0);
 });
 
-test('a project on an open question needs no verifier, and a method problem refuses that plan', async () => {
-  const h = harness(); proposalFixtures(h);
-  const problem = h.data.get('problemBank/'+researchQuestion);
+test('open-question verification is explicit; other approaches remain available for open questions', async () => {
+  const h=harness(),ids=proposalFixtures(h),problem=h.data.get('problemBank/'+researchQuestion);
   await assert.rejects(h.call({...proposalRequest({mode:'open_question'}),project_id:'card-oq-method'}),{code:'failed-precondition'});
   await assert.rejects(h.call({...proposalRequest({mode:'open_question',reason:'x'}),project_id:'card-oq-bad'}),{code:'invalid-argument'});
   Object.assign(problem,{category:'open_question',inspiration:'An observation.'});
-  for (const stale of [{mode:'benchmark'},{mode:'deferred',reason:'pending',expectedOnboarding:'next week'}])
-    await assert.rejects(h.call({...proposalRequest(stale),project_id:'card-oq-stale'}),{code:'failed-precondition'});
-  const inherited = {...proposalRequest(undefined),project_id:'card-oq-child'};
-  await h.call(inherited);
-  assert.deepEqual(h.data.get('projects/'+inherited.project_id).verificationPlan,{mode:'open_question'});
-  const explicit = {...proposalRequest({mode:'open_question'}),project_id:'card-oq-explicit'};
-  await h.call(explicit);
-  assert.deepEqual(h.data.get('projects/'+explicit.project_id).verificationPlan,{mode:'open_question'});
+  await assert.rejects(h.call({...proposalRequest(undefined),project_id:'card-oq-missing'}),{code:'invalid-argument'});
+  let i=0;
+  for(const plan of [{mode:'open_question'},{mode:'benchmark'},{mode:'deferred',reason:'Designing evaluation',expectedOnboarding:'Next month'},{mode:'linked',releaseIds:ids}]){
+    const request={...proposalRequest(plan),project_id:'card-oq-choice-'+i++};
+    await h.call(request);
+    assert.equal(h.data.get('projects/'+request.project_id).verificationPlan.mode,plan.mode);
+  }
 });
 
-test('a project can explicitly build a benchmark or inherit that purpose from its problem', async () => {
+test('project verification is explicit and independent of a benchmark-building problem', async () => {
   const h = harness(), ids = proposalFixtures(h), problem = h.data.get('problemBank/'+researchQuestion);
   const req = proposalRequest({mode:'benchmark'});
   for (const invalid of [{mode:'benchmark',releaseIds:ids},{mode:'benchmark',reason:'pending'}])
@@ -630,14 +628,16 @@ test('a project can explicitly build a benchmark or inherit that purpose from it
   // Removing an explicit project-level decision changes the request. An old receipt cannot confirm that change.
   await assert.rejects(h.call(proposalRequest(undefined)),{code:'already-exists'});
   problem.builds_benchmark = true;
-  for (const stale of [{mode:'linked',releaseIds:ids},{mode:'deferred',reason:'pending',expectedOnboarding:'next week'}])
-    await assert.rejects(h.call({...proposalRequest(stale),project_id:'card-benchmark-child'}),{code:'failed-precondition'});
-  const inherited = {...proposalRequest(undefined),project_id:'card-benchmark-child'};
-  const saved = await h.call(inherited);
-  assert.deepEqual(h.data.get('projects/'+inherited.project_id).verificationPlan,{mode:'benchmark'});
-  assert.deepEqual(await h.call(inherited),saved);
+  let i=0;
+  for (const plan of [{mode:'linked',releaseIds:ids},{mode:'deferred',reason:'pending',expectedOnboarding:'next week'},{mode:'benchmark'}]) {
+    const request={...proposalRequest(plan),project_id:'card-benchmark-child-'+i++};
+    const saved=await h.call(request);
+    assert.equal(h.data.get('projects/'+request.project_id).verificationPlan.mode,plan.mode);
+    assert.deepEqual(await h.call(request),saved);
+  }
+  await assert.rejects(h.call({...proposalRequest(undefined),project_id:'card-missing-plan'}),{code:'invalid-argument'});
   problem.archived = true;
-  await assert.rejects(h.call({...inherited,project_id:'card-closed'}),{code:'failed-precondition'});
+  await assert.rejects(h.call({...proposalRequest({mode:'benchmark'}),project_id:'card-closed'}),{code:'failed-precondition'});
 });
 
 test('a disabled handoff never issues a credential or accepts a service release', {skip:process.env.BOLD_LINKED_VERIFIER_HANDOFF_ENABLED === 'true'}, async () => {

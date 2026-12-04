@@ -34,7 +34,7 @@ function verificationPlan(plan, error) {
   return {mode:'linked', releaseIds:ids};
 }
 
-async function createProposal({db,error,fingerprint}, input, email, name) {
+async function createProposal({db,error,fingerprint,validatePanLinks}, input, email, name) {
   const card = input.card, id = input.project_id;
   if (typeof id !== 'string' || !/^card-[a-z0-9-]{1,80}$/.test(id) || !card || typeof card !== 'object' || Array.isArray(card))
     throw error('invalid-argument','Supply the project proposal and its ID.');
@@ -65,8 +65,16 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
   const requested = card.verificationPlan === undefined ? null : verificationPlan(card.verificationPlan, error);
   const fields = {title:card.title.trim(), abstractText:card.abstractText.trim(), keywords:card.keywords || [], slackChannel:card.slackChannel || '', computeEstimate:card.computeEstimate || ''};
   const setup = Object.fromEntries(SETUP.filter(k => card[k] !== undefined).map(k => [k,card[k]]));
+  if (card.projectKind !== undefined && !['normal','pan'].includes(card.projectKind)) throw error('invalid-argument','Choose a normal project or pan-project.');
+  const pan = card.projectKind === 'pan';
+  if (!pan && card.linkedProjectIds !== undefined) throw error('invalid-argument','Only pan-projects can link projects.');
+  if (pan && (!stone || !validatePanLinks)) throw error('invalid-argument','A pan-project uses the normal project proposal workflow.');
+  const panLinks = pan ? await validatePanLinks(email,id,card.linkedProjectIds || []) : [];
+  if (panLinks.length && !setup.setUpChannel) throw error('invalid-argument','Linked projects need a shared channel.');
+  if (pan && setup.setUpChannel && !/^#?pan-[a-z0-9_-]{1,76}$/.test(setup.setUpChannel)) throw error('invalid-argument','Pan-project channels start with pan-.');
+
   const budget = proposal.more === false ? {more:false} : {more:true,gpuHours:proposal.gpuHours};
-  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links]);
+  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links,...(pan ? [{projectKind:'pan',linkedProjectIds:panLinks}] : [])]);
   const project = db.collection('projects').doc(id), receipt = db.collection('projectProposalReceipts').doc(id);
   const bank = db.collection('problemBank'), releases = db.collection('benchmarks');
   return db.runTransaction(async tx => {
@@ -95,23 +103,19 @@ async function createProposal({db,error,fingerprint}, input, email, name) {
     const problemIds = new Set([card.openProblemId,...selected.map(doc=>doc.data().problem_id)]);
     const problems = await Promise.all([...problemIds].map(key => tx.get(bank.doc(key))));
     if (problems.some(doc => !doc.exists || doc.data().archived)) throw error('failed-precondition','The selected problem or a benchmark source problem is no longer active. Refresh the choices.');
-    const category = categories.of(problems[0].data());
-    if (category === 'benchmark') {
-      if (requested && requested.mode !== 'benchmark') throw error('failed-precondition','This problem builds a benchmark. Refresh your verifier selection.');
-    } else if (category === 'open_question') {
-      if (requested && requested.mode !== 'open_question') throw error('failed-precondition','This problem is an open question and needs no verifier. Refresh your verifier selection.');
-    } else if (!requested || requested.mode === 'open_question') {
-      throw error(requested ? 'failed-precondition' : 'invalid-argument','Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
-    }
-    const plan = requested || {mode:category};
+    if (!requested) throw error('invalid-argument','Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
+    if (requested.mode === 'open_question' && categories.of(problems[0].data()) !== 'open_question')
+      throw error('failed-precondition','The open-question verification option requires an open-question problem. Choose another verification approach or change the selected problem.');
+    const plan = requested;
     const confirmed = plan.mode === 'linked' ? {...plan, releases:selected.map(doc => {
       const release = doc.data();
       return {id:doc.id,title:release.title,version:release.evaluator.version,problem_id:release.problem_id};
     })} : plan;
     const now = Date.now(), base = makeRegisteredCard({email,name:name || email},fields,now);
     delete base.id;
-    tx.set(project,{...base,...setup,...linkFields,openProblemId:card.openProblemId, verificationPlan:confirmed,
+    tx.set(project,{...base,...setup,...linkFields,...(pan ? {projectKind:'pan'} : {}),openProblemId:card.openProblemId, verificationPlan:confirmed,
       proposal:{status:'proposed',...budget,at:now,by:email}});
+    if (pan) tx.set(db.collection('panProjects').doc(id),{kind:'pan',links:panLinks,explicit:[email],sources:{},version:0,busyUntil:0});
     tx.set(receipt,{by:email,hash});
     return {project_id:id};
   });

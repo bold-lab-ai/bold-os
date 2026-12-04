@@ -6,9 +6,9 @@ description: "Propose a new project to BOLD: a PI or admin approves it."
 sdk: ["firestore", "functions"]
 headExtra: "<!-- KaTeX, for rendering LaTeX pasted into a card's Abstract field.\n     docs/AGENTS.md-approved CDN exception, 2026-09-18, per Eduardo. Bump the\n     pinned version deliberately, not silently. -->\n<link rel=\"stylesheet\" href=\"https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.7/katex.min.css\">\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.7/katex.min.js\"></script>"
 css: "projects-register"
-styles: ["keyword-browser"]
+styles: ["keyword-browser", "pan-projects"]
 nav: "projects.html"
-scripts: ["card-model.js", "project-fields.js", "project-verifiers.js", "research-map.js", "research-picker.js", "pages/projects-register.js"]
+scripts: ["card-model.js", "project-fields.js", "project-verifiers.js", "research-map.js", "research-picker.js", "pan-projects.js", "pages/projects-register.js"]
 permalink: "projects-register.html"
 ---
 <div class="hero">
@@ -22,6 +22,7 @@ permalink: "projects-register.html"
     <fieldset class="field pf-level">
       <legend>It&rsquo;s a</legend>
       <label class="check-row"><input type="radio" name="pfLevel" value="project" checked> Stepping stone <span class="field-hint">a project</span></label>
+      <label class="check-row"><input type="radio" name="pfLevel" value="pan"> Pan-project <span class="field-hint">a private shared space linking related projects</span></label>
       <label class="check-row"><input type="radio" name="pfLevel" value="moonshot"> Moonshot <span class="field-hint">an ambitious result its stepping stones lead to</span></label>
       <label class="check-row"><input type="radio" name="pfLevel" value="northstar"> Northstar <span class="field-hint">a long-term goal its moonshots serve</span></label>
     </fieldset>
@@ -37,20 +38,28 @@ permalink: "projects-register.html"
     </div>
     <fieldset class="field verifier-field pf-project" id="pfVerifierField" disabled>
       <legend>Verification</legend>
-      <div id="pfVerifierPicker">
+      <p class="field-hint">Select a verifier to assess the project. If you are not ready to select or create one, choose an alternative below.</p>
+      <label for="pfVerifierMode">Verifier</label>
+      <select id="pfVerifierMode" aria-describedby="pfVerifierModeHint">
+        <option value="linked">Select a verifier</option>
+        <option value="deferred">Define verifier later</option>
+        <option value="benchmark">This project is building a benchmark</option>
+        <option value="open_question" disabled title="Available for problems marked as open questions">Open question — no verifier required</option>
+      </select>
+      <p id="pfVerifierModeHint" class="field-hint" hidden></p>
+      <div id="pfVerifierError" class="field-error" role="alert" hidden></div>
+      <div id="pfVerifierPicker" class="verifier-mode-detail">
         <p class="field-hint">Choose one or more registered releases. You can reuse a verifier from another problem.</p>
         <div id="pfVerifierChoices" role="group" aria-label="Registered verifier releases" tabindex="-1"></div>
         <div class="field-hint"><span id="pfVerifierStatus" role="status"></span> <button type="button" class="btn-text" id="pfVerifierMore" hidden>Load more releases</button></div>
       </div>
-      <label class="verifier-check"><input id="pfDeferVerifier" type="checkbox"> Define verifier later</label>
-      <label class="verifier-check"><input id="pfBuildsBenchmark" type="checkbox" aria-describedby="pfBenchmarkHint"> This project is building a benchmark</label>
-      <p id="pfBenchmarkHint" class="field-hint" hidden></p>
-      <div id="pfVerifierDeferral" hidden>
+      <div id="pfVerifierDeferral" class="verifier-mode-detail" hidden>
         <label for="pfVerifierReason">Why can we not define a verifier right now?</label>
         <textarea id="pfVerifierReason" maxlength="2000"></textarea>
         <label for="pfVerifierExpected">Approximately when do you expect to onboard a verifier to BOLD OS?</label>
         <input id="pfVerifierExpected" type="text" maxlength="240" placeholder="For example, in six weeks">
       </div>
+      <p id="pfBenchmarkHint" class="field-hint verifier-mode-detail" hidden></p>
     </fieldset>
     <div id="abstractField"></div>
     <div class="field" id="pfPartField">
@@ -75,7 +84,8 @@ permalink: "projects-register.html"
       <label for="pfKeyword">Keywords</label>
       <div id="keywordEntry"></div>
     </div>
-    <div class="field">
+    <div id="panCreate" hidden></div>
+    <div class="field" id="pfChannelField">
       <label for="pfChannel">Slack channel (optional)</label>
       <div id="channelEntry"></div>
       <div class="field-hint">Leave it empty if the project&rsquo;s channel is in another Slack.</div>

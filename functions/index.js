@@ -3679,6 +3679,7 @@ function allProjectsFromCards(boards, cards, unassigned, completedIds, startedId
     return {
       title: d.title || 'Untitled',
       abstract: d.abstractText || '',
+      projectKind: d.projectKind || 'normal',
       openProblemId: d.openProblemId || '',
       slackChannel: d.slackChannel || '',
       keywords: Array.isArray(d.keywords) ? d.keywords : [],
@@ -3917,13 +3918,14 @@ const PROJECT_CHANNEL_PREFIX = 'proj-';
 // always starting with "proj-"; `prefixed` = the prefix had to be added) or
 // { error }. Hand-kept in sync with normalizeProjectChannel() in
 // src/assets/js/card-model.js, which the form uses for its live hint.
-function normalizeProjectChannel(input){
+function normalizeProjectChannel(input, kind){
   let name = String(input || '').trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
   if (!name) return { error: 'Enter a channel name.' };
   if (!/^[a-z0-9_-]+$/.test(name)) return { error: 'Use letters, numbers, hyphens and underscores only.' };
-  const prefixed = name.indexOf(PROJECT_CHANNEL_PREFIX) !== 0;
-  if (prefixed) name = PROJECT_CHANNEL_PREFIX + name;
-  if (name === PROJECT_CHANNEL_PREFIX) return { error: 'Add a name after proj-.' };
+  const prefix = kind === 'pan' ? 'pan-' : PROJECT_CHANNEL_PREFIX;
+  const prefixed = name.indexOf(prefix) !== 0;
+  if (prefixed) name = prefix + name;
+  if (name === prefix) return { error: 'Add a name after ' + prefix + '.' };
   if (name.length > 80) return { error: 'Slack channel names can be at most 80 characters.' };
   return { name, prefixed };
 }
@@ -3982,7 +3984,7 @@ async function slackAuthInfo(token){
     // the name it shows in Slack now (BOLD OS), its profile's.
     let me = null;
     if (auth.user_id) try {
-      me = await (await fetch('https://slack.com/api/users.info?' + new URLSearchParams({ user: auth.user_id }), { headers: { 'Authorization': 'Bearer ' + token } })).json();
+      me = await slackFetch(token, 'users.info', { user: auth.user_id });
     } catch (e){ me = null; }
     const p = (me && me.ok && me.user && me.user.profile) || {};
     slackAuthCache = { teamId: auth.team_id, bot: p.display_name || p.real_name || auth.user, url: auth.url || '' };
@@ -4032,6 +4034,13 @@ exports.projectChannel = onCall(
     const email = signedInEmail(request);
     await access.requireAccess(email, 'projects', 'list');   // Who can see what
     const data = request.data || {};
+    if (data.mode === 'check' && data.fresh === true) channelNamesCache = null;
+    if (/^#?pan-/.test(String(data.name || ''))) {
+      const name = String(data.name).replace(/^#/, '');
+      if (!/^pan-[a-z0-9_-]{1,76}$/.test(name) || data.mode && data.mode !== 'check') throw new HttpsError('invalid-argument', 'Use the pan-project controls to change this channel.');
+      const id = await slackChannelId(SLACK_BOT_TOKEN.value(), name);
+      return { name, exists: !!id, url: id ? await slackChannelUrl(SLACK_BOT_TOKEN.value(), id) : '' };
+    }
     const n = normalizeProjectChannel(data.name);
     if (n.error) throw new HttpsError('invalid-argument', n.error);
     const token = SLACK_BOT_TOKEN.value();
@@ -4106,12 +4115,13 @@ async function isRegisteredProjectChannel(name){
 
 // Invites `email` to the project channel `name` (normalized, without '#').
 // → { status: 'joined' | 'already', url }; throws an HttpsError a page can show.
-async function inviteToProjectChannel(token, email, name){
+async function inviteToProjectChannel(token, email, name, knownChannelId){
   // Everyone the roster has with this email: one Slack doesn't know (user_not_found: an
   // account from another workspace, before the sync drops it) gives way to the next.
   const ids = (await db.collection('people').where('email', '==', String(email || '').toLowerCase()).get()).docs.map((d) => d.data().slackId).filter(Boolean);
   if (!ids.length) throw new HttpsError('failed-precondition', 'Your Slack account isn’t linked to this site yet.');
-  const channelId = await slackChannelId(token, name);
+  let channelId = knownChannelId || await slackChannelId(token, name);
+  if (!channelId) { channelNamesCache = null; channelId = await slackChannelId(token, name); }
   if (!channelId){
     const auth = await slackAuthInfo(token);
     throw new HttpsError('failed-precondition', 'The bot can’t see #' + name + (auth && auth.bot ? ' — invite @' + auth.bot + ' to it first.' : '.'));
@@ -4858,7 +4868,8 @@ async function syncWorkspace(id, changes){
     const everyone = [];
     cards.forEach(function(c){ projectMembers(c.data, []).forEach(function(e){ if (everyone.indexOf(e) < 0) everyone.push(e); }); });
     patch.members = projectMembers({ authorEmails: everyone }, ws.joined);
-    patch.joined = ws.joined || [];
+    if (card.projectKind === 'pan') patch.members = Array.from(new Set(patch.members.concat(ws.panInherited || []))).sort();
+    // joined is owned by atomic join/leave operations; never overwrite it from this older snapshot.
     if (!ws.createdAt) patch.createdAt = Date.now();
     // Kept even if Google or GitHub fails below, so trying again picks them up.
     if (meeting !== undefined) patch.meeting = meeting;
@@ -5099,7 +5110,7 @@ function onProjectCard(document){
     if ((await wsRef.get()).exists) await syncWorkspace(pid);
     // Its channel changed (on its page, which says so first): everyone on the project is invited to the new one.
     const moved = projectChannelChange(before, after);
-    if (moved && !proposalPending(after)) await inviteProjectToChannel(pid, moved);
+    if (after.projectKind !== 'pan' && moved && !proposalPending(after)) await inviteProjectToChannel(pid, moved);
   });
 }
 // Pure: the channel a project's card moved to (its name, no #), or '' when it didn't change or was cleared.
@@ -5207,7 +5218,7 @@ async function approveProposal(id, card, by, why){
   const to = lowerEmail(card.submittedBy), title = card.title || 'Your project';
   // Its channel, now (the proposer's name for it), with them in it.
   let channel = '';
-  const want = normalizeProjectChannel(card.setUpChannel || '');
+  const want = normalizeProjectChannel(card.setUpChannel || '', card.projectKind);
   if (card.setUpChannel && !want.error){
     const token = SLACK_BOT_TOKEN.value();
     const r = (await slackChannelId(token, want.name)) ? { exists: true } : await makeProjectChannel(token, want.name, to).catch((err) => { logger.warn('Making a proposed project\u2019s channel failed', { error: String(err.message) }); return null; });
@@ -5216,6 +5227,7 @@ async function approveProposal(id, card, by, why){
   const now = Object.assign({}, card, { proposal: decided }, channel ? { slackChannel: channel } : {});
   if (channel) await ref.update({ slackChannel: channel });
   await setUpProject(projectIdOf(card, id), now);
+  if (card.projectKind === 'pan' && channel) await panProjects.sync(id);
   if (card.announce !== false) await announceProject(now, id).catch((err) => logger.warn('Announcing a new project failed', { error: String(err.message) }));
   await deliver([to], { text: (by ? by.name + ' approved your project \u201c' + title + '\u201d (' + proposalHours(prop) + ')' : 'Your project \u201c' + title + '\u201d is approved' + (why ? ' (' + why + ')' : ''))
       + ': it\u2019s being set up.' + (note ? ' \u201c' + note + '\u201d' : ''),
@@ -7803,10 +7815,15 @@ function inviteUrl(inv, id){ return projectPageUrl(inv.cardId, inv.board) + '&in
 // Joins email to the project pid (its workspace's `joined`) and, if it has a channel and they're
 // on Slack, invites them to it. → { slack } (or {}).
 async function joinProjectAs(email, pid, card, slackToo){
+  if (card && proposalPending(card)) throw new HttpsError('failed-precondition','Wait until the project proposal is approved before joining.');
   await db.collection('projectWorkspaces').doc(pid).set({ joined: FieldValue.arrayUnion(email) }, { merge: true });
   await syncWorkspace(pid);
   if (!slackToo || !card || !card.slackChannel) return {};
-  try { return { slack: await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, normalizeProjectChannel(card.slackChannel).name) }; }
+  try {
+    const ws = (await db.collection('projectWorkspaces').doc(pid).get()).data() || {};
+    const knownId = ws.slackChannel === card.slackChannel ? ws.slackChannelId : '';
+    return { slack: await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, (card.projectKind === 'pan' ? String(card.slackChannel).replace(/^#/, '') : normalizeProjectChannel(card.slackChannel).name), knownId) };
+  }
   catch (err){ return { slack: { error: err.message || 'Couldn’t add them to the Slack channel.' } }; }
 }
 async function sendLabEmail(to, subject, body){
@@ -7865,7 +7882,7 @@ exports.projectInvite = onCall(
       if (!snap.exists) throw new HttpsError('not-found', 'That project isn’t there any more.');
       const card = snap.data(), pid = projectIdOf(card, id);
       if (!(await canEditCard(email, card))) throw new HttpsError('permission-denied', 'Only the project’s submitter, authors, PIs and admins invite people to it.');
-      if (d.action === 'invite' && research.levelOf(card) !== 'project') throw new HttpsError('failed-precondition', 'Only a stepping stone has people invited to it: invite them to one of its stepping stones.');
+      if (d.action === 'invite' && card.projectKind !== 'pan' && research.levelOf(card) !== 'project') throw new HttpsError('failed-precondition', 'Only a stepping stone has people invited to it: invite them to one of its stepping stones.');
       if (d.action === 'list') {
         const all = await col.where('pid', '==', pid).get();
         return { invites: all.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.at - a.at).slice(0, 50) };
@@ -7873,7 +7890,7 @@ exports.projectInvite = onCall(
       const to = String(d.email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new HttpsError('invalid-argument', 'Give their email address.');
       const ws = (await db.collection('projectWorkspaces').doc(pid).get()).data() || {};
-      if ((ws.members || []).map(lowerEmail).indexOf(to) >= 0) throw new HttpsError('already-exists', 'They’re already on the project.');
+      if ((ws.members || []).map(lowerEmail).indexOf(to) >= 0 && (card.projectKind !== 'pan' || projectMembers(card, ws.joined).indexOf(to) >= 0)) throw new HttpsError('already-exists', 'They’re already on the project.');
       const dups = (await col.where('pid', '==', pid).where('email', '==', to).get()).docs;
       if (dups.some((x) => x.data().status === 'open')) throw new HttpsError('already-exists', 'They already have an invitation to it.');
       const member = (await db.collection('members').doc(to).get()).exists;
@@ -9910,7 +9927,8 @@ async function tellBaselineRequested({ problem_id, benchmark_id, email }) {
     href: SITE_URL + 'problem.html?problem=' + encodeURIComponent(problem_id) + '#tab=releases&release=' + encodeURIComponent(benchmark_id),
     feature: 'baseline-requests', source: 'bold', about: 'problem:' + problem_id });
 }
-const problemBank = require('./benchmark-registry')({ db, onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
+const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
+
   const fields = ['title','openProblemId','projectId','registrationKind','createdAt','updatedAt','status','outcome','proposal.status'];
   const [boardsSnap,cardsSnap,unassignedSnap] = await Promise.all([
     db.collection('boards').select('label','status','archived').get(),
@@ -9928,6 +9946,42 @@ const problemBank = require('./benchmark-registry')({ db, onCall, callerEmail, i
 } });
 exports.benchmarkRegistry = problemBank.benchmarkRegistry;
 
+// Pan collaboration spaces: all writes through the same authenticated callable.
+const panProjects = require('./pan-projects')({ db, error: (code, text) => new HttpsError(code, text),
+  signedIn: signedInEmail, access: (e,p,w) => access.requireAccess(e,p,w), requireSees: requireSeesProject,
+  canEdit: canEditCard, canCreate: async e => accessLib.rank(await access.groupFor(e)) >= accessLib.rank('internal'),
+  canSeePeople: e => access.can(e,'people','view'), projectMembers,
+  slack: (method,args) => slackFetch(SLACK_BOT_TOKEN.value(), method,args), resolve: async name => {
+    const token=SLACK_BOT_TOKEN.value();let id=await slackChannelId(token,name);
+    if(!id){channelNamesCache=null;id=await slackChannelId(token,name);}return id;
+  },
+  invalidate: () => { channelNamesCache = null; }, arrayUnion: (...values) => FieldValue.arrayUnion(...values), slackId: slackIdForEmail,
+  exempt: async () => (await rolesEmails('pis')).concat(await rolesEmails('admins')),
+  name: async e => { const p=await db.collection('members').doc(e).get();return p.data()?.name || 'Project lead'; }
+});
+exports.panProjects = onCall({ secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }, r => {
+  if (r.data?.operation === 'create') throw new HttpsError('invalid-argument','Propose a pan-project through the normal project registration form or projects register tool.');
+  return panProjects.call(r);
+});
+// Watch source cards as well: workspace resource synchronization may still be in
+// flight when two author changes arrive close together. Read the current card.
+exports.onPanLinkedProject = onDocumentWritten({ document: 'projects/{pid}', secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async event => {
+  const before=event.data.before.data() || {}, after=event.data.after.data() || {};
+  const key=c=>JSON.stringify([c.authorEmails || [],c.submittedBy?.email || '']);
+  if(key(before)===key(after))return;
+  for(const x of (await db.collection('panProjects').where('links','array-contains',event.params.pid).get()).docs)await panProjects.sync(x.id);
+});
+exports.onPanSyncRequested = onDocumentWritten({ document: 'panProjects/{pid}', secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async event => {
+  const s=event.data.after.data();
+  if(s && s.resync && !(s.busyUntil>Date.now())) await panProjects.sync(event.params.pid);
+});
+exports.onPanLinkedMembership = onDocumentWritten({ document: 'projectWorkspaces/{pid}', secrets: [SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async event => {
+  const before=event.data.before.data() || {}, after=event.data.after.data() || {};
+  if (JSON.stringify(before.members || [])===JSON.stringify(after.members || []) && JSON.stringify(before.joined || [])===JSON.stringify(after.joined || [])) return;
+  await panProjects.sync(event.params.pid);
+  for (const x of (await db.collection('panProjects').where('links','array-contains',event.params.pid).get()).docs) await panProjects.sync(x.id);
+});
+
 // BOLD.OS for agents: personal tokens (apiTokens) and the read-only API and MCP
 // endpoint (boldApi), in functions/api.js.
 const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedService, access, db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite, allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL,
@@ -9936,7 +9990,7 @@ const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedServic
   tellStaff,
   tellPerson: (email, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
-  callables: () => ({ meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
+  callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation }) });
 exports.apiTokens = agentApi.apiTokens;
