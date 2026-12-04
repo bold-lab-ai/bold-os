@@ -131,7 +131,7 @@
       '<p class="event-form-hint">Text files only (Markdown, HTML, code, …), under about 900 KB in all. Adding a SKILL.md fills in the description and instructions above.</p>' +
       (isNew ? '<label>What changed (optional)<input type="text" class="sk-note" maxlength="300" placeholder="Added the skill"></label>'
         : '<label>What you changed and why, for whoever reviews it<input type="text" class="sk-note" maxlength="300" placeholder="e.g. Clearer figure rules"></label>' +
-          '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for ' + (fullWrite ? 'another' : 'a') + ' PI or admin to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>') +
+          '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>') +
       '<p class="ev-error" hidden></p>' +
       '<div class="event-form-actions"><button type="button" class="ev-save">' + (isNew ? 'Add skill' : BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose change') + '</button>' +
         (isNew || BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage sk-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';

@@ -3,6 +3,11 @@
 .hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
 .hero-note{margin:20px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
 .hero-actions{display:flex; flex-wrap:wrap; gap:24px; margin-top:10px; font-family:var(--sans); font-size:15px;}
+/* ---------- profile settings ---------- */
+.profile-photo-style{margin:0; padding:0; border:0; min-width:0;}
+.profile-photo-style legend{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft);}
+.profile-photo-style label{display:inline-flex; align-items:center; gap:6px; margin:4px 20px 4px 0; font-family:var(--sans); font-size:14px; cursor:pointer;}
+.profile-photo-style input{margin:0; accent-color:var(--accent);}
 /* ---------- article ---------- */
 main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
 .btn{
@@ -281,3 +286,16 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .st-rung.is-unused{color:var(--muted);}
 .st-rung.is-unused strong{color:var(--muted);}
 .st-rung.is-unused .st-rung-n{opacity:.5;}
+
+/* Delete my profile: at the foot of the details, quiet until hovered. */
+.profile-delete{margin:28px 0 0; padding-top:14px; border-top:1px solid var(--line);}
+.profile-delete[hidden]{display:none;}
+.profile-delete-btn{font-size:13px; color:var(--muted);}
+.profile-delete-btn:not(:disabled):hover{color:var(--danger-text);}
+
+/* Agents: how to connect, before a token is made. */
+.api-steps{margin:10px 0 6px; padding-left:20px; font-size:14px; line-height:1.5; color:var(--ink-soft);}
+.api-steps li{margin:3px 0;}
+/* Code in the Agents tab's notes: as large as the text around it, not the browser's small monospace. */
+.api-addr{margin:12px 0 6px; font-size:14px; color:var(--ink-soft);}
+.api-addr code, .api-fresh .acct-note code, .api-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}

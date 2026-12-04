@@ -7,7 +7,7 @@ const access = require('../functions/access.js');
 const gpuFn = require('../functions/gpu-servers.js');
 
 function loadModel(){
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'assets', 'js', 'gpu-model.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'functions', 'gpu-model.js'), 'utf8');
   const ctx = { window: {} };
   vm.runInNewContext(src, ctx);
   return ctx.window.BoldGpuServers;
@@ -33,8 +33,21 @@ function makeFakeDb(){
       },
     };
   };
+  // Transactions run one at a time (as Firestore serializes conflicting ones); writes apply at commit.
+  let chain = Promise.resolve();
   return {
     store,
+    runTransaction(fn){
+      const run = chain.then(async () => {
+        const writes = [];
+        const tx = { get: (ref) => ref.get(), update: (ref, patch) => { writes.push(() => ref.update(patch)); } };
+        const out = await fn(tx);
+        for (const w of writes) await w();
+        return out;
+      });
+      chain = run.catch(() => {});
+      return run;
+    },
     collection(col){
       const docsOf = () => {
         const out = [];
@@ -78,25 +91,16 @@ const mkGpu = (index, utilPct, memUsedMb, memTotalMb = 81920, tempC = 50, proces
   index, name: 'NVIDIA H100 80GB', utilPct, memUsedMb, memTotalMb, tempC, processes,
 });
 
-test('gpu-servers access defaults: everyone views, BOLD-exec manages reporter keys', () => {
+test('gpu-servers is a page of Who can do what, with no level set in code', () => {
   assert.ok(access.PAGES.some(([k, label]) => k === 'gpu-servers' && label === 'GPU servers'));
-  assert.deepStrictEqual(access.DEFAULT_PAGES['gpu-servers'], { view: 'everyone', edit: 'exec' });
+  // Until the BOLDiquette's table has its row, it is BOLD-internal like any page left out.
+  assert.deepStrictEqual(access.DEFAULT_PAGES['gpu-servers'], { view: 'internal', edit: 'internal' });
   const parsed = access.parseAccessTable('| Page | Edit |\n|---|---|\n| Calendar | Everyone |\n| Your profile | Everyone |');
-  assert.deepStrictEqual(parsed['gpu-servers'], { view: 'everyone', edit: 'exec' });
-});
-
-test('src/_data/gpuServers.json entries are valid, uniquely keyed, and contain no emails', () => {
-  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', '_data', 'gpuServers.json'), 'utf8'));
-  assert.ok(Array.isArray(data) && data.length > 0, 'gpuServers.json must be a non-empty array');
-  const seen = new Set();
-  for (const entry of data) {
-    assert.ok(M.validServerId(entry.id), 'invalid server id: ' + entry.id);
-    assert.ok(!seen.has(entry.id), 'duplicate server id: ' + entry.id);
-    seen.add(entry.id);
-    const res = M.validateServer(entry);
-    assert.strictEqual(res.ok, true, entry.id + ': ' + (res.error || 'invalid'));
-    assert.doesNotMatch(JSON.stringify(entry), /@[\w.-]+\.[a-z]{2,}/i, 'no personal emails in public gpuServers.json: ' + entry.id);
-  }
+  assert.deepStrictEqual(parsed['gpu-servers'], { view: 'everyone', edit: 'internal' });
+  // A page left out of the table takes no other page's starting level (Projects stays BOLD-internal).
+  assert.deepStrictEqual(parsed.projects, { view: 'everyone', edit: 'internal' });
+  const row = access.parseAccessTable('| Page | Edit |\n|---|---|\n| GPU servers | BOLD-exec |\n| Your profile | Everyone |');
+  assert.deepStrictEqual(row['gpu-servers'], { view: 'everyone', edit: 'exec' });
 });
 
 test('validateServer validates fields and derives slug ID', () => {
@@ -229,6 +233,9 @@ test('gpuServerToken enforces edit access and hashes tokens', async () => {
   await assert.rejects(() => svc.handleTokenAction('internal@example.com', { action: 'list' }), /BOLD-exec/);
 
   allowEdit = true;
+  // A key scoped to a server needs that server added first.
+  await assert.rejects(() => svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Node 01', serverId: 'bold-h100-01' }), /add it first/);
+  await db.collection('gpuServers').doc('bold-h100-01').set({ name: 'BOLD H100 Node 01', gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8 });
   const created = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Node 01', serverId: 'bold-h100-01' });
   assert.ok(created.token.startsWith('bold_gpu_'));
   assert.strictEqual(created.id, gpuFn.sha256(created.token));
@@ -312,7 +319,7 @@ test('gpuHeartbeat validates auth, scope, payload, rate limit, and preserves adm
   assert.strictEqual(updated.telemetry.gpus[0].memUsedMb, 81920);
   assert.strictEqual(updated.telemetry.reportedAt, NOW);
 
-  // Cluster key auto-creates an unregistered server cleanly
+  // A server not added on the page is refused (404), and nothing is written for it.
   res = makeRes();
   await svc.handleHeartbeat({
     method: 'POST',
@@ -323,10 +330,9 @@ test('gpuHeartbeat validates auth, scope, payload, rate limit, and preserves adm
       gpus: [{ index: 0, name: 'NVIDIA A100 80GB', utilPct: 10, memUsedMb: 1024, memTotalMb: 81920, tempC: 40, processes: 0 }],
     },
   }, res);
-  assert.strictEqual(res.statusCode, 200);
-  const createdServer = db.store.get('gpuServers/new-a100-node');
-  assert.strictEqual(createdServer.gpuModel, 'NVIDIA A100 80GB');
-  assert.strictEqual(createdServer.expectedGpus, 1);
+  assert.strictEqual(res.statusCode, 404);
+  assert.match(res.body.error, /add it on the GPU servers page/);
+  assert.strictEqual(db.store.has('gpuServers/new-a100-node'), false);
 
   // Rate limit kicks in past 12/min for a per-server key
   for (let i = 0; i < 11; i++) {
@@ -344,4 +350,19 @@ test('gpuHeartbeat validates auth, scope, payload, rate limit, and preserves adm
   res = makeRes();
   await svc.handleHeartbeat({ method: 'POST', headers: { authorization: 'Bearer ' + scoped.token }, body: { serverId: 'bold-h100-01', gpus: [] } }, res);
   assert.strictEqual(res.statusCode, 401);
+});
+
+test('gpuHeartbeat rate limit holds under parallel heartbeats', async () => {
+  const db = makeFakeDb();
+  const svc = gpuFn.createGpuServers({ db, HttpsError: FakeHttpsError, access: { async requireAccess(){} }, now: () => NOW });
+  await db.collection('gpuServers').doc('bold-h100-01').set({ name: 'BOLD H100 Node 01', gpuModel: 'NVIDIA H100 80GB', expectedGpus: 1 });
+  const key = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Scoped', serverId: 'bold-h100-01' });
+  const results = await Promise.all(Array.from({ length: 30 }, async () => {
+    const res = makeRes();
+    await svc.handleHeartbeat({ method: 'POST', headers: { authorization: 'Bearer ' + key.token }, body: { serverId: 'bold-h100-01', gpus: [] } }, res);
+    return res.statusCode;
+  }));
+  assert.strictEqual(results.filter((c) => c === 200).length, 12);
+  assert.strictEqual(results.filter((c) => c === 429).length, 18);
+  assert.strictEqual(db.store.get('gpuTokens/' + key.id).count, 12);
 });

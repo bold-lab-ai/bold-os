@@ -7,10 +7,17 @@ import path from 'node:path';
 export default function (eleventyConfig) {
   // Static files served as-is.
   eleventyConfig.addPassthroughCopy({ 'src/assets': 'assets' });
+  eleventyConfig.addPassthroughCopy({ 'functions/guide-anchors.js': 'assets/js/guide-anchors.js' });
   // The three-way merge proposals use: one file for the server and the pages (#177).
   eleventyConfig.addPassthroughCopy({ 'functions/merge.js': 'assets/js/merge.js' });
+  eleventyConfig.addPassthroughCopy({ 'functions/gpu-model.js': 'assets/js/gpu-model.js' });
+  eleventyConfig.addPassthroughCopy({ 'functions/research-map.js': 'assets/js/research-map.js' });
+  // A problem's category (method, benchmark, open_question): the server's and the pages'.
+  eleventyConfig.addPassthroughCopy({ 'functions/problem-category.js': 'assets/js/problem-category.js' });
   // When the home letters are due, and which is current: the server's and the home page's (letter-due.js).
   eleventyConfig.addPassthroughCopy({ 'functions/letter-due.js': 'assets/js/letter-due.js' });
+
+  eleventyConfig.addPassthroughCopy({ 'functions/conversation-topics.js': 'assets/js/conversation-topics.js' });
 
   // The theme tool (tools/theme, at /theme/): the ground truth for the site's colours, live but
   // not in the sidebar. It reads the CSS and JS it finds uses of each colour in from this list.

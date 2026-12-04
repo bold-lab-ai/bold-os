@@ -10,7 +10,7 @@ nav: "gpu-servers.html"
 ---
 <div class="hero">
   <h1>GPU servers</h1>
-  <p class="hero-note">Live status and available capacity across BOLD's GPU fleet. Server inventory is managed via GitHub pull requests; telemetry updates automatically from each host.</p>
+  <p class="hero-note">Live status, available GPU capacity, and alerts for offline or overloaded hosts.</p>
 </div>
 
 <main id="gpuServers">
@@ -46,12 +46,13 @@ nav: "gpu-servers.html"
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
     <div class="gpu-action-group">
-      <button type="button" class="btn" id="gpuKeysBtn" disabled title="Only BOLD-exec (PIs and admins) can manage reporter keys.">Reporter keys</button>
-      <a class="btn" href="{{ site.repoUrl }}/blob/main/src/_data/gpuServers.json" target="_blank" rel="noopener">Propose edit via PR &#8599;</a>
+      <button type="button" class="btn" id="gpuKeysBtn" disabled title="Needs GPU servers’ Edit (BOLDiquette › Who can do what).">Reporter keys</button>
+      <button type="button" class="btn btn-primary" id="gpuNewBtn" disabled title="Needs GPU servers’ Edit (BOLDiquette › Who can do what).">+ Add server</button>
     </div>
   </div>
 
   <div id="gpuKeysPanel" hidden></div>
+  <div id="gpuForm"></div>
 
   <div class="filters" role="search">
     <input type="search" id="gpuSearch" placeholder="Search server name, GPU model, or location" aria-label="Search GPU servers" autocomplete="off">
@@ -75,4 +76,3 @@ nav: "gpu-servers.html"
   </div>
 
 </main>
-<script id="gpuData" type="application/json">{{ gpuServers | jsonScript | safe }}</script>

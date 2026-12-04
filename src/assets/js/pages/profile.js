@@ -261,7 +261,7 @@
       var why = only || (last ? 'At least one address gets them' : '');
       return '<label' + (why ? ' title="' + escapeHtml(why) + '"' : '') + '><input type="checkbox" class="g-to" value="' + escapeHtml(a) + '"' + (on ? ' checked' : '') + (gBusy || why ? ' disabled' : '') + '> ' + escapeHtml(a) + (a === link.google && !only ? ' (Google)' : '') + '</label>';
     }).join('') + (only ? '<span class="g-why">' + escapeHtml(only) + '.</span>' : '') + '</fieldset>';
-    box.innerHTML = accountHtml({ name: (p && p.displayName) || link.google, handle: '', note: escapeHtml(link.google) }) + pick + err +
+    box.innerHTML = accountHtml({ name: (p && p.displayName) || link.google, handle: '', note: escapeHtml(link.google) + (link.setBy ? ' · linked for you by a PI or admin' : '') }) + pick + err +
       '<span class="gh-actions"><button type="button" class="btn-box g-unlink"' + off + '>Unlink Google</button></span>';
   }
   el('googleBody').addEventListener('change', function(e){
@@ -310,11 +310,58 @@
     } else if (t.classList.contains('g-unlink')) {
       if (!window.confirm('Unlink your Google account? Your projects\u2019 invitations and files go back to your Slack email.')) return;
       t.disabled = true;
-      user.unlink('google.com').then(loadGoogle).catch(function(err){
+      // Linked for them by a PI or admin: there's no Google account on their sign-in to unlink, only the link.
+      var gone = providerOf(user, 'google.com') ? user.unlink('google.com') : firebase.app().functions('europe-west2').httpsCallable('linkGoogle')({ unlink: true });
+      gone.then(loadGoogle).catch(function(err){
         console.error('[BOLD Lab] unlinking Google failed', err);
         gError = 'Couldn\u2019t unlink Google \u2014 try again.'; loadGoogle();
       });
     }
+  });
+
+  // Profile settings: this browser’s picture style, applied to every portrait at once.
+  function drawPhotoStyle(){
+    var style = BOLD.getPhotoStyle();
+    Array.prototype.forEach.call(el('photoStyle').querySelectorAll('input[name="photoStyle"]'), function(input){
+      input.checked = input.value === style;
+    });
+  }
+  el('photoStyle').addEventListener('change', function(e){
+    if (e.target.name === 'photoStyle' && e.target.checked) BOLD.setPhotoStyle(e.target.value);
+  });
+  document.addEventListener('bold:photostyle', drawPhotoStyle);
+  drawPhotoStyle();
+
+  // Delete my profile (deleteMyProfile): always asks, saying what goes and what stays; then they're signed out.
+  // PIs and admins see it greyed: another takes them off the role lists first.
+  BOLD.onUser(function(user){
+    var box = el('profileDelete'), btn = el('profileDeleteBtn');
+    if (!box) return;
+    box.hidden = !user;
+    if (!user) return;
+    BOLD.onAccess(function(a){
+      var staff = !!(a && (a.isPI || a.isAdmin || a.fullWrite));
+      btn.disabled = staff;
+      btn.title = staff ? 'You’re a PI or admin: another one takes you off the role lists first.' : '';
+    });
+  });
+  el('profileDeleteBtn').addEventListener('click', function(){
+    var btn = el('profileDeleteBtn');
+    BOLD.confirmAlways({ title: 'Delete your BOLD.OS profile?', go: 'Delete my profile', no: 'Keep it',
+      warn: 'This can’t be undone. To come back, you join BOLD again.',
+      effects: ['Delete your details, your group and your settings', 'Take you off your projects, with their meeting invitations, files and GitHub team',
+        'Unlink your Google and GitHub accounts and revoke your agents’ tokens', 'Delete your sign-in, and sign you out',
+        'Keep what you wrote with others (comments, cards, conversations), as on Slack'] }).then(function(ok){
+      if (!ok) return;
+      btn.disabled = true; btn.textContent = 'Deleting…';
+      return firebase.app().functions('europe-west2').httpsCallable('deleteMyProfile', { timeout: 300000 })().then(function(){
+        return BOLD.getAuth().signOut().catch(function(){});
+      }).then(function(){ location.href = 'index.html'; });
+    }).catch(function(err){
+      console.error('[BOLD Lab] deleting the profile failed', err);
+      btn.disabled = false; btn.textContent = 'Delete my profile';
+      window.alert((err && err.message) || 'Couldn’t delete your profile — try again.');
+    });
   });
 
   // Whether to confirm before actions that reach outside BOLD.OS (BOLD.confirmAction).
@@ -394,13 +441,11 @@
     });
   }
 
-  function renderProject(p, member){
+  function renderProject(p){
     var li = document.createElement('li');
     var a = document.createElement('a');
     a.className = 'proj-title';
-    // A paper on a venue opens on the board; a project with no venue (or one you're only a member of), its project page.
-    a.href = p.boardId && !member ? 'audit-board.html#board=' + encodeURIComponent(p.boardId) + '&card=' + encodeURIComponent(p.cardId)
-      : 'project.html#id=' + encodeURIComponent(p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : '');
+    a.href = 'project.html#id=' + encodeURIComponent(p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : '');
     a.textContent = p.title;
     var meta = document.createElement('span');
     meta.className = 'proj-meta';
@@ -432,7 +477,7 @@
         li.innerHTML = '<p class="proj-empty">None</p>';
         ul.appendChild(li);
       }
-      items.forEach(function(p){ ul.appendChild(renderProject(p, g[0] === 'projMember')); });
+      items.forEach(function(p){ ul.appendChild(renderProject(p)); });
     });
     el('projMsg').hidden = true;
     el('projGroups').hidden = false;
@@ -455,8 +500,8 @@
   /* ---------- tabs ---------- */
   // Your details, Studies (PhD and Master students; pages/studies.js shows its tab),
   // Projects, Connections (connections.js, drawn the first time it's shown), Linked
-  // accounts and Agents (pages/profile-api.js), one shown at a time; the #hash names it.
-  var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents'];
+  // accounts, Agents (pages/profile-api.js) and Settings, one shown at a time; the #hash names it.
+  var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents', 'settings'];
   var connectionsFor = '', connectionsUser = null;
   function drawConnections(){
     // connections.js loads after this script.

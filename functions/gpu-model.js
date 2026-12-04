@@ -1,5 +1,6 @@
 // Pure health evaluation, capacity calculation, sorting, filtering and validation
-// for GPU servers (gpu-servers.html, pages/gpu-servers.js).
+// for GPU servers (gpu-servers.html, pages/gpu-servers.js; the agents' list_gpu_servers, functions/api.js).
+// Shared by the server and the pages, as merge.js: copied to assets/js/ by eleventy.config.js.
 // Plain classic script so the browser and Node unit tests (via vm) share the exact logic.
 (function(root){
   'use strict';

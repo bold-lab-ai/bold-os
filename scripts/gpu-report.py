@@ -219,7 +219,7 @@ def main() -> int:
     parser.add_argument(
         "--server-id",
         default=os.environ.get("BOLD_GPU_SERVER_ID") or slugify(socket.gethostname().split(".")[0]),
-        help="Server slug in BOLD.OS (default: hostname slug or $BOLD_GPU_SERVER_ID).",
+        help="Server ID as added on BOLD.OS's GPU servers page; unknown IDs are refused (default: hostname slug or $BOLD_GPU_SERVER_ID).",
     )
     parser.add_argument(
         "--hostname",

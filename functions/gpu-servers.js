@@ -5,13 +5,14 @@
 //
 // Security model:
 // - Reporter keys (gpuTokens/{sha256}) are created and revoked only by callers with
-//   `gpu-servers` edit access (BOLD-exec / PIs & admins by default).
+//   `gpu-servers` edit access (BOLDiquette › Who can do what).
 // - Only the SHA-256 hash is stored in Firestore (`gpuTokens` is deny-all to clients);
 //   the raw `bold_gpu_...` token is shown once at creation.
 // - Each key can be pinned to one `serverId` or left unscoped (empty string) to report
 //   for any server in the fleet.
 // - Heartbeat payloads are strictly validated, clamped, and rate-limited before merging
 //   into `gpuServers/{serverId}.telemetry`, preserving admin-edited server metadata.
+// - Only servers added on the page (gpuServers/{id} exists) take heartbeats; others get 404.
 
 const crypto = require('crypto');
 
@@ -122,6 +123,9 @@ function createGpuServers({ db, HttpsError, access, logger, now = () => Date.now
       if (serverId && !validServerId(serverId)) {
         throw new HttpsError('invalid-argument', 'Server ID must use lowercase letters, digits, and hyphens.');
       }
+      if (serverId && !(await db.collection('gpuServers').doc(serverId).get()).exists) {
+        throw new HttpsError('not-found', 'No GPU server “' + serverId + '”: add it first.');
+      }
       const existing = await db.collection('gpuTokens').where('revoked', '==', false).get();
       if (existing.size >= MAX_TOKENS) {
         throw new HttpsError('resource-exhausted', 'Maximum of ' + MAX_TOKENS + ' active reporter keys reached: revoke one first.');
@@ -168,74 +172,52 @@ function createGpuServers({ db, HttpsError, access, logger, now = () => Date.now
       res.status(401).json({ error: 'Missing Authorization: Bearer <token> header.' });
       return;
     }
-    const tokenHash = sha256(m[1]);
-    const tokenRef = db.collection('gpuTokens').doc(tokenHash);
-    const tokenSnap = await tokenRef.get();
-    if (!tokenSnap.exists || tokenSnap.data().revoked) {
-      res.status(401).json({ error: 'Invalid or revoked reporter key.' });
-      return;
-    }
-    const tokenDoc = tokenSnap.data();
-
+    const tokenRef = db.collection('gpuTokens').doc(sha256(m[1]));
     const ts = now();
     const parsed = sanitizeHeartbeatPayload(req.body, ts);
-    if (!parsed.ok) {
-      res.status(400).json({ error: parsed.error });
-      return;
-    }
 
-    if (tokenDoc.serverId && tokenDoc.serverId !== parsed.serverId) {
-      res.status(403).json({ error: 'This key is scoped to server “' + tokenDoc.serverId + '”, not “' + parsed.serverId + '”.' });
-      return;
-    }
-
-    const minute = Math.floor(ts / 60000);
-    const limit = tokenDoc.serverId ? SERVER_RATE_PER_MINUTE : CLUSTER_RATE_PER_MINUTE;
-    const count = tokenDoc.minute === minute ? (Number(tokenDoc.count || 0) + 1) : 1;
-    if (count > limit) {
-      res.status(429).json({ error: 'Rate limit exceeded. Slow down the heartbeat interval.' });
-      return;
-    }
-
-    const serverRef = db.collection('gpuServers').doc(parsed.serverId);
-    const serverSnap = await serverRef.get();
-
-    if (serverSnap.exists) {
-      const cur = serverSnap.data() || {};
-      const patch = {
-        telemetry: parsed.telemetry,
-        updatedAt: ts,
-      };
-      if (!cur.hostname && parsed.hostname) patch.hostname = parsed.hostname;
-      if (!cur.gpuModel && parsed.gpuModel) patch.gpuModel = parsed.gpuModel;
-      await serverRef.update(patch);
-    } else {
-      const firstGpu = parsed.telemetry.gpus[0];
-      const vramPerGpuGb = firstGpu && firstGpu.memTotalMb > 0 ? round1(firstGpu.memTotalMb / 1024) : 0;
-      await serverRef.set({
-        name: parsed.serverId,
-        hostname: parsed.hostname,
-        location: '',
-        gpuModel: parsed.gpuModel || 'GPU',
-        expectedGpus: parsed.telemetry.gpus.length || 1,
-        vramPerGpuGb,
-        staleMinutes: 10,
-        overloadPct: 90,
-        maintenance: false,
-        maintenanceNote: '',
-        notes: '',
-        telemetry: parsed.telemetry,
-        createdAt: ts,
-        updatedAt: ts,
-        updatedBy: 'agent:' + (tokenDoc.prefix || 'key'),
+    // Key, rate limit and write in one transaction, so parallel heartbeats can't all read the
+    // same count. Only servers added on gpu-servers.html take telemetry: an unknown id is refused
+    // rather than making a document nobody sees.
+    let outcome;
+    try {
+      outcome = await db.runTransaction(async (tx) => {
+        const tokenSnap = await tx.get(tokenRef);
+        if (!tokenSnap.exists || tokenSnap.data().revoked) return [401, { error: 'Invalid or revoked reporter key.' }];
+        if (!parsed.ok) return [400, { error: parsed.error }];
+        const tokenDoc = tokenSnap.data();
+        if (tokenDoc.serverId && tokenDoc.serverId !== parsed.serverId) {
+          return [403, { error: 'This key is scoped to server “' + tokenDoc.serverId + '”, not “' + parsed.serverId + '”.' }];
+        }
+        const serverRef = db.collection('gpuServers').doc(parsed.serverId);
+        const serverSnap = await tx.get(serverRef);
+        const minute = Math.floor(ts / 60000);
+        const limit = tokenDoc.serverId ? SERVER_RATE_PER_MINUTE : CLUSTER_RATE_PER_MINUTE;
+        const count = tokenDoc.minute === minute ? (Number(tokenDoc.count || 0) + 1) : 1;
+        if (count > limit) return [429, { error: 'Rate limit exceeded. Slow down the heartbeat interval.' }];
+        tx.update(tokenRef, { lastUsedAt: ts, minute, count });
+        if (!serverSnap.exists) {
+          return [404, { error: 'No GPU server “' + parsed.serverId + '”: add it on the GPU servers page first, or pass its ID with --server-id.' }];
+        }
+        const cur = serverSnap.data() || {};
+        const patch = { telemetry: parsed.telemetry, updatedAt: ts };
+        if (!cur.hostname && parsed.hostname) patch.hostname = parsed.hostname;
+        tx.update(serverRef, patch);
+        return [200, { ok: true, serverId: parsed.serverId, reportedAt: ts }];
       });
+    } catch (e) {
+      if (logger && logger.error) logger.error('GPU heartbeat failed', e);
+      res.status(500).json({ error: 'Could not record the heartbeat.' });
+      return;
     }
-
-    await tokenRef.update({ lastUsedAt: ts, minute, count });
+    if (outcome[0] !== 200) {
+      res.status(outcome[0]).json(outcome[1]);
+      return;
+    }
     if (logger && logger.info) {
       logger.info('GPU heartbeat recorded', { serverId: parsed.serverId, gpus: parsed.telemetry.gpus.length, status: parsed.telemetry.agentStatus });
     }
-    res.status(200).json({ ok: true, serverId: parsed.serverId, reportedAt: ts });
+    res.status(200).json(outcome[1]);
   }
 
   return { handleHeartbeat, handleTokenAction };
