@@ -15,11 +15,25 @@ function loadModel(){
 const M = loadModel();
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-test('partnerships access defaults: everyone views, BOLD-exec edits', () => {
+test('partnerships access defaults: everyone views, edited via GitHub PRs only', () => {
   assert.ok(access.PAGES.some(([k, label]) => k === 'partnerships' && label === 'Partnerships'));
-  assert.deepStrictEqual(access.DEFAULT_PAGES.partnerships, { view: 'everyone', edit: 'exec' });
+  assert.deepStrictEqual(access.DEFAULT_PAGES.partnerships, { view: 'everyone', edit: 'none' });
   const parsed = access.parseAccessTable('| Page | Edit |\n|---|---|\n| Calendar | Everyone |\n| Your profile | Everyone |');
-  assert.deepStrictEqual(parsed.partnerships, { view: 'everyone', edit: 'exec' });
+  assert.deepStrictEqual(parsed.partnerships, { view: 'everyone', edit: 'none' });
+});
+
+test('src/_data/partnerships.json entries are valid, uniquely keyed, and contain no emails', () => {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', '_data', 'partnerships.json'), 'utf8'));
+  assert.ok(Array.isArray(data) && data.length > 0, 'partnerships.json must be a non-empty array');
+  const seen = new Set();
+  for (const entry of data) {
+    assert.match(String(entry.id || ''), /^[a-z0-9-]+$/, 'each entry needs a lowercase slug id');
+    assert.ok(!seen.has(entry.id), 'duplicate id: ' + entry.id);
+    seen.add(entry.id);
+    const res = M.validatePartnership(entry);
+    assert.strictEqual(res.ok, true, entry.id + ': ' + (res.error || 'invalid'));
+    assert.doesNotMatch(JSON.stringify(entry), /@[\w.-]+\.[a-z]{2,}/i, 'no personal emails in public partnerships.json: ' + entry.id);
+  }
 });
 
 test('validatePartnership accepts valid entries and normalises fields', () => {

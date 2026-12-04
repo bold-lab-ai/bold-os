@@ -714,7 +714,6 @@
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
-    { label: 'Partnership', href: 'partnerships.html#new', can: may('partnerships', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
@@ -1001,7 +1000,7 @@
   var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
   // Pages whose starting access differs from BOLD-internal when missing from settings/access
   // (functions/access.js DEFAULT_PAGES; firebase/firestore.rules defaultLevel).
-  var DEFAULT_AREA = { partnerships: { view: 'everyone', edit: 'exec' } };
+  var DEFAULT_AREA = { partnerships: { view: 'everyone', edit: 'none' } };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){

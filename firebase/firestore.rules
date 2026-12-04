@@ -67,7 +67,7 @@ service cloud.firestore {
         : {'pan': 1, 'associate': 2, 'internal': 3, 'staff': 4, 'exec': 5}.get(m.data.get('category', 'pan'), 1);
     }
     function defaultLevel(page, what) {
-      return {'partnerships': {'view': 'everyone', 'edit': 'exec'}}.get(page, {}).get(what, 'internal');
+      return {'partnerships': {'view': 'everyone', 'edit': 'none'}}.get(page, {}).get(what, 'internal');
     }
     function level(page, what) {
       let a = get(/databases/$(database)/documents/settings/access);
@@ -1089,35 +1089,6 @@ service cloud.firestore {
         // Made, committed to and decided only by the server, on a branch (branches/{id}, functions/branches.js).
         allow write: if false;
       }
-    }
-
-    // Lab partnerships (partnerships.html): everyone signed in views them;
-    // BOLD-exec (PIs and admins, or whoever Who can do what allows) edits them.
-    match /partnerships/{id} {
-      function validPartnership(d) {
-        return d.name is string && d.name.size() > 0 && d.name.size() <= 120
-          && d.status in ['active', 'discussion', 'inactive']
-          && d.contribution is string && d.contribution.size() > 0 && d.contribution.size() <= 500
-          && d.get('contributionType', '') is string
-          && d.get('contributionType', '') in ['', 'compute', 'funding', 'data', 'research', 'infrastructure', 'other']
-          && d.get('owner', '') is string && d.get('owner', '').size() <= 120
-          && d.get('contact', '') is string && d.get('contact', '').size() <= 160
-          && d.get('url', '') is string && d.get('url', '').size() <= 500
-          && (d.get('url', '') == '' || d.get('url', '').matches('^https://.+'))
-          && d.get('since', '') is string && d.get('since', '').size() <= 20
-          && d.get('notes', '') is string && d.get('notes', '').size() <= 10000
-          && d.updatedBy == email().lower() && d.updatedAt is number;
-      }
-      allow read: if may('partnerships', 'view');
-      allow create: if may('partnerships', 'edit')
-        && request.resource.data.keys().hasOnly(['name', 'status', 'contributionType', 'contribution', 'owner', 'contact', 'url', 'since', 'notes', 'createdAt', 'updatedBy', 'updatedAt'])
-        && request.resource.data.createdAt is number
-        && validPartnership(request.resource.data);
-      allow update: if may('partnerships', 'edit')
-        && request.resource.data.keys().hasOnly(['name', 'status', 'contributionType', 'contribution', 'owner', 'contact', 'url', 'since', 'notes', 'createdAt', 'updatedBy', 'updatedAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'status', 'contributionType', 'contribution', 'owner', 'contact', 'url', 'since', 'notes', 'updatedBy', 'updatedAt'])
-        && validPartnership(request.resource.data);
-      allow delete: if may('partnerships', 'edit');
     }
 
     match /{document=**} {

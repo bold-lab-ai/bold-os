@@ -1957,7 +1957,6 @@ function tagPlace(path, data){
   if (seg[0] === 'skills') return { title: named(id), url: SITE_URL + 'skill.html?skill=' + q };
   if (seg[0] === 'projects') return { title: named('a project'), url: projectPageUrl(id) };
   if (seg[0] === 'introOffers') return { title: 'an introduction offer at ' + String(d.org || 'an organisation'), url: introUrl() };
-  if (seg[0] === 'partnerships') return { title: named('a partnership'), url: SITE_URL + 'partnerships.html#' + q };
   return { title: named(seg[0]), url: SITE_URL };
 }
 

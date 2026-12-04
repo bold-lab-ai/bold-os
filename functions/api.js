@@ -537,18 +537,27 @@ module.exports = function(deps){
     return { total: rows.length, offers: rows };
   }
 
+  async function loadPartnerships(){
+    try {
+      const r = await (deps.fetchImpl || fetch)(SITE_URL + 'partnerships.json');
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Array.isArray(j) ? j : [];
+    } catch (e){ return []; }
+  }
+
   async function listPartnerships(who, a){
     const ORDER = { active: 0, discussion: 1, inactive: 2 };
     const LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
-    const snap = await db.collection('partnerships').get();
+    const list = await loadPartnerships();
     const ws = words(a.query);
     const statusFilter = a.status && ORDER[a.status] !== undefined ? a.status : '';
-    const rows = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+    const rows = list
       .filter((p) => !statusFilter || p.status === statusFilter)
       .filter((p) => !ws.length || matches([p.name, p.contribution, p.contributionType, p.owner, p.contact, p.notes, LABELS[p.status]].join(' '), ws))
       .sort((x, y) => (ORDER[x.status] ?? 9) - (ORDER[y.status] ?? 9) || fold(x.name).localeCompare(fold(y.name)))
       .map((p) => ({
-        id: p.id,
+        id: p.id || '',
         name: p.name || '',
         status: p.status || 'discussion',
         contribution_type: p.contributionType || '',
@@ -558,7 +567,7 @@ module.exports = function(deps){
         since: p.since || '',
         link: p.url || '',
         notes: p.notes || '',
-        url: url('partnerships.html#' + encodeURIComponent(p.id)),
+        url: url('partnerships.html#' + encodeURIComponent(p.id || '')),
       }));
     return { total: rows.length, partnerships: rows };
   }
@@ -625,12 +634,11 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
-    if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(db.collection('partnerships').get().then((s) => {
+    if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(loadPartnerships().then((list) => {
       const LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
-      s.docs.forEach((d) => {
-        const x = d.data();
-        item('partnerships', x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
-          [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
+      list.forEach((x) => {
+        item('partnerships', x.name || x.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
+          [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(x.id || ''));
       });
     }));
     const approved = async () => {

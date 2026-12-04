@@ -57,8 +57,8 @@ const DEFAULT_PAGES = {
   profile: { view: 'everyone', edit: 'everyone' },
   // Get started at BOLD: for everyone who joins, PAN-BOLD included; changed by proposals, as the Service desk.
   'get-started': { view: 'everyone', edit: 'associate' },
-  // Partnerships: everyone signed in views it; BOLD-exec (PIs and admins) edits it.
-  partnerships: { view: 'everyone', edit: 'exec' },
+  // Partnerships: everyone signed in views it; edited only via GitHub pull requests.
+  partnerships: { view: 'everyone', edit: 'none' },
 };
 PAGES.forEach(([key]) => { if (!DEFAULT_PAGES[key]) DEFAULT_PAGES[key] = { view: 'internal', edit: 'internal' }; });
 

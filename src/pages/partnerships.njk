@@ -3,14 +3,13 @@ area: "partnerships"
 title: "Partnerships | BOLD Lab"
 description: "Active, in-discussion, and inactive partnerships, and what each contributes to BOLD."
 css: "partnerships"
-sdk: ["firestore", "functions"]
 scripts: ["partnerships-model.js", "pages/partnerships.js"]
 permalink: "partnerships.html"
 nav: "partnerships.html"
 ---
 <div class="hero">
   <h1>Partnerships</h1>
-  <p class="hero-note">Lab partnerships, what each contributes, and where each stands.</p>
+  <p class="hero-note">Lab partnerships, what each contributes, and where each stands. Managed via GitHub pull requests.</p>
 </div>
 
 <main id="partnerships">
@@ -35,7 +34,7 @@ nav: "partnerships.html"
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    <button type="button" class="btn btn-primary pt-new" id="ptNew" disabled title="Only BOLD-exec (PIs and admins) can edit Partnerships.">+ Add partnership</button>
+    <a class="btn" href="{{ site.repoUrl }}/blob/main/src/_data/partnerships.json" target="_blank" rel="noopener">Propose edit via PR &#8599;</a>
   </div>
 
   <div class="filters" role="search">
@@ -59,10 +58,10 @@ nav: "partnerships.html"
     <button class="tab" type="button" data-tab="inactive" role="tab" aria-selected="false" tabindex="-1"><span class="tl-dot is-inactive" aria-hidden="true"></span>Inactive<span class="proj-count" id="cntInactive"></span></button>
   </div>
 
-  <p class="proj-msg" id="ptMsg">Loading&hellip;</p>
-  <div id="ptForm"></div>
-  <div class="proj-views" id="ptViews" data-view="list" hidden>
+  <p class="proj-msg" id="ptMsg" hidden></p>
+  <div class="proj-views" id="ptViews" data-view="list">
     <ul class="proj-list pt-list" id="ptList"></ul>
   </div>
 
 </main>
+<script id="ptData" type="application/json">{{ partnerships | jsonScript | safe }}</script>

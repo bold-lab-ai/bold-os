@@ -124,13 +124,12 @@
     },
     partnerships: function(){
       var LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
-      return db.collection('partnerships').get().then(function(s){
-        return s.docs.map(function(d){
-          var x = d.data();
+      return fetch('partnerships.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
+        return (Array.isArray(list) ? list : []).map(function(x){
           var where = ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · ');
-          return item(x.name || d.id, where, [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
+          return item(x.name || x.id, where, [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(x.id || ''));
         });
-      });
+      }).catch(function(){ return []; });
     },
     board: function(){
       return allCards().then(function(cs){
