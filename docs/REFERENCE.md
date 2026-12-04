@@ -170,3 +170,10 @@ If the process moved relative to BOLDiquette, update `docs/DIFF.md` (and `docs/p
 ## Problem Bank
 
 See [BENCHMARK_REGISTRY.md](BENCHMARK_REGISTRY.md) for the page, project requirement, authenticated registration API, Firestore collections, validation gates, and activation steps.
+
+## GPU servers
+
+- `src/pages/gpu-servers.html`, `src/assets/js/gpu-model.js`, `src/assets/js/pages/gpu-servers.js`, `src/assets/css/pages/gpu-servers.css`: Live fleet monitoring dashboard for GPU servers (`gpuServers/{id}` in Firestore) showing free GPUs, available VRAM, per-GPU utilization/VRAM/temperature tiles, and automatic detection of offline (stale heartbeat or agent error), GPU fault (fewer GPUs visible than expected), and overloaded hosts (utilization, VRAM, temperature, host RAM, or CPU load above threshold).
+- `functions/gpu-servers.js`, `exports.gpuHeartbeat` (`onRequest`), `exports.gpuServerToken` (`onCall`): Authenticated heartbeat ingestion endpoint using SHA-256 hashed bearer keys stored in server-only `gpuTokens/{hash}` (per-server or cluster-wide), rate-limited and strictly sanitized before merging into `gpuServers/{id}.telemetry`.
+- `scripts/gpu-report.py`: Zero-dependency Python 3 `nvidia-smi` + host stats reporter script for cron or systemd on GPU hosts.
+- Access (`area: "gpu-servers"`): everyone signed in views it by default; BOLD-exec (PIs and admins) manages servers, maintenance mode, manual snapshots, and reporter keys (`functions/access.js`, `firebase/firestore.rules`, `bold.js`). Integrated with site search and the agents MCP API (`list_gpu_servers`).

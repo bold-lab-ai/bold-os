@@ -407,7 +407,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'];
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'];
   const TOOLS = [
     {
       name: 'search',
@@ -478,6 +478,15 @@ module.exports = function(deps){
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words in the organisation, area or who offers.' } } },
       run: listOffers,
     },
+    {
+      name: 'list_gpu_servers',
+      description: 'Live status and available GPU capacity across the lab’s GPU servers (GPU servers page): online, offline, overloaded, or maintenance hosts, free GPUs, free VRAM, and per-GPU utilization.',
+      inputSchema: { type: 'object', properties: {
+        status: { type: 'string', enum: ['all', 'issues', 'available', 'overloaded', 'offline'], description: 'Filter by status view.' },
+        query: { type: 'string', description: 'Words in the server name, GPU model, or location.' },
+      } },
+      run: listGpuServers,
+    },
     // Acting, and what it needs to read: functions/api-actions.js.
     ...actions.READ,
     ...actions.WRITE,
@@ -488,7 +497,7 @@ module.exports = function(deps){
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
   const TOOL_PAGE = { list_benchmarks: 'projects', register_benchmark: 'projects', edit_problem: 'projects', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page){
@@ -526,6 +535,74 @@ module.exports = function(deps){
           you_asked: mine ? { id: mine.id, status: mine.status } : null, url: url('introductions.html') };
       });
     return { total: rows.length, offers: rows };
+  }
+
+  async function listGpuServers(who, a){
+    const now = Date.now();
+    const snap = await db.collection('gpuServers').get();
+    const ws = words(a.query);
+    const tab = String(a.status || 'all').trim().toLowerCase();
+    const rows = snap.docs.map((d) => {
+      const s = Object.assign({ id: d.id }, d.data());
+      const tel = s.telemetry && typeof s.telemetry === 'object' ? s.telemetry : null;
+      const gpus = (tel && Array.isArray(tel.gpus)) ? tel.gpus : [];
+      const reportedAt = tel && typeof tel.reportedAt === 'number' ? tel.reportedAt : 0;
+      const staleMin = Number(s.staleMinutes || 10);
+      const overloadPct = Number(s.overloadPct || 90);
+      const expected = Number(s.expectedGpus || gpus.length || 0);
+      const isManual = tel && tel.source === 'manual';
+      const stale = !isManual && reportedAt > 0 && (now - reportedAt) > staleMin * 60000;
+      let freeGpus = 0, usedMb = 0, totalMb = 0, utilSum = 0, maxTemp = 0;
+      gpus.forEach((g) => {
+        const pct = g.memTotalMb > 0 ? (Number(g.memUsedMb || 0) / g.memTotalMb) * 100 : 0;
+        const util = Number(g.utilPct || 0);
+        if (pct < 10 && util < 15 && Number(g.processes || 0) === 0) freeGpus++;
+        usedMb += Number(g.memUsedMb || 0);
+        totalMb += Number(g.memTotalMb || 0);
+        utilSum += util;
+        if (Number(g.tempC || 0) > maxTemp) maxTemp = Number(g.tempC || 0);
+      });
+      const vramPct = totalMb > 0 ? Math.round((usedMb / totalMb) * 100) : 0;
+      const avgUtil = gpus.length ? Math.round(utilSum / gpus.length) : 0;
+      let status = 'healthy';
+      if (s.maintenance) status = 'maintenance';
+      else if (!reportedAt) status = 'awaiting';
+      else if (tel.agentStatus === 'error' || stale) status = 'offline';
+      else if (expected > 0 && gpus.length < expected) status = 'fault';
+      else if (avgUtil >= overloadPct || vramPct >= overloadPct || maxTemp >= 85) status = 'overloaded';
+      else if (gpus.length > 0 && (freeGpus === 0 || vramPct >= 70 || avgUtil >= 70)) status = 'busy';
+      const online = status !== 'offline' && status !== 'awaiting' && status !== 'maintenance';
+      const isIssue = status === 'offline' || status === 'fault' || status === 'overloaded' || status === 'awaiting';
+      return {
+        id: s.id,
+        name: s.name || s.id,
+        location: s.location || '',
+        gpu_model: s.gpuModel || '',
+        status,
+        online,
+        is_issue: isIssue,
+        gpus_total: expected,
+        gpus_free: online ? freeGpus : 0,
+        vram_free_gb: online && totalMb > 0 ? Math.round(((totalMb - usedMb) / 1024) * 10) / 10 : 0,
+        vram_total_gb: totalMb > 0 ? Math.round((totalMb / 1024) * 10) / 10 : 0,
+        vram_used_pct: online ? vramPct : 0,
+        avg_util_pct: online ? avgUtil : 0,
+        max_temp_c: online ? Math.round(maxTemp) : 0,
+        reported_at: reportedAt || null,
+        notes: s.notes || '',
+        url: url('gpu-servers.html#' + encodeURIComponent(s.id)),
+      };
+    }).filter((r) => {
+      if (tab === 'issues' && !r.is_issue) return false;
+      if (tab === 'available' && !(r.online && r.gpus_free > 0)) return false;
+      if (tab === 'overloaded' && r.status !== 'overloaded') return false;
+      if (tab === 'offline' && !(r.status === 'offline' || r.status === 'fault' || r.status === 'awaiting')) return false;
+      if (!ws.length) return true;
+      return matches([r.id, r.name, r.location, r.gpu_model, r.status, r.notes].join(' '), ws);
+    });
+    const order = { offline: 0, fault: 1, overloaded: 2, awaiting: 3, busy: 4, healthy: 5, maintenance: 6 };
+    rows.sort((x, y) => (order[x.status] ?? 9) - (order[y.status] ?? 9) || fold(x.name).localeCompare(fold(y.name)));
+    return { total: rows.length, servers: rows };
   }
 
   async function search(who, a){
@@ -590,6 +667,13 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
+    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(db.collection('gpuServers').get().then((s) => {
+      s.docs.forEach((d) => {
+        const x = d.data();
+        item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
+          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+      });
+    }));
     const approved = async () => {
       const boards = {};
       (await lab.boards()).forEach((b) => { if ((b.status || 'approved') === 'approved') boards[b._id] = b.label || b._id; });

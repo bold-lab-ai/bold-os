@@ -1,0 +1,78 @@
+---
+area: "gpu-servers"
+title: "GPU servers | BOLD Lab"
+description: "Live status and available capacity across the lab's GPU servers."
+css: "gpu-servers"
+sdk: ["firestore", "functions"]
+scripts: ["gpu-model.js", "pages/gpu-servers.js"]
+permalink: "gpu-servers.html"
+nav: "gpu-servers.html"
+---
+<div class="hero">
+  <h1>GPU servers</h1>
+  <p class="hero-note">Live status, available GPU capacity, and alerts for offline or overloaded hosts.</p>
+</div>
+
+<main id="gpuServers">
+
+  <div class="gpu-summary" id="gpuSummary" aria-label="Fleet capacity summary">
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">GPUs available</span>
+      <strong class="gpu-stat-val" id="sumGpus">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumGpusSub"></span>
+    </div>
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">VRAM available</span>
+      <strong class="gpu-stat-val" id="sumVram">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumVramSub"></span>
+    </div>
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">Servers online</span>
+      <strong class="gpu-stat-val" id="sumServers">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumServersSub"></span>
+    </div>
+    <button type="button" class="gpu-stat gpu-stat-btn" id="sumIssuesCard">
+      <span class="gpu-stat-label">Attention needed</span>
+      <strong class="gpu-stat-val" id="sumIssues">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumIssuesSub"></span>
+    </button>
+  </div>
+
+  <div class="gpu-models" id="gpuModels" hidden aria-label="Capacity by GPU model"></div>
+
+  <div class="actions">
+    <div class="view-toggle" role="group" aria-label="View">
+      <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
+      <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
+    </div>
+    <div class="gpu-action-group">
+      <button type="button" class="btn" id="gpuKeysBtn" disabled title="Only BOLD-exec (PIs and admins) can manage GPU servers.">Reporter keys</button>
+      <button type="button" class="btn btn-primary" id="gpuNewBtn" disabled title="Only BOLD-exec (PIs and admins) can manage GPU servers.">+ Add server</button>
+    </div>
+  </div>
+
+  <div id="gpuKeysPanel" hidden></div>
+  <div id="gpuForm"></div>
+
+  <div class="filters" role="search">
+    <input type="search" id="gpuSearch" placeholder="Search server name, GPU model, or location" aria-label="Search GPU servers" autocomplete="off">
+    <select id="gpuModelFilter" aria-label="Filter by GPU model">
+      <option value="">All GPU models</option>
+    </select>
+    <button type="button" class="btn-text" id="gpuClear" hidden>Clear filters</button>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Server status">
+    <button class="tab active" type="button" data-tab="all" role="tab" aria-selected="true">All<span class="proj-count" id="cntAll"></span></button>
+    <button class="tab" type="button" data-tab="issues" role="tab" aria-selected="false" tabindex="-1"><span class="gpu-dot is-danger" aria-hidden="true"></span>Issues<span class="proj-count" id="cntIssues"></span></button>
+    <button class="tab" type="button" data-tab="available" role="tab" aria-selected="false" tabindex="-1"><span class="gpu-dot is-success" aria-hidden="true"></span>Available<span class="proj-count" id="cntAvailable"></span></button>
+    <button class="tab" type="button" data-tab="overloaded" role="tab" aria-selected="false" tabindex="-1"><span class="gpu-dot is-warn" aria-hidden="true"></span>Overloaded<span class="proj-count" id="cntOverloaded"></span></button>
+    <button class="tab" type="button" data-tab="offline" role="tab" aria-selected="false" tabindex="-1"><span class="gpu-dot is-danger" aria-hidden="true"></span>Offline<span class="proj-count" id="cntOffline"></span></button>
+  </div>
+
+  <p class="proj-msg" id="gpuMsg">Loading&hellip;</p>
+  <div class="proj-views" id="gpuViews" data-view="list" hidden>
+    <ul class="proj-list gpu-list" id="gpuList"></ul>
+  </div>
+
+</main>

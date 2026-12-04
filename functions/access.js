@@ -30,6 +30,7 @@ const PAGES = [
   ['changelog', 'Changes'],
   ['experimental', 'Experimental'],
   ['conversations', 'Conversations'],
+  ['gpu-servers', 'GPU servers'],
 ];
 const WHAT = ['view', 'edit'];
 // Pages where every change is a proposal (and commenting is part of it): editing them is proposing.
@@ -56,6 +57,8 @@ const DEFAULT_PAGES = {
   profile: { view: 'everyone', edit: 'everyone' },
   // Get started at BOLD: for everyone who joins, PAN-BOLD included; changed by proposals, as the Service desk.
   'get-started': { view: 'everyone', edit: 'associate' },
+  // GPU servers: everyone signed in views live status & capacity; BOLD-exec (PIs and admins) manages servers & keys.
+  'gpu-servers': { view: 'everyone', edit: 'exec' },
 };
 PAGES.forEach(([key]) => { if (!DEFAULT_PAGES[key]) DEFAULT_PAGES[key] = { view: 'internal', edit: 'internal' }; });
 
@@ -131,7 +134,7 @@ function parseEditTable(body){
     out[key] = { view: 'everyone', edit: level };
   });
   if (!Object.keys(seen).length) throw new Error('The table has no pages.');
-  PAGES.forEach(([key]) => { if (!out[key]) out[key] = { view: 'everyone', edit: DEFAULT_LEVEL }; });
+  PAGES.forEach(([key]) => { if (!out[key]) out[key] = { view: 'everyone', edit: (DEFAULT_PAGES[key] && DEFAULT_PAGES[key].edit) || DEFAULT_LEVEL }; });
   // Their profile is where people ask for another group, so everyone edits it.
   if (rank(out.profile.edit) > rank('pan')) throw new Error('Your profile must stay editable by Everyone: it’s where people ask for another group.');
   return out;
@@ -223,8 +226,8 @@ module.exports = function access({ db, groupOf, isFullWrite, viewingAs, viewingT
   // Whether `email` (null: not signed in) may `what` on `page`.
   // A table's level for `what` (view | edit; propose is edit).
   async function levelOf(page, what){
-    const p = (await table())[page] || {}, w = whatOf(what);
-    return p[w] || DEFAULT_LEVEL;
+    const p = (await table())[page] || {}, d = DEFAULT_PAGES[page] || {}, w = whatOf(what);
+    return p[w] || d[w] || DEFAULT_LEVEL;
   }
   async function can(email, page, what){
     // list: View or Edit (Projects: whoever has Edit without View sees the titles and joins).

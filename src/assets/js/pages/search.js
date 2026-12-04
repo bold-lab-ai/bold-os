@@ -112,6 +112,15 @@
     // archived problems (and their releases) out of search. One call serves both sections.
     problems: function(){ return problemBank('problems'); },
     benchmarks: function(){ return problemBank('benchmarks'); },
+    'gpu-servers': function(){
+      return db.collection('gpuServers').get().then(function(s){
+        return s.docs.map(function(d){
+          var x = d.data();
+          var where = ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · ');
+          return item(x.name || d.id, where, [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+        });
+      });
+    },
     people: function(){
       // Each member's own page, by their Slack id (people/{id}).
       return Promise.all([db.collection('members').get(), db.collection('people').get().catch(function(){ return { docs: [] }; })]).then(function(r){

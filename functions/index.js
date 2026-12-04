@@ -45,6 +45,7 @@ const admin = require('firebase-admin');
 const crypto = require('crypto');
 const { createPhotoService } = require('./profile-photos');
 const { createServiceDesk } = require('./service-desk');
+const { createGpuServers } = require('./gpu-servers');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -1937,7 +1938,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -3391,6 +3392,22 @@ exports.serviceDeskFile = onCall(
       logger.error('serviceDeskFile failed', { action: data.action, error: String(err && err.stack || err) });
       throw new HttpsError('internal', 'Couldn’t do that. Try again.');
     }
+  }
+);
+
+// GPU server telemetry & reporter keys (functions/gpu-servers.js, gpu-servers.html):
+// `gpuHeartbeat` receives periodic nvidia-smi snapshots authenticated by a hashed bearer key;
+// `gpuServerToken` lets BOLD-exec (PIs and admins) create, list, and revoke reporter keys.
+const gpuServers = createGpuServers({ db, HttpsError, access, logger });
+exports.gpuHeartbeat = onRequest(
+  { invoker: 'public', timeoutSeconds: 30, memory: '256MiB' },
+  (req, res) => gpuServers.handleHeartbeat(req, res)
+);
+exports.gpuServerToken = onCall(
+  { timeoutSeconds: 30 },
+  async (request) => {
+    const email = signedInEmail(request).toLowerCase();
+    return gpuServers.handleTokenAction(email, request.data || {});
   }
 );
 
