@@ -1091,43 +1091,13 @@ service cloud.firestore {
       }
     }
 
-    // GPU server inventory & telemetry (gpu-servers.html, functions/gpu-servers.js):
-    // everyone signed in reads live status & capacity; BOLD-exec (PIs and admins, or
-    // whoever Who can do what allows) adds, edits, toggles maintenance, records manual
-    // status, and removes servers. Automated heartbeats write via the Admin SDK.
+    // GPU server live telemetry (gpu-servers.html, functions/gpu-servers.js):
+    // Server inventory lives in src/_data/gpuServers.json (edited only via GitHub PRs).
+    // Firestore holds live telemetry written exclusively by `gpuHeartbeat` (Admin SDK);
+    // everyone signed in reads it, and no client can write to it.
     match /gpuServers/{serverId} {
-      function validGpuServer(d) {
-        return d.name is string && d.name.size() > 0 && d.name.size() <= 80
-          && d.gpuModel is string && d.gpuModel.size() > 0 && d.gpuModel.size() <= 80
-          && d.expectedGpus is int && d.expectedGpus >= 1 && d.expectedGpus <= 64
-          && d.get('vramPerGpuGb', 0) is number && d.get('vramPerGpuGb', 0) >= 0 && d.get('vramPerGpuGb', 0) <= 2048
-          && d.get('hostname', '') is string && d.get('hostname', '').size() <= 160
-          && d.get('location', '') is string && d.get('location', '').size() <= 120
-          && d.get('staleMinutes', 10) is int && d.get('staleMinutes', 10) >= 1 && d.get('staleMinutes', 10) <= 1440
-          && d.get('overloadPct', 90) is int && d.get('overloadPct', 90) >= 50 && d.get('overloadPct', 90) <= 100
-          && d.get('maintenance', false) is bool
-          && d.get('maintenanceNote', '') is string && d.get('maintenanceNote', '').size() <= 300
-          && d.get('notes', '') is string && d.get('notes', '').size() <= 5000
-          && d.updatedBy == email().lower() && d.updatedAt is number;
-      }
       allow read: if may('gpu-servers', 'view');
-      allow create: if may('gpu-servers', 'edit')
-        && serverId.matches('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
-        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'createdAt', 'updatedBy', 'updatedAt'])
-        && request.resource.data.createdAt is number
-        && validGpuServer(request.resource.data);
-      allow update: if may('gpu-servers', 'edit')
-        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'createdAt', 'updatedBy', 'updatedAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'updatedBy', 'updatedAt'])
-        && validGpuServer(request.resource.data)
-        && (!('telemetry' in request.resource.data.diff(resource.data).affectedKeys())
-          || (request.resource.data.telemetry is map
-            && request.resource.data.telemetry.source == 'manual'
-            && request.resource.data.telemetry.reportedAt is number
-            && request.resource.data.telemetry.agentStatus in ['ok', 'error']
-            && request.resource.data.telemetry.get('error', '') is string && request.resource.data.telemetry.get('error', '').size() <= 300
-            && request.resource.data.telemetry.gpus is list && request.resource.data.telemetry.gpus.size() <= 64));
-      allow delete: if may('gpu-servers', 'edit');
+      allow write: if false;
     }
     // Hashed GPU reporter keys (functions/gpu-servers.js): server only, never readable by clients.
     match /gpuTokens/{tokenId} {

@@ -113,13 +113,12 @@
     problems: function(){ return problemBank('problems'); },
     benchmarks: function(){ return problemBank('benchmarks'); },
     'gpu-servers': function(){
-      return db.collection('gpuServers').get().then(function(s){
-        return s.docs.map(function(d){
-          var x = d.data();
+      return fetch('gpu-servers.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
+        return (Array.isArray(list) ? list : []).map(function(x){
           var where = ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · ');
-          return item(x.name || d.id, where, [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+          return item(x.name || x.id, where, [x.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(x.id || ''));
         });
-      });
+      }).catch(function(){ return []; });
     },
     people: function(){
       // Each member's own page, by their Slack id (people/{id}).

@@ -537,13 +537,26 @@ module.exports = function(deps){
     return { total: rows.length, offers: rows };
   }
 
+  async function loadGpuCatalog(){
+    try {
+      const r = await (deps.fetchImpl || fetch)(SITE_URL + 'gpu-servers.json');
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Array.isArray(j) ? j : [];
+    } catch (e){ return []; }
+  }
+
   async function listGpuServers(who, a){
     const now = Date.now();
-    const snap = await db.collection('gpuServers').get();
+    const [catalog, snap] = await Promise.all([loadGpuCatalog(), db.collection('gpuServers').get()]);
+    const liveById = {};
+    snap.docs.forEach((d) => { liveById[d.id] = d.data(); });
+    const merged = catalog.length
+      ? catalog.map((s) => (liveById[s.id] && liveById[s.id].telemetry ? Object.assign({}, s, { telemetry: liveById[s.id].telemetry }) : s))
+      : snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     const ws = words(a.query);
     const tab = String(a.status || 'all').trim().toLowerCase();
-    const rows = snap.docs.map((d) => {
-      const s = Object.assign({ id: d.id }, d.data());
+    const rows = merged.map((s) => {
       const tel = s.telemetry && typeof s.telemetry === 'object' ? s.telemetry : null;
       const gpus = (tel && Array.isArray(tel.gpus)) ? tel.gpus : [];
       const reportedAt = tel && typeof tel.reportedAt === 'number' ? tel.reportedAt : 0;
@@ -667,11 +680,10 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
-    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(db.collection('gpuServers').get().then((s) => {
-      s.docs.forEach((d) => {
-        const x = d.data();
-        item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
-          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(loadGpuCatalog().then((list) => {
+      list.forEach((x) => {
+        item('gpu-servers', x.name || x.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
+          [x.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(x.id || ''));
       });
     }));
     const approved = async () => {

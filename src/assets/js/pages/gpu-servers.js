@@ -1,7 +1,8 @@
-// GPU servers monitoring page (gpu-servers.html): displays live status, free GPUs,
-// VRAM capacity, per-GPU telemetry, and offline/overload detection for every GPU server.
-// Everyone signed in views it; BOLD-exec (PIs and admins) manages servers and reporter keys
-// (Who can do what: area 'gpu-servers').
+// GPU servers monitoring page (gpu-servers.html): combines the GitHub-PR-managed
+// server catalog (src/_data/gpuServers.json) with live nvidia-smi telemetry pushed
+// into Firestore `gpuServers/{id}` by the `gpuHeartbeat` Cloud Function.
+// Server inventory cannot be edited in the browser (PRs only); BOLD-exec (PIs and
+// admins) can generate and revoke reporter keys for `scripts/gpu-report.py`.
 (function(){
   'use strict';
   var main = document.getElementById('gpuServers');
@@ -18,20 +19,25 @@
     return firebase.app().functions('europe-west2').httpsCallable('gpuServerToken')(data).then(function(r){ return r.data; });
   };
 
-  var rawServers = null, me = null, canEdit = false, unsub = null, tickTimer = null, busy = false;
+  var catalog = [];
+  try {
+    var dataEl = el('gpuData');
+    catalog = dataEl ? JSON.parse(dataEl.textContent || '[]') : [];
+    if (!Array.isArray(catalog)) catalog = [];
+  } catch (e){ catalog = []; }
+
+  var telemetryById = {}, telemetryReady = false, canManageKeys = false, unsub = null, tickTimer = null;
   var activeTab = 'all', q = '', modelFilter = '';
-  var editingId = null;     // null | 'new' | '<serverId>' | 'manual:<serverId>'
   var keysOpen = false, keysList = null, keysError = '', createdToken = null, keysBusy = false;
 
   var msg = el('gpuMsg'), views = el('gpuViews'), listEl = el('gpuList');
-  var formSlot = el('gpuForm'), keysPanel = el('gpuKeysPanel'), modelsEl = el('gpuModels');
-  var addBtn = el('gpuNewBtn'), keysBtn = el('gpuKeysBtn');
+  var keysPanel = el('gpuKeysPanel'), modelsEl = el('gpuModels'), keysBtn = el('gpuKeysBtn');
   var searchInput = el('gpuSearch'), modelSelect = el('gpuModelFilter'), clearBtn = el('gpuClear');
   var issuesCard = el('sumIssuesCard');
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
 
-  function editDeniedReason(){
-    return BOLD.cannotReason ? BOLD.cannotReason('gpu-servers', 'edit') : 'Only BOLD-exec (PIs and admins) can manage GPU servers.';
+  function keyDeniedReason(){
+    return BOLD.cannotReason ? BOLD.cannotReason('gpu-servers', 'edit') : 'Only BOLD-exec (PIs and admins) can manage reporter keys.';
   }
 
   function errText(e, fallback){
@@ -44,9 +50,16 @@
     return '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
   }
 
+  function mergedServers(){
+    return catalog.map(function(s){
+      var live = telemetryById[s.id];
+      return live && live.telemetry ? Object.assign({}, s, { telemetry: live.telemetry }) : s;
+    });
+  }
+
   function evaluateAll(){
     var now = Date.now();
-    return (rawServers || []).map(function(s){ return M.evaluateServer(s, now); });
+    return mergedServers().map(function(s){ return M.evaluateServer(s, now); });
   }
 
   function updateSummary(fleet){
@@ -76,7 +89,6 @@
     if (fleet.serversAwaiting) issueBits.push(fleet.serversAwaiting + ' no heartbeat');
     el('sumIssuesSub').textContent = issueBits.length ? issueBits.join(' · ') : 'No offline or overloaded hosts';
 
-    // Model breakdown pills + dropdown sync
     if (fleet.byModel.length) {
       modelsEl.hidden = false;
       modelsEl.innerHTML = fleet.byModel.map(function(m){
@@ -181,12 +193,11 @@
       metrics.push('<span class="gpu-metric">Installed: <strong>' + e.gpusTotal + ' GPUs</strong> · ' + esc(M.formatGb(e.vramTotalGb)) + ' VRAM</span>');
     }
     var seen = e.reportedAt
-      ? (e.source === 'manual' ? 'Manual update ' : 'Heartbeat ') + M.formatAge(e.ageMs) + ' ago'
+      ? 'Heartbeat ' + M.formatAge(e.ageMs) + ' ago'
       : 'No heartbeat yet';
     metrics.push('<span class="gpu-metric">' + esc(seen) + '</span>');
 
     var reasonClass = e.tone === 'danger' ? ' is-danger' : (e.status === 'overloaded' || e.status === 'awaiting' ? ' is-warn' : '');
-    var dis = canEdit ? '' : ' disabled title="' + esc(editDeniedReason()) + '"';
 
     return '<div class="gpu-body">' +
       '<div class="gpu-row-head">' +
@@ -202,86 +213,18 @@
       '<div class="gpu-metrics">' + metrics.join('') + '</div>' +
       (e.online ? gpuStripHtml(e) : '') +
       detailsHtml(e) +
-    '</div>' +
-    '<div class="gpu-controls">' +
-      '<button type="button" class="btn-text gpu-edit" data-id="' + esc(e.id) + '"' + dis + '>Edit</button>' +
-      '<button type="button" class="btn-text gpu-manual" data-id="' + esc(e.id) + '"' + dis + '>Manual status</button>' +
-      '<button type="button" class="btn-text gpu-maint" data-id="' + esc(e.id) + '"' + dis + '>' + (s.maintenance ? 'End maintenance' : 'Maintenance') + '</button>' +
-      '<button type="button" class="btn-text is-danger gpu-remove" data-id="' + esc(e.id) + '"' + dis + '>Remove</button>' +
-    '</div>';
-  }
-
-  function serverFormHtml(s){
-    var isEdit = !!s;
-    return '<div class="event-form gpu-form">' +
-      '<p class="event-form-head">' + (isEdit ? 'Edit GPU server' : 'Add GPU server') + '</p>' +
-      '<div class="gpu-form-grid">' +
-        '<label>Server name<input type="text" class="gf-name no-tags" maxlength="80" placeholder="e.g. BOLD H100 Node 01" value="' + esc(s ? s.name : '') + '"></label>' +
-        '<label>Server ID (slug)<span class="event-form-hint">' + (isEdit ? 'Used by the reporter script (--server-id).' : 'Lowercase letters, digits, hyphens. Auto-filled if left blank.') + '</span>' +
-          '<input type="text" class="gf-id no-tags no-emoji" maxlength="63" spellcheck="false" placeholder="e.g. bold-h100-01" value="' + esc(s ? s.id : '') + '"' + (isEdit ? ' disabled' : '') + '></label>' +
-      '</div>' +
-      '<div class="gpu-form-grid">' +
-        '<label>GPU model<input type="text" class="gf-model no-tags" maxlength="80" placeholder="e.g. NVIDIA H100 80GB" value="' + esc(s ? s.gpuModel : '') + '"></label>' +
-        '<label>Location / cluster<input type="text" class="gf-location no-tags" maxlength="120" placeholder="e.g. UCL Cluster, Isambard, Lambda" value="' + esc(s ? s.location || '' : '') + '"></label>' +
-      '</div>' +
-      '<div class="gpu-form-grid">' +
-        '<label>Expected GPUs<input type="number" class="gf-gpus" min="1" max="64" value="' + esc(String(s ? s.expectedGpus || 8 : 8)) + '"></label>' +
-        '<label>VRAM per GPU (GB)<span class="event-form-hint">Optional until first heartbeat arrives.</span>' +
-          '<input type="number" class="gf-vram" min="0" max="2048" step="0.1" placeholder="e.g. 80" value="' + esc(s && s.vramPerGpuGb ? String(s.vramPerGpuGb) : '') + '"></label>' +
-      '</div>' +
-      '<div class="gpu-form-grid">' +
-        '<label>Hostname / SSH address<input type="text" class="gf-host no-tags no-emoji" maxlength="160" spellcheck="false" placeholder="e.g. gpu01.bold.ucl.ac.uk" value="' + esc(s ? s.hostname || '' : '') + '"></label>' +
-        '<label>Offline after (minutes)<span class="event-form-hint">Flag offline if no heartbeat arrives within this window.</span>' +
-          '<input type="number" class="gf-stale" min="1" max="1440" value="' + esc(String(s ? s.staleMinutes || M.DEFAULT_STALE_MINUTES : M.DEFAULT_STALE_MINUTES)) + '"></label>' +
-      '</div>' +
-      '<div class="gpu-form-grid">' +
-        '<label>Overload threshold (%)<span class="event-form-hint">Flag overloaded when average GPU util or VRAM reaches this %.</span>' +
-          '<input type="number" class="gf-overload" min="50" max="100" value="' + esc(String(s ? s.overloadPct || M.DEFAULT_OVERLOAD_PCT : M.DEFAULT_OVERLOAD_PCT)) + '"></label>' +
-        '<label>Maintenance note<span class="event-form-hint">Optional reason shown when maintenance mode is on.</span>' +
-          '<input type="text" class="gf-maint-note no-tags" maxlength="300" placeholder="e.g. Driver upgrade until Friday" value="' + esc(s ? s.maintenanceNote || '' : '') + '"></label>' +
-      '</div>' +
-      '<label class="gpu-check"><input type="checkbox" class="gf-maint"' + (s && s.maintenance ? ' checked' : '') + '> Maintenance mode (planned downtime)</label>' +
-      '<label>Notes<span class="event-form-hint">Access instructions, Slurm partition, quotas, or quirks (Markdown supported).</span>' +
-        '<textarea class="gf-notes md-field no-tags" rows="4" maxlength="5000" data-preview-class="md-desc">' + esc(s ? s.notes || '' : '') + '</textarea></label>' +
-      '<p class="ev-error" hidden></p>' +
-      '<div class="event-form-actions">' +
-        '<button type="button" class="ev-save gf-save">' + (isEdit ? 'Save' : 'Add server') + '</button>' +
-        '<button type="button" class="gf-cancel">Cancel</button>' +
-      '</div>' +
-    '</div>';
-  }
-
-  function manualFormHtml(s){
-    var e = M.evaluateServer(s, Date.now());
-    var freeCount = e.online ? e.gpusFree : (s.expectedGpus || 1);
-    return '<div class="event-form gpu-form">' +
-      '<p class="event-form-head">Manual status update: ' + esc(s.name) + '</p>' +
-      '<p class="event-form-hint">Use this for hosts that don’t run the automated reporter script yet. Any subsequent agent heartbeat replaces this snapshot.</p>' +
-      '<div class="gpu-form-grid">' +
-        '<label>Host state<select class="gm-state">' +
-          '<option value="ok"' + (e.status !== 'offline' ? ' selected' : '') + '>Online</option>' +
-          '<option value="error"' + (e.status === 'offline' ? ' selected' : '') + '>Offline / Down</option>' +
-        '</select></label>' +
-        '<label>Free GPUs (of ' + esc(String(s.expectedGpus || 1)) + ')<input type="number" class="gm-free" min="0" max="' + esc(String(s.expectedGpus || 1)) + '" value="' + esc(String(Math.min(s.expectedGpus || 1, Math.max(0, freeCount)))) + '"></label>' +
-      '</div>' +
-      '<label>Status note (optional)<input type="text" class="gm-note no-tags" maxlength="300" placeholder="e.g. Rebooting after kernel update, or 6 GPUs reserved for eval run" value="' + esc((s.telemetry && s.telemetry.error) || '') + '"></label>' +
-      '<p class="ev-error" hidden></p>' +
-      '<div class="event-form-actions">' +
-        '<button type="button" class="ev-save gm-save" data-id="' + esc(s.id) + '">Update status</button>' +
-        '<button type="button" class="gf-cancel">Cancel</button>' +
-      '</div>' +
     '</div>';
   }
 
   function renderKeysPanel(){
-    if (!keysOpen || !canEdit) {
+    if (!keysOpen || !canManageKeys) {
       keysPanel.hidden = true;
       keysPanel.innerHTML = '';
       return;
     }
     keysPanel.hidden = false;
     var serverOpts = '<option value="">Any server (cluster key)</option>' +
-      (rawServers || []).slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); }).map(function(s){
+      catalog.slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); }).map(function(s){
         return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' (' + esc(s.id) + ')</option>';
       }).join('');
 
@@ -321,7 +264,7 @@
       '<p class="event-form-hint">Run <code>scripts/gpu-report.py</code> via cron (every minute) or systemd on each GPU host to push live nvidia-smi telemetry to <code>' + esc(HEARTBEAT_URL) + '</code>.</p>' +
       revealHtml +
       '<div class="gpu-form-grid">' +
-        '<label>Key label<input type="text" class="gk-label no-tags" maxlength="80" placeholder="e.g. UCL cluster or bold-h100-01"></label>' +
+        '<label>Key label<input type="text" class="gk-label no-tags" maxlength="80" placeholder="e.g. FLAIR Cluster or nscale-node-01"></label>' +
         '<label>Scope<select class="gk-scope">' + serverOpts + '</select></label>' +
       '</div>' +
       '<div class="event-form-actions" style="margin-top:10px">' +
@@ -332,7 +275,7 @@
   }
 
   function loadKeys(){
-    if (!canEdit) return;
+    if (!canManageKeys) return;
     keysError = '';
     callToken({ action: 'list' }).then(function(r){
       keysList = r.tokens || [];
@@ -344,15 +287,14 @@
   }
 
   function render(){
-    addBtn.disabled = keysBtn.disabled = !canEdit;
-    addBtn.title = keysBtn.title = canEdit ? '' : editDeniedReason();
+    keysBtn.disabled = !canManageKeys;
+    keysBtn.title = canManageKeys ? '' : keyDeniedReason();
     renderKeysPanel();
 
-    if (!rawServers) {
+    if (!telemetryReady && !catalog.length) {
       msg.hidden = false;
       msg.innerHTML = 'Loading&hellip;';
       views.hidden = true;
-      formSlot.innerHTML = '';
       return;
     }
 
@@ -368,11 +310,9 @@
     el('cntOffline').textContent = byFilter.filter(function(e){ return e.status === 'offline' || e.status === 'fault' || e.status === 'awaiting'; }).length || (q || modelFilter ? '0' : '');
     clearBtn.hidden = !(q || modelFilter);
 
-    formSlot.innerHTML = editingId === 'new' ? serverFormHtml(null) : '';
-
-    if (!rawServers.length && editingId !== 'new') {
+    if (!catalog.length) {
       msg.hidden = false;
-      msg.textContent = 'No GPU servers registered yet.';
+      msg.textContent = 'No GPU servers configured in src/_data/gpuServers.json yet.';
       views.hidden = true;
       listEl.innerHTML = '';
       return;
@@ -391,143 +331,8 @@
     }
 
     listEl.innerHTML = shown.map(function(e){
-      if (editingId === e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + serverFormHtml(e.server) + '</li>';
-      if (editingId === 'manual:' + e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + manualFormHtml(e.server) + '</li>';
       return '<li id="' + esc(e.id) + '" class="is-' + e.tone + '">' + serverRowHtml(e) + '</li>';
     }).join('');
-  }
-
-  function showFormError(text){
-    var p = main.querySelector('.gpu-form .ev-error');
-    if (p) { p.textContent = text; p.hidden = false; }
-  }
-
-  function scrollToForm(){
-    var f = main.querySelector('.gpu-form');
-    if (f) f.scrollIntoView({ block: 'nearest' });
-  }
-
-  function saveServer(existing){
-    if (busy || !canEdit || !me) return;
-    var box = main.querySelector('.gpu-form');
-    if (!box) return;
-    var input = {
-      id: existing ? existing.id : box.querySelector('.gf-id').value,
-      name: box.querySelector('.gf-name').value,
-      hostname: box.querySelector('.gf-host').value,
-      location: box.querySelector('.gf-location').value,
-      gpuModel: box.querySelector('.gf-model').value,
-      expectedGpus: box.querySelector('.gf-gpus').value,
-      vramPerGpuGb: box.querySelector('.gf-vram').value,
-      staleMinutes: box.querySelector('.gf-stale').value,
-      overloadPct: box.querySelector('.gf-overload').value,
-      maintenance: box.querySelector('.gf-maint').checked,
-      maintenanceNote: box.querySelector('.gf-maint-note').value,
-      notes: box.querySelector('.gf-notes').value,
-    };
-    var check = M.validateServer(input);
-    if (!check.ok) return showFormError(check.error);
-
-    if (!existing && (rawServers || []).some(function(s){ return s.id === check.id; })) {
-      return showFormError('A server with ID “' + check.id + '” already exists.');
-    }
-
-    busy = true;
-    var now = Date.now();
-    var payload = Object.assign({}, check.data, {
-      updatedBy: String(me.email || '').toLowerCase(),
-      updatedAt: now,
-    });
-    var ref = db.collection('gpuServers').doc(check.id);
-    if (!existing) payload.createdAt = now;
-    (existing ? ref.update(payload) : ref.set(payload))
-      .then(function(){ busy = false; editingId = null; render(); })
-      .catch(function(e){
-        busy = false;
-        console.error('[BOLD GPU servers] saving failed', e);
-        showFormError(errText(e, 'Could not save server. Check your permissions and try again.'));
-      });
-  }
-
-  function saveManualStatus(id){
-    if (busy || !canEdit || !me) return;
-    var s = (rawServers || []).filter(function(x){ return x.id === id; })[0];
-    var box = main.querySelector('.gpu-form');
-    if (!s || !box) return;
-    var state = box.querySelector('.gm-state').value;
-    var expected = Math.max(1, Math.round(Number(s.expectedGpus || 1)));
-    var freeGpus = Math.min(expected, Math.max(0, Math.round(Number(box.querySelector('.gm-free').value || 0))));
-    var note = box.querySelector('.gm-note').value.trim().slice(0, 300);
-    var vramTotalMb = Math.round((Number(s.vramPerGpuGb) || 80) * 1024);
-
-    var gpus = [];
-    if (state === 'ok') {
-      var busyCount = expected - freeGpus;
-      for (var i = 0; i < expected; i++) {
-        var isBusy = i < busyCount;
-        gpus.push({
-          index: i,
-          name: s.gpuModel || 'GPU',
-          utilPct: isBusy ? 85 : 0,
-          memUsedMb: isBusy ? Math.round(vramTotalMb * 0.85) : 0,
-          memTotalMb: vramTotalMb,
-          tempC: isBusy ? 65 : 32,
-          processes: isBusy ? 1 : 0,
-        });
-      }
-    }
-
-    busy = true;
-    var now = Date.now();
-    db.collection('gpuServers').doc(id).update({
-      telemetry: {
-        reportedAt: now,
-        source: 'manual',
-        agentStatus: state === 'error' ? 'error' : 'ok',
-        error: state === 'error' ? (note || 'Marked offline manually') : '',
-        gpus: gpus,
-      },
-      updatedBy: String(me.email || '').toLowerCase(),
-      updatedAt: now,
-    }).then(function(){ busy = false; editingId = null; render(); })
-      .catch(function(e){
-        busy = false;
-        showFormError(errText(e, 'Could not update status.'));
-      });
-  }
-
-  function toggleMaintenance(id){
-    if (busy || !canEdit || !me) return;
-    var s = (rawServers || []).filter(function(x){ return x.id === id; })[0];
-    if (!s) return;
-    var next = !s.maintenance;
-    var note = s.maintenanceNote || '';
-    if (next) {
-      var asked = prompt('Optional maintenance note for ' + s.name + ':', note);
-      if (asked === null) return;
-      note = asked.trim().slice(0, 300);
-    }
-    busy = true;
-    db.collection('gpuServers').doc(id).update({
-      maintenance: next,
-      maintenanceNote: next ? note : '',
-      updatedBy: String(me.email || '').toLowerCase(),
-      updatedAt: Date.now(),
-    }).then(function(){ busy = false; }).catch(function(e){
-      busy = false;
-      console.error('[BOLD GPU servers] maintenance toggle failed', e);
-    });
-  }
-
-  function removeServer(id){
-    if (busy || !canEdit) return;
-    var s = (rawServers || []).filter(function(x){ return x.id === id; })[0];
-    if (!s) return;
-    if (!confirm('Remove ' + s.name + ' (' + s.id + ') from GPU servers?')) return;
-    busy = true;
-    db.collection('gpuServers').doc(id).delete()
-      .then(function(){ busy = false; if (editingId === id || editingId === 'manual:' + id) editingId = null; })
-      .catch(function(e){ busy = false; console.error('[BOLD GPU servers] delete failed', e); });
   }
 
   /* ---------- tabs & filters ---------- */
@@ -595,16 +400,9 @@
   });
   try { setView(localStorage.getItem(VIEW_KEY)); } catch (e){}
 
-  /* ---------- button & form handlers ---------- */
-  addBtn.addEventListener('click', function(){
-    if (!canEdit) return;
-    editingId = 'new';
-    render();
-    scrollToForm();
-  });
-
+  /* ---------- reporter keys handlers ---------- */
   keysBtn.addEventListener('click', function(){
-    if (!canEdit) return;
+    if (!canManageKeys) return;
     keysOpen = !keysOpen;
     if (!keysOpen) createdToken = null;
     renderKeysPanel();
@@ -645,69 +443,48 @@
         keysError = errText(err, 'Could not revoke key.');
         renderKeysPanel();
       });
-      return;
     }
-
-    var editBtn = t.closest && t.closest('.gpu-edit');
-    if (editBtn && !editBtn.disabled) { editingId = editBtn.getAttribute('data-id'); render(); scrollToForm(); return; }
-    var manBtn = t.closest && t.closest('.gpu-manual');
-    if (manBtn && !manBtn.disabled) { editingId = 'manual:' + manBtn.getAttribute('data-id'); render(); scrollToForm(); return; }
-    var maintBtn = t.closest && t.closest('.gpu-maint');
-    if (maintBtn && !maintBtn.disabled) { toggleMaintenance(maintBtn.getAttribute('data-id')); return; }
-    var remBtn = t.closest && t.closest('.gpu-remove');
-    if (remBtn && !remBtn.disabled) { removeServer(remBtn.getAttribute('data-id')); return; }
-    if (t.closest && t.closest('.gf-cancel')) { editingId = null; render(); return; }
-    if (t.closest && t.closest('.gf-save')) {
-      var existing = editingId && editingId !== 'new'
-        ? (rawServers || []).filter(function(x){ return x.id === editingId; })[0]
-        : null;
-      saveServer(existing);
-      return;
-    }
-    var gmSave = t.closest && t.closest('.gm-save');
-    if (gmSave) { saveManualStatus(gmSave.getAttribute('data-id')); }
   });
 
-  /* ---------- live watch & periodic staleness refresh ---------- */
+  /* ---------- live telemetry watch ---------- */
   var initialHash = (location.hash || '').slice(1);
   if (['issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) !== -1) setTab(initialHash);
 
   function startWatch(){
     if (unsub) { unsub(); unsub = null; }
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
-    rawServers = null;
+    telemetryById = {}; telemetryReady = false;
     render();
     unsub = db.collection('gpuServers').onSnapshot(function(snap){
-      rawServers = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
+      var map = {};
+      snap.docs.forEach(function(d){ map[d.id] = d.data(); });
+      telemetryById = map;
+      telemetryReady = true;
       render();
-      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'new'].indexOf(initialHash) === -1) {
+      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) === -1) {
         var node = document.getElementById(initialHash);
         if (node) node.scrollIntoView({ block: 'center' });
         initialHash = '';
       }
     }, function(err){
-      console.error('[BOLD GPU servers] loading failed', err);
-      msg.hidden = false;
-      msg.textContent = 'Could not load GPU servers.';
-      views.hidden = true;
+      console.warn('[BOLD GPU servers] telemetry unavailable', err);
+      telemetryReady = true;
+      render();
     });
-    // Re-evaluate heartbeat staleness every 15s while open without writing anything.
-    tickTimer = setInterval(function(){ if (rawServers && !editingId) render(); }, 15000);
+    tickTimer = setInterval(function(){ render(); }, 15000);
   }
 
   BOLD.onAccess(function(){
-    canEdit = BOLD.can('gpu-servers', 'edit');
-    if (!canEdit) { editingId = null; keysOpen = false; createdToken = null; }
-    if (canEdit && BOLD.takeLinkAction('new')) editingId = 'new';
+    canManageKeys = BOLD.can('gpu-servers', 'edit');
+    if (!canManageKeys) { keysOpen = false; createdToken = null; }
     render();
   });
 
   BOLD.onUser(function(user){
-    me = user;
     if (!user) {
       if (unsub) { unsub(); unsub = null; }
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
-      rawServers = null; canEdit = false; editingId = null; keysOpen = false;
+      telemetryById = {}; telemetryReady = false; canManageKeys = false; keysOpen = false;
       msg.hidden = false; msg.textContent = 'Sign in to see GPU servers.';
       views.hidden = true;
       return;

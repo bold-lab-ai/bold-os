@@ -78,11 +78,25 @@ const mkGpu = (index, utilPct, memUsedMb, memTotalMb = 81920, tempC = 50, proces
   index, name: 'NVIDIA H100 80GB', utilPct, memUsedMb, memTotalMb, tempC, processes,
 });
 
-test('gpu-servers access defaults: everyone views, BOLD-exec edits', () => {
+test('gpu-servers access defaults: everyone views, BOLD-exec manages reporter keys', () => {
   assert.ok(access.PAGES.some(([k, label]) => k === 'gpu-servers' && label === 'GPU servers'));
   assert.deepStrictEqual(access.DEFAULT_PAGES['gpu-servers'], { view: 'everyone', edit: 'exec' });
   const parsed = access.parseAccessTable('| Page | Edit |\n|---|---|\n| Calendar | Everyone |\n| Your profile | Everyone |');
   assert.deepStrictEqual(parsed['gpu-servers'], { view: 'everyone', edit: 'exec' });
+});
+
+test('src/_data/gpuServers.json entries are valid, uniquely keyed, and contain no emails', () => {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', '_data', 'gpuServers.json'), 'utf8'));
+  assert.ok(Array.isArray(data) && data.length > 0, 'gpuServers.json must be a non-empty array');
+  const seen = new Set();
+  for (const entry of data) {
+    assert.ok(M.validServerId(entry.id), 'invalid server id: ' + entry.id);
+    assert.ok(!seen.has(entry.id), 'duplicate server id: ' + entry.id);
+    seen.add(entry.id);
+    const res = M.validateServer(entry);
+    assert.strictEqual(res.ok, true, entry.id + ': ' + (res.error || 'invalid'));
+    assert.doesNotMatch(JSON.stringify(entry), /@[\w.-]+\.[a-z]{2,}/i, 'no personal emails in public gpuServers.json: ' + entry.id);
+  }
 });
 
 test('validateServer validates fields and derives slug ID', () => {
