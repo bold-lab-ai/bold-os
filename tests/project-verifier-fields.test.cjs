@@ -56,7 +56,7 @@ test('the open problem never locks or overrides the project verification dropdow
 });
 test('verification dropdown switches paths, stays visible and preserves deferral drafts', () => {
   const {document,form,mode,choose}=mounted();form.selectProblem('ordinary',false);
-  assert.equal(mode.tagName,'SELECT');assert.equal(mode.querySelectorAll('option').length,3);
+  assert.equal(mode.tagName,'SELECT');assert.equal(mode.querySelectorAll('option').length,4);
   choose('deferred');assert.equal(document.getElementById('pfVerifierDeferral').hidden,false);
   document.getElementById('pfVerifierReason').value='Waiting for data';
   document.getElementById('pfVerifierExpected').value='Next month';
@@ -80,4 +80,28 @@ test('select-verifier mode without a selection reports an inline error instead o
   choose('benchmark');assert.equal(error.hidden,true);assert.equal(mode.hasAttribute('aria-invalid'),false);
   assert.equal(form.read().plan.mode,'benchmark');
   choose('linked');assert.ok(form.read().error);assert.equal(error.hidden,false);
+});
+
+
+test('open-question mode is explicit and never locks or overrides the verification dropdown', () => {
+  const {document,form,mode,choose}=mounted();
+  form.selectProblem('question',false,true);
+  assert.equal(mode.disabled,false);assert.equal(mode.value,'linked');
+  assert.equal(mode.querySelector('option[value="open_question"]').disabled,false);
+  assert.ok(form.read().error,'open questions do not silently bypass an unselected verifier');
+  choose('open_question');assert.equal(form.read().plan.mode,'open_question');
+  assert.equal(document.getElementById('pfVerifierPicker').hidden,true);
+  assert.equal(document.getElementById('pfVerifierDeferral').hidden,true);
+  assert.equal(document.getElementById('pfVerifierReason').required,false);
+  assert.ok(document.getElementById('pfBenchmarkHint').textContent.includes('open question'));
+  choose('deferred');
+  document.getElementById('pfVerifierReason').value='Designing an evaluation';
+  document.getElementById('pfVerifierExpected').value='Next month';
+  assert.equal(form.read().plan.mode,'deferred');
+  choose('benchmark');assert.equal(form.read().plan.mode,'benchmark');
+  choose('open_question');form.selectProblem('method',false,false);
+  assert.equal(mode.value,'open_question','changing the problem never overwrites the project choice');
+  assert.equal(mode.querySelector('option[value="open_question"]').disabled,true);
+  assert.ok(form.read().error);
+  choose('deferred');assert.equal(form.read().plan.reason,'Designing an evaluation');
 });

@@ -12,7 +12,7 @@
   var verifier = BoldProjectVerifiers.mount(function(cursor){ return registry({action:'benchmark_catalogue',cursor:cursor}); });
   function syncProblem(){
     var option = el('pfProblem').selectedOptions[0];
-    verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'));
+    verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'), !!(option && option.dataset.category === 'open_question'));
   }
   el('pfProblem').addEventListener('change', syncProblem);
   var problemGeneration = 0, returningFromBank = false;
@@ -33,6 +33,7 @@
       result.items.forEach(function(p){
         var option = new Option(p.title, p.id);
         if (p.builds_benchmark) option.dataset.buildsBenchmark = 'true';
+        if (p.category) option.dataset.category = p.category;
         select.add(option);
       });
       select.value = previous;
@@ -189,6 +190,7 @@
     var verifierSummary = !plan ? null : plan.mode === 'linked'
       ? 'Link ' + plan.releaseIds.length + (plan.releaseIds.length === 1 ? ' verifier release' : ' verifier releases') + ' to this project'
       : plan.mode === 'benchmark' ? 'Record that this project is building a benchmark and needs no separate verifier'
+      : plan.mode === 'open_question' ? 'Record that this project explores an open question and needs no verifier'
       : 'Record the reason for deferral and the expected verifier onboarding time (' + plan.expectedOnboarding + ')';
     BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return linkedIds.length ? {text:later(t)} : {key:'channel',text:later(t)}; }), linkedIds.length ? [{text:later('Include members of the ' + linkedIds.length + (linkedIds.length === 1 ? ' linked project in' : ' linked projects in') + ' the private shared channel and project workspace, including its shared resources; keep membership in sync. They can read the channel’s history')}] : []).concat([
       { key: 'announce', text: later('Announce it in #all-active-projects on Slack') },

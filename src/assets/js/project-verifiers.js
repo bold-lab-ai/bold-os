@@ -2,10 +2,11 @@
   'use strict';
   var stages = {implemented:'Implemented', checked:'Checked', validated:'Validated on the actual task'};
 
-  function readPlan(deferred, ids, reason, expected, buildsBenchmark){
+  function readPlan(deferred, ids, reason, expected, buildsBenchmark, openQuestion){
+    if (openQuestion) return {plan:{mode:'open_question'}};
     if (buildsBenchmark) return {plan:{mode:'benchmark'}};
     if (!deferred) {
-      if (!ids.length) return {error:'Select at least one verifier, or choose “Define verifier later” or “This project is building a benchmark”.', field:'pfVerifierMode'};
+      if (!ids.length) return {error:'Select at least one verifier or choose another verification approach from the dropdown.', field:'pfVerifierMode'};
       if (ids.length > 100) return {error:'Choose up to 100 verifier releases.', field:'pfVerifierChoices'};
       return {plan:{mode:'linked', releaseIds:ids}};
     }
@@ -28,25 +29,27 @@
     choices.addEventListener('change', clearError);
     reason.addEventListener('input', clearError);
     expected.addEventListener('input', clearError);
-    var hint = el('pfBenchmarkHint'), modeHint = el('pfVerifierModeHint'), selectedId = '', problemBuildsBenchmark = false;
+    var hint = el('pfBenchmarkHint'), modeHint = el('pfVerifierModeHint'), selectedId = '', problemBuildsBenchmark = false, problemOpenQuestion = false;
     var generation = 0, cursor = null, loading = false, retryRefresh = false, seen = new Set();
     function showMode(){
       clearError();
-      var deferred = mode.value === 'deferred', benchmark = mode.value === 'benchmark';
+      var deferred = mode.value === 'deferred', benchmark = mode.value === 'benchmark', openQuestion = mode.value === 'open_question';
+      mode.querySelector('option[value="open_question"]').disabled = !problemOpenQuestion;
       el('pfVerifierPicker').hidden = mode.value !== 'linked';
       el('pfVerifierDeferral').hidden = !deferred;
       reason.required = expected.required = deferred;
       mode.disabled = false;
       mode.title = '';
-      modeHint.hidden = !problemBuildsBenchmark;
-      modeHint.textContent = problemBuildsBenchmark ? 'The selected problem is marked as building a benchmark. Choose the verification approach for this project separately.' : '';
-      hint.hidden = !benchmark;
-      hint.textContent = 'A separate verifier is not required for this project.';
+      modeHint.hidden = !problemBuildsBenchmark && !problemOpenQuestion;
+      modeHint.textContent = problemOpenQuestion ? 'This problem is an open question. You can choose the no-verifier option or another verification approach for this project.' : problemBuildsBenchmark ? 'The selected problem is marked as building a benchmark. Choose the verification approach for this project separately.' : '';
+      hint.hidden = !benchmark && !openQuestion;
+      hint.textContent = openQuestion ? 'This project explores an open question and does not require a verifier.' : 'A separate verifier is not required for this project.';
     }
     mode.addEventListener('change', showMode);
-    function selectProblem(id, buildsBenchmark){
-      if (id === selectedId && buildsBenchmark === problemBuildsBenchmark) return;
-      selectedId = id; problemBuildsBenchmark = buildsBenchmark;
+    function selectProblem(id, buildsBenchmark, isOpenQuestion){
+      isOpenQuestion = !!isOpenQuestion;
+      if (id === selectedId && buildsBenchmark === problemBuildsBenchmark && isOpenQuestion === problemOpenQuestion) return;
+      selectedId = id; problemBuildsBenchmark = buildsBenchmark; problemOpenQuestion = isOpenQuestion;
       showMode();
     }
     function checked(){
@@ -104,7 +107,7 @@
     function reset(enabled){
       generation++; loading = false; retryRefresh = false; cursor = null; seen.clear(); choices.replaceChildren(); choices.inert = false;
       field.disabled = !enabled; more.hidden = true; more.disabled = false;
-      selectedId = ''; problemBuildsBenchmark = false; mode.value = 'linked'; reason.value = ''; expected.value = ''; showMode();
+      selectedId = ''; problemBuildsBenchmark = false; problemOpenQuestion = false; mode.value = 'linked'; reason.value = ''; expected.value = ''; showMode();
       status.textContent = enabled ? '' : 'Sign in to choose a verifier.';
       if (enabled) load();
     }
@@ -114,7 +117,9 @@
       refresh:function(){return load(true);},
       read:function(){
         var ids = checked().map(function(box){return box.value;});
-        var result = readPlan(mode.value === 'deferred',ids,reason.value,expected.value,mode.value === 'benchmark');
+        var result = mode.value === 'open_question' && !problemOpenQuestion
+          ? {error:'Select an open-question problem to use this option, or choose another verification approach.',field:'pfVerifierMode'}
+          : readPlan(mode.value === 'deferred',ids,reason.value,expected.value,mode.value === 'benchmark',mode.value === 'open_question');
         clearError();
         if (result.error) {
           validation.textContent = result.error;validation.hidden = false;

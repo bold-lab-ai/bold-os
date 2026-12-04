@@ -2,6 +2,7 @@
 // validate a variable list of releases and their separate source problems.
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
+const categories = require('./problem-category');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
 const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
 const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpSkipped','announce'];
@@ -9,6 +10,11 @@ const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpSkipp
 function verificationPlan(plan, error) {
   function reject(message){ throw error('invalid-argument', message); }
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) reject('Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
+  // A project on an open question (functions/problem-category.js): nothing to score yet, so no verifier.
+  if (plan.mode === 'open_question') {
+    if (Object.keys(plan).length !== 1) reject('A project on an open question skips verifier selection and deferral.');
+    return {mode:'open_question'};
+  }
   if (plan.mode === 'benchmark') {
     if (Object.keys(plan).length !== 1) reject('A benchmark-building project skips verifier selection and deferral.');
     return {mode:'benchmark'};
@@ -98,6 +104,8 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
     const problems = await Promise.all([...problemIds].map(key => tx.get(bank.doc(key))));
     if (problems.some(doc => !doc.exists || doc.data().archived)) throw error('failed-precondition','The selected problem or a benchmark source problem is no longer active. Refresh the choices.');
     if (!requested) throw error('invalid-argument','Select a verifier, defer onboarding, or specify that this project builds a benchmark.');
+    if (requested.mode === 'open_question' && categories.of(problems[0].data()) !== 'open_question')
+      throw error('failed-precondition','The open-question verification option requires an open-question problem. Choose another verification approach or change the selected problem.');
     const plan = requested;
     const confirmed = plan.mode === 'linked' ? {...plan, releases:selected.map(doc => {
       const release = doc.data();
