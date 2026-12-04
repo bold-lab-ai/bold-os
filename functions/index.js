@@ -41,6 +41,7 @@ const accessLib = require('./access');
 const merge = require('./merge');
 const guideAnchors = require('./guide-anchors');
 const research = require('./research-map');
+const whiteboard = require('./whiteboard');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
@@ -4637,7 +4638,7 @@ function projectGroupForCards(cards, completed, started){
 function workspaceView(ws){
   const out = {};
   ['cardId', 'boardId', 'venues', 'title', 'group', 'completedAt', 'startedAt', 'pausedAt', 'slackChannel', 'members', 'joined', 'meeting', 'meetingMoved', 'eventStart', 'eventLink', 'meetUrl',
-    'deckUrl', 'notesUrl', 'ownDeckUrl', 'ownNotesUrl', 'noDocs', 'skipped', 'slackSkipped', 'error', 'repo', 'repoName', 'repoUrl', 'ownRepoUrl', 'repoError', 'work'].forEach(function(k){ if (ws[k] !== undefined) out[k] = ws[k]; });
+    'deckUrl', 'notesUrl', 'ownDeckUrl', 'ownNotesUrl', 'whiteboardUrl', 'ownWhiteboardUrl', 'noDocs', 'skipped', 'slackSkipped', 'error', 'repo', 'repoName', 'repoUrl', 'ownRepoUrl', 'repoError', 'work'].forEach(function(k){ if (ws[k] !== undefined) out[k] = ws[k]; });
   out.setupMissing = setupMissing(ws);
   return out;
 }
@@ -4871,6 +4872,8 @@ async function syncWorkspace(id, changes){
     if (card.projectKind === 'pan') patch.members = Array.from(new Set(patch.members.concat(ws.panInherited || []))).sort();
     // joined is owned by atomic join/leave operations; never overwrite it from this older snapshot.
     if (!ws.createdAt) patch.createdAt = Date.now();
+    // Its own Excalidraw room (whiteboard.js), made once.
+    if (!ws.whiteboardUrl) patch.whiteboardUrl = whiteboard.newRoom();
     // Kept even if Google or GitHub fails below, so trying again picks them up.
     if (meeting !== undefined) patch.meeting = meeting;
     if (repo !== undefined) patch.repo = repo;
@@ -5622,12 +5625,12 @@ exports.projectWorkspace = onCall(
       return workspaceView(await syncWorkspace(pid, changes));
     }
 
-    // Its own slides or notes (#151): a link in place of the one BOLD.OS makes; '' goes back
+    // Its own slides, notes or whiteboard (#151): a link in place of the one BOLD.OS makes; '' goes back
     // to that one (made if there's none, unless it was left out). Only what's given changes.
     if (data.action === 'links'){
       if (!(await canEditCard(email, card))) throw new HttpsError('permission-denied', 'Only the project\u2019s submitter, authors, PIs and admins can do this.');
       const set = {};
-      [['deck', 'ownDeckUrl', 'slides'], ['notes', 'ownNotesUrl', 'meeting notes']].forEach(function(k){
+      [['deck', 'ownDeckUrl', 'slides'], ['notes', 'ownNotesUrl', 'meeting notes'], ['whiteboard', 'ownWhiteboardUrl', 'whiteboard']].forEach(function(k){
         if (!(k[0] in data)) return;
         const v = String(data[k[0]] || '').trim();
         if (v && (v.length > 500 || !/^https:\/\/[^\s<>"]+$/.test(v))) throw new HttpsError('invalid-argument', 'The link to the ' + k[2] + ' must be a web address starting https://.');
