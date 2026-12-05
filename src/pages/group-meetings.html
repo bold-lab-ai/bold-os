@@ -6,7 +6,7 @@ css: "group-meetings"
 styles: ["pages/event-collaboration-week"]
 nav: "events.html"
 area: "events"
-scripts: ["pages/group-meetings.js"]
+scripts: ["markdown.js", "pages/group-meetings.js"]
 permalink: "group-meetings.html"
 ---
 <div class="hero rota-hero">
@@ -18,14 +18,18 @@ permalink: "group-meetings.html"
       <div class="rota-hero-tools">
         <label for="rotaSearch">Find a presenter or topic</label>
         <input id="rotaSearch" type="search" placeholder="Search talks" autocomplete="off">
-        <a class="rota-archive-link" id="rotaArchiveLink" href="group-meetings.html?archive=1">Archive →</a>
       </div>
     </div>
     <p class="hero-when" id="rotaMeta"></p>
-    <p class="hero-note">The weekly rota, talks and presentation record.</p>
+    <div class="tabs rota-tabs" role="tablist" aria-label="Group meetings">
+      <button class="tab rota-tab active" type="button" role="tab" id="rotaTab-upcoming" data-tab="upcoming" aria-selected="true" aria-controls="rotaBody">Upcoming</button>
+      <button class="tab rota-tab" type="button" role="tab" id="rotaTab-archive" data-tab="archive" aria-selected="false" aria-controls="rotaBody" tabindex="-1">Archive</button>
+      <button class="tab rota-tab" type="button" role="tab" id="rotaTab-info" data-tab="info" aria-selected="false" aria-controls="rotaBody" tabindex="-1">Info</button>
+      <button class="tab rota-tab" type="button" role="tab" id="rotaTab-organisers" data-tab="organisers" aria-selected="false" aria-controls="rotaBody" tabindex="-1" hidden>Organisers</button>
+    </div>
   </div>
 </div>
 <main class="rota" id="rota">
   <p id="rotaMessage" role="status">Loading&hellip;</p>
-  <div id="rotaBody" hidden></div>
+  <div id="rotaBody" class="tab-panel" role="tabpanel" aria-labelledby="rotaTab-upcoming" hidden></div>
 </main>
