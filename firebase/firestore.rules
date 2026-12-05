@@ -242,6 +242,27 @@ service cloud.firestore {
       allow read: if may('service-desk', 'view') && (resource.data.requesterEmail == email().lower() || resource.data.offererEmail == email().lower());
       allow write: if false;
     }
+    // Requests for a coding agent subscription on the lab's budget (coding-agents.html): one a
+    // person, under their email; read by whoever sees the Service desk, written and withdrawn by
+    // its person (removed by a PI or admin too). `sponsored`: they already have an account BOLD
+    // pays for. `at`, when they first asked, doesn't change.
+    function agentRequestOk(who) {
+      let d = request.resource.data;
+      return who == email().lower()
+        && d.keys().hasOnly(['by', 'sponsored', 'accountEmail', 'provider', 'price', 'at', 'updatedAt'])
+        && d.sponsored is bool
+        && d.by.keys().hasOnly(['email', 'name']) && d.by.email == email().lower() && d.by.name is string && d.by.name.size() <= 200
+        && d.accountEmail is string && d.accountEmail.size() <= 200 && d.accountEmail.matches('[^@\\s]+@[^@\\s]+[.][^@\\s]+')
+        && d.provider is string && d.provider.size() > 0 && d.provider.size() <= 120
+        && d.price is string && d.price.size() > 0 && d.price.size() <= 120
+        && d.at is number && d.updatedAt is number;
+    }
+    match /agentRequests/{who} {
+      allow read: if may('service-desk', 'view');
+      allow create: if may('service-desk', 'edit') && agentRequestOk(who);
+      allow update: if may('service-desk', 'edit') && agentRequestOk(who) && request.resource.data.at == resource.data.at;
+      allow delete: if may('service-desk', 'edit') && (who == email().lower() || hasFullWrite());
+    }
     // The Service desk's cards (service-desk.html, each with its own page, service-desk-card.html;
     // `about`: Markdown shown there): read by whoever sees the Service desk,
     // added, edited, reordered and removed by PIs and admins. A card opens a page of the
