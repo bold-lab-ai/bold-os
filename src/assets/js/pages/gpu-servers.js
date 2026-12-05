@@ -20,11 +20,12 @@
 
   var rawServers = null, me = null, canEdit = false, unsub = null, tickTimer = null, busy = false;
   var activeTab = 'all', q = '', modelFilter = '';
+  var openIds = {};        // servers expanded in the List view
   var editingId = null;     // null | 'new' | '<serverId>' | 'manual:<serverId>'
   var keysResetForm = false, keysOpen = false, keysList = null, keysError = '', createdToken = null, keysBusy = false;
 
   var msg = el('gpuMsg'), views = el('gpuViews'), listEl = el('gpuList');
-  var formSlot = el('gpuForm'), keysPanel = el('gpuKeysPanel'), modelsEl = el('gpuModels');
+  var formSlot = el('gpuForm'), keysPanel = el('gpuKeysPanel');
   var addBtn = el('gpuNewBtn'), keysBtn = el('gpuKeysBtn');
   var searchInput = el('gpuSearch'), modelSelect = el('gpuModelFilter'), clearBtn = el('gpuClear');
   var issuesCard = el('sumIssuesCard');
@@ -66,8 +67,7 @@
     if (fleet.serversAwaiting) serverNotes.push(fleet.serversAwaiting + ' awaiting heartbeat');
     el('sumServersSub').textContent = serverNotes.length ? serverNotes.join(' · ') : 'Reporting live';
 
-    issuesCard.classList.toggle('has-issues', fleet.issuesCount > 0);
-    issuesCard.classList.toggle('is-nominal', fleet.serversTotal > 0 && fleet.issuesCount === 0);
+    el('sumIssues').className = fleet.issuesCount ? 'is-danger' : (fleet.serversTotal ? 'is-success' : '');
     el('sumIssues').textContent = fleet.issuesCount ? String(fleet.issuesCount) : 'All clear';
     var issueBits = [];
     if (fleet.serversOffline) issueBits.push(fleet.serversOffline + ' offline');
@@ -75,19 +75,6 @@
     if (fleet.serversOverloaded) issueBits.push(fleet.serversOverloaded + ' overloaded');
     if (fleet.serversAwaiting) issueBits.push(fleet.serversAwaiting + ' no heartbeat');
     el('sumIssuesSub').textContent = issueBits.length ? issueBits.join(' · ') : 'No offline or overloaded hosts';
-
-    // Model breakdown pills + dropdown sync
-    if (fleet.byModel.length) {
-      modelsEl.hidden = false;
-      modelsEl.innerHTML = fleet.byModel.map(function(m){
-        var on = modelFilter.toLowerCase() === m.model.toLowerCase();
-        return '<button type="button" class="gpu-model-chip' + (on ? ' is-active' : '') + '" data-model="' + esc(m.model) + '">' +
-          '<span>' + esc(m.model) + '</span><strong>' + m.free + '/' + m.total + ' free</strong></button>';
-      }).join('');
-    } else {
-      modelsEl.hidden = true;
-      modelsEl.innerHTML = '';
-    }
 
     var opts = '<option value="">All GPU models</option>' + fleet.byModel.map(function(m){
       var sel = modelFilter.toLowerCase() === m.model.toLowerCase() ? ' selected' : '';
@@ -116,6 +103,11 @@
   }
 
   function detailsHtml(e){
+    var body = detailsBodyHtml(e);
+    return body ? '<details class="gpu-details"><summary>Details</summary><div class="gpu-details-body">' + body + '</div></details>' : '';
+  }
+
+  function detailsBodyHtml(e){
     var s = e.server;
     var hasGpus = e.gpus.length > 0;
     var hasHost = !!e.host;
@@ -155,7 +147,7 @@
     if (s.notes) {
       body += '<div class="gpu-notes-body md-desc">' + renderMarkdown(s.notes) + '</div>';
     }
-    return '<details class="gpu-details"><summary>Details</summary><div class="gpu-details-body">' + body + '</div></details>';
+    return body;
   }
 
   function serverRowHtml(e){
@@ -186,7 +178,6 @@
     metrics.push('<span class="gpu-metric">' + esc(seen) + '</span>');
 
     var reasonClass = e.tone === 'danger' ? ' is-danger' : (e.status === 'overloaded' || e.status === 'awaiting' ? ' is-warn' : '');
-    var dis = canEdit ? '' : ' disabled title="' + esc(editDeniedReason()) + '"';
 
     return '<div class="gpu-body">' +
       '<div class="gpu-row-head">' +
@@ -203,12 +194,55 @@
       (e.online ? gpuStripHtml(e) : '') +
       detailsHtml(e) +
     '</div>' +
-    '<div class="gpu-controls">' +
+    controlsHtml(e);
+  }
+
+  function controlsHtml(e){
+    var s = e.server;
+    var dis = canEdit ? '' : ' disabled title="' + esc(editDeniedReason()) + '"';
+    return '<div class="gpu-controls">' +
       '<button type="button" class="btn-text gpu-edit" data-id="' + esc(e.id) + '"' + dis + '>Edit</button>' +
       '<button type="button" class="btn-text gpu-manual" data-id="' + esc(e.id) + '"' + dis + '>Manual status</button>' +
       '<button type="button" class="btn-text gpu-maint" data-id="' + esc(e.id) + '"' + dis + '>' + (s.maintenance ? 'End maintenance' : 'Maintenance') + '</button>' +
       '<button type="button" class="btn-text is-danger gpu-remove" data-id="' + esc(e.id) + '"' + dis + '>Remove</button>' +
     '</div>';
+  }
+
+  // List view: one line per server for the whole fleet at a glance (status, a square per GPU,
+  // free GPUs and VRAM, last heartbeat); a click opens the rest.
+  function gpuCellsHtml(e){
+    var cells = e.online && e.gpus.length
+      ? e.gpus.map(function(g){
+          var tone = M.gpuTone(g, e.overloadPct);
+          var tip = 'GPU ' + g.index + ' · ' + (tone === 'free' ? 'free' : Math.round(Number(g.utilPct || 0)) + '% util, ' + Math.round(M.gpuMemPct(g)) + '% VRAM');
+          return '<span class="gpu-cell is-' + tone + '" title="' + esc(tip) + '"></span>';
+        })
+      : [];
+    for (var i = cells.length; i < e.gpusTotal; i++) cells.push('<span class="gpu-cell is-off" title="No data"></span>');
+    return '<span class="gpu-cells" aria-hidden="true">' + cells.join('') + '</span>';
+  }
+
+  function serverLineHtml(e){
+    var seen = e.reportedAt ? M.formatAge(e.ageMs) + ' ago' : '—';
+    var reason = e.reasons.join(' · ');
+    return '<details class="gpu-line is-' + e.tone + '" data-id="' + esc(e.id) + '"' + (openIds[e.id] ? ' open' : '') + '>' +
+      '<summary class="gpu-line-sum">' +
+        '<span class="gpu-line-name"><span class="gpu-dot is-' + e.tone + '" title="' + esc(e.label + (reason ? ': ' + reason : '')) + '"></span>' +
+          '<strong>' + esc(e.name) + '</strong></span>' +
+        '<span class="gpu-line-model">' + esc(e.gpuModel) + ' × ' + e.gpusTotal + '</span>' +
+        gpuCellsHtml(e) +
+        '<span class="gpu-line-num" title="GPUs free">' + (e.online ? e.gpusFree + '/' + e.gpusTotal : '—') + '</span>' +
+        '<span class="gpu-line-num" title="VRAM free">' + (e.online && e.vramTotalGb > 0 ? esc(M.formatGb(e.vramFreeGb)) : '—') + '</span>' +
+        '<span class="gpu-line-seen" title="Last heartbeat">' + esc(seen) + '</span>' +
+      '</summary>' +
+      '<div class="gpu-line-body">' +
+        '<p class="gpu-reason' + (e.tone === 'danger' ? ' is-danger' : e.tone === 'warn' ? ' is-warn' : '') + '">' +
+          '<span class="gpu-badge is-' + e.tone + '">' + esc(e.label) + '</span> ' + esc(reason) + '</p>' +
+        '<p class="gpu-sub">' + [e.server.location ? esc(e.server.location) : '', e.server.hostname ? '<code>' + esc(e.server.hostname) + '</code>' : '', 'id: <code>' + esc(e.id) + '</code>'].filter(Boolean).join(' · ') + '</p>' +
+        detailsBodyHtml(e) +
+        controlsHtml(e) +
+      '</div>' +
+    '</details>';
   }
 
   function serverFormHtml(s){
@@ -402,9 +436,13 @@
       return;
     }
 
-    listEl.innerHTML = shown.map(function(e){
+    var head = views.getAttribute('data-view') === 'list'
+      ? '<li class="gpu-line-head" aria-hidden="true"><span>Server</span><span>Model</span><span>GPUs</span><span>Free</span><span>VRAM free</span><span>Heartbeat</span></li>'
+      : '';
+    listEl.innerHTML = head + shown.map(function(e){
       if (editingId === e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + serverFormHtml(e.server) + '</li>';
       if (editingId === 'manual:' + e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + manualFormHtml(e.server) + '</li>';
+      if (views.getAttribute('data-view') === 'list') return '<li id="' + esc(e.id) + '">' + serverLineHtml(e) + '</li>';
       return '<li id="' + esc(e.id) + '" class="is-' + e.tone + '">' + serverRowHtml(e) + '</li>';
     }).join('');
   }
@@ -576,15 +614,6 @@
     history.replaceState(null, '', next === 'all' ? location.pathname : '#' + next);
   });
 
-  modelsEl.addEventListener('click', function(e){
-    var chip = e.target.closest && e.target.closest('.gpu-model-chip');
-    if (!chip) return;
-    var m = chip.getAttribute('data-model');
-    modelFilter = modelFilter.toLowerCase() === m.toLowerCase() ? '' : m;
-    modelSelect.value = modelFilter;
-    render();
-  });
-
   searchInput.addEventListener('input', function(){ q = searchInput.value.trim(); render(); });
   modelSelect.addEventListener('change', function(){ modelFilter = modelSelect.value; render(); });
   clearBtn.addEventListener('click', function(){
@@ -601,7 +630,15 @@
       b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view));
     });
     try { localStorage.setItem(VIEW_KEY, view); } catch (e){}
+    render();
   }
+  // Which servers are open in the List view outlives a redraw.
+  listEl.addEventListener('toggle', function(ev){
+    var d = ev.target;
+    if (!d.classList || !d.classList.contains('gpu-line')) return;
+    var id = d.getAttribute('data-id');
+    if (d.open) openIds[id] = true; else delete openIds[id];
+  }, true);
   Array.prototype.forEach.call(main.querySelectorAll('.view-btn'), function(b){
     b.addEventListener('click', function(){ setView(b.getAttribute('data-view')); });
   });
@@ -692,6 +729,7 @@
     render();
     unsub = db.collection('gpuServers').onSnapshot(function(snap){
       rawServers = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
+      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'new'].indexOf(initialHash) === -1) openIds[initialHash] = true;
       render(true);
       if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'new'].indexOf(initialHash) === -1) {
         var node = document.getElementById(initialHash);
