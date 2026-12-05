@@ -14,12 +14,28 @@ nav: "gpu-servers.html"
 
 <main id="gpuServers">
 
-  <dl class="gpu-summary" id="gpuSummary" aria-label="Fleet capacity">
-    <div class="gpu-stat"><dt>GPUs free</dt><dd id="sumGpus">&mdash;</dd><dd class="gpu-stat-sub" id="sumGpusSub"></dd></div>
-    <div class="gpu-stat"><dt>VRAM free</dt><dd id="sumVram">&mdash;</dd><dd class="gpu-stat-sub" id="sumVramSub"></dd></div>
-    <div class="gpu-stat"><dt>Servers online</dt><dd id="sumServers">&mdash;</dd><dd class="gpu-stat-sub" id="sumServersSub"></dd></div>
-    <div class="gpu-stat"><dt><button type="button" class="gpu-stat-link" id="sumIssuesCard">Attention needed</button></dt><dd id="sumIssues">&mdash;</dd><dd class="gpu-stat-sub" id="sumIssuesSub"></dd></div>
-  </dl>
+  <div class="gpu-summary" id="gpuSummary" aria-label="Fleet capacity summary">
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">GPUs available</span>
+      <strong class="gpu-stat-val" id="sumGpus">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumGpusSub"></span>
+    </div>
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">VRAM available</span>
+      <strong class="gpu-stat-val" id="sumVram">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumVramSub"></span>
+    </div>
+    <div class="gpu-stat">
+      <span class="gpu-stat-label">Servers online</span>
+      <strong class="gpu-stat-val" id="sumServers">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumServersSub"></span>
+    </div>
+    <button type="button" class="gpu-stat gpu-stat-btn" id="sumIssuesCard">
+      <span class="gpu-stat-label">Attention needed</span>
+      <strong class="gpu-stat-val" id="sumIssues">&mdash;</strong>
+      <span class="gpu-stat-sub" id="sumIssuesSub"></span>
+    </button>
+  </div>
 
   <div class="actions">
     <div class="view-toggle" role="group" aria-label="View">

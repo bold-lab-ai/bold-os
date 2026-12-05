@@ -67,7 +67,8 @@
     if (fleet.serversAwaiting) serverNotes.push(fleet.serversAwaiting + ' awaiting heartbeat');
     el('sumServersSub').textContent = serverNotes.length ? serverNotes.join(' · ') : 'Reporting live';
 
-    el('sumIssues').className = fleet.issuesCount ? 'is-danger' : (fleet.serversTotal ? 'is-success' : '');
+    issuesCard.classList.toggle('has-issues', fleet.issuesCount > 0);
+    issuesCard.classList.toggle('is-nominal', fleet.serversTotal > 0 && fleet.issuesCount === 0);
     el('sumIssues').textContent = fleet.issuesCount ? String(fleet.issuesCount) : 'All clear';
     var issueBits = [];
     if (fleet.serversOffline) issueBits.push(fleet.serversOffline + ' offline');
