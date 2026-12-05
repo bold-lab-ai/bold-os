@@ -52,6 +52,7 @@ export default {
       { label: 'Projects', href: 'projects.html', area: 'projects', areaWhat: 'titles' },
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
+      { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
     ] },
     { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     { label: 'People', href: 'people.html', area: 'people', links: [

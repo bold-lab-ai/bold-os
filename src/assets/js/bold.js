@@ -719,6 +719,7 @@
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
+    { label: 'GPU server', href: 'gpu-servers.html#new', can: may('gpu-servers', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
@@ -1167,7 +1168,7 @@
   var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', 'problem-bank': 'Problem Bank', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
-    experimental: 'Experimental', conversations: 'Conversations' };
+    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers' };
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){

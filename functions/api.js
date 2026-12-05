@@ -417,7 +417,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'];
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'];
   const TOOLS = [
     {
       name: 'search',
@@ -489,6 +489,15 @@ module.exports = function(deps){
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words in the organisation, area or who offers.' } } },
       run: listOffers,
     },
+    {
+      name: 'list_gpu_servers',
+      description: 'Live status and available GPU capacity across the lab’s GPU servers (GPU servers page): online, offline, overloaded, or maintenance hosts, free GPUs, free VRAM, and per-GPU utilization.',
+      inputSchema: { type: 'object', properties: {
+        status: { type: 'string', enum: ['all', 'issues', 'available', 'overloaded', 'offline'], description: 'Filter by status view.' },
+        query: { type: 'string', description: 'Words in the server name, GPU model, or location.' },
+      } },
+      run: listGpuServers,
+    },
     { name: 'list_conversation_topics', description: 'Topics available when posting in Conversations, with their id, name and icon.',
       inputSchema: { type: 'object', properties: {} }, run: async () => {
         const snap = await db.collection('conversationTopics').orderBy('name').get();
@@ -504,8 +513,7 @@ module.exports = function(deps){
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
   const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page, permission = 'view'){
@@ -548,6 +556,39 @@ module.exports = function(deps){
           you_asked: mine ? { id: mine.id, status: mine.status } : null, url: url('introductions.html') };
       });
     return { total: rows.length, offers: rows };
+  }
+
+  // The page's own model (functions/gpu-model.js, shared with gpu-servers.html): the same status,
+  // reasons, filters and order the person sees there.
+  async function listGpuServers(who, a){
+    const M = require('./gpu-model');
+    const now = Date.now();
+    const snap = await db.collection('gpuServers').get();
+    const evaluated = snap.docs.map((d) => M.evaluateServer(Object.assign({}, d.data(), { id: d.id }), now));
+    const tab = String(a.status || 'all').trim().toLowerCase();
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const rows = M.filterServers(evaluated, { tab, query: a.query || '' }).map((e) => ({
+      id: e.id,
+      name: e.name,
+      location: e.server.location || '',
+      gpu_model: e.gpuModel,
+      status: e.status,
+      label: e.label,
+      reasons: e.reasons,
+      online: e.online,
+      is_issue: e.isIssue,
+      gpus_total: e.gpusTotal,
+      gpus_free: e.gpusFree,
+      vram_free_gb: r1(e.vramFreeGb),
+      vram_total_gb: r1(e.vramTotalGb),
+      vram_used_pct: e.online ? e.vramPct : 0,
+      avg_util_pct: e.online ? e.avgUtilPct : 0,
+      max_temp_c: e.online ? e.maxTempC : 0,
+      reported_at: e.reportedAt || null,
+      notes: e.server.notes || '',
+      url: url('gpu-servers.html#' + encodeURIComponent(e.id)),
+    }));
+    return { total: rows.length, servers: rows };
   }
 
   async function search(who, a){
@@ -612,6 +653,13 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
+    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(db.collection('gpuServers').get().then((s) => {
+      s.docs.forEach((d) => {
+        const x = d.data();
+        item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
+          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+      });
+    }));
     const approved = async () => {
       const boards = {};
       (await lab.boards()).forEach((b) => { if ((b.status || 'approved') === 'approved') boards[b._id] = b.label || b._id; });

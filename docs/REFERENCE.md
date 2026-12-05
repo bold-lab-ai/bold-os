@@ -227,3 +227,10 @@ normal navigation. Modified clicks, downloads and non-self targets keep their
 native browser behavior. Clicking the current section again adds no history
 entry. This does not intercept address-bar pastes: changing a query there is a
 browser-initiated document navigation, unlike a fragment-only navigation.
+
+## GPU servers
+
+- `src/pages/gpu-servers.html`, `functions/gpu-model.js` (the status model, shared with the agents' `list_gpu_servers` and copied to `assets/js/` by eleventy.config.js, as `merge.js`), `src/assets/js/pages/gpu-servers.js`, `src/assets/css/pages/gpu-servers.css`: Live fleet monitoring dashboard for GPU servers (`gpuServers/{id}` in Firestore) showing free GPUs, available VRAM, per-GPU utilization/VRAM/temperature tiles, and automatic detection of offline (stale heartbeat or agent error), GPU fault (fewer GPUs visible than expected), and overloaded hosts (utilization, VRAM, temperature, host RAM, or CPU load above threshold).
+- `functions/gpu-servers.js`, `exports.gpuHeartbeat` (`onRequest`), `exports.gpuServerToken` (`onCall`): Authenticated heartbeat ingestion endpoint using SHA-256 hashed bearer keys stored in server-only `gpuTokens/{hash}` (per-server or cluster-wide), rate-limited (in a transaction, so parallel heartbeats can't get past it) and strictly sanitized before merging into `gpuServers/{id}.telemetry`. Only servers added on the page take heartbeats: an unknown ID gets 404, so a mistyped `--server-id` never makes a document nobody sees.
+- `scripts/gpu-report.py`: Zero-dependency Python 3 `nvidia-smi` + host stats reporter script for cron or systemd on GPU hosts.
+- Access (`area: "gpu-servers"`): the BOLDiquette's Who can do what decides it, as every page; until its table has a GPU servers row the page is BOLD-internal. Its Edit manages servers, maintenance mode, manual snapshots and reporter keys. Integrated with site search and the agents MCP API (`list_gpu_servers`).
