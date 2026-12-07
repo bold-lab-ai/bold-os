@@ -16,6 +16,11 @@ async function page({configured, permitted, reason, confirm = true, handoff = to
     if (data.action === 'projects') return {data:{items:projects}};
     if (data.action === 'get') return {data:{handoff_enabled:configured,
       problem:{id,title:'Rates & kinetics',objective:'Measure decay',stage:'open',papers:[],projects,handoff_enabled:permitted,handoff_unavailable_reason:reason,...problem}}};
+    if (data.source_token !== undefined) {
+      requests.push({...data});
+      problem.existing_copy={id:'copy',repo:'verifier-example',source:'elsewhere/metric',commit:'b'.repeat(40),status:'copied'};
+      return {data:problem.existing_copy};
+    }
     if (['start','refresh'].includes(data.action)) { requests.push({...data}); return {data:{}}; }
     assert.equal(data.action,'issue_verifier_handoff');
     requests.push(JSON.parse(JSON.stringify(data)));
@@ -126,4 +131,28 @@ test('members can see a completed sample and its pending review without edit con
   assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Passed/);
   assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Awaiting protocol/);
   assert.equal(ui.document.getElementById('testSample'),null);
+});
+
+test('external URL selects copy, clears the private token, and offers the BOLD copy for the next step', async()=>{
+  const ui=await page({problem:{can_edit:true}});
+  const el=id=>ui.document.getElementById(id);
+  el('sampleRepo').value='https://github.com/elsewhere/metric';
+  el('sampleRepo').oninput();
+  el('sampleRepo').reportValidity=()=>true;
+  assert.equal(el('testSample').textContent,'Copy to BOLD');
+  el('copyToken').value='private-source-token';
+  await el('testSample').onclick();
+  assert.equal(ui.requests.length,1);
+  assert.equal(ui.requests[0].repository,'https://github.com/elsewhere/metric');
+  assert.equal(el('copyToken').value,'');
+  assert.equal(el('sampleRepo').value,'https://github.com/bold-lab-ai/verifier-example');
+  assert.equal(el('testSample').textContent,'Test a submission');
+  assert.match(el('existingVerifierPanel').textContent,/enable Actions/);
+});
+test('cancelling the external copy makes no request',async()=>{
+  const ui=await page({problem:{can_edit:true},confirm:false});
+  const input=ui.document.getElementById('sampleRepo');
+  input.value='https://github.com/elsewhere/metric'; input.oninput(); input.reportValidity=()=>true;
+  await ui.document.getElementById('testSample').onclick();
+  assert.deepEqual(ui.requests,[]);
 });

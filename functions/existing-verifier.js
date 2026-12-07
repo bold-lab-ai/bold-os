@@ -30,7 +30,8 @@ function existingVerifier({db, github, error, org, now = Date.now}) {
       if (doc.data().archived || !categories.needsVerifier(doc.data())) throw error('failed-precondition', 'Choose an active method problem.');
       return doc.data().existing_sample;
     }
-    const prior = authorize(await ref.get());
+    const problem = await ref.get();
+    const prior = authorize(problem);
     const base = (repo) => '/repos/' + org + '/' + repo;
     // Only the active attempt may update the pointer. Keep each attempt for audit.
     async function save(item, before) {
@@ -105,6 +106,9 @@ function existingVerifier({db, github, error, org, now = Date.now}) {
     const metadata = await request('GET', url);
     if (metadata.full_name?.toLowerCase() !== org + '/' + repo || !['private','internal'].includes(metadata.visibility) || metadata.archived)
       throw error('failed-precondition', 'Select an active private or internal repository in the lab organization.');
+    const imported = problem.data().existing_copy;
+    if (imported?.repo === repo && (imported.status !== 'copied' || imported.destination_id !== metadata.id))
+      throw error('failed-precondition', 'The copy is incomplete or its repository identity changed. Check the import first.');
     const branch = metadata.default_branch;
     const [commit, job] = await Promise.all([request('GET', url + '/commits/' + encodeURIComponent(branch)),
       request('GET', url + '/actions/workflows/' + workflow)]);
@@ -113,6 +117,7 @@ function existingVerifier({db, github, error, org, now = Date.now}) {
     if (input.expected_ref && input.expected_ref !== branch && input.expected_ref !== commit.sha)
       throw error('failed-precondition', 'The supplied revision differs from the current default branch. Review the repository before testing.');
     const item = {id:randomUUID(), repo, branch, commit:commit.sha, workflow_id:job.id, run_id:null,
+      ...(imported?.repo === repo ? {source_repository:imported.source,source_commit:imported.commit} : {}),
       created_at:now(), status:'starting', red_team:'awaiting_protocol', detail:''};
     const reserved = await save(item, prior);
     if (reserved?.id !== item.id) return reserved;

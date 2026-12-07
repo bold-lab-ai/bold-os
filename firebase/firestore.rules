@@ -485,6 +485,7 @@ service cloud.firestore {
     // which checks Slack identity, Problem Bank access and ownership, and keeps people's
     // emails (createdBy, updatedBy, approvedBy) from pages and agents.
     match /problemBank/{id} {
+      match /verifierCopies/{copy} { allow read, write: if false; }
       match /verifierSamples/{attempt} { allow read, write: if false; }
       allow read, write: if false;
       match /versions/{version} { allow read, write: if false; }

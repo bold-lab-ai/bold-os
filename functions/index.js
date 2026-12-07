@@ -9978,6 +9978,18 @@ exports.existingVerifierSample = onCall({secrets:[GITHUB_APP]}, async request =>
     async () => (await db.collection('githubLinks').doc(email).get()).data());
 });
 
+const copyVerifier = require('./verifier-copy').verifierCopy({
+  db, org:GITHUB_ORG, error:(code,message)=>new HttpsError(code,message), github:githubApp,
+  token:githubAppToken, transfer:require('./verifier-git').transfer
+});
+exports.existingVerifierCopy = onCall({secrets:[GITHUB_APP],timeoutSeconds:540,memory:'2GiB',concurrency:1,maxInstances:3}, async request=>{
+  const email=callerEmail(request);
+  await access.requireAccess(email,'problem-bank','change');
+  const full=await isFullWrite(email);
+  return copyVerifier(request.data||{},doc=>full || doc.data().createdBy===email,
+    async ()=>(await db.collection('githubLinks').doc(email).get()).data());
+});
+
 // Pan collaboration spaces: all writes through the same authenticated callable.
 const panProjects = require('./pan-projects')({ db, error: (code, text) => new HttpsError(code, text),
   signedIn: signedInEmail, access: (e,p,w) => access.requireAccess(e,p,w), requireSees: requireSeesProject,

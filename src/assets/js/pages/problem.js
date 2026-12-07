@@ -95,10 +95,23 @@
     }
   }
   function samplePanel() {
+    var copy = p.existing_copy;
     var item = p.existing_sample;
+    var selected = sampleRepo || (copy && (copy.status === 'copied' ? 'https://github.com/bold-lab-ai/' + copy.repo : 'https://github.com/' + copy.source)) ||
+      (item && 'https://github.com/bold-lab-ai/' + item.repo) || '';
+    var retryRef = copy && copy.status !== 'copied' && selected.toLowerCase() === 'https://github.com/' + copy.source ? copy.commit : '';
     var live = item && ['starting', 'queued', 'running', 'unconfirmed'].includes(item.status);
     var names = {starting:'Starting', queued:'Queued', running:'Running', passed:'Passed', failed:'Failed', unconfirmed:'Run unconfirmed'};
-    var h = '<details id="existingVerifierPanel"' + (item || sampleRepo ? ' open' : '') + '><summary>Use an existing lab verifier</summary>';
+    var h = '<details id="existingVerifierPanel"' + (item || copy || sampleRepo ? ' open' : '') + '><summary>Use an existing verifier</summary>';
+    if (copy) {
+      var statusText = {copying:'Copy in progress',failed:'Copy needs attention',copied:'Copied to BOLD'};
+      h += '<p><strong>' + esc(statusText[copy.status] || 'Copy status unknown') + '</strong> · <a href="https://github.com/' +
+        esc(copy.source) + '/commit/' + esc(copy.commit) + '">' + esc(copy.source) + ' at ' + esc(copy.commit.slice(0,12)) + '</a>. ' +
+        esc(copy.detail || '') + '</p>';
+      if (copy.status === 'copied') h += '<p><a target="_blank" rel="noopener" href="https://github.com/bold-lab-ai/' + encodeURIComponent(copy.repo) +
+        '">Review the BOLD copy</a>. Check its workflows and enable Actions on GitHub before the first sample submission.</p>';
+      if (copy.status === 'copying') h += '<button id="reloadCopy" class="btn-box" type="button">Refresh copy status</button>';
+    }
     if (item) {
       h += '<p>Sample submission · <strong>' + esc(names[item.status] || 'Unknown') + '</strong> · ' +
         esc(item.repo) + ' at <code>' + esc(item.commit.slice(0, 12)) + '</code>. ' + esc(item.detail || '') + '</p>';
@@ -110,17 +123,31 @@
       if (live) h += '<button type="button" id="refreshSample" class="btn-box">Check run status</button> ';
       if (!live || item.status === 'unconfirmed') {
         h += '<label for="sampleRepo">Verifier repository</label> <input required type="url" id="sampleRepo" placeholder="https://github.com/bold-lab-ai/…" value="' +
-          esc(sampleRepo || (item && 'https://github.com/bold-lab-ai/' + item.repo) || '') + '"> ' +
-          '<button type="button" id="testSample" class="btn-box">Test a submission</button>';
+          esc(selected) + '"> ' +
+          '<button type="button" id="testSample" class="btn-box">Test a submission</button>' +
+          '<small>Enter a BOLD repository to test it, or an external GitHub URL to copy it into BOLD.</small>' +
+          '<details id="externalOptions" hidden><summary>Source revision or private repository access</summary>' +
+          '<label for="copyRef">Branch, tag or commit (optional)</label> <input id="copyRef" value="' + esc(retryRef || sampleRef) + '"> ' +
+          '<label for="copyToken">Private source only: read-only GitHub token</label> <input id="copyToken" type="password" autocomplete="off"></details>';
         if (sampleRef) h += '<small>Requested revision: ' + esc(sampleRef) + '</small>';
       }
     }
     return h + '</details>';
   }
+  function externalSource(value) {
+    var match = /^https:\/\/github\.com\/([\w-]+)\/[^/?#]+\/?$/i.exec(value.trim());
+    return !!match && match[1].toLowerCase() !== 'bold-lab-ai';
+  }
+  function updateSampleAction() {
+    var external = externalSource(el('sampleRepo').value);
+    el('testSample').textContent = external ? 'Copy to BOLD' : 'Test a submission';
+    el('externalOptions').hidden = !external;
+    if (!external) el('copyToken').value = '';
+  }
   async function checkSample(action) {
     if (sampleBusy || !canEdit() || p.archived) return;
     var epoch = userEpoch, btn = el(action === 'start' ? 'testSample' : 'refreshSample');
-    var data = {action:action, problem_id:id};
+    var data = {action:action, problem_id:id}, copying = false;
     sampleBusy = true;
     btn.disabled = true;
     try {
@@ -130,14 +157,34 @@
         data.repository = sampleRepo;
         data.expected_ref = sampleRef;
         data.previous_id = p.existing_sample ? p.existing_sample.id : '';
-        var ok = await BOLD.confirmAction({always:true, title:'Test this verifier?', go:'Submit sample',
+        copying = externalSource(sampleRepo);
+        if (copying) {
+          data.expected_ref = el('copyRef').value.trim();
+          data.source_token = el('copyToken').value;
+        }
+        var ok = copying ? await BOLD.confirmAction({always:true,title:'Copy this verifier to BOLD?',go:'Create private copy',
+          effects:['Copy the selected revision and its Git history from ' + sampleRepo + ' into a new private lab repository.',
+            'Give your linked GitHub account admin access to the copy. GitHub Actions will start disabled.']}) :
+          await BOLD.confirmAction({always:true, title:'Test this verifier?', go:'Submit sample',
           effects:['Run the sample submission on the default branch of ' + sampleRepo + ' using GitHub Actions.',
             'Save the revision and run result on this problem. Red-team review stays pending.']});
         if (!ok || epoch !== userEpoch) return;
       }
-      await firebase.app().functions('europe-west2').httpsCallable('existingVerifierSample')(data);
+      var api = firebase.app().functions('europe-west2');
+      if (copying) {
+        el('copyToken').value = '';
+        btn.textContent = 'Copying…';
+        var response = await api.httpsCallable('existingVerifierCopy',{timeout:540000})(data);
+        if (epoch === userEpoch && response.data.status === 'copied') {
+          sampleRepo = 'https://github.com/bold-lab-ai/' + response.data.repo;
+          sampleRef = '';
+        }
+      } else await api.httpsCallable('existingVerifierSample')(data);
       if (epoch === userEpoch) await load();
-    } catch (e) { if (epoch === userEpoch) alertLine(e); }
+    } catch (e) {
+      if (copying && epoch === userEpoch) await load().catch(function(){});
+      if (epoch === userEpoch) alertLine(e);
+    }
     finally { if (epoch === userEpoch) { sampleBusy = false; btn.disabled = false; } }
   }
   // The roster (people) is People's or Projects' to read (firestore.rules), not the Problem Bank's.
@@ -439,7 +486,11 @@
       } catch (e){ alertLine(e); } finally { button.disabled = false; }
     };
     if (el('testSample')) el('testSample').onclick = function(){ return checkSample('start'); };
-    if (el('sampleRepo')) el('sampleRepo').oninput = function(){ sampleRepo = this.value; };
+    if (el('sampleRepo')) {
+      updateSampleAction();
+      el('sampleRepo').oninput = function(){ sampleRepo = this.value; updateSampleAction(); };
+    }
+    if (el('reloadCopy')) el('reloadCopy').onclick = function(){ load().catch(alertLine); };
     if (el('refreshSample')) el('refreshSample').onclick = function(){ return checkSample('refresh'); };
     if (el('addVerifier')) el('addVerifier').onclick = openVerifier;
     document.querySelectorAll('[data-unlink]').forEach(function(button){
