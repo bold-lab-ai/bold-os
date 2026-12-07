@@ -4740,11 +4740,11 @@ async function githubAppToken(){
 }
 
 // → the parsed JSON (null when empty); throws { status, message } on an error.
-async function githubApp(method, path, body){
+async function githubApp(method, path, body, version = '2022-11-28'){
   const res = await fetch('https://api.github.com' + path, {
     method,
     headers: { Authorization: 'Bearer ' + await githubAppToken(), Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'bold-os', 'Content-Type': 'application/json' },
+      'X-GitHub-Api-Version': version, 'User-Agent': 'bold-os', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const text = await res.text();
@@ -9965,6 +9965,18 @@ const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (ema
   return {projects, papers:includePapers ? papersByProblem(boards,cards) : null};
 } });
 exports.benchmarkRegistry = problemBank.benchmarkRegistry;
+
+const existingVerifier = require('./existing-verifier').existingVerifier({
+  db, org:GITHUB_ORG, error:(code,message) => new HttpsError(code,message),
+  github:(method,path,body) => githubApp(method,path,body,'2026-03-10')
+});
+exports.existingVerifierSample = onCall({secrets:[GITHUB_APP]}, async request => {
+  const email = callerEmail(request);
+  await access.requireAccess(email, 'problem-bank', 'change');
+  const full = await isFullWrite(email);
+  return existingVerifier(request.data || {}, doc => full || doc.data().createdBy === email,
+    async () => (await db.collection('githubLinks').doc(email).get()).data());
+});
 
 // Pan collaboration spaces: all writes through the same authenticated callable.
 const panProjects = require('./pan-projects')({ db, error: (code, text) => new HttpsError(code, text),

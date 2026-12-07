@@ -20,6 +20,10 @@
 
   var p = null, releases = [], history = [], canApprove = false, canRemind = false, projects = [], projectsLoaded = false, editing = false, busy = false;
   var handoffRequired = false, launching = false;
+  var sampleBusy = false;
+  var sampleLink = new URLSearchParams(location.hash.slice(1));
+  var sampleRepo = sampleLink.get('existing_verifier') || '';
+  var sampleRef = sampleLink.get('expected_ref') || '';
   var userEpoch = 0, familyGraph = null, familyError = '', familySaving = false, familyRead = 0;
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   var initialRelease = tab === 'releases' ? new URLSearchParams(location.hash.slice(1)).get('release') : null;
@@ -89,6 +93,52 @@
     } finally {
       if (epoch === userEpoch) { launching = false; this.disabled = false; }
     }
+  }
+  function samplePanel() {
+    var item = p.existing_sample;
+    var live = item && ['starting', 'queued', 'running', 'unconfirmed'].includes(item.status);
+    var names = {starting:'Starting', queued:'Queued', running:'Running', passed:'Passed', failed:'Failed', unconfirmed:'Run unconfirmed'};
+    var h = '<details id="existingVerifierPanel"' + (item || sampleRepo ? ' open' : '') + '><summary>Use an existing lab verifier</summary>';
+    if (item) {
+      h += '<p>Sample submission · <strong>' + esc(names[item.status] || 'Unknown') + '</strong> · ' +
+        esc(item.repo) + ' at <code>' + esc(item.commit.slice(0, 12)) + '</code>. ' + esc(item.detail || '') + '</p>';
+      if (item.run_id) h += '<p><a target="_blank" rel="noopener noreferrer" href="https://github.com/bold-lab-ai/' +
+        encodeURIComponent(item.repo) + '/actions/runs/' + encodeURIComponent(item.run_id) + '">View submission run and receipt</a></p>';
+      h += '<p>Red-team review · Awaiting protocol</p>';
+    }
+    if (canEdit() && !p.archived) {
+      if (live) h += '<button type="button" id="refreshSample" class="btn-box">Check run status</button> ';
+      if (!live || item.status === 'unconfirmed') {
+        h += '<label for="sampleRepo">Verifier repository</label> <input required type="url" id="sampleRepo" placeholder="https://github.com/bold-lab-ai/…" value="' +
+          esc(sampleRepo || (item && 'https://github.com/bold-lab-ai/' + item.repo) || '') + '"> ' +
+          '<button type="button" id="testSample" class="btn-box">Test a submission</button>';
+        if (sampleRef) h += '<small>Requested revision: ' + esc(sampleRef) + '</small>';
+      }
+    }
+    return h + '</details>';
+  }
+  async function checkSample(action) {
+    if (sampleBusy || !canEdit() || p.archived) return;
+    var epoch = userEpoch, btn = el(action === 'start' ? 'testSample' : 'refreshSample');
+    var data = {action:action, problem_id:id};
+    sampleBusy = true;
+    btn.disabled = true;
+    try {
+      if (action === 'start') {
+        sampleRepo = el('sampleRepo').value.trim();
+        if (!el('sampleRepo').reportValidity()) return;
+        data.repository = sampleRepo;
+        data.expected_ref = sampleRef;
+        data.previous_id = p.existing_sample ? p.existing_sample.id : '';
+        var ok = await BOLD.confirmAction({always:true, title:'Test this verifier?', go:'Submit sample',
+          effects:['Run the sample submission on the default branch of ' + sampleRepo + ' using GitHub Actions.',
+            'Save the revision and run result on this problem. Red-team review stays pending.']});
+        if (!ok || epoch !== userEpoch) return;
+      }
+      await firebase.app().functions('europe-west2').httpsCallable('existingVerifierSample')(data);
+      if (epoch === userEpoch) await load();
+    } catch (e) { if (epoch === userEpoch) alertLine(e); }
+    finally { if (epoch === userEpoch) { sampleBusy = false; btn.disabled = false; } }
   }
   // The roster (people) is People's or Projects' to read (firestore.rules), not the Problem Bank's.
   function rosterUnavailable(){
@@ -244,6 +294,7 @@
         links.map(function(x,i){return '<option value="'+i+'">'+esc(x.title)+'</option>';}).join('')+'</select> ';
       var blocked = verifierUnavailable();
       html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
+      html += samplePanel();
       if (blocked && handoffRequired) html += ' <small>' + esc(blocked) + '</small>';
       html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
         'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
@@ -387,6 +438,9 @@
         await call({ action: 'reminders', problem_id: id, reminders: enable }); await load();
       } catch (e){ alertLine(e); } finally { button.disabled = false; }
     };
+    if (el('testSample')) el('testSample').onclick = function(){ return checkSample('start'); };
+    if (el('sampleRepo')) el('sampleRepo').oninput = function(){ sampleRepo = this.value; };
+    if (el('refreshSample')) el('refreshSample').onclick = function(){ return checkSample('refresh'); };
     if (el('addVerifier')) el('addVerifier').onclick = openVerifier;
     document.querySelectorAll('[data-unlink]').forEach(function(button){
       button.onclick = async function(){
@@ -455,10 +509,10 @@
   BOLD.onUser(function(user){
     var epoch = ++userEpoch;
     familyRead++; familyGraph = null; familyError = ''; familySaving = false; p = null; editing = false;
-    handoffRequired = false; launching = false;
+    handoffRequired = false; launching = false; sampleBusy = false;
     projects = []; projectsLoaded = false; el('problemBody').replaceChildren(); el('problemBody').hidden = true;
     el('detailMsg').hidden = false; el('detailMsg').textContent = user ? 'Loading…' : 'Sign in to view this problem.';
-    if (!user) return;
+    if (!user) { sampleRepo = sampleLink.get('existing_verifier') || ''; return; }
     if (!/^ak-[a-f0-9]{24}$/.test(id)) { el('detailMsg').textContent = 'No such problem.'; return; }
     if (tab === 'overview') loadFamily();
     call({ action: 'projects' }).then(function(r){ if (epoch !== userEpoch) return; projects = r.items; projectsLoaded=true; if (p && !editing) render(); }).catch(function(){});

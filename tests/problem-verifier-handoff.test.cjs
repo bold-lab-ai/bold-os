@@ -16,6 +16,7 @@ async function page({configured, permitted, reason, confirm = true, handoff = to
     if (data.action === 'projects') return {data:{items:projects}};
     if (data.action === 'get') return {data:{handoff_enabled:configured,
       problem:{id,title:'Rates & kinetics',objective:'Measure decay',stage:'open',papers:[],projects,handoff_enabled:permitted,handoff_unavailable_reason:reason,...problem}}};
+    if (['start','refresh'].includes(data.action)) { requests.push({...data}); return {data:{}}; }
     assert.equal(data.action,'issue_verifier_handoff');
     requests.push(JSON.parse(JSON.stringify(data)));
     if (handoff instanceof Error) throw handoff;
@@ -109,4 +110,20 @@ test('a problem saved before categories is a method, and its link to Lite states
   const fields = new URLSearchParams(ui.visits[0].hash.slice(1));
   assert.equal(fields.get('category'),'method');
   assert.equal(fields.get('builds_benchmark'),'0'); // For a Lite from before categories.
+});
+
+test('an existing repository uses the sample action and stays on the problem page', async()=>{
+  const ui=await page({problem:{can_edit:true}});
+  const input=ui.document.getElementById('sampleRepo');
+  input.value='https://github.com/bold-lab-ai/example';
+  input.reportValidity=()=>true;
+  await ui.document.getElementById('testSample').onclick();
+  assert.deepEqual(ui.requests,[{action:'start',problem_id:id,repository:input.value,expected_ref:'',previous_id:''}]);
+  assert.equal(ui.visits.length,0);
+});
+test('members can see a completed sample and its pending review without edit controls',async()=>{
+  const ui=await page({problem:{can_edit:false,existing_sample:{id:'one',repo:'example',commit:'a'.repeat(40),run_id:5,status:'passed'}}});
+  assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Passed/);
+  assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Awaiting protocol/);
+  assert.equal(ui.document.getElementById('testSample'),null);
 });

@@ -160,3 +160,16 @@ Workers use the existing `benchmarkRegistry` Firebase callable with a Slack-sign
 | `cancel_baseline` | `benchmark_id` | No request. The submitter can cancel a pending request; a PI or admin can cancel a pending or claimed one (a crashed run, or a lost claim key). A finished baseline stays. A cancelled worker can no longer report. |
 
 The finite-score summary requires `run_id` (32 lowercase hex characters), `candidate_sha256` (64 lowercase hex characters), `development_fitness`, `final_fitness`, `metric` and `direction` (`minimize` or `maximize`). The worker owns compute assignment and email delivery. The OS checks roles and release eligibility before a request, claim or first result. The owning worker can finish or fail a run it claimed even if the problem was archived meanwhile, and acknowledge an identical saved result after that. A request alone spends no compute. Keep the claim key in private worker storage across restarts.
+
+## Use an existing lab verifier
+
+On a Method problem, the submitter or a PI/admin can select **Use an existing lab verifier** and enter a private or internal lab repository. BOLD OS and Open Intelligence Arena use the same two steps.
+
+1. Submit a sample with a known result to the existing scorer. Record the repository, exact commit and run. A failed or skipped scoring step leaves the sample check incomplete.
+2. Review the verifier under the lab's red-team protocol. The protocol is pending. A successful sample alone cannot approve or publish the verifier.
+
+BOLD OS calls the repository's `.github/workflows/verifier-smoke.yml` on its default branch. The workflow must accept a string `workflow_dispatch` input named `request_id`, use `run-name: BOLD verifier sample ${{ inputs.request_id }}`, and have a job named `sample`. Give the scoring step the exact name **Score sample submission**. That step must submit a fixture, check its result against a known value, and exit with an error on mismatch. Save the scorer receipt with the run. The problem page reports what this repository job verified. It keeps the sample distinct from research-data validation and release approval.
+
+The callable `existingVerifierSample` requires Slack sign-in and Problem Bank change access. Starting a job also requires write access to that repository through the member’s linked GitHub account. Install the BOLD OS GitHub App on the verifier repository with Contents read and Actions write. Deploy the callable with its existing GitHub App secret. A member confirms each new run. Refreshing checks the same run. Firestore stores each attempt in the problem's server-only `verifierSamples` collection. The problem record keeps the latest attempt.
+
+Arena can open `problem.html?problem=<id>#existing_verifier=<encoded repository URL>`. An optional `expected_ref` must match the default branch name or its complete commit hash. Opening the link does not run code. The member must sign in and select **Test a submission**.
