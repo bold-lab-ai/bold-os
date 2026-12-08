@@ -134,14 +134,25 @@ test('choosing an existing date makes the Add meeting form explain the update', 
   } });
   const notice = { textContent: '', hidden: true };
   const form = { id: 'rotaForm', dataset: { submit: 'SaveMeeting' }, querySelector: () => notice,
-    elements: { seasonId: { value: '' }, slotCount: { value: '' }, location: { value: '' } } };
+    elements: { seasonId: { value: 's1' }, slotCount: { value: 3 }, location: { value: 'Draft room' } } };
   p.handlers.input({ target: { form, name: 'date', value: date, readOnly: false } });
   assert.equal(notice.hidden, false);
   assert.match(notice.textContent, /editing an existing meeting/);
   assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s2', 2, 'Seminar room']);
   p.handlers.input({ target: { form, name: 'date', value: '2099-02-09', readOnly: false } });
   assert.equal(notice.hidden, true);
-  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s1', 3, '']);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s1', 3, 'Draft room']);
+});
+
+test('changing between new meeting dates keeps the details already entered', async () => {
+  const p = await page(false, true);
+  const notice = { textContent: '', hidden: true };
+  const form = { id: 'rotaForm', dataset: { submit: 'SaveMeeting' }, querySelector: () => notice,
+    elements: { seasonId: { value: 'season' }, slotCount: { value: '2' }, location: { value: 'Seminar room' } } };
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-02', readOnly: false } });
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-09', readOnly: false } });
+  assert.equal(notice.hidden, true);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['season', '2', 'Seminar room']);
 });
 
 test('an organiser can edit the slot count from a meeting without changing its date', async () => {
@@ -182,6 +193,18 @@ test('skipping confirms the Calendar effect and targets one series occurrence', 
   assert.ok(p.confirms[0].effects.some(effect => /outside BOLD.OS/.test(effect)));
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'moveMeeting').data)),
     { kind: 'series', id: 'group-meetings-afb58e', scope: 'once', date, to: { cancelled: true } });
+});
+
+test('skipping a moved meeting names its new date but cancels its original occurrence', async () => {
+  const date = '2099-02-02', onDate = '2099-02-05';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, onDate, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'skipMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(p.confirms[0].title, /Thursday/);
+  assert.doesNotMatch(p.confirms[0].title, /Monday/);
+  assert.equal(p.calls.find(call => call.name === 'moveMeeting').data.date, date);
 });
 
 test('removing an untouched meeting confirms before deleting the meeting and its slots', async () => {

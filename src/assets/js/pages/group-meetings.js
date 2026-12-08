@@ -344,7 +344,8 @@
     }
     if (action === 'skipMeeting') {
       var skipDate = button.dataset.date;
-      BOLD.confirmAction({ title: 'Skip the meeting on ' + fmt(skipDate) + '?', go: 'Skip meeting', always: true,
+      var skipMeeting = meetings.filter(function(m){ return m.date === skipDate; })[0];
+      BOLD.confirmAction({ title: 'Skip the meeting on ' + fmt(skipMeeting && skipMeeting.onDate || skipDate) + '?', go: 'Skip meeting', always: true,
         effects: ['Mark this occurrence as skipped on the rota and BOLD Calendar', 'If BOLD.OS manages its Google Calendar invite, Google may cancel this occurrence and email guests', 'If the invite is managed outside BOLD.OS, its owner must cancel that occurrence separately'] })
         .then(function(ok){ if (ok) { busy = true; text('Saving…'); moveCall(skipDate).then(function(result){
           busy = false;
@@ -399,14 +400,24 @@
     var input = e.target, form = input && input.form;
     if (!form || form.id !== 'rotaForm' || form.dataset.submit !== 'SaveMeeting' || input.name !== 'date' || input.readOnly) return;
     var existing = meetings.filter(function(m){ return m.date === input.value; })[0];
+    var previousExisting = form.dataset.existingMeetingDate;
     var notice = form.querySelector('#rotaExistingMeetingNotice');
     if (notice) {
       notice.textContent = existing ? 'You’re editing an existing meeting. Saving will update its season, location and slot count.' : '';
       notice.hidden = !existing;
     }
-    form.elements.seasonId.value = existing ? existing.seasonId : (seasons[0] || {}).id || '';
-    form.elements.slotCount.value = existing ? slots.filter(function(s){ return s.meetingId === existing.date; }).length || 3 : 3;
-    form.elements.location.value = existing ? existing.location || '' : '';
+    if (existing && previousExisting !== existing.date) {
+      if (!previousExisting) form.dataset.newMeetingDraft = JSON.stringify({ seasonId: form.elements.seasonId.value, slotCount: form.elements.slotCount.value, location: form.elements.location.value });
+      form.elements.seasonId.value = existing.seasonId;
+      form.elements.slotCount.value = slots.filter(function(s){ return s.meetingId === existing.date; }).length || 3;
+      form.elements.location.value = existing.location || '';
+    } else if (!existing && previousExisting && form.dataset.newMeetingDraft) {
+      var draft = JSON.parse(form.dataset.newMeetingDraft);
+      form.elements.seasonId.value = draft.seasonId;
+      form.elements.slotCount.value = draft.slotCount;
+      form.elements.location.value = draft.location;
+    }
+    form.dataset.existingMeetingDate = existing ? existing.date : '';
   });
   document.querySelector('.rota-tabs').addEventListener('click', function(e){
     var button = e.target.closest('.rota-tab');
