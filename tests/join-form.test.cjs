@@ -31,3 +31,32 @@ test('the profile’s form (no name, email or inviter box): its point of contact
   const d = { institution: 'UCL', role: 'Postdoc', contact: '', interests: 'RL', endDate: '2027-01-01', bookingUrl: 'http://x' };
   assert.deepStrictEqual(fields(d), ['jn-contact-pick', 'jn-booking']);
 });
+
+test('BOLD Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {
+  const roles = Array.from(J.ROLES);
+  assert.ok(roles.includes('BOLD Fellow'));
+  assert.ok(!Array.from(J.NO_END).includes('BOLD Fellow'));
+
+  const base = { name: 'Ada', email: 'ada@x.org', institution: 'Oxford', role: 'BOLD Fellow', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '' };
+  assert.deepStrictEqual(fields(base), ['jn-end']);
+  assert.deepStrictEqual(fields(Object.assign({}, base, { endDate: '2027-10-01' })), []);
+
+  const order = Array.from(J.roleOrder());
+  assert.strictEqual(order.indexOf('BOLD Fellow'), order.indexOf('Adjunct') + 1);
+  assert.strictEqual(order.indexOf('Postdoc'), order.indexOf('BOLD Fellow') + 1);
+  assert.strictEqual(J.roleHeading('BOLD Fellow'), 'BOLD Fellows');
+  assert.strictEqual(J.roleHeading('PI'), 'PIs');
+  assert.strictEqual(J.roleHeading('Staff'), 'Staff');
+  assert.strictEqual(J.roleHeading('BOLD Fellows'), 'BOLD Fellows');
+
+  // Custom roles added in settings/joinForm appear before Other and Alumni rather than falling into Other.
+  const customOrder = Array.from(J.roleOrder(roles.concat(['Research Engineer'])));
+  assert.ok(customOrder.includes('Research Engineer'));
+  assert.ok(customOrder.indexOf('Research Engineer') < customOrder.indexOf('Other'));
+
+  // functions/index.js JOIN_ROLES stays in sync with BoldJoin.ROLES.
+  const fnSrc = fs.readFileSync(path.join(__dirname, '../functions/index.js'), 'utf8');
+  const m = fnSrc.match(/const JOIN_ROLES = (\[[^\]]+\]);/);
+  assert.ok(m, 'JOIN_ROLES found in functions/index.js');
+  assert.deepStrictEqual(Array.from(vm.runInNewContext(m[1])), roles);
+});

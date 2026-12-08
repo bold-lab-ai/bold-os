@@ -1,6 +1,6 @@
 // People (people.html): BOLD's members (members/{email}, each edited on its owner's
-// profile), in two tabs: By role (PIs, adjuncts, postdocs and students first, then the
-// join form's other roles, BoldJoin.ROLES; Alumni last) and By group (#by-group: Who is BOLD's
+// profile), in two tabs: By role (PIs, adjuncts, BOLD Fellows, postdocs and students first,
+// then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
@@ -9,7 +9,7 @@
   if (!root || !BOLD.getAuth() || !window.BoldJoin) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var members = null, unsub = null, staff = false, me = null, picking = '', slackIds = {};
+  var members = null, unsub = null, staff = false, me = null, picking = '', slackIds = {}, roles = BoldJoin.ROLES;
   // PIs and admins: each person's onboarding (Get started) as a bar (BoldHealth.steps), { email: html }.
   var onboarding = {};
 
@@ -73,12 +73,10 @@
       BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
       return;
     }
-    var first = ['PI', 'Adjunct', 'Postdoc', 'PhD student', 'Master student'];
-    var order = first.concat(BoldJoin.ROLES.filter(function(r){ return first.indexOf(r) === -1 && r !== 'Other' && r !== 'Alumni'; }), ['Other', 'Alumni']);
+    var order = BoldJoin.roleOrder(roles);
     var roleOf = function(m){ return order.indexOf(m.role) === -1 ? 'Other' : m.role; };
     root.innerHTML = order.map(function(r){
-      var label = r === 'PI' ? 'PIs' : r === 'Staff' || r === 'Other' || r === 'Alumni' ? r : r + 's';
-      return section(label, shown.filter(function(m){ return roleOf(m) === r; }));
+      return section(BoldJoin.roleHeading(r), shown.filter(function(m){ return roleOf(m) === r; }));
     }).join('');
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
@@ -138,6 +136,7 @@
     members = null;
     if (!user) return;
     me = user.email; staff = false;
+    BoldJoin.options(db, function(o){ roles = o.roles; render(); });
     // Each person's page is person.html?id=<their Slack id> (the people roster).
     db.collection('people').get().then(function(ps){
       ps.docs.forEach(function(d){ var e = String(d.data().email || '').toLowerCase(); if (e) slackIds[e] = d.id; });
