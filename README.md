@@ -19,7 +19,7 @@ Most of the field pursues superintelligence by scaling one model, centrally. BOL
 | Intelligence lives in | One centrally trained model | Groups of people working with AI |
 | Driven by | Ever more data and compute | Better coordination, shared knowledge, tools |
 | Controlled by | A handful of organisations | The groups themselves, under rules they write |
-| Humans are | Users of the outputs | Participants and decision-makers |
+| Humans are | Users of the outputs | Decision-makers |
 | Openness | Mostly closed | Open source, open process, open institution |
 
 Research on AI that helps groups needs a real group running on a system that people and AI both read, use and improve. BOLD.OS closes that loop:
