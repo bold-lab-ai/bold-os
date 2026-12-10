@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 if(process.env.GCLOUD_PROJECT!=='demo-bold-os' || !/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || ''))throw Error('Use the local demo-bold-os emulator.');
 const admin=require('../functions/node_modules/firebase-admin');admin.initializeApp({projectId:'demo-bold-os'});const db=admin.firestore();
-const factory=require('../functions/pan-projects'),prefix='local-pan-test-'+Date.now(),ids={one:prefix+'-a',two:prefix+'-b',target:prefix+'-c'};
+const factory=require('../functions/pan-projects'),prefix='local-pan-test-'+Date.now(),ids={one:prefix+'-a',two:prefix+'-b',target:prefix+'-c',legacy:prefix+'-legacy'};
 const people=['lead@example.test','a@example.test','b@example.test','extra@example.test'];
 const channels=new Map(),calls=[];let denyRename=false,failInvite=false,onRename=null;
 const error=(code,message)=>Object.assign(new Error(message),{code});
@@ -94,6 +94,26 @@ const records=[];
  const changed=(await db.doc('projects/'+ids.one).get()).data();for(const k of ['title','abstractText','verificationPlan','parents','createdAt'])assert.deepEqual(changed[k],old[k]);
  records.push(db.doc('panProjects/'+ids.one));
  assert.equal(calls.filter(c=>c.method==='conversations.create').length,1,'conversions never create replacement channels');
+ // Existing workspace members may predate registration; conversion must retain them.
+ const legacy='legacy@example.test',unregistered='not-a-member@example.test';
+ const legacyCard={title:'Legacy',submittedBy:{email:people[0]},authorEmails:[unregistered],slackChannel:'#proj-'+ids.legacy,abstractText:'Keep authors'};
+ const legacyMembers=[people[0],legacy].sort();
+ for(const [path,data] of [['projects/'+ids.legacy,legacyCard],['projectWorkspaces/'+ids.legacy,{members:legacyMembers,joined:[],slackChannelId:'C-legacy'}]]){
+  const ref=db.doc(path);records.push(ref);await ref.set(data);
+ }
+ records.push(db.doc('panProjects/'+ids.legacy));
+ channels.set('C-legacy',{name:'proj-'+ids.legacy,is_private:true,members:legacyMembers.map(e=>'U-'+e)});
+ const convertLegacy={operation:'update',id:ids.legacy,kind:'pan',linkedProjectIds:[]};
+ const legacyCalls=calls.length,legacyPlan=await call({action:'preview',...convertLegacy});
+ assert.deepEqual(legacyPlan.members,legacyMembers);assert.deepEqual(legacyPlan.add,[]);assert.deepEqual(legacyPlan.remove,[]);
+ await call({action:'apply',...convertLegacy,confirmation:legacyPlan.confirmation});
+ await api.sync(ids.legacy);
+ const restored=await apply({operation:'update',id:ids.legacy,kind:'normal'});
+ assert.equal(restored.channelId,'C-legacy');
+ assert.deepEqual((await db.doc('projectWorkspaces/'+ids.legacy).get()).data().members,legacyMembers);
+ assert.deepEqual((await db.doc('projects/'+ids.legacy).get()).data().authorEmails,[unregistered],'historical author metadata is preserved without new access');
+ assert.deepEqual(channels.get('C-legacy').members,legacyMembers.map(e=>'U-'+e));
+ assert.equal(calls.slice(legacyCalls).some(c=>['conversations.create','conversations.invite','conversations.kick'].includes(c.method)),false,'legacy conversion and sync only rename the existing channel');
  console.log('Pan-project integration passed: creation, union, unlink, cancellation, stale/unauthorised calls, conversion, stable channel identity and safe retries.');
 }finally{
  const receipts=await db.collection('panProjectReceipts').where('result.id','in',Object.values(ids)).get();records.push(...receipts.docs.map(x=>x.ref));
