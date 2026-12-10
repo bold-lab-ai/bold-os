@@ -4,7 +4,7 @@
 
 **Live:** https://bold-lab-ai.github.io/bold-os/ (sign-in with the BOLD Slack)
 
-BOLD.OS runs a national AI research lab across the University of Oxford, UCL and Imperial College London. It runs from one written constitution, which researchers and AI agents read, use and improve together. It is also BOLD's bet on a different path to superintelligence: AI that makes *groups of people* collectively smarter, with humans kept in the loop and in charge.
+BOLD.OS is the bedrock of the UK national AI research lab, across the University of Oxford, UCL and Imperial College London. It runs on one written constitution, for researchers and AI agents to read, use and improve together. Our OS embodies BOLD's bet on a different path to superintelligence: AI that makes *groups of people* collectively smarter, with humans in charge and in the loop.
 
 > **Ground truth:** BOLD.OS puts into practice the lab's handbook, the *BOLDiquette*. The BOLDiquette is the design document. Any change to how BOLD.OS works starts there, as a proposed change on the site.
 
