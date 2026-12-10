@@ -27,13 +27,13 @@ Research on AI that helps groups needs a real group running on a system that peo
 1. **Work:** researchers run projects, meet, review papers and decide things here, alongside their AI agents.
 2. **Record:** rules, decisions, conversations and changes are recorded with their provenance, in one source of truth.
 3. **Assist:** agents and the lab's own language model help: briefings, collaborator suggestions, open problems, drafts.
-4. **Improve:** people and agents propose better rules, tools and workflows, and humans approve them.
-5. **Measure:** each change is a natural experiment in human–AI coordination.
+4. **Improve:** people propose better rules, tools and workflows, with their agents' help, and other people approve them.
+5. **Measure:** BOLD.OS counts who views and uses what, and each change is a natural experiment in human–AI coordination.
 
 ## Key ideas
 
 - **The constitution is the specification.** Norms, processes, access rights and policies are written in the BOLDiquette, and the site follows them. Some rules, such as who can see or edit each page, take effect on the site as soon as a change to them is accepted.
-- **Self-improving.** Anyone, or their agent, can propose a change to the BOLDiquette, a guide, an AI skill or a tool. Someone else approves it. Every change keeps its history and its reason.
+- **Self-improving.** Anyone can propose a change to the BOLDiquette, a guide, an AI skill or a tool, drafted with their agent if they like: they sign it off and answer for it. Someone else approves it. Every change keeps its history and its reason.
 - **Built for people and agents.** An MCP server lets researchers connect their AI agents to BOLD.OS.
 - **One lab, three universities.** The same projects, calendar, membership tiers and processes apply everywhere.
 - **Open institution with provenance.** BOLD.OS aims for the top of the openness ladder: closed source → open weights → open source → open recipe → open process → open institution → open institution *with provenance*.
@@ -45,6 +45,7 @@ Research on AI that helps groups needs a real group running on a system that peo
 - **Internal review:** every paper gets a simulated peer review before submission, scheduled back from the venue deadline, with format and science checklists. Agents can do a sceptical first pass (see [`checklists/`](checklists/)).
 - **People and community:** profiles, membership tiers, onboarding, introductions, supervision and recommendation-letter requests, events and a lab calendar.
 - **Lab-hosted LLM:** BOLD runs its own language model, connected to BOLD.OS.
+- **Viewed and used:** every page shows how many people viewed and used it, and who; one page ranks everything on BOLD.OS. Profiles, introduction offers and notifications show only a count.
 - **Skills and tools:** reusable agent workflows (paper reviewing, interview coaching, project pitches, talks, recommendation letters), plus tools the lab can add from the site.
 
 ## Agents and safety
@@ -76,7 +77,7 @@ Anyone in BOLD can develop BOLD.OS, both its content and its code.
 - **Content** (the BOLDiquette, guides, skills, tools): propose a change on its page on the site, with a note on what and why. Nobody accepts their own change.
 - **Code:** start with **[`AGENTS.md`](AGENTS.md)**: how the site is built, its rules, and how to run, test and ship changes. Give it to your coding agent too. [`docs/REFERENCE.md`](docs/REFERENCE.md) has detailed notes on every file, and [`docs/FIREBASE.md`](docs/FIREBASE.md) covers the backend.
 - **Plan on the board:** add a card on the BOLD OS project's Board tab for what you take on, and link it to your pull request.
-- **Pull requests:** work on a branch and open a pull request to `main`. One approval is needed. **Merging deploys the site** through GitHub Actions, and there is no staging site.
+- **Pull requests:** work on a branch and open a pull request to `main`. One approval is needed. **Merging deploys the site** through GitHub Actions. Each pull request from a branch of this repository first gets its own preview of the site, linked in a comment on it ([`docs/PREVIEWS.md`](docs/PREVIEWS.md)).
 - **Rules and functions** are deployed separately, by someone with access to the Firebase project, after the pull request is merged.
 - **Never** commit secrets, tokens or people's email addresses. This repository is public.
 
@@ -84,18 +85,14 @@ Anyone in BOLD can develop BOLD.OS, both its content and its code.
 
 ```bash
 npm install
-npm start          # http://localhost:8137, rebuilds on change
+npm start          # http://localhost:8150, on demo data, rebuilds on change
 npm run build      # one-off build into _site/
 npm test           # unit tests (tests/*.test.cjs, Node's built-in runner)
 ```
 
-**The local site uses the real database.** When you sign in on localhost, you read and write production data. To try writes safely, use the emulators (they need Java):
+**The local site uses a mock database:** Firebase's emulators, with demo data and test accounts to sign in with, so nothing you do reaches the real one. It needs Java 21 or later. Slack messages are written to a `slackOutbox` collection instead of being sent.
 
-```bash
-npm run emulators  # Firestore + Functions emulators on a demo project, with stand-in secrets
-```
-
-In the emulators, Slack calls are written to a `slackOutbox` collection instead of being sent. See `AGENTS.md` ("Run it" and "Developing a Slack feature").
+`npm run start:real` runs the site on the **real** database, at `http://localhost:8137`: what you change there, you change for everyone. See `AGENTS.md` ("Run it" and "Developing a Slack feature").
 
 ## Layout
 

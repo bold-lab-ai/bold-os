@@ -40,19 +40,17 @@ docs/               REFERENCE.md (detailed notes per file), FIREBASE.md (backend
 
 ```
 npm install
-npm start          # http://localhost:8137, rebuilds on change
+npm start          # http://localhost:8150, on demo data, rebuilds on change
 npm run build      # one-off build into _site/
 ```
 
-**The local site uses the real database.** Signed in on localhost (a popup; the live site uses a redirect), you read and write production data. To try writes safely, use the emulators (they need Java):
+**`npm start` uses a mock database** (`scripts/test-site.sh`): the Auth, Firestore, Functions and Storage emulators on a demo project, with demo data and test accounts to sign in with, so nothing reaches the real one. It needs Java 21 or later.
 
-```
-npx firebase emulators:start --only firestore,functions --project demo-test
-```
+**`npm run start:real` uses the real database**, at <http://localhost:8137>. Signed in there (a popup; the live site uses a redirect), you read and write production data. Only when the demo data won't do.
 
-Or, with nothing real behind it at all: `npm run emulators` (the Firestore and Functions emulators on a demo project, with stand-in secrets).
+The emulators without the site: `npm run emulators` (the Firestore and Functions emulators on a demo project, with stand-in secrets).
 
-There is no Auth emulator (Slack sign-in can't run in it). Test rules by calling the emulator's REST API with unsigned tokens (`alg: none`, with an `email` claim and `firebase.identities: { 'oidc.slack': [...] }`: only Slack accounts count as signed in), and seed `roles/pis` and `roles/admins` to give a test user PI or admin rights.
+Slack sign-in can't run in an emulator. Test rules by calling the emulator's REST API with unsigned tokens (`alg: none`, with an `email` claim and `firebase.identities: { 'oidc.slack': [...] }`: only Slack accounts count as signed in), and seed `roles/pis` and `roles/admins` to give a test user PI or admin rights.
 
 ## Developing a Slack feature
 

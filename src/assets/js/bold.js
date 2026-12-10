@@ -13,7 +13,7 @@
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
-  // Local development (npm start) signs in the way it did before 2026-10-04:
+  // Local development on the real database (npm run start:real) signs in the way it did before 2026-10-04:
   // popup via Firebase's own auth domain. The live site's setup (self-hosted
   // helper on bold-lab-ai.github.io + redirect, see BOLD.signIn) needs the page
   // to be on bold-lab-ai.github.io; from localhost that hand-off is cross-site,
