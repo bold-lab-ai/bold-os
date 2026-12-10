@@ -122,7 +122,7 @@ module.exports = function(deps){
       });
       await Promise.resolve(tellPerson(x.email, accept
         ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agents.html') + '.'
-        : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
+        : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests', 'ask-answered')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
       return { ok: true };
     }
     if (d.action === 'revoke') {

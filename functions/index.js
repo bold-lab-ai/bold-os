@@ -588,7 +588,10 @@ function cardEventsToNotify(before, after, title, boardId, cardId){
     if (after.status === 'abstract' && justApproved){
       reviewHeadline += ' Both reviewers approved — ready to submit the paper.';
     }
-    events.push({ emails: [submitterEmail], headline: reviewHeadline });
+    // Theirs to act on: changes asked for, or both approved and the paper ready to submit.
+    var toDo = roleChanges.length && ((after.jrReviewState !== before.jrReviewState && after.jrReviewState === 'changes_requested') ||
+      (after.srReviewState !== before.srReviewState && after.srReviewState === 'changes_requested') || (after.status === 'abstract' && justApproved));
+    events.push({ emails: [submitterEmail], headline: reviewHeadline, kind: toDo ? 'irb-to-do' : '' });
   }
 
   // You're assigned as reviewer — only whoever's newly in that role, not
@@ -596,10 +599,10 @@ function cardEventsToNotify(before, after, title, boardId, cardId){
   // from the outcome checkmarks/X above (this is a task handed to you,
   // not a verdict on your own work).
   if (rvAfter.junior && rvAfter.junior !== rvBefore.junior){
-    events.push({ emails: [rvAfter.junior], headline: '🔍 You’ve been assigned as *Junior reviewer* for ' + linked + '.' });
+    events.push({ emails: [rvAfter.junior], headline: '🔍 You’ve been assigned as *Junior reviewer* for ' + linked + '.', kind: 'irb-to-do' });
   }
   if (rvAfter.senior && rvAfter.senior !== rvBefore.senior){
-    events.push({ emails: [rvAfter.senior], headline: '🔍 You’ve been assigned as *Senior reviewer* for ' + linked + '.' });
+    events.push({ emails: [rvAfter.senior], headline: '🔍 You’ve been assigned as *Senior reviewer* for ' + linked + '.', kind: 'irb-to-do' });
   }
 
   // General status change, to the submitter. ➡️ = plain forward motion,
@@ -809,7 +812,10 @@ function slackToPlain(text){
 // href?, feature, source, about? (what it's on, e.g. 'conversation:<id>') }.
 async function noteFor(emails, n){
   try {
-    const list = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
+    // Only whoever hears of its kind on BOLD.OS (Profile › Settings): neither their Inbox nor their computers otherwise.
+    const all = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
+    const hears = await Promise.all(all.map(async (e) => notifyKinds.wants(await notifyPrefsOf(e), n.feature, 'os')));
+    const list = all.filter((e, i) => hears[i]);
     if (!list.length) return;
     const p = slackToPlain(n.text);
     const base = { source: n.source || 'slack', feature: n.feature || '', text: p.text, href: n.href || p.href || '', about: n.about || '', at: Date.now(), read: false };
@@ -825,12 +831,7 @@ async function noteFor(emails, n){
     }
     // On their computers too, where they turned desktop notifications on (functions/push.js); not what
     // reaches everyone (n.ping false: a new conversation).
-    // Not to whoever unticked its kind (Notifications › Settings).
-    if (n.ping !== false) {
-      const want = [];
-      for (const e of list) if (notifyKinds.wants((await notifyPrefsOf(e)).off, base.feature)) want.push(e);
-      if (want.length) await webPush.pushTo(want, base.text, base.href, n.join ? { join: n.join } : undefined);
-    }
+    if (n.ping !== false) await webPush.pushTo(list, base.text, base.href, n.join ? { join: n.join } : undefined);
   } catch (err){ logger.warn('Keeping a notification failed', { feature: n.feature, error: String(err && err.message || err) }); }
 }
 
@@ -903,10 +904,11 @@ async function pingsFor(email){
   const st = await pilotState('notification-pings');
   return st.live || st.testers.map((t) => String(t).toLowerCase()).indexOf(String(email).toLowerCase()) >= 0;
 }
-// What someone hears of outside their Inbox (Notifications › Settings, 2026-11-06): notifyPrefs/{email}
-// { slack, off, at }, theirs to set (firestore.rules). slack: 'all' (each message), 'pings' (a ping that there are
-// new ones; the default while pilot notification-pings is live, or they test it) or 'off' (nothing on Slack).
-// off: the kinds they unticked (notify-kinds.js): those reach their Inbox only, neither Slack nor their computers.
+// What someone hears of (Profile › Settings): notifyPrefs/{email} { slack, on: { os, slack }, off, at }, theirs to
+// set (firestore.rules). slack: 'all' (each message), 'pings' (a ping that there are new ones; the default while
+// pilot notification-pings is live, or they test it) or 'off' (nothing on Slack). on: kind by kind, what they chose
+// on BOLD.OS (their Inbox and computers) and on Slack; a kind they never chose is notify-kinds.js's default: on if
+// it needs them to act. off: kinds unticked before 2026-12-10, still quiet on Slack.
 // Answers to what they just did (opts.raw) and channel posts aren't theirs to turn off here.
 const SLACK_WAYS = ['all', 'pings', 'off'];
 const notifyKinds = require('./notify-kinds');
@@ -919,22 +921,31 @@ async function notifyPrefsOf(email){
 async function slackWayFor(email, feature){
   if (!email) return 'all';
   const pref = await notifyPrefsOf(email);
-  if (feature && !notifyKinds.wants(pref.off, feature)) return 'off';
-  if (SLACK_WAYS.indexOf(pref.slack) >= 0) return pref.slack;
-  return (await pingsFor(email)) ? 'pings' : 'all';
+  if (feature && !notifyKinds.wants(pref, feature, 'slack')) return 'off';
+  const way = SLACK_WAYS.indexOf(pref.slack) >= 0 ? pref.slack : (await pingsFor(email)) ? 'pings' : 'all';
+  // On Slack but not in their Inbox: a ping would lead to nothing, so the message itself.
+  return way === 'pings' && feature && !notifyKinds.wants(pref, feature, 'os') ? 'all' : way;
 }
-async function queuePing(email){
+// text: the message itself (Slack's mrkdwn), for whoever gets every message, instead of a ping.
+async function queuePing(email, text){
   const ref = db.collection('slackPings').doc(String(email).toLowerCase());
-  await ref.set({ pending: FieldValue.increment(1), firstAt: FieldValue.serverTimestamp() }, { merge: true })
+  await ref.set(Object.assign({ pending: FieldValue.increment(1), firstAt: FieldValue.serverTimestamp() },
+    text ? { messages: FieldValue.arrayUnion({ text, at: Date.now() }) } : {}), { merge: true })
     .catch((err) => logger.warn('Queueing a ping failed', { error: String(err && err.message || err) }));
 }
-// Everyone in `emails` told (their Inbox), and pinged if they're on pings. n: noteFor's.
+// Pure: what deliver sends on Slack to whoever gets every message: its text (plain), linked.
+function deliverText(n){ return '🔔 ' + slackText(n.text) + (n.href ? ' <' + n.href + '|Open it>.' : ''); }
+// Everyone in `emails` told: their Inbox, and on Slack a ping, or the message (sendNotificationPings sends both:
+// what calls this has no Slack token). n: noteFor's, its text plain.
 async function deliver(emails, n){
   const list = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
   if (!list.length) return;
   await noteFor(list, n);
   if (n.ping === false) return;
-  for (const e of list) if ((await slackWayFor(e, n.feature)) === 'pings') await queuePing(e);
+  for (const e of list) {
+    const way = await slackWayFor(e, n.feature);
+    if (way !== 'off') await queuePing(e, way === 'all' ? deliverText(n) : '');
+  }
 }
 // Pure: the ping's text.
 function pingText(n, url){ return '🔔 You have ' + (n === 1 ? 'a new notification' : n + ' new notifications') + ' on BOLD.OS: <' + url + '|' + (n === 1 ? 'open it' : 'open them') + '>. _<' + url + '#settings|Change what you get on Slack>_'; }
@@ -943,8 +954,15 @@ exports.sendNotificationPings = onSchedule({ schedule: 'every 5 minutes', secret
   const now = Date.now(), url = SITE_URL + 'notifications.html';
   for (const d of due) {
     const p = d.data();
-    if (p.lastPingAt && now - p.lastPingAt < PING_GAP) continue;
     try {
+      // Whole messages, at once (taken off first, so none goes twice); then the ping, if anything's left to ping of.
+      if ((p.messages || []).length) {
+        await d.ref.update({ messages: FieldValue.arrayRemove(...p.messages), pending: FieldValue.increment(-p.messages.length) });
+        const id = (await slackWayFor(d.id)) === 'off' ? null : await slackIdForEmail(d.id);
+        if (id) for (const m of p.messages) await dmBySlackId(SLACK_BOT_TOKEN.value(), id, m.text, '', { raw: true });
+        if ((p.pending || 0) <= p.messages.length) continue;
+      }
+      if (p.lastPingAt && now - p.lastPingAt < PING_GAP) continue;
       // Turned off since it was queued: nothing on Slack.
       if ((await slackWayFor(d.id)) === 'off') { await d.ref.set({ pending: 0 }, { merge: true }); continue; }
       const unread = (await db.collection('notifications').where('to', '==', d.id).where('read', '==', false).count().get()).data().count;
@@ -1672,8 +1690,8 @@ async function pilotSlack(token, key, label, m){
   // Whoever turned the feature off gets neither; with requireDelivery, that's a refusal.
   const emails = [];
   for (const e of Array.from(new Set((m.emails || []).map((x) => String(x).toLowerCase())))) {
-    if (st.live || !m.suppressPilotInbox) await noteFor([e], { text: m.text, feature: key, source: 'slack', noticeId: m.noticeId });
-    const way = !st.live && m.suppressPilotInbox && m.respectOptOut ? 'all' : await slackWayFor(e, key);
+    if (st.live || !m.suppressPilotInbox) await noteFor([e], { text: m.text, feature: m.kind || key, source: 'slack', noticeId: m.noticeId });
+    const way = !st.live && m.suppressPilotInbox && m.respectOptOut ? 'all' : await slackWayFor(e, m.kind || key);
     if (way === 'all' || (m.actionsRequired && way === 'pings')) emails.push(e);
     else if (way === 'pings') await queuePing(e);
     else if (st.live && m.requireDelivery && !m.respectOptOut) throw refused('They have these Slack messages turned off');
@@ -1690,11 +1708,12 @@ async function pilotSlack(token, key, label, m){
   return { pilot: true };
 }
 
-// event: { emails, headline, excludeEmail?, key: the feature (LIVE_FEATURES, PILOTS) }.
+// event: { emails, headline, excludeEmail?, key: the feature (LIVE_FEATURES, PILOTS), kind?: what it's about, finer
+// than the feature (an answer rather than an ask, notify-kinds.js) }.
 async function sendEvent(token, event){
   const unique = Array.from(new Set(event.emails.filter(Boolean)))
     .filter(function(e){ return e !== event.excludeEmail; });
-  await Promise.all(unique.map(function(email){ return dmByEmail(token, email, event.headline, event.key); }));
+  await Promise.all(unique.map(function(email){ return dmByEmail(token, email, event.headline, event.key, { kind: event.kind }); }));
 }
 
 // ---------- 1. Venue proposal needs approval ----------
@@ -1966,7 +1985,7 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
   // Someone new committed to it: its author hears.
   const added = (after.contributors || []).filter((e) => (before.contributors || []).indexOf(e) < 0);
   if (after.status === 'open' && added.length && author && added.indexOf(author) < 0) {
-    await sendEvent(token, { key: 'proposals', emails: [author], headline: '✏️ ' + tag + 'Someone else committed to your proposed change ' + link + '.' });
+    await sendEvent(token, { key: 'proposals', kind: 'proposal-commit', emails: [author], headline: '✏️ ' + tag + 'Someone else committed to your proposed change ' + link + '.' });
   }
 });
 
@@ -2247,7 +2266,7 @@ exports.flushCommentQueue = onSchedule(
       const byPerson = commentRecipients(taken.items, Array.from(new Set(staff)), threads,
         await emailsForSlackIds([].concat.apply([], taken.items.map((it) => it.tagged || []))));
       const token = SLACK_BOT_TOKEN.value();
-      await Promise.all(Object.keys(byPerson).map((email) => dmByEmail(token, email, commentDigest(byPerson[email], name, url), 'guide-comments')));
+      await Promise.all(Object.keys(byPerson).map((email) => dmByEmail(token, email, commentDigest(byPerson[email], name, url), 'guide-comments', { kind: byPerson[email].some((it) => it.taggedYou) ? 'tags' : '' })));
     }
   }
 );
@@ -2336,7 +2355,7 @@ async function flushCardTalk(q){
   const url = projectPageUrl(w.cardId || q.pid, w.boardId) + '&tab=work&card=' + encodeURIComponent(q.card);
   const title = (await numberTag(card.path)) + (c.title || 'a card');
   const token = SLACK_BOT_TOKEN.value();
-  for (const email of Object.keys(byPerson)) await pilotSlack(token, 'card-comments', 'Comments on board cards', { emails: [email], text: cardTalkDigest(byPerson[email], title, url) });
+  for (const email of Object.keys(byPerson)) await pilotSlack(token, 'card-comments', 'Comments on board cards', { emails: [email], kind: byPerson[email].some((it) => it.taggedYou) ? 'tags' : '', text: cardTalkDigest(byPerson[email], title, url) });
 }
 
 // ---------- Deciding a suggested change to a guide or the BOLDiquette ----------
@@ -5307,7 +5326,7 @@ async function approveProposal(id, card, by, why){
   if (card.announce !== false) await announceProject(now, id).catch((err) => logger.warn('Announcing a new project failed', { error: String(err.message) }));
   await deliver([to], { text: (by ? by.name + ' approved your project \u201c' + title + '\u201d (' + proposalHours(prop) + ')' : 'Your project \u201c' + title + '\u201d is approved' + (why ? ' (' + why + ')' : ''))
       + ': it\u2019s being set up.' + (note ? ' \u201c' + note + '\u201d' : ''),
-    href: projectPageUrl(id), feature: 'project-proposals', source: 'bold', about: 'project:' + id });
+    href: projectPageUrl(id), feature: 'project-decided', source: 'bold', about: 'project:' + id });
   return true;
 }
 // Hourly: a proposal asking for more compute that nobody decided by its `dueAt` is approved.
@@ -5439,7 +5458,7 @@ exports.projectProposal = onCall(
       .catch((err) => logger.warn('Writing to a proposal’s conversation failed', { error: String(err.message) }));
     const to = lowerEmail(card.submittedBy), title = card.title || 'Your project';
     await deliver([to], { text: name + ' declined your proposed project \u201c' + title + '\u201d' + (note ? ': \u201c' + note + '\u201d' : '.') + ' You can change it and send it again from its page.',
-      href: projectPageUrl(id), feature: 'project-proposals', source: 'bold', about: 'project:' + id });
+      href: projectPageUrl(id), feature: 'project-decided', source: 'bold', about: 'project:' + id });
     return { ok: true };
   }
 );
@@ -7224,7 +7243,7 @@ exports.studyRequest = onCall(
       return r;
     });
     if (accept){ await syncStudyChannel(email); await syncStudyMeeting(email); }
-    await sendEvent(token, { key: 'supervision-requests', emails: [r.email], headline: accept
+    await sendEvent(token, { key: 'supervision-requests', kind: 'ask-answered', emails: [r.email], headline: accept
       ? '🎓 ' + slackText(r.studentName) + ' added you to their supervision meeting: Google Calendar sends the invitation.'
       : '🎓 ' + slackText(r.studentName) + ' declined your request to join their supervision meeting.' });
     return { ok: true };
@@ -8034,7 +8053,7 @@ exports.projectInvite = onCall(
       if (!snap.exists || !(await canEditCard(email, snap.data()))) throw new HttpsError('permission-denied', 'Only the project’s owner, authors, PIs and admins accept a request to join it.');
       const out = await joinProjectAs(inv.email, inv.pid, snap.data(), true);
       await ref.update({ status: 'accepted', decidedAt: Date.now(), decidedBy: email });
-      await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [inv.email], headline: '📌 ' + slackText(name) + ' accepted your request to join ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ': you’re on it.' });
+      await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', kind: 'ask-answered', emails: [inv.email], headline: '📌 ' + slackText(name) + ' accepted your request to join ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ': you’re on it.' });
       return Object.assign({ status: 'accepted' }, out);
     }
     let editor = false;
@@ -8048,7 +8067,7 @@ exports.projectInvite = onCall(
       const snap = await readProjectCard(inv.cardId, inv.board);
       const out = await joinProjectAs(email, inv.pid, snap.exists ? snap.data() : null, true);
       await ref.update({ status: 'accepted', decidedAt: Date.now() });
-      await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [inv.by], headline: '📌 ' + slackText(name) + ' joined ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ', as you invited them.' });
+      await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', kind: 'ask-answered', emails: [inv.by], headline: '📌 ' + slackText(name) + ' joined ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ', as you invited them.' });
       return Object.assign({ status: 'accepted' }, out);
     }
     await ref.update({ status: d.action === 'decline' ? 'declined' : 'withdrawn', decidedAt: Date.now() });
@@ -9133,7 +9152,7 @@ exports.groupRequest = onCall(
       if (accept) tx.update(db.collection('members').doc(r.email), { category: r.to, categoryBy: email, categoryAt: Date.now(), categoryVia: 'request-' + Date.now() });
       return r;
     });
-    await sendEvent(token, { key: 'group-requests', emails: [r.email], headline: accept
+    await sendEvent(token, { key: 'group-requests', kind: 'ask-answered', emails: [r.email], headline: accept
       ? '🏷️ You’re now ' + GROUP_LABELS[r.to] + ': ' + linkedTitle('what it gives you', SITE_URL + 'boldiquette.html#who-is-bold') + '.'
       : '🏷️ Your request to move to ' + GROUP_LABELS[r.to] + ' was declined. Ask a PI if you’d like to know more.' });
     return { ok: true };
@@ -9328,7 +9347,8 @@ exports.letterRequest = onCall(
     const d = request.data || {};
     const token = SLACK_BOT_TOKEN.value();
     const myName = request.auth.token.name || email;
-    const tell = (to, text) => dmByEmail(token, to, text, 'letters');
+    // kind: 'ask-answered' when there's nothing for them to do.
+    const tell = (to, text, kind) => dmByEmail(token, to, text, 'letters', { kind });
 
     if (d.action === 'create') {
       const writerEmail = String(d.writerEmail || '').trim().toLowerCase();
@@ -9397,13 +9417,13 @@ exports.letterRequest = onCall(
         note = { to: q.writerEmail, text: '✏️ ' + slackText(q.requesterName) + ' updated their letter request: ' +
           newTitle + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.' +
           (changed ? (drafter ? '\n📝 ' + slackText(drafter.name) + ' will send you a first draft through BOLD.OS.' : '\nNobody is writing a first draft now.') : '') };
-        if (changed && was) notes.push({ to: was, text: '↩️ ' + slackText(q.requesterName) + ' no longer needs a first draft from you: *' + slackText(q.purpose) + '*. Nothing more to do.' });
+        if (changed && was) notes.push({ to: was, kind: 'ask-answered', text: '↩️ ' + slackText(q.requesterName) + ' no longer needs a first draft from you: *' + slackText(q.purpose) + '*. Nothing more to do.' });
         if (changed && drafter) notes.push({ to: drafter.email, text: letterDrafterAsk('', q.requesterName, q.writerName, newTitle, n.request.recipients) });
       } else if (d.action === 'withdraw') {
         tx.delete(ref);
         tx.delete(draftRef);
-        if (q.open) note = { to: q.writerEmail, text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter: *' + slackText(q.purpose) + '*. Nothing more to do.' };
-        if (q.open && q.drafterEmail && !q.draftAt) notes.push({ to: q.drafterEmail, text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter, so no first draft is needed: *' + slackText(q.purpose) + '*.' });
+        if (q.open) note = { to: q.writerEmail, kind: 'ask-answered', text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter: *' + slackText(q.purpose) + '*. Nothing more to do.' };
+        if (q.open && q.drafterEmail && !q.draftAt) notes.push({ to: q.drafterEmail, kind: 'ask-answered', text: '↩️ ' + slackText(q.requesterName) + ' withdrew their request for a letter, so no first draft is needed: *' + slackText(q.purpose) + '*.' });
       } else if (d.action === 'draft') {
         const late = letterDraftRefusal(q);
         if (late) throw new HttpsError('failed-precondition', late);
@@ -9415,11 +9435,11 @@ exports.letterRequest = onCall(
         tx.update(ref, { draftAt: q.draftAt || now, updatedAt: now });
         note = { to: q.writerEmail, text: '📝 ' + slackText(q.drafterName || email) + (again ? ' updated the first draft of ' : ' sent you the first draft of ') +
           slackText(q.requesterName) + '’s letter: ' + title + '.' };
-        if (!again) notes.push({ to: q.requesterEmail, text: '📝 ' + slackText(q.drafterName || email) + ' sent ' + slackText(q.writerName) + ' the first draft of your letter: ' + title + '.' });
+        if (!again) notes.push({ to: q.requesterEmail, kind: 'ask-answered', text: '📝 ' + slackText(q.drafterName || email) + ' sent ' + slackText(q.writerName) + ' the first draft of your letter: ' + title + '.' });
       } else if (d.action === 'acknowledge') {
         if (q.acknowledgedAt) return;
         tx.update(ref, { acknowledgedAt: Date.now() });
-        note = { to: q.requesterEmail, text: '👍 ' + slackText(q.writerName) + ' got your request for a letter: ' + title + '.' };
+        note = { to: q.requesterEmail, kind: 'ask-answered', text: '👍 ' + slackText(q.writerName) + ' got your request for a letter: ' + title + '.' };
       } else if (d.action === 'submit' || d.action === 'unsubmit') {
         const recipients = (q.recipients || []).map((r) => Object.assign({}, r));
         const r = recipients.filter((x) => x.id === d.recipientId)[0];
@@ -9431,7 +9451,7 @@ exports.letterRequest = onCall(
             r.letterUrl = link;
           }
           r.submittedAt = Date.now();
-          note = { to: q.requesterEmail, text: r.sentBy === 'requester'
+          note = { to: q.requesterEmail, kind: r.sentBy === 'requester' ? '' : 'ask-answered', text: r.sentBy === 'requester'
             ? '📎 ' + slackText(q.writerName) + ' shared your letter for ' + slackText(r.name) + ', for you to send' + (r.deadline ? ' by ' + r.deadline : '') + ': ' + title + '.'
             : '✅ ' + slackText(q.writerName) + ' submitted your letter to ' + slackText(r.name) + ': ' + title + '.' };
         } else {
@@ -9443,8 +9463,8 @@ exports.letterRequest = onCall(
         throw new HttpsError('invalid-argument', 'Unknown action.');
       }
     });
-    if (note) await tell(note.to, note.text);
-    for (const x of notes) await tell(x.to, x.text);
+    if (note) await tell(note.to, note.text, note.kind);
+    for (const x of notes) await tell(x.to, x.text, x.kind);
     return { id };
   }
 );
@@ -9529,7 +9549,7 @@ exports.introRequest = onCall(
     const token = SLACK_BOT_TOKEN.value();
     const me = await personFor(email);
     const myName = (me && me.name) || request.auth.token.name || email;
-    const tell = (to, text) => dmByEmail(token, to, text, 'introductions');
+    const tell = (to, text, kind) => dmByEmail(token, to, text, 'introductions', { kind });
 
     if (d.action === 'withdrawOffer') {
       const offerId = String(d.offerId || '');
@@ -9548,7 +9568,7 @@ exports.introRequest = onCall(
       const by = slackText(String((o.by && o.by.name) || 'Whoever offered it'));
       for (const x of open) {
         await tell(x.data().requesterEmail, '↩️ ' + by + ' withdrew their offer of introductions at ' + linkedTitle(slackText(o.org), introUrl(x.id)) +
-          ', so your request is closed.');
+          ', so your request is closed.', 'ask-answered');
       }
       return { closed: open.length };
     }
@@ -9610,7 +9630,7 @@ exports.introRequest = onCall(
         note = { to: q.requesterEmail, text: '✅ ' + slackText(q.offererName) + ' has introduced you at ' + title + '.' };
       }
     });
-    if (note) await tell(note.to, note.text);
+    if (note) await tell(note.to, note.text, 'ask-answered');
     return { id };
   }
 );
@@ -10096,7 +10116,7 @@ const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedServic
   SIGN_IN_PROVIDER, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH, GITHUB_APP], SLACK_BOT_TOKEN,
   // Asking to act, and the decision: the PIs and admins hear of a request, its owner of the decision.
   tellStaff,
-  tellPerson: (email, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails: [email], headline: text }),
+  tellPerson: (email, text, key, kind) => sendEvent(SLACK_BOT_TOKEN.value(), { key, kind, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
   callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
@@ -10231,7 +10251,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
 });
 
 exports._internal = { projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
-  slackImagesOf, slackToPlain, pingText, bugReportOf, bugNotes, bugTitle,
+  slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
   projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
