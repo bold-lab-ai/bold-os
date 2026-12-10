@@ -44,7 +44,7 @@ test('another account, an unverified account, or an account switch cannot export
 test('the download refuses credentials, signed URLs and unsupported records without truncating user content', async () => {
   for (const content of ['Authorization: Bearer abcdefghijklmnop', 'https://host.org/?X-Amz-Signature=abc',
     'https://alice:password@host.org/file','-----BEGIN RSA PRIVATE KEY-----',
-    'github_pat_' + 'p'.repeat(50), 'x'.repeat(4001)]) {
+    'github_pat_' + 'p'.repeat(50), 'AIza' + 'x'.repeat(35), 'handoff_code=example', 'eyJheader.payload.sig', String.fromCharCode(7), 'x'.repeat(4001)]) {
     const r=runner({...base,turns:[{role:'user',content}]});
     await assert.rejects(r.run()); assert.equal(r.output(), undefined);
   }

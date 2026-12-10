@@ -3,10 +3,10 @@ window.BoldDraftExport = (function(){
   'use strict';
   const validId = /^[A-Za-z0-9]{20}$/;
   const fields = {title: 180, significance: 8000, difficulties: 8000, existing_solutions: 8000, inspiration: 4000, collaborators: 8000};
-  const credential = /(?:-----BEGIN (?:[\w ]+ )?PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_|sk-|xox[bpars]-|bold_)[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._~+/=-]+|\b(?:password|client[_-]?secret|api[_-]?key|access[_-]?token|refresh[_-]?token)\s*[:=]\s*["']?[^\s"']+)/i;
+  const credential = /-----BEGIN [^\n]*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_|bold_|sk-|xox[baprs]-|AIza)[A-Za-z0-9_-]{16,}|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|\bBearer\s+\S+|(?:^|[\s?&#])(?:[\w-]*token|password|authorization|handoff(?:_code)?|access[_-]?code|client[_-]?secret|secret|api[_-]?key|x-amz-signature|x-goog-signature|signature)\s*[=:]\s*\S/i;
   const signedParameter = /^(?:token|code|sig|signature|password|credential|secret|key|auth|authorization|handoff|access_token|api_?key|refresh_token|resourcekey|x-amz-.+|x-goog-.+|key-pair-id|googleaccessid)$/i;
   function text(value, limit){
-    if (typeof value !== 'string' || value.length > limit) throw Error('This saved draft has a field the Arena cannot import.');
+    if (typeof value !== 'string' || Array.from(value).length > limit || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\p{Cs}]/u.test(value)) throw Error('This saved draft has a field the Arena cannot import.');
     if (credential.test(value)) throw Error('Remove the credential from this draft before downloading it.');
     for (const match of value.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
       let url;
