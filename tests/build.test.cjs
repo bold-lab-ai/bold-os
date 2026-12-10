@@ -75,7 +75,7 @@ test('a run works for its own session only, while it’s that session’s', asyn
   assert.equal((await hit(b.buildRunner, { body: { op: 'hello', run: RUN, nonce: 'wrong' } })).code, 401);
   assert.equal((await hit(b.buildRunner, { headers: tok, body: { op: 'failed' } })).code, 401);   // no token yet
 });
-test('the models: only with a run’s token, only ours, with the key added, and a paid one within the day’s limit', async () => {
+test('the models: only with a run’s token, only ours, with the key added, and a paid one within the day’s limit', async (t) => {
   const day = 'buildDays/' + new Date().toISOString().slice(0, 10);
   const docs = { ['buildRuns/' + RUN]: { session: 's/1', token: B.sha(SEC), at: Date.now() }, 's/1': { run: RUN, model: 'sofya' } };
   let asked = null;
@@ -86,6 +86,11 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   assert.equal((await hit(b.buildModel, { path: '/sofya/v1/models', headers: tok })).code, 404);
   assert.equal((await hit(b.buildModel, { path: '/gpt/v1/responses', headers: tok })).code, 404);
   assert.equal((await hit(b.buildModel, { path: '/constructor/v1/messages', headers: tok })).code, 404);
+  assert.equal((await hit(b.buildModel, { path: '/claude/v1/messages', headers: tok })).code, B.MODELS.claude.off ? 404 : 200);
+  delete docs[day];
+  const off = B.MODELS.claude.off;
+  B.MODELS.claude.off = false;
+  t.after(() => { B.MODELS.claude.off = off; });
   const r = await hit(b.buildModel, { path: '/claude/v1/messages', headers: tok, body: { model: 'dearer', messages: [] } });
   assert.equal(r.code, 200);
   assert.equal(asked.headers['x-api-key'], 'KEY2');

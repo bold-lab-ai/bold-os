@@ -10229,9 +10229,8 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in a chat on its page (functions/build.js, docs/BUILD.md).
-const CLAUDE_BOLD = defineSecret('CLAUDE_BOLD');
 const build = require('./build')({ db, onCall, onRequest, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => CLAUDE_BOLD.value() }, secrets: [BOLD_LLM_KEY, CLAUDE_BOLD], projectPageUrl, nameOf: nameForEmail });
+  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => ANTHROPIC_API_KEY.value() }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;

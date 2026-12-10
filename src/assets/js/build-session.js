@@ -9,7 +9,7 @@ var BoldBuild = (function(){
   // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
   var MODELS = [
     { id: 'sofya', name: 'Sofya', told: 'Send the chat to Sofya, BOLD’s own AI: its chats are kept for training' },
-    { id: 'claude', name: 'Claude', told: 'Send the chat to Claude, by Anthropic, at the lab’s cost' },
+    { id: 'claude', name: 'Claude', told: 'Send the chat to Claude, by Anthropic, at the lab’s cost', off: 'Claude isn’t set up yet' },
     { id: 'gpt', name: 'GPT', off: 'GPT isn’t set up yet' }
   ];
   var ALIVE = 90000, STARTING = 8 * 60000;

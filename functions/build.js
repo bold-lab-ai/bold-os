@@ -15,7 +15,8 @@ const https = require('node:https');
 const REPO = 'bold-os';
 const MODELS = {
   sofya: { name: 'Sofya', model: 'Qwen/Qwen3.8-27B-FP8', host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
-  claude: { name: 'Claude', model: 'claude-opus-5-5', host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true },
+  // Not yet: needs a working ANTHROPIC_API_KEY (then take `off` out here and in build-session.js).
+  claude: { name: 'Claude', model: 'claude-opus-5-5', host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
   // Not yet: needs the GPT_BOLD secret.
   gpt: { name: 'GPT', model: '', host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
 };

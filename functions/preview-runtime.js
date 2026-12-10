@@ -12,7 +12,7 @@ const path = require('node:path');
 const previewDb = require('./preview-db');
 
 // The secrets the functions name: none here, so they read as this instead of failing.
-for (const s of ['SLACK_BOT_TOKEN', 'SLACK_SIGNING_SECRET', 'GOOGLE_OAUTH', 'GITHUB_APP', 'ANTHROPIC_API_KEY', 'BOLD_LLM_KEY', 'CLAUDE_BOLD']) {
+for (const s of ['SLACK_BOT_TOKEN', 'SLACK_SIGNING_SECRET', 'GOOGLE_OAUTH', 'GITHUB_APP', 'ANTHROPIC_API_KEY', 'BOLD_LLM_KEY']) {
   if (!process.env[s]) process.env[s] = /OAUTH|APP$/.test(s) ? '{}' : 'preview';
 }
 require('./preview-outbox').install({

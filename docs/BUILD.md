@@ -17,7 +17,7 @@ A card on BOLD.OS's own board, built by an AI agent in a chat on the card's page
 
 ## Settings
 
-- The AIs: `MODELS` in `functions/build.js`, `scripts/build/runner.mjs` and `src/assets/js/build-session.js`. Sofya is the default. Keys: the secrets `BOLD_LLM_KEY` and `CLAUDE_BOLD`. GPT needs a `GPT_BOLD` secret and its model's name, in all three.
+- The AIs: `MODELS` in `functions/build.js`, `scripts/build/runner.mjs` and `src/assets/js/build-session.js`. Sofya is the default. Keys: the secrets `BOLD_LLM_KEY` and `ANTHROPIC_API_KEY`. Claude is off until that key works: then take its `off` out of `functions/build.js` and `build-session.js`. GPT needs a `GPT_BOLD` secret and its model's name, in all three.
 - `settings/build` (Firestore) changes the lab's daily limits: `startsADay` (10 cards), `runsADay` (60 starts and wakes), `paidTokensADay` (4,000,000).
 - The repository variable `BUILD_RUNNER` runs it on a machine of ours instead of GitHub's. It needs `sudo`, and GitHub's default runner group doesn't take public repositories.
 
