@@ -7,7 +7,7 @@
 // (a project explores a problem, a comment). Nobody reads them but the server.
 // consumed/{area}/things/{key} { thing, type, title, href, viewed, used, by: [{ name, did, at }], at }: what the site
 // shows, to whoever sees that area; the projects among those who used it apart, in its by/projects, for whoever sees
-// Projects. Viewed is only ever a number. Kept by onConsumption.
+// Projects. viewers: [{ name }], latest first (none for a type that's countOnly). Kept by onConsumption.
 const crypto = require('crypto');
 const T = require('./monitor-things');
 
@@ -67,16 +67,17 @@ function docsOf(uses, source){
 
 // Pure: a thing's consumption documents → its numbers, and who used it (each once, by the latest thing they did).
 function tallyOf(recs, makers){
-  const made = new Set(makers || []), viewed = new Set(), used = {};
+  const made = new Set(makers || []), viewed = {}, used = {};
   recs.forEach(function(r){
     const at = ms(r.last) || ms(r.at);
     if (r.who && made.has(r.who)) return;
-    if (r.how === 'viewed') { if (r.who) viewed.add(r.who); return; }
+    if (r.how === 'viewed') { if (r.who) viewed[r.who] = Math.max(viewed[r.who] || 0, at); return; }
     const k = r.project ? 'p:' + r.project : 'w:' + r.who;
     if (!used[k] || at > used[k].at) used[k] = { who: r.who || '', project: r.project || '', did: r.did || '', at };
   });
   const list = Object.keys(used).map((k) => used[k]).sort((a, b) => b.at - a.at);
-  return { viewed: viewed.size, used: list.length, people: list.filter((u) => u.who), projects: list.filter((u) => u.project) };
+  const viewers = Object.keys(viewed).sort((a, b) => viewed[b] - viewed[a]);
+  return { viewed: viewers.length, viewers, used: list.length, people: list.filter((u) => u.who), projects: list.filter((u) => u.project) };
 }
 
 // Pure: an agent's call → the thing it consumed, or ''.
@@ -170,6 +171,7 @@ module.exports = function({ db, logger, onDocumentWritten, personFor, SITE_URL }
     const used = type.viewsOnly ? 0 : t.used;
     const out = { thing, type: p.type, title: titleOf(p, doc).slice(0, 200), href: type.href(p.id, doc && doc.data, p.part), viewed: t.viewed, used, by: [], at: Date.now() };
     if (used) out.by = await Promise.all(t.people.slice(0, MAX_BY).map(async (u) => ({ name: ((await personFor(u.who)) || {}).name || 'Someone', did: u.did, at: u.at })));
+    if (!type.countOnly) out.viewers = await Promise.all(t.viewers.slice(0, MAX_BY).map(async (e) => ({ name: ((await personFor(e)) || {}).name || 'Someone' })));
     const by = ref.collection('by').doc('projects');
     if (!recs.length) { await by.delete(); return ref.delete(); }
     const projects = used ? (await Promise.all(t.projects.slice(0, MAX_BY).map(async (u) => {
@@ -206,13 +208,19 @@ module.exports = function({ db, logger, onDocumentWritten, personFor, SITE_URL }
     for (const t of things) if ((await shown(t).get()).exists) await tally(t);
   }
 
+  // Every thing worked out again (Network › Rebuild).
+  async function tallyAll(){
+    const things = new Set((await col().select('thing').get()).docs.map((s) => s.data().thing));
+    for (const t of things) try { await tally(t); } catch (err){ logger.error('The monitor’s numbers failed', { thing: t, error: String(err && err.message || err) }); }
+  }
+
   // Someone deleting their profile (or a test account reset): what they consumed goes too.
   async function forget(email){
     const recs = (await col().where('who', '==', lower(email)).get()).docs;
     for (let i = 0; i < recs.length; i += 400) { const b = db.batch(); recs.slice(i, i + 400).forEach((s) => b.delete(s.ref)); await b.commit(); }
   }
 
-  return { consumed, sync, isSource, docChanged, forget, onConsumption, agentUsed: (who, tool, args) => consumed(who, agentThing(tool, args), 'agent'),
+  return { consumed, sync, isSource, docChanged, forget, tallyAll, onConsumption, agentUsed: (who, tool, args) => consumed(who, agentThing(tool, args), 'agent'),
     toolUsed: (who, name) => consumed(who, 'tool:' + name, 'agent') };
 };
 

@@ -37,6 +37,7 @@ test('numbers: each person once, never whoever made it', () => {
     { who: 'own@x', how: 'used', did: 'file', last: 9 },
   ], M.makersOf({ createdBy: 'Own@x' }));
   assert.deepStrictEqual([t.viewed, t.used], [2, 2]);
+  assert.deepStrictEqual(t.viewers.sort(), ['a@x', 'b@x']);
   assert.deepStrictEqual(t.people.map((u) => [u.who, u.did]), [['a@x', 'agent']]);
   assert.deepStrictEqual(t.projects.map((u) => u.project), ['p']);
 });

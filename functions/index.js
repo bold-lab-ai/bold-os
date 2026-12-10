@@ -10006,6 +10006,7 @@ exports.rebuildInteractions = onCall(
     for (const s of docs) await syncUses(s.ref.path, s.data());
     for (const s of (await db.collection('branches').get()).docs.concat((await db.collectionGroup('messages').get()).docs))
       if (monitor.isSource(s.ref.path)) await monitor.sync(s.ref.path, s.data(), []);
+    await monitor.tallyAll();
     for (const s of docs) Object.assign(want[interactionsCol(s.ref.path)], await interactionRecords(s.ref.path, s.data(), slackEmails));
     for (const name of Object.keys(want)){
       const have = {};

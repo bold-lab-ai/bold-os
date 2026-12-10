@@ -14,7 +14,7 @@
 
   // label: its name in lists. area: who sees its numbers (Who can see what; 'site': everyone signed in).
   // docs: where it lives, the first that's there (none: nothing to check it against). href: its page.
-  // viewsOnly: only how many viewed it, never who did anything. parts: its views are counted by its
+  // viewsOnly: only its views are counted. countOnly: and never whose (someone's profile, an offer, a notification). parts: its views are counted by its
   // parts on screen, not by its page being open (a conversation, which may be private).
   var TYPES = {
     project: { label: 'Projects', area: 'projects', docs: ['projects', 'projectWorkspaces', 'projectTitles'],
@@ -38,11 +38,11 @@
     conversation: { label: 'Conversations', area: 'conversations', docs: ['conversations'], parts: true,
       href: function(id, d, part){ return 'conversations.html#post=' + q(id) + (part ? '&' + part : ''); } },
     topic: { label: 'Topics', area: 'conversations', docs: ['conversationTopics'], href: function(id){ return 'conversations.html#topic=' + q(id); } },
-    person: { label: 'People', area: 'people', docs: ['people'], viewsOnly: true, href: to('person.html', 'id') },
-    offer: { label: 'Introduction offers', area: 'service-desk', docs: ['introOffers'], viewsOnly: true, href: function(id){ return 'introductions.html#o-' + q(id); } },
+    person: { label: 'People', area: 'people', docs: ['people'], viewsOnly: true, countOnly: true, href: to('person.html', 'id') },
+    offer: { label: 'Introduction offers', area: 'service-desk', docs: ['introOffers'], viewsOnly: true, countOnly: true, href: function(id){ return 'introductions.html#o-' + q(id); } },
     'desk-card': { label: 'Service desk cards', area: 'service-desk', docs: ['serviceDesk'], href: to('service-desk-card.html', 'card') },
     experiment: { label: 'Experiments', area: 'experimental', docs: ['experiments'], href: to('experiment.html', 'id') },
-    notification: { label: 'Notifications', area: 'site', viewsOnly: true, href: function(){ return 'notifications.html'; } },
+    notification: { label: 'Notifications', area: 'site', viewsOnly: true, countOnly: true, href: function(){ return 'notifications.html'; } },
     page: { label: 'Pages', area: 'site', href: function(id, d, part){ return (/\.html$/.test(id) ? id : 'index.html') + (part ? '#' + part : ''); } }
   };
 
@@ -113,7 +113,7 @@
   }
 
   // The hovers. Who counts: never whoever made it.
-  function viewedTip(){ return 'How many people had this on their screen for at least 10 seconds. Never who. Whoever made it isn’t counted.'; }
+  function viewedTip(type){ return 'How many people had this on their screen for at least 10 seconds. ' + (TYPES[type] && TYPES[type].countOnly ? 'Never who.' : 'Click to see who.') + ' Whoever made it isn’t counted.'; }
   function usedTip(type){
     var how = { project: 'opened its code, slides or notes, reviewed or commented on it, or built on it', problem: 'explores it in a project, or opened it through an agent',
       skill: 'copied its install command, opened its files or ran it through an agent', tool: 'ran it through an agent', handbook: 'marked it as read, commented on it or opened it through an agent',
