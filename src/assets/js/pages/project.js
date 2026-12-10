@@ -1217,6 +1217,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!db || !key || !me || key === wsKey) return;
     if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); }
     wsKey = key;
+    if (BOLD.monitor) BOLD.monitor.page('project:' + key);   // every venue's card is the one project
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot(function(snap){
       ws = snap.exists ? snap.data() : null;
       wsLoaded = true;

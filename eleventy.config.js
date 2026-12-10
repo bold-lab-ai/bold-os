@@ -10,6 +10,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'functions/guide-anchors.js': 'assets/js/guide-anchors.js' });
   // The three-way merge proposals use: one file for the server and the pages (#177).
   eleventyConfig.addPassthroughCopy({ 'functions/merge.js': 'assets/js/merge.js' });
+  // What the monitor counts (who consumes what): the server's and the pages'.
+  eleventyConfig.addPassthroughCopy({ 'functions/monitor-things.js': 'assets/js/monitor-things.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/gpu-model.js': 'assets/js/gpu-model.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/research-map.js': 'assets/js/research-map.js' });
   // A problem's category (method, benchmark, open_question): the server's and the pages'.

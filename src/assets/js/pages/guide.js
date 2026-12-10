@@ -263,7 +263,7 @@
     var q = viewed(), fold = !!folded[p.id] && !q, bq = branchQ();
     // The grip drags it above or below another part, or onto a tab (committed).
     var grip = why ? '' : '<span class="icon-btn gd-grip" draggable="true" data-id="' + esc(p.id) + '" role="img" aria-label="Drag to move it" title="Drag to move it">' + GRIP + '</span>';
-    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '">' +
+    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '" data-monitor="#' + esc(p.id) + '">' +
       // Its controls on the title's line, before it.
       '<div class="guide-part-head">' +
       (q ? '' : '<div class="guide-part-controls">' + (form ? '' : grip) + icon('gd-edit', 'Suggest a change', BOLD.ICON_PENCIL) +

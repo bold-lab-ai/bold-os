@@ -1263,3 +1263,24 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .level-badge.lv-moonshot{color:var(--plum, var(--accent));}
 .level-badge.lv-project{color:var(--muted);}
 .level-badge.lv-unlinked{color:var(--danger-text);}
+
+/* ---------- The monitor (monitor.js): Viewed by 14 · Used by 5, at the top right of a page's column ---------- */
+.mn-line{position:absolute; top:0; left:0; right:0; z-index:20; max-width:var(--content-max); margin:0 auto; padding:14px var(--gutter) 0; pointer-events:none;}
+.mn-line[hidden]{display:none;}
+.mn-in{position:relative; display:flex; justify-content:flex-end; gap:6px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.mn-word{position:relative; pointer-events:auto;}
+.mn-word > [tabindex]{cursor:help;}
+.mn-used{font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer;}
+.mn-used:hover, .mn-used[aria-expanded="true"]{color:var(--link);}
+.mn-word > [aria-describedby]{text-decoration:underline dotted; text-underline-offset:3px;}
+.mn-tip{position:absolute; top:calc(100% + 6px); right:0; z-index:2; width:max-content; max-width:min(280px, calc(100vw - 40px)); padding:8px 10px; background:var(--ink); color:var(--surface);
+  border-radius:var(--radius); font-size:12.5px; line-height:1.45; text-align:left; visibility:hidden; opacity:0; transition:opacity 0.12s;}
+.mn-word:hover .mn-tip, .mn-word:focus-within .mn-tip{visibility:visible; opacity:1;}
+.mn-word:has([aria-expanded="true"]) .mn-tip{visibility:hidden;}
+.mn-list{position:absolute; top:calc(100% + 8px); right:0; z-index:3; pointer-events:auto; width:min(340px, calc(100vw - 40px)); max-height:60vh; overflow:auto; background:var(--wash); border:1px solid var(--line);
+  padding:14px 16px; box-shadow:0 8px 24px color-mix(in srgb, var(--shade) 10%, transparent); color:var(--ink); font-size:13px;}
+.mn-title{font-family:var(--serif); font-size:18px; font-weight:600;}
+.mn-list ul{list-style:none; margin:8px 0; padding:0;}
+.mn-list li{display:flex; flex-direction:column; padding:6px 0; border-top:1px solid var(--line);}
+.mn-did, .mn-note{color:var(--muted); font-size:12.5px;}
+.mn-note{margin:8px 0 0;}

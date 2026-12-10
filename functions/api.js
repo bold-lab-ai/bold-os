@@ -37,7 +37,7 @@ const rank = (function(){
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
-    SLACK_BOT_TOKEN, tellStaff, tellPerson, slackText, linkedTitle, joinPageUrl, skillMd, onSchedule, access } = deps;
+    monitor, SLACK_BOT_TOKEN, tellStaff, tellPerson, slackText, linkedTitle, joinPageUrl, skillMd, onSchedule, access } = deps;
 
   const TOKENS_PER_PERSON = 5, RATE_PER_MINUTE = 60, LOG_DAYS = 90;
   const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -229,6 +229,11 @@ module.exports = function(deps){
   }
   function httpError(status, message){ const e = new Error(message); e.status = status; return e; }
 
+  // The monitor (functions/monitor.js): whoever's agent it is used a skill, a page, a project, or a tool the lab added.
+  function used(who, tool, args){
+    if (!monitor) return;
+    if (tool.added) monitor.toolUsed(who.email, tool.name); else monitor.agentUsed(who.email, tool.name, args);
+  }
   function log(who, tool, args){
     const now = Date.now();
     return db.collection('apiLog').add({
@@ -347,7 +352,7 @@ module.exports = function(deps){
     const doc = snap.docs[0], email = doc.id;
     if (!(await personByEmail(email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
     if (!(await access.can(email, 'calendar', 'view'))) throw httpError(403, 'The Calendar isn’t open to your group.');
-    if (Date.now() - (doc.data().lastUsedAt || 0) > 3600000) doc.ref.update({ lastUsedAt: Date.now() }).catch(() => {});
+    if (Date.now() - (doc.data().lastUsedAt || 0) > 3600000) { doc.ref.update({ lastUsedAt: Date.now() }).catch(() => {}); if (monitor) monitor.consumed(email, 'page:calendar.html', 'subscribed'); }
     const [seeEvents, seeMeetings, full] = await Promise.all([access.can(email, 'events', 'view'), access.can(email, 'projects', 'view'), isFullWrite(email)]);
     const mine = (list) => (list || []).some((e) => String(e || '').toLowerCase() === email);
     let events = [], meetings = [];
@@ -1014,6 +1019,7 @@ module.exports = function(deps){
         log(who, tool.name, p.arguments);
         try {
           const out = await tool.run(who, p.arguments || {});
+          used(who, tool, p.arguments);
           return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] });
         } catch (err) {
           if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
@@ -1025,8 +1031,10 @@ module.exports = function(deps){
         const R = documents();
         try {
           if (msg.method === 'prompts/get' || msg.method === 'resources/read') log(who, msg.method, p);
-          return reply(await ({ 'prompts/list': R.listPrompts, 'prompts/get': R.getPrompt, 'resources/list': R.listResources,
-            'resources/templates/list': R.listTemplates, 'resources/read': R.readResource })[msg.method](who, p));
+          const out = await ({ 'prompts/list': R.listPrompts, 'prompts/get': R.getPrompt, 'resources/list': R.listResources,
+            'resources/templates/list': R.listTemplates, 'resources/read': R.readResource })[msg.method](who, p);
+          used(who, { name: msg.method }, p);
+          return reply(out);
         } catch (err) {
           if (!err.status) { logger.error('boldApi ' + msg.method + ' failed', { error: String(err.stack || err) }); return fail(-32603, 'That failed on BOLD.OS’s side — try again.'); }
           return fail(err.status === 404 ? (msg.method === 'resources/read' ? -32002 : -32602) : -32602, err.message);
@@ -1102,7 +1110,7 @@ module.exports = function(deps){
       args[k] = type === 'boolean' ? v === 'true' || v === '1' : type === 'integer' ? Number(v) : v;
     });
     log(who, tool.name, args);
-    try { res.json(await tool.run(who, args)); }
+    try { const out = await tool.run(who, args); used(who, tool, args); res.json(out); }
     catch (err) {
       if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
       res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong.' });

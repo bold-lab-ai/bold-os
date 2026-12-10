@@ -2039,7 +2039,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'consumption', 'consumed'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -6773,6 +6773,7 @@ exports.deleteMyProfile = onCall({ secrets: [GOOGLE_OAUTH, GITHUB_APP], timeoutS
   ownDocs(email, uid).forEach((p) => batch.delete(db.doc(p)));
   for (const c of ['apiTokens', 'pushTokens']) (await db.collection(c).where('email', '==', email).get()).docs.forEach((d) => batch.delete(d.ref));
   await batch.commit();
+  await monitor.forget(email).catch((err) => logger.warn('deleteMyProfile: what they consumed couldn’t be removed', { error: String(err && err.message || err) }));
   await admin.auth().deleteUser(uid);
   logger.info('A profile was deleted by its person');
   return { deleted: true };
@@ -9898,10 +9899,27 @@ async function syncInteractions(path, data){
   await replaceInteractions(have, await interactionRecords(path, data, {}), name);
 }
 
+// Who consumed what (functions/monitor.js): its trigger, and what a document's interactions say of it (never the private ones).
+const monitor = require('./monitor')({ db, logger, onDocumentWritten, personFor, SITE_URL });
+exports.onConsumption = monitor.onConsumption;
+async function syncUses(path, data){
+  if (interactionsCol(path) !== 'interactions') return;
+  const recs = await interactionRecords(path, data, {});
+  await monitor.sync(path, data, Object.keys(recs).map((id) => recs[id]));
+}
+
 function onInteractionSource(document){
   return onDocumentWritten({ document }, async function(event){
     const path = (event.data.after.exists ? event.data.after : event.data.before).ref.path;
-    if (!isInteractionSource(path)) return;
+    const now = event.data.after.exists ? event.data.after.data() : null;
+    // The monitor (who consumed what): what this document says, and its own thing if it went or was renamed.
+    try { await monitor.docChanged(path, event.data.before.exists ? event.data.before.data() : null, now); }
+    catch (err){ logger.error('The monitor failed on a changed document', { path, error: String(err && err.message || err) }); }
+    if (!isInteractionSource(path)) {
+      if (monitor.isSource(path)) try { await monitor.sync(path, now, []); } catch (err){ logger.error('Recording uses failed', { path, error: String(err && err.message || err) }); }
+      return;
+    }
+    try { await syncUses(path, now); } catch (err){ logger.error('Recording uses failed', { path, error: String(err && err.message || err) }); }
     try { await syncInteractions(path, event.data.after.exists ? event.data.after.data() : null); }
     catch (err){ logger.error('Recording interactions failed', { path, error: String(err && err.message || err) }); }
   });
@@ -9983,6 +10001,10 @@ exports.rebuildInteractions = onCall(
     for (const g of ['cards', 'versions', 'readers', 'comments', 'proposals', 'presentations'])
       (await db.collectionGroup(g).get()).docs.forEach(function(s){ if (isInteractionSource(s.ref.path)) docs.push(s); });
     const want = { interactions: {}, privateInteractions: {} }, slackEmails = {};
+    // What they say of who consumed what, too, and the conversations' replies and decided branches (functions/monitor.js).
+    for (const s of docs) await syncUses(s.ref.path, s.data());
+    for (const s of (await db.collection('branches').get()).docs.concat((await db.collectionGroup('messages').get()).docs))
+      if (monitor.isSource(s.ref.path)) await monitor.sync(s.ref.path, s.data(), []);
     for (const s of docs) Object.assign(want[interactionsCol(s.ref.path)], await interactionRecords(s.ref.path, s.data(), slackEmails));
     for (const name of Object.keys(want)){
       const have = {};
@@ -10112,7 +10134,7 @@ exports.onPanLinkedMembership = onDocumentWritten({ document: 'projectWorkspaces
 
 // BOLD.OS for agents: personal tokens (apiTokens) and the read-only API and MCP
 // endpoint (boldApi), in functions/api.js.
-const agentApi = require('./api')({ runLinkedService:problemBank.runLinkedService, access, db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite, allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL,
+const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLinkedService, access, db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite, allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL,
   SIGN_IN_PROVIDER, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH, GITHUB_APP], SLACK_BOT_TOKEN,
   // Asking to act, and the decision: the PIs and admins hear of a request, its owner of the decision.
   tellStaff,

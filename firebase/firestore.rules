@@ -1079,6 +1079,32 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['seenAt']) || request.resource.data.seenAt == request.time)
         && (!('days' in request.resource.data) || (request.resource.data.days is list && request.resource.data.days.size() <= 40));
     }
+    // The monitor (functions/monitor.js): who consumed what. A person's browser adds what they viewed and used, under
+    // their own uid and email; only the server reads it, and shows what it comes to in consumed.
+    function consumptionOk(id, d) {
+      return id.size() <= 900 && id.split(':')[0] == request.auth.uid
+        && d.keys().hasOnly(['thing', 'how', 'did', 'who', 'last']) && d.keys().hasAll(['thing', 'how', 'did', 'who', 'last'])
+        && d.who == email().lower() && d.last == request.time
+        && d.thing is string && d.thing.size() <= 300 && d.thing.matches('^[a-z-]+:[^ ]+$')
+        && (d.how == 'viewed' && d.did == ''
+          || d.how == 'used' && d.did in ['copied', 'file', 'slides', 'notes', 'code', 'recording', 'paper', 'link']);
+    }
+    match /consumption/{id} {
+      allow read, delete: if false;
+      allow create: if isSignedIn() && consumptionOk(id, request.resource.data);
+      allow update: if isSignedIn() && consumptionOk(id, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last']);
+    }
+    // How many consumed each thing, and who used it: to whoever sees its area (`site`: everyone signed in). The projects
+    // among them, to whoever sees Projects.
+    match /consumed/{area}/things/{key} {
+      allow read: if isSignedIn() && (area == 'site' || may(area, 'view'));
+      allow write: if false;
+      match /by/projects {
+        allow read: if isSignedIn() && (area == 'site' || may(area, 'view')) && may('projects', 'view');
+        allow write: if false;
+      }
+    }
     // A letter asked for, written in the background (functions/bold-llm.js onLetterJob): how it's going, for its person.
     match /letterJobs/{owner} {
       allow read: if isSignedIn() && email().lower() == owner;
