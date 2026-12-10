@@ -37,10 +37,15 @@ test('a benchmark launch goes to the Lite base without a session or handoff',()=
   assert.equal(demo.window.BOLDRegistryLinks.serviceUrl('http://localhost:8888/lite'), 'http://localhost:8888/lite');
 });
 
-test('Research lists the Problem Bank; old Benchmarks bookmarks lead there', async () => {
+test('the Research sidebar opens the Arena catalog and old Benchmarks bookmarks open the local Problem Bank', async () => {
   const site = (await import('../src/_data/site.js')).default;
   const research = site.nav.find(group => group.label === 'Research').links;
-  assert.ok(research.some(link => link.href === 'problems.html'));
+  const bankLinks = research.filter(link => link.label === 'Problem Bank');
+  assert.deepEqual(bankLinks, [{
+    label: 'Problem Bank',
+    href: 'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/arenas',
+    area: 'problem-bank',
+  }]);
   assert.ok(!research.some(link => link.href === 'benchmarks.html'));
   const redirect = fs.readFileSync(require.resolve('../src/pages/benchmarks.html'), 'utf8');
   assert.match(redirect, /http-equiv="refresh" content="0; url=problems\.html"/);

@@ -27,9 +27,8 @@ test('the pages name every page the table has', () => {
   assert.deepEqual(names, Object.fromEntries(access.PAGES));
 });
 
-test('the Problem Bank’s pages, sidebar link and + menu are in its own area', () => {
+test('the Problem Bank’s pages and + menu are in its own area', () => {
   for (const page of ['problems', 'problem', 'problem-new']) assert.match(read('src/pages/' + page + '.html'), /^---\narea: "problem-bank"\n/, page);
-  assert.match(read('src/_data/site.js'), /\{ label: 'Problem Bank', href: 'problems\.html', area: 'problem-bank' \}/);
   assert.match(read('src/assets/js/bold.js'), /\{ label: 'Open problem', href: 'problem-new\.html', can: may\('problem-bank', 'edit'\) \}/);
   // The roster is People's or Projects': without either, the definer's Edit is greyed out with the reason.
   assert.match(read('src/assets/js/pages/problem.js'), /aria-label="Problem definer"><\/select>', rosterUnavailable\(\)\);/);
