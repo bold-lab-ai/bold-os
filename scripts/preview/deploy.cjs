@@ -4,7 +4,7 @@
 // or handed to Google to build; never run.
 const fs = require('node:fs'), path = require('node:path');
 const { plan } = require('./plan.cjs'), { pack } = require('./pack.cjs');
-const PROJECT = 'bold-d7ff2', REGION = 'europe-west2', SITE = 'https://bold-lab-ai.github.io/';
+const PROJECT = 'bold-d7ff2', REGION = 'europe-west2', SITE = 'https://bold-lab-ai.github.io/bold-os/';
 const account = (name) => name + '@' + PROJECT + '.iam.gserviceaccount.com';
 const ENV = (db) => ({ BOLD_PREVIEW: '1', BOLD_PREVIEW_DB: db, GCLOUD_PROJECT: PROJECT, FIREBASE_CONFIG: JSON.stringify({ projectId: PROJECT, storageBucket: PROJECT + '.firebasestorage.app' }) });
 const dbName = (pr) => { if (!Number.isInteger(pr) || pr < 1 || pr > 999999) throw new Error('Not a pull request’s number: ' + pr); return 'pr-' + pr; };

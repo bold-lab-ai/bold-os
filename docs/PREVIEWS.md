@@ -1,7 +1,7 @@
 # Previews of pull requests
 
 Each pull request from a branch of this repository gets a working copy of the site at
-`https://bold-lab-ai.github.io/pr-<number>/`. Its link is in a comment on the pull request.
+`https://bold-lab-ai.github.io/bold-os/pr-<number>/`. Its link is in a comment on the pull request.
 
 | The pull request changes | Data | Rules | Functions |
 |---|---|---|---|
@@ -23,12 +23,15 @@ runs as it is on main.
 - File storage has one set of rules and one place for files: rule changes have no effect, uploads are refused.
 - Data migrations aren't run.
 
+If the live site ever has a page or folder of its own called `pr-<number>`, that preview isn't put up.
+
 ## How it works
 
 1. `preview-build.yml` builds the site and lists what the functions are. It runs the pull request's code, so it has
    no credentials.
 2. `preview-publish.yml`, as it is on main, makes the copy, deploys the rules and functions
-   (`scripts/preview/deploy.cjs`) and puts the pages up. It has the credentials, so it never runs the pull request's
+   (`scripts/preview/deploy.cjs`) and keeps the pages in the `previews` branch, which `pages.yml` puts up with the
+   live site. It has the credentials, so it never runs the pull request's
    code. Keep it that way: no `npm ci`, build or `require` of anything in `theirs/` or `made/`.
 3. `preview-close.yml` removes it all.
 
@@ -55,10 +58,8 @@ Deployed by hand when main's functions change: `scripts/preview/base.sh --deploy
 
 ## Turning it on
 
-Off until the repository variable `PREVIEWS` is `on`. Before that:
+Off until the repository variable `PREVIEWS` is `on`. Before that, once:
 
-1. The three accounts and the `previews` image repository in Google Cloud, with the permissions in the plan.
-2. Sign-in for the workflow without a key (Workload Identity Federation), accepting only `preview-publish.yml` and
-   `preview-close.yml` on main; its address in the variable `PREVIEW_IDENTITY_PROVIDER`.
-3. A deploy key on `bold-lab-ai.github.io` that can write, its private half in the secret `PREVIEW_SITE_KEY`.
-4. `scripts/preview/base.sh --deploy`.
+1. `scripts/preview/setup.sh --do`: the three accounts, what each may do, and GitHub's sign-in, without a key. Only
+   `preview-publish.yml` and `preview-close.yml`, as they are on main, can use it.
+2. `scripts/preview/base.sh --deploy`.

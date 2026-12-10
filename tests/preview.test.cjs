@@ -107,7 +107,7 @@ test('removed: only its own functions and database, trying again while the copy 
 });
 test('a copy is made from the last whole minute', () => assert.strictEqual(lastMinute(Date.UTC(2026, 0, 1, 0, 0, 5)), '2025-12-31T23:59:00Z'));
 test('the comment: the link and the pages, or what to fix', () => {
-  assert.match(comment(P({ files: ['src/x.js'], body: body('pages: [a.html]') })), /https:\/\/bold-lab-ai\.github\.io\/pr-201\/a\.html/);
+  assert.match(comment(P({ files: ['src/x.js'], body: body('pages: [a.html]') })), /https:\/\/bold-lab-ai\.github\.io\/bold-os\/pr-201\/a\.html/);
   assert.match(comment(P({ files: ['functions/x.js'] })), /No preview yet/);
 });
 
@@ -171,4 +171,29 @@ test('the site: nothing of previews unless it’s built as one', { skip: fs.exis
   const html = build({ BOLD_PREVIEW: '{"pr":201,"db":"pr-201","functions":["x"]}' });
   assert.match(html, /window\.BOLD_PREVIEW = \{"pr":201,"db":"pr-201","functions":\["x"\]\}/);
   assert.ok(html.indexOf('functions-compat.js') < html.indexOf('js/preview.js') && html.indexOf('js/preview.js') < html.indexOf('js/bold.js'));
+});
+
+test('the pages: each preview’s folder is put up, changed and removed alone, in one commit, and the live site’s own pages win', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-')), sh = (bin, args, cwd) => execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  sh('git', ['init', '-q', '--bare', 'o'], d); sh('git', ['init', '-q', 'w'], d);
+  const w = path.join(d, 'w'), run = (f, ...a) => sh('bash', [path.join(root, 'scripts/preview', f), ...a], w);
+  sh('git', ['remote', 'add', 'origin', path.join(d, 'o')], w);
+  const site = (name, files) => { const x = path.join(d, name); for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(x, f)), { recursive: true }); fs.writeFileSync(path.join(x, f), t); } return x; };
+  const there = () => sh('git', ['ls-tree', '-r', '--name-only', 'previews'], path.join(d, 'o')).trim().split('\n').filter(Boolean);
+  run('publish.sh', 'drop', '1');
+  const a = site('a', { 'index.html': 'a', 'assets/x.js': 'x', 'old.html': 'o', '.gitignore': '*.html' });
+  fs.symlinkSync('/etc/hosts', path.join(a, 'link.html'));
+  run('publish.sh', 'put', '1', a); run('publish.sh', 'put', '2', site('b', { 'index.html': 'b' }));
+  assert.deepStrictEqual(there(), ['pr-1/.gitignore', 'pr-1/assets/x.js', 'pr-1/index.html', 'pr-1/old.html', 'pr-2/index.html']);
+  run('publish.sh', 'put', '1', site('a2', { 'index.html': 'new' }));
+  assert.deepStrictEqual(there(), ['pr-1/index.html', 'pr-2/index.html']);
+  assert.strictEqual(sh('git', ['rev-list', '--count', 'previews'], path.join(d, 'o')).trim(), '1');
+  assert.strictEqual(sh('git', ['status', '--porcelain'], w), '');
+  const live = site('live', { 'index.html': 'live', 'pr-2/index.html': 'mine' });
+  run('gather.sh', live);
+  const read = (f) => fs.readFileSync(path.join(live, f), 'utf8');
+  assert.deepStrictEqual([read('index.html'), read('pr-1/index.html'), read('pr-2/index.html')], ['live', 'new', 'mine']);
+  run('publish.sh', 'drop', '1'); assert.deepStrictEqual(there(), ['pr-2/index.html']);
+  run('publish.sh', 'drop', '2'); run('gather.sh', site('live2', { 'index.html': '' }));
+  for (const bad of ['0', '../x', '1 2', '']) assert.throws(() => run('publish.sh', 'put', bad, a));
 });

@@ -7,7 +7,8 @@ on:
     types: [closed]
 
 permissions:
-  contents: read
+  contents: write      # the previews branch
+  actions: write       # starting pages.yml
   id-token: write
 
 jobs:
@@ -22,21 +23,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - uses: actions/checkout@v4
-        with:
-          repository: bold-lab-ai/bold-lab-ai.github.io
-          ssh-key: ${{ secrets.PREVIEW_SITE_KEY }}
-          path: org
       - name: Pages
-        working-directory: org
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$PR" =~ ^[0-9]+$ ]]
-          [ -d "pr-$PR" ] || exit 0
-          git config user.name "BOLD.OS previews"
-          git config user.email "noreply@github.com"
-          git rm -rq -- "pr-$PR"
-          git commit -qm "bold-os #$PR is closed"
-          git pull -q --rebase && git push -q
+          bash scripts/preview/publish.sh drop "$PR"
+          gh workflow run pages.yml --ref main
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.PREVIEW_IDENTITY_PROVIDER }}

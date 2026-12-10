@@ -9,8 +9,8 @@ on:
     types: [completed]
 
 permissions:
-  contents: read
-  actions: read
+  contents: write      # the previews branch
+  actions: write       # its build's files; starting pages.yml
   pull-requests: write
   id-token: write
 
@@ -69,25 +69,14 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > files.txt
           node scripts/preview/input.cjs pr.json files.txt made/described.json > in.json
           node scripts/preview/deploy.cjs open in.json theirs "$RUNNER_TEMP/preview" comment.md
-      - uses: actions/checkout@v4
-        if: steps.pr.outputs.number
-        with:
-          repository: bold-lab-ai/bold-lab-ai.github.io
-          ssh-key: ${{ secrets.PREVIEW_SITE_KEY }}
-          path: org
       - name: Pages
         if: steps.pr.outputs.number
-        working-directory: org
         env:
+          GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
         run: |
-          [[ "$PR" =~ ^[0-9]+$ ]]
-          rsync -a --delete --no-links ../made/site/ "pr-$PR/"
-          git config user.name "BOLD.OS previews"
-          git config user.email "noreply@github.com"
-          git add -A -- "pr-$PR"
-          git diff --cached --quiet || git commit -qm "Preview of bold-os #$PR"
-          git pull -q --rebase && git push -q
+          bash scripts/preview/publish.sh put "$PR" made/site
+          gh workflow run pages.yml --ref main
       - name: Say so on the pull request
         if: always() && steps.pr.outputs.number
         env:
