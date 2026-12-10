@@ -25,6 +25,8 @@ function pack(kind, { from, to, names, callables }){
   }
   // The runtime is ours (this checkout's), whatever the pull request says it is.
   for (const f of ['preview-runtime.js', 'preview-db.js', 'preview-outbox.js']) fs.copyFileSync(path.join(__dirname, '../../functions', f), path.join(out, f));
+  // Code from before previews would open the live site's database (its account couldn't, but it would never work).
+  if (!/require\('\.\/preview-db'\)\.open\(admin\)/.test(fs.readFileSync(path.join(out, 'index.js'), 'utf8'))) throw new Error('functions/index.js doesn’t open its database through preview-db.js.');
   const list = kind === 'base' ? callables : names.map((name) => ({ name }));
   for (const d of list) if (!NAME.test(d.name)) throw new Error('Not a function’s name: ' + d.name);
   fs.writeFileSync(path.join(out, 'preview-entry.js'), kind === 'base' ? baseEntry(list) : prEntry(list));

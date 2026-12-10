@@ -10,6 +10,9 @@ Each pull request from a branch of this repository gets a working copy of the si
 
 A copy takes about 11 minutes, the first time. Merging or closing removes everything.
 
+It's made from the pull request merged into main, when it's opened, pushed to or its description is edited. For one
+opened before previews, add the label `preview`. It needs no conflicts with main.
+
 ## What to write in the description
 
 The template's `preview` block (`.github/pull_request_template.md`). `functions:` must list every function the

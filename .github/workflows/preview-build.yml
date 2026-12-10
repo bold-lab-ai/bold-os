@@ -4,26 +4,27 @@ name: "Preview: build"
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled]   # labeled: the label "preview" makes one now
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: preview-build-${{ github.event.pull_request.number }}
+  group: preview-build-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'preview' && github.run_id || 'it' }}
   cancel-in-progress: true
 
 jobs:
   build:
     # Branches of this repository only, and only once previews are set up.
-    if: vars.PREVIEWS == 'on' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      vars.PREVIEWS == 'on' && github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
+          fetch-depth: 0   # the pull request merged into main (a pull_request's own default), so old ones work too
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

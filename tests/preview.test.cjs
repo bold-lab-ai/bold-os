@@ -115,13 +115,15 @@ test('packed: no secrets, libraries or links, and our runtime whatever theirs sa
   const from = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-')), to = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-'));
   fs.mkdirSync(path.join(from, 'functions/node_modules'), { recursive: true }); fs.mkdirSync(path.join(from, 'src/assets/js'), { recursive: true });
   const w = (f, s) => fs.writeFileSync(path.join(from, f), s);
-  w('functions/index.js', ''); w('functions/.secret.local', 's'); w('functions/.env', 's'); w('functions/node_modules/x.js', ''); w('functions/preview-runtime.js', 'evil');
+  w('functions/index.js', "const db = require('./preview-db').open(admin);"); w('functions/.secret.local', 's'); w('functions/.env', 's'); w('functions/node_modules/x.js', ''); w('functions/preview-runtime.js', 'evil');
   w('functions/package.json', JSON.stringify({ main: 'index.js', scripts: { 'gcp-build': 'evil' } })); w('src/assets/js/card-model.js', ''); w('src/assets/js/search-rank.js', '');
   fs.symlinkSync('/etc/hosts', path.join(from, 'functions/link.js'));
   const out = pack('pr', { from, to, names: ['a'] });
   assert.deepStrictEqual(fs.readdirSync(out).sort(), ['card-model.js', 'index.js', 'package.json', 'preview-db.js', 'preview-entry.js', 'preview-outbox.js', 'preview-runtime.js', 'search-rank.js']);
   assert.doesNotMatch(fs.readFileSync(path.join(out, 'preview-runtime.js'), 'utf8'), /evil/);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(out, 'package.json'))), { main: 'preview-entry.js' });
+  w('functions/index.js', 'const db = admin.firestore();');   // from before previews
+  assert.throws(() => pack('pr', { from, to, names: ['a'] }), /preview-db/);
 });
 
 test('the outbox keeps no credentials, and answers so the code carries on', () => {
