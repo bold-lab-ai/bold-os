@@ -27,7 +27,8 @@ jobs:
           npm install -g --silent opencode-ai@1.19.6
           command -v rg >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y ripgrep; } >/dev/null
           sudo useradd --create-home --shell /bin/bash agent
-          as(){ sudo -u agent -H env -i HOME=/home/agent PATH="$PATH" "$@"; }
+          # In its own home: it can't read the folder this runs in, and git stops there.
+          as(){ sudo -u agent -H env -i -C /home/agent HOME=/home/agent PATH="$PATH" "$@"; }
           as git clone -q https://github.com/${{ github.repository }}.git /home/agent/bold-os
           as bash -c 'cd /home/agent/bold-os && npm ci --silent && cp src/assets/js/card-model.js src/assets/js/search-rank.js functions/ && npm ci --silent --prefix functions'
           # What the runner runs as the agent's user, where that user can read it.
@@ -39,3 +40,10 @@ jobs:
         run: |
           export BUILD_EVENT="$GITHUB_EVENT_PATH" BUILD_AS="$(node -p 'JSON.stringify(["sudo","-u","agent","-H","env","-i","-C","/home/agent/bold-os","HOME=/home/agent","PATH="+process.env.PATH])')"
           node /opt/build/runner.mjs
+      # Says so on the card, rather than "Starting" until it's given up on.
+      - name: Say it didn't start
+        if: failure()
+        env:
+          BUILD_SERVER: https://europe-west2-bold-d7ff2.cloudfunctions.net
+          BUILD_FAILED: '1'
+        run: BUILD_EVENT="$GITHUB_EVENT_PATH" node scripts/build/runner.mjs

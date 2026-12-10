@@ -114,6 +114,8 @@ async function main(){
   const ev = JSON.parse(fs.readFileSync(process.env.BUILD_EVENT, 'utf8')).client_payload;
   const job = await ask('hello', { run: ev.run, nonce: ev.nonce });
   token = job.token;
+  // The machine couldn't be set up (build.yml): that's all this one does.
+  if (process.env.BUILD_FAILED) { await ask('failed', { error: 'GitHub couldn’t set it up: write again to try again.' }); return; }
   log('started');
   let oc = null;
   try {
