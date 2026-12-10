@@ -4,7 +4,7 @@ The group meeting rota is in development. To rebuild its local preview from an e
 
 ```sh
 npm run preview:rota
-npm start
+npm run start:real
 ```
 
 Open <http://localhost:8137/group-meetings-preview.html>. It shows Sam in a simulated local signed-in session. The Archive link shows past meetings. Search checks every meeting, and Show more reveals ten at a time.
@@ -15,4 +15,4 @@ Portraits are not in the repository (the site is public). `node scripts/download
 
 For the event-series port, create one hidden weekly editions series through the ordinary Events form, without a recurring Google Calendar invitation. Keep it hidden and empty. During the separately authorised release, the maintainer checks its ID, cadence (`{ every: 1, unit: 'week' }`), `inviteGroup: 'none'`, organisers and absence of editions, then attaches the custom page with a one-time update of that `eventSeries/{id}` document: `page: 'group-meetings.html'` and `proposals: false`. This is a production write, not part of the local preview or PR. Rota meetings then become dated `events` editions; the rota page keeps the specialist slot controls. The offline preview synthesises this series and these editions from its saved snapshot; it does not create them in Firebase.
 
-For emulator-only verification, run `npm run test:rota:local` with a local Firebase CLI and Java installed. It runs the pure tests, then starts the Firestore and Storage emulators for project `demo-test`, exercises rules and callable logic with synthetic people and mocked Slack, and shuts the emulators down. The regular `npm start` site still uses production Firebase; use the offline preview above for interface work and the emulator command for write-path testing.
+For emulator-only verification, run `npm run test:rota:local` with a local Firebase CLI and Java installed. It runs the pure tests, then starts the Firestore and Storage emulators for project `demo-test`, exercises rules and callable logic with synthetic people and mocked Slack, and shuts the emulators down. `npm start` runs on the emulators; `npm run start:real` uses production Firebase.

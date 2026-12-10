@@ -93,11 +93,12 @@ An internal tool suite for BOLD Lab's paper-submission process, built as an **im
 
 ```
 npm install          # once
-npm start            # build + serve at http://localhost:8137, rebuilding on change
+npm start            # build + serve on demo data (the emulators) at http://localhost:8150, rebuilding on change
+npm run start:real   # the same on the real database, at http://localhost:8137
 npm run build        # one-off build into _site/
 ```
 
-Open `http://localhost:8137/how-to-submit-a-paper.html` (or any page). The built site is plain static files with relative URLs, so `_site/` also works under any subpath (it's served at `/bold-os/` on GitHub Pages). Pages that use Firebase (everything gated) need a real `http(s)` origin — Sign-in-with-Slack's redirect flow won't work from `file://`.
+Open `http://localhost:8150/how-to-submit-a-paper.html` (or any page). The built site is plain static files with relative URLs, so `_site/` also works under any subpath (it's served at `/bold-os/` on GitHub Pages). Pages that use Firebase (everything gated) need a real `http(s)` origin — Sign-in-with-Slack's redirect flow won't work from `file://`.
 
 **`audit-board.html` talks to real production Firestore by default** (`FIRESTORE_USE_EMULATOR = false`, `AUTH_USE_EMULATOR = false`). For local dev against a disposable local Firestore instead (e.g. testing something that writes data you don't want landing for real): run the Firestore emulator (`firebase emulators:start --only firestore`, needs a JVM — see `docs/FIREBASE.md` for the portable-JDK workaround used when Homebrew's `openjdk` won't install), flip `FIRESTORE_USE_EMULATOR = true` locally, and don't commit that. `AUTH_USE_EMULATOR` can stay `false` even then — the emulator accepts real Firebase Auth ID tokens fine, and the local Auth emulator doesn't have the `oidc.slack` provider anyway. **This flag shipped wrong once already** (committed `true`, silently broke the live site for anyone without a local emulator running, caught 2026-09-11 when a real second user hit it) — double-check both are `false` before committing/pushing. There's now also a loud, hard-to-miss red banner (`#emulatorWarning`/`.emulator-warning`) that shows across the whole page whenever `FIRESTORE_USE_EMULATOR` is `true` — a safety net so a repeat of that mistake would be immediately visible on the live page, not just catchable by re-reading the source. Toggled once, right next to the flag itself, not tied to any render function.
 

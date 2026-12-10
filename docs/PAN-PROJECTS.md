@@ -8,7 +8,7 @@ The first version supports top-level projects outside venue boards and non-neste
 
 ## Local testing
 
-Use Node, npm and Java, then `npm ci` and `npm run test-site`. The script starts the `demo-bold-os` Auth/Firestore/Functions/Storage emulators and serves the test build at http://localhost:8150. Its sign-in picker provides synthetic accounts, and Slack effects go to `slackOutbox`. Do not use the ordinary `npm start` for write testing: that build uses production Firebase.
+Use Node, npm and Java, then `npm ci` and `npm start`. The script starts the `demo-bold-os` Auth/Firestore/Functions/Storage emulators and serves the test build at http://localhost:8150. Its sign-in picker provides synthetic accounts, and Slack effects go to `slackOutbox`. Do not use `npm run start:real` for write testing: that build uses production Firebase.
 
 In a second terminal, add the two synthetic continual-learning fixtures:
 
