@@ -198,15 +198,15 @@
   }
   function drawDrafts(){
     drafts.sort(function(a, b){ return (b.updatedAt || 0) - (a.updatedAt || 0); });
-    el('pbDrafts').hidden = !drafts.length || mode === 'form';
+    el('pbDrafts').hidden = !drafts.length;
     el('pbNew').hidden = !draftId;
     el('pbDraftList').innerHTML = drafts.map(function(d){
       return '<li' + (d.id === draftId ? ' class="is-current"' : '') + '><a href="?draft=' + encodeURIComponent(d.id) + '" data-open="' + esc(d.id) + '" title="' + esc(d.title || 'Untitled') + '">' +
-        esc(d.title || 'Untitled') + '</a><small>' + esc(ago(d.updatedAt || 0)) + '</small><button type="button" class="btn-text" data-drop="' + esc(d.id) + '" aria-label="Delete this draft">\u00d7</button></li>';
+        esc(d.title || 'Untitled') + '</a><small>' + esc(ago(d.updatedAt || 0)) + '</small><button type="button" class="btn-text" data-download="' + esc(d.id) + '" aria-label="Download saved draft">Download</button><button type="button" class="btn-text" data-drop="' + esc(d.id) + '" aria-label="Delete this draft">\u00d7</button></li>';
     }).join('');
   }
   function loadDrafts(generation){
-    return store().where('email', '==', myEmail).limit(30).get().then(function(snap){
+    return store().where('email', '==', myEmail).get({ source: 'server' }).then(function(snap){
       if (generation !== epoch) return;
       drafts = snap.docs.map(function(doc){ return Object.assign({ id: doc.id }, doc.data()); });
       drawDrafts();
@@ -224,6 +224,27 @@
     if (done) showReview(false);
   }
   el('pbDraftList').addEventListener('click', async function(e){
+    var download = e.target.closest('[data-download]');
+    if (download) {
+      var generation = epoch, selected = download.getAttribute('data-download');
+      download.disabled = true;
+      try {
+        await BoldDraftExport.download(selected, function(){
+          var auth = BOLD.getAuth();
+          return generation === epoch && auth && auth.currentUser;
+        }, function(id, options){ return store().doc(id).get(options); }, function(json){
+          var file = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
+          var link = document.createElement('a');
+          link.href = file; link.download = 'bold-draft-' + selected + '.json';
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(function(){ URL.revokeObjectURL(file); }, 1000);
+        });
+        if (generation === epoch) status.textContent = 'Downloaded. Open My drafts in the Arena to import it.';
+      } catch (err) {
+        if (generation === epoch) status.textContent = err.code ? 'Could not read this draft. Check your connection and sign-in.' : err.message;
+      } finally { download.disabled = false; }
+      return;
+    }
     var a = e.target.closest('[data-open]'), x = e.target.closest('[data-drop]');
     if (a) { e.preventDefault(); open(drafts.filter(function(d){ return d.id === a.getAttribute('data-open'); })[0]); input.focus(); return; }
     if (!x) return;
@@ -326,12 +347,13 @@
     start();
     if (!user) { status.textContent = 'Sign in to add a problem.'; return; }
     status.textContent = 'Loading…';
+    var savedDrafts = loadDrafts(generation);
     call('benchmarkRegistry', { action: 'projects' }).then(function(r){
       if (generation !== epoch) return;
       projects = r.items || []; ready = true; status.textContent = ''; controls(); input.focus();
       // The family tree first: the form way opens straight on the fields, its links included.
       return call('benchmarkRegistry', { action: 'family' }).then(function(g){ if (generation === epoch) familyGraph = g; }).catch(function(){})
-        .then(function(){ return Promise.all([begin(generation), loadDrafts(generation)]); }).then(function(){
+        .then(function(){ return Promise.all([begin(generation), savedDrafts]); }).then(function(){
         if (generation !== epoch || !want) return;
         var d = drafts.filter(function(x){ return x.id === want; })[0];
         if (d) open(d); else status.textContent = 'That draft isn\u2019t there any more.';
