@@ -1,0 +1,51 @@
+# A pull request's preview, 1 of 2 (docs/PREVIEWS.md): builds it. This runs the pull request's own code, so it
+# has no credentials. preview-publish.yml, always as it is on main, takes what this makes and puts it up.
+name: "Preview: build"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: preview-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Branches of this repository only, and only once previews are set up.
+    if: vars.PREVIEWS == 'on' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cp src/assets/js/card-model.js src/assets/js/search-rank.js functions/ && npm ci --prefix functions
+      - run: npm test
+      - name: What it needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p out
+          node scripts/preview/describe.cjs functions out/described.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > files.txt
+          node scripts/preview/input.cjs pr.json files.txt out/described.json > in.json
+          echo "BOLD_PREVIEW=$(node scripts/preview/plan.cjs in.json --site)" >> "$GITHUB_ENV"
+      - run: npm run build && mv _site out/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: out
+          retention-days: 3

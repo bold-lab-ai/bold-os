@@ -40,9 +40,9 @@ a{color:var(--accent);}
 </main>
 <script>
 (function(){
-  // The home link: the site's root, wherever this was served (GitHub Pages: /bold-os/…).
-  var p = location.pathname, i = p.indexOf('/bold-os/');
-  document.getElementById('home').href = i >= 0 ? p.slice(0, i + 9) + 'index.html' : '/';
+  // The home link: the site's root, wherever this was served (GitHub Pages: /bold-os/…; a pull request's preview: /pr-201/…).
+  var root = /^\/(?:bold-os|pr-\d+)\//.exec(location.pathname);
+  document.getElementById('home').href = root ? root[0] + 'index.html' : '/';
 
   // Followed the white rabbit (the Matrix conversation, eggs.js): the same curve, its own words.
   if (location.hash === '#rabbit') {

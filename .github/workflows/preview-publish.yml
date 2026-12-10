@@ -1,0 +1,100 @@
+# A pull request's preview, 2 of 2 (docs/PREVIEWS.md): puts up what preview-build.yml made. This one has the
+# credentials, so it runs as it is on main and never runs anything from the pull request: its files are only
+# copied, or handed to Google to build.
+name: "Preview: publish"
+
+on:
+  workflow_run:
+    workflows: ["Preview: build"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  publish:
+    if: >-
+      vars.PREVIEWS == 'on' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: preview-${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@v4          # main
+        with:
+          ref: main
+      - name: Which pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # The open one, from this repository into main, whose latest commit this is (a newer one has its own run).
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" > pulls.json
+          N=$(jq -r --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" 'map(select(.state == "open" and .head.sha == $sha and .head.repo.full_name == $repo and .base.ref == "main")) | .[0].number // empty' pulls.json)
+          echo "number=$N" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: theirs
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: steps.pr.outputs.number
+        with:
+          name: preview
+          path: made
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: google-github-actions/auth@v2
+        if: steps.pr.outputs.number
+        with:
+          workload_identity_provider: ${{ vars.PREVIEW_IDENTITY_PROVIDER }}
+          service_account: preview-deployer@bold-d7ff2.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.pr.outputs.number
+      - name: Data, rules and functions
+        id: open
+        if: steps.pr.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > files.txt
+          node scripts/preview/input.cjs pr.json files.txt made/described.json > in.json
+          node scripts/preview/deploy.cjs open in.json theirs "$RUNNER_TEMP/preview" comment.md
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number
+        with:
+          repository: bold-lab-ai/bold-lab-ai.github.io
+          ssh-key: ${{ secrets.PREVIEW_SITE_KEY }}
+          path: org
+      - name: Pages
+        if: steps.pr.outputs.number
+        working-directory: org
+        env:
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          rsync -a --delete --no-links ../made/site/ "pr-$PR/"
+          git config user.name "BOLD.OS previews"
+          git config user.email "noreply@github.com"
+          git add -A -- "pr-$PR"
+          git diff --cached --quiet || git commit -qm "Preview of bold-os #$PR"
+          git pull -q --rebase && git push -q
+      - name: Say so on the pull request
+        if: always() && steps.pr.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          [ -f comment.md ] || exit 0
+          ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bold-os-preview -->"))) | .id' | head -1)
+          if [ -n "$ID" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -F body=@comment.md >/dev/null
+          else gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md >/dev/null; fi

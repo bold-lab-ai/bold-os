@@ -51,8 +51,9 @@ const { createServiceDesk } = require('./service-desk');
 const { isPastPaper, papersByProblem } = require('./past-paper');
 const { createGpuServers } = require('./gpu-servers');
 
-admin.initializeApp();
-const db = admin.firestore();
+if (!admin.apps.length) admin.initializeApp();
+// The default database; in a pull request's preview, that one's copy (preview-db.js).
+const db = require('./preview-db').open(admin);
 const photoService = createPhotoService({
   db, bucket: { file: path => admin.storage().bucket().file(path) }, fetcher: fetch,
   token: () => SLACK_BOT_TOKEN.value(), FieldValue: require('firebase-admin/firestore').FieldValue,

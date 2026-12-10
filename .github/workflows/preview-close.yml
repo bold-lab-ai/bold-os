@@ -1,0 +1,45 @@
+# A pull request merged or closed: its preview goes (docs/PREVIEWS.md). pull_request_target, so that it runs as
+# it is on main; it never checks out the pull request.
+name: "Preview: close"
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  close:
+    if: vars.PREVIEWS == 'on' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-${{ github.event.pull_request.head.ref }}
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: bold-lab-ai/bold-lab-ai.github.io
+          ssh-key: ${{ secrets.PREVIEW_SITE_KEY }}
+          path: org
+      - name: Pages
+        working-directory: org
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          [ -d "pr-$PR" ] || exit 0
+          git config user.name "BOLD.OS previews"
+          git config user.email "noreply@github.com"
+          git rm -rq -- "pr-$PR"
+          git commit -qm "bold-os #$PR is closed"
+          git pull -q --rebase && git push -q
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.PREVIEW_IDENTITY_PROVIDER }}
+          service_account: preview-deployer@bold-d7ff2.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: node scripts/preview/deploy.cjs close "$PR"
