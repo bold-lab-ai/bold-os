@@ -3,9 +3,12 @@
 // A local test copy (scripts/test-site.sh, BOLD_TEST=1): a demo project that only exists in the
 // Firebase emulators, so nothing can reach the real one; never set for the real build.
 const TEST = process.env.BOLD_TEST === '1';
+// A pull request's preview (docs/PREVIEWS.md): BOLD_PREVIEW is { pr, db, functions }, as JSON; never set for the real build.
+const PREVIEW = process.env.BOLD_PREVIEW ? JSON.parse(process.env.BOLD_PREVIEW) : null;
 
 export default {
   testMode: TEST,
+  preview: PREVIEW,
   repoUrl: 'https://github.com/bold-lab-ai/bold-os',
 
   // Firebase compat build from gstatic (docs/AGENTS.md-approved CDN exception,

@@ -145,8 +145,12 @@
     var join = document.createElement('button');
     join.type = 'button';
     join.className = 'join-btn';
-    var st = window.BoldProjectJoin.joinState(p);
-    join.textContent = st.label; join.disabled = st.disabled; join.title = st.title;
+    var st;
+    function refresh(){
+      st = window.BoldProjectJoin.joinState(p);
+      join.textContent = st.label; join.disabled = st.disabled; join.title = st.title;
+    }
+    refresh();
     var wrap = document.createElement('div');
     wrap.className = 'join-wrap';
     wrap.appendChild(join);
@@ -173,17 +177,44 @@
         });
         return;
       }
+      if (st.leave) {
+        BOLD.confirmAlways(window.BoldProjectJoin.leaveConfirm(p.title, st.author)).then(function(ok){ if (ok) leaveProject(p, join, msg, refresh); });
+        return;
+      }
       BOLD.confirmAlways({ title: 'Join \u201c' + (p.title || 'this project') + '\u201d?', go: 'Join', effects: [
         p.slackChannel ? { key: 'slack', text: 'Invite you to ' + p.slackChannel + ' on Slack' } : '',
         'Add you to its meeting on Google Calendar, if it has one (Google emails you the invitation)',
-        'Share its slides and notes on Google Drive with you'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack); });
+        'Share its slides and notes on Google Drive with you'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack, refresh); });
     });
     wrap.appendChild(msg);
     li.appendChild(wrap);
     return li;
   }
 
-  function joinProject(p, btn, msg, noSlack){
+  // Leaving one they joined or are an author of (not its submitter): off its authors, meeting, slides and notes.
+  function leaveProject(p, btn, msg, refresh){
+    btn.disabled = true;
+    btn.textContent = 'Leaving…';
+    msg.textContent = '';
+    var call;
+    try {
+      call = firebase.app().functions('europe-west2').httpsCallable('projectWorkspace')(
+        { action: 'leave', id: p.projectId || p.cardId, board: p.boardId || null });
+    } catch (e) { call = Promise.reject(e); }
+    call.then(function(){
+      p.joined = false; p.via = null;
+      cacheClear();   // the list cached before this says joined
+      refresh();
+      msg.textContent = 'You left it.';
+    }).catch(function(err){
+      console.error('[BOLD Lab] leaving the project failed', err);
+      if (err && err.details && err.details.left) { p.joined = false; p.via = null; cacheClear(); }
+      refresh();
+      msg.textContent = window.BoldProjectJoin.leaveError(err, p.title);
+    });
+  }
+
+  function joinProject(p, btn, msg, noSlack, refresh){
     btn.disabled = true;
     btn.textContent = 'Joining…';
     msg.textContent = '';
@@ -194,9 +225,9 @@
     } catch (e) { call = Promise.reject(e); }
     call.then(function(res){
       var slack = (res.data || {}).slack || {};
-      btn.textContent = 'Joined';
+      p.joined = true; p.via = 'joined';
+      refresh();
       msg.textContent = slack.error || '';
-      p.joined = true;
       cacheClear();   // the list cached before this says not joined
       // Its page is open to them now.
       if (p.titleOnly) {
@@ -214,8 +245,7 @@
       }
     }).catch(function(err){
       console.error('[BOLD Lab] joining the project failed', err);
-      btn.disabled = false;
-      btn.textContent = 'Join the project';
+      refresh();
       msg.textContent = (err && err.message) || 'Couldn’t join the project.';
     });
   }
@@ -229,7 +259,7 @@
 
   // Older cached lists have no `authors`, no `submission` group or no `joined` (`v` 2); refetch those.
   function hasAuthors(d){
-    return d.v >= 4 && Array.isArray(d.submission) && ['ongoing', 'submission', 'completed', 'planned'].every(function(g){
+    return d.v >= 5 && Array.isArray(d.submission) && ['ongoing', 'submission', 'completed', 'planned'].every(function(g){
       // …and lists from before projects spanned venues (no `pid`): refetch those too.
       return (d[g] || []).every(function(p){ return (p.titleOnly || Array.isArray(p.authors)) && p.pid; });
     });

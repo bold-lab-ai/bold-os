@@ -20,9 +20,6 @@
   font-size:clamp(30px, 5vw, 44px); line-height:1.14; font-weight:800;
   letter-spacing:-0.005em; max-width:var(--article-max); text-wrap:balance;
 }
-.detail-remove{margin-left:auto;}
-/* Join or Leave comes first, so the button after it sits beside it. */
-.detail-remove + .detail-remove{margin-left:0;}
 .detail-badges .btn-text + .btn-text{margin-left:14px;}
 .detail .btn-text.danger:hover:not(:disabled){color:var(--danger-text);}
 .detail .btn-box.danger:hover:not(:disabled){color:var(--danger-text); border-color:var(--danger-text);}
@@ -357,3 +354,39 @@
 .part-picker{margin:8px 0;}
 #partConnection{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; margin-top:4px;}
 #partLevel{font-family:var(--sans); font-size:14px;}
+/* Its keywords, as pills under the title (2026-12-10). */
+.detail-keywords{flex:0 0 100%; order:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;}
+.detail-keywords .kw-pill{font-family:var(--sans); font-size:12.5px; line-height:1.6; padding:1px 10px; border-radius:999px; text-decoration:none;
+  color:var(--link); border:1px solid color-mix(in srgb, var(--link) 35%, transparent); background:color-mix(in srgb, var(--link) 7%, transparent);}
+.detail-keywords .kw-pill:hover{background:color-mix(in srgb, var(--link) 14%, transparent);}
+.detail-keywords .detail-muted{font-family:var(--sans); font-size:13px;}
+.detail-keywords .detail-inline-edit{margin-left:4px; font-size:13px;}
+.detail-keywords #keywordEntry, .detail-keywords .field-error, .detail-keywords .stage-fields-actions{flex:0 0 100%;}
+/* Its kind, a badge that opens its editor (pan-projects.js). */
+.detail-kind{display:inline-flex;}
+.detail-kind.is-editing{flex:0 0 100%; display:block; margin:6px 0;}
+.detail .badge-kind{background:none; cursor:pointer;}
+.detail .badge-kind:disabled{cursor:default;}
+/* Its team on one line, the rest behind +N more. */
+.team-line{display:flex; align-items:baseline; gap:8px; min-width:0;}
+.team-line .team-names{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.team-line.is-open{display:block;}
+.team-line.is-open .team-names{white-space:normal;}
+.team-line .team-toggle{flex:none; font-family:var(--sans); font-size:13px;}
+.team-line.is-open .team-toggle{margin-left:8px;}
+/* Its actions, on their own line under the badges: Join or Leave, then Manage ▾ (the + menu's look). */
+.detail-actions{flex:0 0 100%; order:4; display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:4px;}
+.detail-actions:empty{display:none;}
+/* Manage: underlined text with its arrow, at the line's right; its menu opens leftwards from there. */
+.detail-manage{position:relative; margin-left:auto;}
+.detail-manage .manage-link{font-family:var(--sans); font-size:14px;}
+.detail-manage .mast-menu{right:0; left:auto; width:260px;}
+.detail-manage .mast-menu button[disabled]{opacity:1;}
+.detail-manage .manage-why{display:block; margin-top:2px; font-size:12px; line-height:1.35; color:var(--muted); white-space:normal;}
+a.badge-stage{text-decoration:none;}
+a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
+/* Join and Manage at the right of the badges' line. */
+.detail-actions.is-inline{flex:0 1 auto; order:0; margin:0 0 0 auto;}
+.detail-actions.is-inline .detail-manage{margin-left:8px;}
+/* The badges' line above the title. */
+.detail-badges.is-top{order:0; margin:0;}

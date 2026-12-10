@@ -495,6 +495,12 @@ window.BoldConversations = (function(){
       return (replying === m.id ? '<form class="bs-replyform" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" placeholder="Your reply" aria-label="Your reply"></textarea>' +
           '<div class="event-form-actions"><button type="submit" class="ev-save">Reply</button><button type="button" class="bs-replycancel">Cancel</button></div></form>' : '');
     }
+    // For the monitor (monitor.js): the conversation, or a reply in it, as viewed; never a private one.
+    function monitorAttr(m, pid){
+      var p = (posts || []).filter(function(x){ return x.id === pid; })[0];
+      if (!p || p.private !== false) return '';
+      return ' data-monitor="conversation:' + esc(pid) + (m.id === pid ? '' : '#msg=' + esc(m.id)) + '"';
+    }
     // A message: who wrote it, its vote and buttons, its text, and its reply box when open.
     function msgHtml(m, pid, branches){
       var reply = m.id !== pid, folded = reply && Array.isArray(folds[m.id]), summary = '';
@@ -508,7 +514,7 @@ window.BoldConversations = (function(){
           (fresh ? ' · <strong>' + fresh + ' new</strong>' : '') + '</span>';
       }
       var tag = reply ? 'article' : 'li';
-      var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '">' +
+      var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
         (folded ? '' : (editing === m.id ? editForm(m, pid) : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';

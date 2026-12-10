@@ -443,8 +443,8 @@
     listEl.innerHTML = head + shown.map(function(e){
       if (editingId === e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + serverFormHtml(e.server) + '</li>';
       if (editingId === 'manual:' + e.id) return '<li id="' + esc(e.id) + '" class="gpu-editing">' + manualFormHtml(e.server) + '</li>';
-      if (views.getAttribute('data-view') === 'list') return '<li id="' + esc(e.id) + '">' + serverLineHtml(e) + '</li>';
-      return '<li id="' + esc(e.id) + '" class="is-' + e.tone + '">' + serverRowHtml(e) + '</li>';
+      if (views.getAttribute('data-view') === 'list') return '<li id="' + esc(e.id) + '" data-monitor="gpu:' + esc(e.id) + '">' + serverLineHtml(e) + '</li>';
+      return '<li id="' + esc(e.id) + '" class="is-' + e.tone + '" data-monitor="gpu:' + esc(e.id) + '">' + serverRowHtml(e) + '</li>';
     }).join('');
   }
 

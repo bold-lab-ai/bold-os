@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { parseHTML } = require('linkedom');
 
 test('every project title on the profile opens the project page with its board context', () => {
-  const page = fs.readFileSync(require.resolve('../src/pages/profile.html'), 'utf8');
+  const page = fs.readFileSync(require.resolve('../src/pages/profile.njk'), 'utf8');
   const { document, window } = parseHTML('<html><body>' + page.slice(page.indexOf('<div')) + '</body></html>');
   const venueProject = { title: 'Submitted project', cardId: 'paper#1', boardId: 'venue&year' };
   const looseProject = { title: 'Unassigned project', cardId: 'project-2', boardId: null };

@@ -52,7 +52,7 @@
         ? '<a class="btn-text" href="#i=' + esc(asked.id) + '">You’ve asked · ' + esc(STATUS[asked.status]) + '</a>'
         : '<button type="button" class="btn-text in-ask" data-id="' + esc(o.id) + '"' + b + '>Ask for an introduction</button>') +
         (fullWrite ? '<button type="button" class="btn-text danger in-remove" data-id="' + esc(o.id) + '"' + b + '>Remove</button>' : '');
-    return '<li class="lt-item" id="o-' + esc(o.id) + '">' +
+    return '<li class="lt-item" id="o-' + esc(o.id) + '" data-monitor="offer:' + esc(o.id) + '">' +
       '<span class="lt-title">' + esc(o.org) + '</span>' +
       (o.area ? '<span class="lt-text">' + esc(o.area) + '</span>' : '') +
       '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + ' · ' + when(o.at) + '</span>' +

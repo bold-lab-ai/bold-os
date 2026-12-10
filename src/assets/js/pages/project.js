@@ -242,7 +242,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         return '<option value="' + l + '"' + (l === level ? ' selected' : '') + '>' + R.NAMES[l] + '</option>'; }).join('') + '</select>' +
       '<div id="partPicker" class="part-picker"></div>' +
       '<label class="detail-hint" for="partConnection">How it connects</label><textarea id="partConnection" maxlength="2000" rows="3">' + esc(card.connection || '') + '</textarea>';
-    html += editableRow('part', 'Part of', '<span class="level-badge lv-' + level + '">' + R.NAMES[level] + '</span> ' + partOf, '', editor, 'partSave');
+    html += editableRow('part', 'Part of', partOf, '', editor, 'partSave');
     if (editing !== 'part' && card.connection && level !== 'northstar') html += row('How it connects', esc(card.connection));
     var down = R.childLevel(level);
     if (down && rmap) {
@@ -277,8 +277,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // The second tab is named for what it holds (the project's meeting, slides and notes, and
   // its talks); its hash stays #presentations, so links keep working.
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
-  // (Papers, its venues, Overleaf and arXiv, is on Overview since 2026-11-06: &tab=paper opens Overview.)
-  var TABS = [['overview', 'Overview'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
+  // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
+  var TABS = [['overview', 'Overview'], ['paper', 'Papers'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
   // A fourth, Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
@@ -309,25 +309,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var PANELS = {
     // What the project is.
     overview: function(){
-      var html = '<dl class="detail-grid">' + row('Project kind', '<div id="panProjectControls"></div>') + researchRows();
+      var html = '<dl class="detail-grid">' + researchRows();
       // Its open problem (#41), unless Part of already names it.
       if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) html += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
       html += proposalVerifierRows(card.verificationPlan);
-      html += '<dt>Authors</dt><dd>' + (editing === 'authors'
-        ? '<div id="authorsWrap"></div>' +
-          '<button class="btn-text" type="button" id="authorsAdd">+ Add author</button>' +
-          '<div class="detail-hint">In author order \u2014 the last one is the PI.</div>' +
-          '<div class="field-error" id="detailEditError" hidden></div>' +
-          '<div class="stage-fields-actions"><button class="btn" type="button" id="authorsSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div>'
-        : (card.authors && card.authors.length
-            ? card.authors.map(function(a){ return esc(a.name || a.email || '?'); }).join(', ')
-            : missing()) + editButton('authors')) + '</dd>';
-      html += peopleRows() + repoRow();
-      html += editableRow('keywords', 'Keywords', card.keywords && card.keywords.length ? card.keywords.map(keywordLink).join(', ') : missing(),
-        '', '<div id="keywordEntry">' + keywordEntryHtml() + '</div>', 'keywordsSave');
+      html += teamRows() + repoRow();
       html += simpleRow('compute');
-      // The write-up and its submission (once the Papers tab); not while it's only proposed (#226).
-      if (!(card.proposal && card.proposal.status !== 'approved')) html += row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv');
       html += row('Submitted by', card.submittedBy && card.submittedBy.name
         ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
         : missing());
@@ -346,6 +333,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
             : missing()) + '</div>';
       }
       return html;
+    },
+    // The write-up and its submission: its venues, Overleaf and arXiv.
+    paper: function(){
+      return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>';
     },
     // Its meeting, slides and notes; talks about the project; the pitch deck is the card's own (the board uses it).
     presentations: function(){
@@ -379,11 +370,24 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (tab === 'work' && !wsLoaded) tab = 'overview', workWanted = true;
     if (workWanted && wsLoaded) { workWanted = false; if (hasBoard()) tab = 'work'; }
     // The title, edited in place (Edit beside it).
-    var html = '<div class="detail-head">' + (editing === 'title'
+    var title = (editing === 'title'
       ? '<div class="detail-title-edit"><input type="text" id="fieldInput" maxlength="300" value="' + esc(card.title || '') + '" aria-label="Title">' + saveCancelHtml('fieldSave') + '</div>'
       : '<h2>' + esc(card.title) + editButton('title') + '</h2>');
-    html += '<div class="detail-badges">';
-    if (STAGE_LABELS[card.status]) html += '<span class="badge badge-stage">' + STAGE_LABELS[card.status] + '</span>';
+    // Its keywords, as pills under the title (each opens the Projects list filtered by it).
+    title += '<div class="detail-keywords">' + (editing === 'keywords'
+      ? '<div id="keywordEntry">' + keywordEntryHtml() + '</div>' + saveCancelHtml('keywordsSave')
+      : (card.keywords || []).map(function(k){ return '<a class="kw-pill" href="projects.html#keyword=' + encodeURIComponent(k) + '">' + esc(k) + '</a>'; }).join('') +
+        (card.keywords && card.keywords.length ? '' : '<span class="detail-muted">No keywords</span>') +
+        '<button class="btn-text detail-inline-edit" type="button" data-edit="keywords"' + (canEdit() ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' + (card.keywords && card.keywords.length ? 'Edit' : 'Add keywords') + '</button>') + '</div>';
+    // Above the title, a line of badges: its level first, then the rest, its actions at the right.
+    var level = R.levelOf(card);
+    var html = '<div class="detail-head"><div class="detail-badges is-top"><span class="level-badge lv-' + level + '">' + R.NAMES[level] + '</span>';
+    // A pan-project says so, a badge that opens its kind's editor (pan-projects.js); an ordinary project is made one from Manage.
+    html += '<span id="panProjectControls" class="detail-kind"></span>';
+    // Its stage, only at a venue (where the Internal Review Board moves it), named with the venue and
+    // linking to its card there; without one it would say Registered for ever.
+    if (boardId && STAGE_LABELS[card.status]) html += '<a class="badge badge-stage" href="audit-board.html#board=' + encodeURIComponent(boardId) + '&card=' + encodeURIComponent(projectId) + '">' +
+      esc(venueLabel || boardId) + ' \u00b7 ' + STAGE_LABELS[card.status] + '</a>';
     if (OUTCOME_LABELS[card.outcome] && !(card.outcome === 'accepted' && card.status === 'conference')) {
       html += '<span class="badge">' + OUTCOME_LABELS[card.outcome] + '</span>';
     }
@@ -391,7 +395,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var pending = card.proposal && card.proposal.status !== 'approved';
     if (pending) {
       html += '<span class="badge">' + (card.proposal.status === 'declined' ? 'Declined' : 'Proposed') + '</span>';
-      html += proposalActionsHtml();
+      html += '</div>' + title + '<div class="detail-actions">' + proposalActionsHtml();
       html += '<button class="btn-box danger" type="button" id="removeProject"' + (canRemove() ? '' : ' disabled title="' + NOT_SUBMITTER + '"') + '>Remove project</button>';
       html += '</div></div>' + proposalStatusHtml();
       html += '<div class="tab-panel" id="projectPanel">' + PANELS.overview() + '<div class="proposal-talk" id="proposalTalk"></div></div>';
@@ -404,24 +408,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Its health (project-health.js): its meeting, slides, notes and repository, BOLD.OS's counting twice.
     if (ws && window.BoldHealth) html += BoldHealth.html(BoldHealth.of(ws));
     if (ws && ws.completedAt) html += '<span class="badge">Completed</span>';
-    else if (ws && !ws.boardId && (ws.group === 'ongoing' || ws.startedAt || !projectSetupMissing(ws).length)) html += '<span class="badge">Ongoing</span>';
-    // Marking it completed (or reopening it): its meeting is cancelled (or comes back).
-    var done = !!(ws && ws.completedAt);
-    // Join (or Leave, for whoever joined rather than registered or wrote it).
-    html += joinButton();
-    // Ongoing (being worked on) or back to planned, before it's on a venue's board (then it's in submission).
-    // (2026-11-04) Ongoing once its meeting, slides and notes are all there, on its own; marking it
-    // ongoing first asks for whatever's missing (the "Set it up first" panel). Back to planned does nothing then.
-    if (!done && !(ws && ws.boardId)) {
-      var complete = !!(ws && !projectSetupMissing(ws).length), back = !!(ws && ws.startedAt) || complete;
-      var off = !canEdit() ? NOT_EDITOR : !wsLoaded || wsBusy ? 'Loading\u2026' : back && complete ? 'Ongoing while it has a meeting, slides and notes' : '';
-      html += '<button class="btn-box detail-remove" type="button" id="startProject"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>' +
-        (back ? 'Back to approved' : 'Mark as ongoing') + '</button>';
-    }
-    html += '<button class="btn-box detail-remove" type="button" id="completeProject"' + (canEdit() && wsLoaded && !wsBusy ? '' : ' disabled title="' + (canEdit() ? 'Loading\u2026' : NOT_EDITOR) + '"') + '>' +
-      (done ? 'Reopen project' : 'Mark as completed') + '</button>';
-    html += '<button class="btn-box danger" type="button" id="removeProject"' + (canRemove() ? '' : ' disabled title="' + NOT_SUBMITTER + '"') + '>Remove project</button>';
-    html += '</div></div>';
+    // Its actions, at the right of the badges' line: Join, and the rarer ones (Leave among them) in Manage (manageHtml).
+    html += '<span class="detail-actions is-inline">' + joinButton() + manageHtml() + '</span>';
+    html += '</div>' + title + '</div>';
+    // What Join, Leave and the rest said, beside them when People (Overview) isn't showing.
+    if (wsMsg && tab !== 'overview') html += '<p class="detail-hint">' + wsMsg + '</p>';
     html += setupPanelHtml();
     html += '<div class="tabs" role="tablist" aria-label="Project">' + tabs().map(function(t){
       var on = t[0] === tab;
@@ -446,8 +437,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     el('detailMsg').hidden = true;
     document.title = card.title + ' | BOLD Lab';
     linkSlackChannel();
-    if (window.BoldPanProjects) BoldPanProjects.mountProject(el('panProjectControls'), wsKey || projectId, el('panLinkedControls'));
+    if (window.BoldPanProjects) BoldPanProjects.mountProject(el('panProjectControls'), wsKey || projectId, el('panLinkedControls'), { badge: true });
     wireAbstract();
+    wireManage();
+    if (el('panKindItem')) el('panKindItem').addEventListener('click', function(){
+      var at = el('panProjectControls');
+      if (at && at.panEdit) at.panEdit();
+    });
     el('removeProject').addEventListener('click', removeProject);
     el('completeProject').addEventListener('click', completeProject);
     if (el('startProject')) el('startProject').addEventListener('click', startProject);
@@ -706,9 +702,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (ws && ws.members) return ws.members;
     return [card.submittedBy && card.submittedBy.email].concat(card.authorEmails || []).filter(function(e, i, all){ return e && all.indexOf(e) === i; });
   }
-  // Overview's: who's on it, its Slack channel, and its announcement if that was skipped.
-  function peopleRows(){
-    return row('People', membersHtml()) +
+  // Overview's: its team, its Slack channel, and its announcement if that was skipped.
+  function teamRows(){
+    return teamRow() +
       (card.projectKind === 'pan' ? row('Linked projects', '<div id="panLinkedControls">Loading linked projects…</div>') : '') +
       editableRow('slack', 'Slack channel', card.slackChannel ? '<span id="slackChannel">' + esc(card.slackChannel) + '</span>' +
           (ws && me && (ws.slackSkipped || []).indexOf(me.email.toLowerCase()) >= 0 ? ' <span class="detail-muted">\u00b7 you skipped joining it</span>' + wsButton('slack', 'Join it') : '')
@@ -717,19 +713,104 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       (ws && (ws.skipped || []).indexOf('announce') >= 0 ? row('Announcement', '<span class="detail-muted">Not announced in #all-active-projects</span>' + skipped('announce') +
         (canEdit() ? wsButton('announce', 'Announce') : '')) : '');
   }
-  function membersHtml(){
-    var list = memberEmails();
-    var names = list.map(function(e){ var p = personByEmail(e); return esc(p && p.name || e); }).join(', ');
-    return (names || missing()) + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
-      (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : '');
+  // Its team: its authors, in order, then whoever else is on it (its submitter, whoever joined, a
+  // pan-project's linked ones), as [{ name, email }]. Team and authors are one (2026-12-10).
+  function team(){
+    var out = [], seen = {};
+    function add(name, email){
+      var k = String(email || name || '').toLowerCase();
+      if (!k || seen[k]) return;
+      seen[k] = true;
+      var p = email && personByEmail(email);
+      out.push({ name: name || (p && p.name) || email, email: email || '' });
+    }
+    (card.authors || []).forEach(function(a){ if (a) add(a.name, a.email); });
+    if (card.submittedBy) add(card.submittedBy.name, card.submittedBy.email);
+    memberEmails().forEach(function(e){ add('', e); });
+    return out;
   }
+  var teamOpen = false;   // the whole team shown, not one line
+  function teamRow(){
+    if (editing === 'authors') return '<dt>Team</dt><dd><div id="authorsWrap"></div>' +
+      '<button class="btn-text" type="button" id="authorsAdd">+ Add someone</button>' +
+      '<div class="detail-hint">Everyone on the project, in author order \u2014 the last one is the PI. Whoever you take off it leaves its meeting, slides and notes.</div>' +
+      '<div class="field-error" id="detailEditError" hidden></div>' +
+      '<div class="stage-fields-actions"><button class="btn" type="button" id="authorsSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></dd>';
+    var list = team(), shown = teamOpen ? list : list.slice(0, 3), more = list.length - shown.length;
+    var names = shown.map(function(a){ return esc(a.name || a.email || '?'); }).join(', ');
+    var toggle = more ? '<button class="btn-text team-toggle" type="button" data-team-toggle aria-expanded="false">+' + more + ' more</button>'
+      : teamOpen && list.length > 3 ? '<button class="btn-text team-toggle" type="button" data-team-toggle aria-expanded="true">Show less</button>' : '';
+    return row('Team', (list.length ? '<span class="team-line' + (teamOpen ? ' is-open' : '') + '"><span class="team-names">' + names + '</span>' + toggle + '</span>' : missing()) +
+      editButton('authors') + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
+      (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : ''));
+  }
+  // Manage ▾: marking it ongoing (or back to approved), completed (or reopened), and removing it; each
+  // item greyed with its reason under it when it can't be used. The items keep their ids (startProject,
+  // completeProject, removeProject), wired in render.
+  function manageHtml(){
+    var done = !!(ws && ws.completedAt), items = [];
+    var item = function(id, label, why, danger, attrs){
+      return '<li role="none"><button role="menuitem" type="button"' + (id ? ' id="' + id + '"' : '') + (attrs || '') + (danger ? ' class="is-danger"' : '') + (why ? ' disabled' : '') + '>' + label +
+        (why ? '<span class="manage-why">' + esc(why) + '</span>' : '') + '</button></li>';
+    };
+    // Ongoing (being worked on) or back to planned, before it's on a venue's board (then it's in submission).
+    // (2026-11-04) Ongoing once its meeting, slides and notes are all there, on its own; marking it
+    // ongoing first asks for whatever's missing (the "Set it up first" panel). Back to planned does nothing then.
+    if (!done && !(ws && ws.boardId)) {
+      var complete = !!(ws && !projectSetupMissing(ws).length), back = !!(ws && ws.startedAt) || complete;
+      items.push(item('startProject', back ? 'Back to approved' : 'Mark as ongoing',
+        !canEdit() ? NOT_EDITOR : !wsLoaded || wsBusy ? 'Loading\u2026' : back && complete ? 'Ongoing while it has a meeting, slides and notes' : ''));
+    }
+    // Marking it completed (or reopening it): its meeting is cancelled (or comes back).
+    items.push(item('completeProject', done ? 'Reopen project' : 'Mark as completed', !canEdit() ? NOT_EDITOR : !wsLoaded || wsBusy ? 'Loading\u2026' : ''));
+    // An ordinary project made a pan-project (its kind's editor, pan-projects.js; a pan-project's own badge switches it back).
+    if (card.projectKind !== 'pan') items.push(item('panKindItem', 'Make it a pan-project', canEdit() ? '' : NOT_EDITOR));
+    items.push('<li role="none" class="mast-menu-sep"></li>');
+    // Leaving it (workspaceAction 'leave', through its data-ws).
+    var leave = leaveState();
+    if (leave) items.push(item('', 'Leave project', leave.why, false, ' data-ws="leave"' + (leave.author && !leave.why ? ' title="Takes you off its authors too"' : '')));
+    items.push(item('removeProject', 'Remove project', canRemove() ? '' : NOT_SUBMITTER, true));
+    var off = !canEdit() && !canRemove() && !(leave && !leave.why);
+    return '<div class="detail-manage">' +
+      '<button class="btn-text manage-link" type="button" id="manageBtn" aria-haspopup="true" aria-expanded="false" aria-controls="manageMenu"' +
+        (off ? ' disabled title="' + NOT_EDITOR + '"' : '') + '>Manage <span aria-hidden="true">\u25be</span></button>' +
+      '<ul class="mast-menu" id="manageMenu" role="menu" hidden>' + items.join('') + '</ul></div>';
+  }
+  function wireManage(){
+    var btn = el('manageBtn'), menu = el('manageMenu');
+    if (!btn || !menu) return;
+    var open = function(yes){ menu.hidden = !yes; btn.setAttribute('aria-expanded', String(yes)); };
+    btn.addEventListener('click', function(e){ e.stopPropagation(); open(menu.hidden); if (!menu.hidden) { var f = menu.querySelector('button:not([disabled])'); if (f) f.focus(); } });
+    // An item closes it before its confirmation.
+    menu.addEventListener('click', function(e){ if (e.target.closest('button:not([disabled])')) open(false); });
+    menu.parentNode.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !menu.hidden) { open(false); btn.focus(); } });
+  }
+  // Outside Manage closes it (once for the page: the menu is redrawn with the page).
+  document.addEventListener('click', function(e){
+    var m = el('manageMenu');
+    if (m && !m.hidden && !e.target.closest('.detail-manage')) { m.hidden = true; if (el('manageBtn')) el('manageBtn').setAttribute('aria-expanded', 'false'); }
+  });
+  // Join, for whoever isn't on it (Leave is in Manage, leaveItem).
   function joinButton(){
-    var mine = memberEmails().some(isMe), joined = ws && (ws.joined || []).some(isMe);
-    var off = wsBusy || !wsLoaded ? ' disabled' : '';
+    if (memberEmails().some(isMe)) return '';
     // A northstar or moonshot isn't joined (#248): its stepping stones are.
-    if (!mine && R.levelOf(card) !== 'project') return '';
-    return !mine ? '<button class="btn-box is-primary detail-remove" type="button" data-ws="join"' + off + '>Join project</button>'
-      : joined ? '<button class="btn-box detail-remove" type="button" data-ws="leave"' + off + '>Leave project</button>' : '';
+    if (R.levelOf(card) !== 'project') return '';
+    return '<button class="btn-box is-primary" type="button" data-ws="join"' + (wsBusy || !wsLoaded ? ' disabled' : '') + '>Join project</button>';
+  }
+  // Leave, in Manage, for whoever is on it: whoever joined and its authors (off its authors too). Its
+  // submitter stays on it, and so do the authors of its paper past registration (projectWorkspace refuses
+  // them): greyed, with why. → { why, author } or null (not on it, or on it only through a linked project).
+  function leaveState(){
+    if (!memberEmails().some(isMe)) return null;
+    var author = isAuthor(), joined = ws && (ws.joined || []).some(isMe);
+    var submitter = card.submittedBy && isMe(card.submittedBy.email);
+    if (!submitter && !author && !joined) return null;
+    return { author: author, why: submitter ? 'You registered it, so you stay on it'
+      : author && card.status && authorsLocked() ? 'You\u2019re an author of its paper, past registration: its authors can\u2019t change now'
+      : wsBusy || !wsLoaded ? 'Loading\u2026' : '' };
+  }
+  function isAuthor(){
+    return (card.authorEmails || []).some(isMe) || (card.authors || []).some(function(a){ return a && isMe(a.email); });
   }
 
   function callWorkspace(args){
@@ -755,8 +836,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       card.slackChannel ? { key: 'slack', text: 'Invite you to ' + card.slackChannel + ' on Slack' } : '',
       ws && ws.meeting ? 'Add you to its meeting on Google Calendar (Google emails you the invitation)' : '',
       'Share its slides and notes on Google Drive with you'].filter(Boolean) }; },
-    leave: function(){ return { title: 'Leave \u201c' + card.title + '\u201d?', go: 'Leave', effects: [
-      ws && ws.meeting ? 'Take you off its meeting on Google Calendar' : '', 'Stop sharing its slides and notes with you'].filter(Boolean) }; },
+    leave: function(){ return BoldProjectJoin.leaveConfirm(card.title, isAuthor(), ws ? !!ws.meeting : undefined); },
     setUp: function(){ return { title: 'Set up the project?', go: 'Set up', effects: [
       ws && ws.meeting ? 'Make its meeting on Google Calendar, with a Meet link (Google emails its members the invitation)' : '',
       'Make its slides and notes on Google Drive, shared with its members',
@@ -786,11 +866,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         wsMsg = d.slack.error ? esc(d.slack.error)
           : 'You\u2019re invited to the meeting' + (d.slack.url ? ' and in <a href="' + esc(d.slack.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>' : '') + '.';
       } else if (action === 'join') wsMsg = 'You\u2019re invited to the meeting.';
+      if (action === 'leave') wsMsg = 'You left the project.';
       if (!editing) render();
     }).catch(function(err){
       console.error('[BOLD Lab] projectWorkspace ' + action + ' failed', err);
       wsBusy = false;
-      wsMsg = esc((err && err.message) || 'That didn\u2019t work \u2014 try again.');
+      wsMsg = esc(action === 'leave' ? BoldProjectJoin.leaveError(err, card.title) : (err && err.message) || 'That didn\u2019t work \u2014 try again.');
       if (!editing) render();
     });
   }
@@ -1136,6 +1217,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!db || !key || !me || key === wsKey) return;
     if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); }
     wsKey = key;
+    if (BOLD.monitor) BOLD.monitor.page('project:' + key);   // every venue's card is the one project
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot(function(snap){
       ws = snap.exists ? snap.data() : null;
       wsLoaded = true;
@@ -1180,6 +1262,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk-remove]'), function(btn){
       btn.addEventListener('click', function(){ removeTalk(btn.getAttribute('data-talk-remove')); });
     });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-team-toggle]'), function(btn){
+      btn.addEventListener('click', function(){ teamOpen = !teamOpen; render(); });
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ws]'), function(btn){
       btn.addEventListener('click', function(){ workspaceAction(btn.getAttribute('data-ws')); });
     });
@@ -1196,9 +1281,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         loadPeople().then(function(){
           // Same rows as the board's Edit fields: a saved author with no match in the roster
           // (someone outside the workspace) shows as a typed name + email.
-          authorRows = card.authors && card.authors.length
-            ? card.authors.map(function(a){ return { name: (a && a.name) || '', email: (a && a.email) || '', isNew: !(a && a.email && personByEmail(a.email)) }; })
-            : [{ name: '', email: '', isNew: false }];
+          // The whole team: its authors in order, whoever else is on it before the last (the PI).
+          var row = function(a){ return { name: (a && a.name) || '', email: (a && a.email) || '', isNew: !(a && a.email && personByEmail(a.email)) }; };
+          var authors = (card.authors || []).filter(Boolean), others = team().slice(authors.length).filter(function(a){ return a.email; });
+          authorRows = authors.map(row);
+          Array.prototype.splice.apply(authorRows, [Math.max(authorRows.length - 1, 0), 0].concat(others.map(row)));
+          if (!authorRows.length) authorRows = [{ name: '', email: '', isNew: false }];
           editing = 'authors'; render();
         });
       });
@@ -1274,19 +1362,21 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // Writes one field of the project's document, then shows it.
   function saveField(saveBtn, patch, fail){
-    if (!canEdit() || !db) return fail(NOT_EDITOR + '.');
+    if (!canEdit() || !db) { fail(NOT_EDITOR + '.'); return Promise.resolve(false); }
     saveBtn.disabled = true;
-    projectRef().update(Object.assign({ updatedAt: Date.now() }, patch)).then(function(){
+    return projectRef().update(Object.assign({ updatedAt: Date.now() }, patch)).then(function(){
       Object.assign(card, patch);
       editing = false;
       cachePut();
       // The Projects page's cached list may still have the old value.
       try { localStorage.removeItem(CACHE_KEY + me.email.toLowerCase()); } catch (e){}
       render();
+      return true;
     }).catch(function(err){
       console.error('[BOLD Lab] saving the project failed', err);
       saveBtn.disabled = false;
       fail('Could not save \u2014 try again.');
+      return false;
     });
   }
 
@@ -1402,7 +1492,26 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var issue = authorRowsIssue(authorRows);
     if (issue) return fail(issue);
     var authors = authorsForSave(authorRows);
-    saveField(el('authorsSave'), { authors: authors, authorEmails: authorEmailsOf(authors) }, fail);
+    var keep = authorEmailsOf(authors).map(function(e){ return String(e).toLowerCase(); });
+    var sub = String(card.submittedBy && card.submittedBy.email || '').toLowerCase();
+    var off = team().filter(function(a){ var e = String(a.email || '').toLowerCase(); return e && e !== sub && keep.indexOf(e) < 0; });
+    var joinedOff = off.filter(function(a){ return ((ws && ws.joined) || []).some(function(e){ return String(e).toLowerCase() === String(a.email).toLowerCase(); }); })
+      .map(function(a){ return String(a.email).toLowerCase(); });
+    var go = function(){
+      saveField(el('authorsSave'), { authors: authors, authorEmails: authorEmailsOf(authors) }, fail).then(function(saved){
+        if (!saved || !joinedOff.length) return;
+        callWorkspace({ action: 'drop', emails: joinedOff }).catch(function(err){
+          console.error('[BOLD Lab] taking people off the project failed', err);
+          wsMsg = esc('Saved, but couldn\u2019t take ' + joinedOff.length + (joinedOff.length === 1 ? ' person' : ' people') + ' off it: ' + ((err && err.message) || 'try again.'));
+          render();
+        });
+      });
+    };
+    if (!off.length) return go();
+    var who = off.map(function(a){ return a.name || a.email; }).join(', ');
+    BOLD.confirmAction({ title: 'Take ' + who + ' off the project?', go: 'Save', effects: [
+      'Take ' + who + ' off its meeting on Google Calendar' + (ws && ws.meeting ? '' : ', if it has one'),
+      'Stop sharing its slides and notes with ' + (off.length === 1 ? 'them' : 'them all')] }).then(function(ok){ if (ok) go(); });
   }
 
   function saveSimple(){

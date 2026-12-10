@@ -101,9 +101,9 @@
     return '<section class="block"><div class="block-head"><h2>Content</h2></div><ul class="skill-files">' +
       allFiles().map(function(f){
         var on = f.path === open;
-        var preview = /\.html?$/i.test(f.path) ? '<button type="button" class="btn-text sk-preview" data-path="' + esc(f.path) + '">Preview</button>' : '';
+        var preview = /\.html?$/i.test(f.path) ? '<button type="button" class="btn-text sk-preview" data-use="file" data-path="' + esc(f.path) + '">Preview</button>' : '';
         return '<li class="skill-file' + (on ? ' is-open' : '') + '">' +
-          '<div class="skill-file-head"><button type="button" class="skill-file-name" data-path="' + esc(f.path) + '" aria-expanded="' + on + '">' +
+          '<div class="skill-file-head"><button type="button" class="skill-file-name" data-use="file" data-path="' + esc(f.path) + '" aria-expanded="' + on + '">' +
             esc(x.name + '/' + f.path) + '</button><span class="skill-file-size">' + sizeLabel(f.content) + '</span>' + preview + '</div>' +
           (on ? '<pre class="skill-file-body"><code>' + esc(f.content) + '</code></pre>' : '') + '</li>';
       }).join('') + '</ul></section>';

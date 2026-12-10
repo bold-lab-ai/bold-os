@@ -1029,14 +1029,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // What a person hears of outside their Inbox (Notifications › Settings; functions/index.js slackWayFor):
-    // slack (how, on Slack) and off (the kinds unticked: functions/notify-kinds.js). Theirs alone, by email.
+    // What a person hears of (Profile › Settings; functions/index.js noteFor, slackWayFor): slack (how, on Slack)
+    // and on (kind by kind, on BOLD.OS and on Slack: functions/notify-kinds.js); off, from before. Theirs alone, by email.
     match /notifyPrefs/{who} {
       allow read: if isSignedIn() && email().lower() == who;
       allow create, update: if isSignedIn() && email().lower() == who
-        && request.resource.data.keys().hasOnly(['slack', 'off', 'at'])
+        && request.resource.data.keys().hasOnly(['slack', 'off', 'on', 'at'])
         && (!('slack' in request.resource.data) || request.resource.data.slack in ['all', 'pings', 'off'])
         && (!('off' in request.resource.data) || (request.resource.data.off is list && request.resource.data.off.size() <= 50))
+        && (!('on' in request.resource.data) || (request.resource.data.on is map && request.resource.data.on.keys().hasOnly(['os', 'slack'])
+          && request.resource.data.on.get('os', {}) is map && request.resource.data.on.get('os', {}).size() <= 80
+          && request.resource.data.on.get('slack', {}) is map && request.resource.data.on.get('slack', {}).size() <= 80))
         && request.resource.data.at is number;
       allow delete: if false;
     }
@@ -1075,6 +1078,32 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['days', 'seenAt'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['seenAt']) || request.resource.data.seenAt == request.time)
         && (!('days' in request.resource.data) || (request.resource.data.days is list && request.resource.data.days.size() <= 40));
+    }
+    // The monitor (functions/monitor.js): who consumed what. A person's browser adds what they viewed and used, under
+    // their own uid and email; only the server reads it, and shows what it comes to in consumed.
+    function consumptionOk(id, d) {
+      return id.size() <= 900 && id.split(':')[0] == request.auth.uid
+        && d.keys().hasOnly(['thing', 'how', 'did', 'who', 'last']) && d.keys().hasAll(['thing', 'how', 'did', 'who', 'last'])
+        && d.who == email().lower() && d.last == request.time
+        && d.thing is string && d.thing.size() <= 300 && d.thing.matches('^[a-z-]+:[^ ]+$')
+        && (d.how == 'viewed' && d.did == ''
+          || d.how == 'used' && d.did in ['copied', 'file', 'slides', 'notes', 'code', 'recording', 'paper', 'link']);
+    }
+    match /consumption/{id} {
+      allow read, delete: if false;
+      allow create: if isSignedIn() && consumptionOk(id, request.resource.data);
+      allow update: if isSignedIn() && consumptionOk(id, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last']);
+    }
+    // How many consumed each thing, and who used it: to whoever sees its area (`site`: everyone signed in). The projects
+    // among them, to whoever sees Projects.
+    match /consumed/{area}/things/{key} {
+      allow read: if isSignedIn() && (area == 'site' || may(area, 'view'));
+      allow write: if false;
+      match /by/projects {
+        allow read: if isSignedIn() && (area == 'site' || may(area, 'view')) && may('projects', 'view');
+        allow write: if false;
+      }
     }
     // A letter asked for, written in the background (functions/bold-llm.js onLetterJob): how it's going, for its person.
     match /letterJobs/{owner} {

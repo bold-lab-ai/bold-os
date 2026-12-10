@@ -2,9 +2,9 @@
 area: "profile"
 title: "Profile | BOLD Lab"
 description: "Your BOLD Lab profile."
-sdk: ["functions"]
+sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/test-account.js"]
+scripts: ["pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js"]
 permalink: "profile.html"
 ---
 <div class="hero">
@@ -81,7 +81,8 @@ permalink: "profile.html"
       <label><input type="radio" name="photoStyle" value="original"> Original colours</label>
     </fieldset>
     <label class="confirm-setting" id="confirmSetting" hidden><input type="checkbox" id="confirmAsk"> Ask me before BOLD.OS does something outside it for me (Slack, Google Calendar and Drive, GitHub, email)</label>
+    <div class="nt-settings" id="notifySettings"><p class="proj-msg">Loading&hellip;</p></div>
   </section>
 
 </main>
-
+<script type="application/json" id="notifyKinds">{{ notifyKinds | jsonScript | safe }}</script>

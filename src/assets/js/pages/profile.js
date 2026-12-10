@@ -500,7 +500,7 @@
   /* ---------- tabs ---------- */
   // Your details, Studies (PhD and Master students; pages/studies.js shows its tab),
   // Projects, Connections (connections.js, drawn the first time it's shown), Linked
-  // accounts, Agents (pages/profile-api.js) and Settings, one shown at a time; the #hash names it.
+  // accounts, Agents (pages/profile-api.js) and Settings (pages/profile-notify.js: notifications), one shown at a time; the #hash names it.
   var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents', 'settings'];
   var connectionsFor = '', connectionsUser = null;
   function drawConnections(){

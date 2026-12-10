@@ -10,8 +10,11 @@
 // - people: whoever is in `people` has their slackId (else U-<email>), and a DM opens D-<id>;
 // - everything else: { ok: true } with a timestamp.
 // A feature's agent reads `slackOutbox` to check what would have been sent, and to whom.
-module.exports = function install(db){
-  const on = process.env.FUNCTIONS_EMULATOR === 'true' || process.env.SLACK_OUTBOX === 'on';
+// A pull request's preview pretends it the same way, each call in its own copy of the database.
+const preview = require('./preview-db');
+module.exports = function install(base){
+  const on = process.env.FUNCTIONS_EMULATOR === 'true' || process.env.SLACK_OUTBOX === 'on' || preview.isPreview();
+  const db = { collection: (name) => (preview.current() ? preview.named(preview.current()) : base).collection(name) };
   if (!on || global.__slackOutbox) return false;
   global.__slackOutbox = true;
   const realFetch = global.fetch;
