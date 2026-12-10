@@ -8,7 +8,7 @@ Each pull request from a branch of this repository gets a working copy of the si
 | Pages only | The real data | The live site's | The live site's |
 | `functions/`, Firestore rules or indexes (or it says `copy: yes`) | Its own copy, `pr-<number>`, from when it was opened | Its own | The ones it lists: its own. The rest: shared by every preview |
 
-A copy takes about 11 minutes, the first time. Merging or closing removes everything.
+A copy takes about 11 minutes, the first time. It's all removed within an hour or so of merging or closing.
 
 It's made from the pull request merged into main, when it's opened, pushed to or its description is edited. For one
 opened before previews, add the label `preview`. It needs no conflicts with main.
@@ -36,7 +36,7 @@ If the live site ever has a page or folder of its own called `pr-<number>`, that
    (`scripts/preview/deploy.cjs`) and keeps the pages in the `previews` branch, which `pages.yml` puts up with the
    live site. It has the credentials, so it never runs the pull request's
    code. Keep it that way: no `npm ci`, build or `require` of anything in `theirs/` or `made/`.
-3. `preview-close.yml` removes it all.
+3. `preview-close.yml`, every hour, removes those of closed pull requests.
 
 In the functions, `functions/preview-db.js` picks the database: the default one on the live site, always; in a preview
 its copy, or it refuses to start. `preview-runtime.js` loads the code once per copy, since the functions keep things in
