@@ -57,12 +57,18 @@
     }
     show();
   }
+  // Loaded once per project while the page is open: the project page redraws on every workspace
+  // update, and a change here reloads the page anyway.
+  var loads={};
+  function load(id){
+    return loads[id] || (loads[id]=Promise.all([call({action:'snapshot',id:id}),call({action:'choices'})]).catch(function(e){delete loads[id];throw e;}));
+  }
   async function mountProject(at,id,linkedAt){
     if(!at)return;
     at.classList.add('pan-controls');
-    at.innerHTML='<p class="field-hint">Loading project kind…</p>';
+    if(!loads[id])at.innerHTML='<p class="field-hint">Loading project kind…</p>';
     try{
-      var loaded=await Promise.all([call({action:'snapshot',id:id}),call({action:'choices'})]),s=loaded[0],choices=loaded[1];
+      var loaded=await load(id),s=loaded[0],choices=loaded[1];
       if(!at.isConnected)return;
       function showKind(){
         at.innerHTML=esc(s.kind==='pan'?'Pan-project':'Normal project')+

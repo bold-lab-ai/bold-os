@@ -4057,7 +4057,15 @@ exports.projectChannel = onCall(
       const name = String(data.name).replace(/^#/, '');
       if (!/^pan-[a-z0-9_-]{1,76}$/.test(name) || data.mode && data.mode !== 'check') throw new HttpsError('invalid-argument', 'Use the pan-project controls to change this channel.');
       const id = await slackChannelId(SLACK_BOT_TOKEN.value(), name);
-      return { name, exists: !!id, url: id ? await slackChannelUrl(SLACK_BOT_TOKEN.value(), id) : '' };
+      // A pan- channel is private: whether the name is taken (as Slack would say), and its link only to
+      // someone who sees a project with that channel.
+      let url = '';
+      if (id) {
+        const owner = (await db.collection('projects').where('slackChannel', '==', '#' + name).limit(1).get()).docs[0];
+        const sees = owner ? await requireSeesProject(email, projectIdOf(owner.data(), owner.id)).then(() => true, () => false) : false;
+        if (sees) url = await slackChannelUrl(SLACK_BOT_TOKEN.value(), id);
+      }
+      return { name, exists: !!id, url };
     }
     const n = normalizeProjectChannel(data.name);
     if (n.error) throw new HttpsError('invalid-argument', n.error);
