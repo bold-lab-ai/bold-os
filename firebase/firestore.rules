@@ -664,6 +664,12 @@ service cloud.firestore {
           (request.resource.data.column != 'review' || resource.data.column == 'review');
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
 
+        // Its build session (functions/build.js): its state, and its chat with the agent. Only the server writes it.
+        match /build/{doc} {
+          allow read: if seesProject(cardId);
+          match /messages/{mid} { allow read: if seesProject(cardId); }
+        }
+
         // Its conversation (card-talk.js): whoever sees the board reads it and comments, as
         // themselves; the author edits their text; the author, a PI or an admin deletes one.
         // { text, by: { email, name }, at, editedAt? }; onCardCommented tells the card's people.

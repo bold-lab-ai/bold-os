@@ -10228,6 +10228,14 @@ exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
+// Build sessions: a card on BOLD.OS's board built by an AI agent, in a chat on its page (functions/build.js, docs/BUILD.md).
+const CLAUDE_BOLD = defineSecret('CLAUDE_BOLD');
+const build = require('./build')({ db, onCall, onRequest, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
+  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => CLAUDE_BOLD.value() }, secrets: [BOLD_LLM_KEY, CLAUDE_BOLD], projectPageUrl, nameOf: nameForEmail });
+exports.buildSession = build.buildSession;
+exports.buildRunner = build.buildRunner;
+exports.buildModel = build.buildModel;
+
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Sofya, thinking off. What it may link to is read as the person, through the
 // Problem Bank's own callable (its family tree and projects), so it never sees more than they do. Saving is the page's,

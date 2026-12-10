@@ -1,0 +1,41 @@
+# One build session's agent (docs/BUILD.md): started by BOLD.OS (functions/build.js) when somebody presses Build this
+# on a card, or writes to it later. It has no keys and can't write to GitHub: BOLD.OS commits what it makes.
+# The repository variable BUILD_RUNNER runs it elsewhere than on GitHub's machines. Nothing here may print the
+# event (it has the start code) or the chat: these logs are public.
+name: Build
+
+on:
+  repository_dispatch:
+    types: [build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The agent's user and its copy of the code
+        run: |
+          npm install -g --silent opencode-ai@1.19.6
+          command -v rg >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y ripgrep; } >/dev/null
+          sudo useradd --create-home --shell /bin/bash agent
+          as(){ sudo -u agent -H env -i HOME=/home/agent PATH="$PATH" "$@"; }
+          as git clone -q https://github.com/${{ github.repository }}.git /home/agent/bold-os
+          as bash -c 'cd /home/agent/bold-os && npm ci --silent && cp src/assets/js/card-model.js src/assets/js/search-rank.js functions/ && npm ci --silent --prefix functions'
+          # What the runner runs as the agent's user, where that user can read it.
+          sudo install -d /opt/build && sudo cp scripts/build/* /opt/build/
+      - name: The session
+        env:
+          BUILD_SERVER: https://europe-west2-bold-d7ff2.cloudfunctions.net
+          BUILD_DIR: /home/agent/bold-os
+        run: |
+          export BUILD_EVENT="$GITHUB_EVENT_PATH" BUILD_AS="$(node -p 'JSON.stringify(["sudo","-u","agent","-H","env","-i","-C","/home/agent/bold-os","HOME=/home/agent","PATH="+process.env.PATH])')"
+          node /opt/build/runner.mjs

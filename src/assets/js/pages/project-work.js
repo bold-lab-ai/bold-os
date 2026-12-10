@@ -46,6 +46,7 @@ var ProjectWork = (function(){
   var slackIds = {};       // email → Slack id, for links to people's pages (the people roster)
   var view = null;         // a page: { card: id } or { item: ref }; null, the board
   var labelAdding = false; // the card page's Add a label: its small box open
+  var build = null;        // the open card's Build this (BoldBuild), with its card's id
   var talk = null;         // the open card's conversation (BoldCardTalk), with its card's id
   var MAX_NOTES = 20000;
 
@@ -150,7 +151,10 @@ var ProjectWork = (function(){
     }).catch(function(err){ console.error('[BOLD Lab] loading the roster failed', err); });
   }
   function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); }
-  function endTalk(){ if (talk) talk.stop(); talk = null; }
+  function endTalk(){ if (talk) talk.stop(); talk = null; if (build) build.stop(); build = null; }
+  // Only BOLD.OS's own board's cards can be built (functions/build.js).
+  function canBuild(){ var w = ctx.ws() || {}; return ((w.work && w.work.repos) || []).concat(w.repoName || []).indexOf('bold-os') >= 0; }
+  function prState(n){ var i = remote.items.filter(function(x){ return x.kind === 'pr' && x.ref === 'bold-lab-ai/bold-os#' + n; })[0]; return i ? i.state : ''; }
 
   // The page open, from the address; go(v) opens another (null: the board).
   function readView(){
@@ -854,7 +858,9 @@ var ProjectWork = (function(){
     if (!c) html += '<div class="detail-abstract"><div class="detail-abstract-label">Description</div>' +
       '<p class="detail-muted wk-none">No description yet. Describing it makes it a card on the board, linked to it.</p>' +
       '<button class="btn-text wk-adopt" type="button"' + off + '>Add a description</button></div>';
+    if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
     if (c) html += '<div class="wk-talk-slot"></div>';
+    var typing = build && build.el.contains(document.activeElement) ? document.activeElement : null;
     root.innerHTML = html + (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>';
 
     var talkSlot = el('.wk-talk-slot');
@@ -866,6 +872,16 @@ var ProjectWork = (function(){
         talk.id = cid;
       }
       talkSlot.replaceWith(talk.el);
+    }
+    var buildSlot = el('.wk-build-slot');
+    if (buildSlot) {
+      if (!build || build.id !== c.id) {
+        if (build) build.stop();
+        build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState });
+      }
+      buildSlot.replaceWith(build.el);
+      build.draw();
+      if (typing) typing.focus({ preventScroll: true });
     }
     var editSlot = el('.wk-page-edit');
     if (editSlot && editing === c.id) {

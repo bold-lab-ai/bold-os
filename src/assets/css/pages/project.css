@@ -390,3 +390,23 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .detail-actions.is-inline .detail-manage{margin-left:8px;}
 /* The badges' line above the title. */
 .detail-badges.is-top{order:0; margin:0;}
+
+/* Build this: a card's build session (build-session.js). */
+.bd-list{list-style:none; margin:10px 0; padding:0; display:flex; flex-direction:column; gap:14px;}
+.bd-who{font-size:12.5px; font-weight:600; color:var(--ink); margin-bottom:3px;}
+.bd-person{border-left:3px solid var(--link); padding-left:12px;}
+.bd-agent{border-left:3px solid var(--plum); padding-left:12px;}
+.bd-note{font-size:12.5px; color:var(--muted);}
+.bd-links{font-size:13.5px;}
+.bd-step{font-size:12.5px; color:var(--muted); overflow-wrap:anywhere;}
+.bd-step.is-failed{color:var(--warn-text);}
+.bd-step.is-running::after{content:" …";}
+.bd-steps > summary, .bd-more > summary{cursor:pointer; font-size:12.5px; color:var(--muted);}
+.bd-steps[open]{padding-left:10px;}
+.bd-more pre{font-size:11.5px; line-height:1.45; max-height:260px; overflow:auto; margin:4px 0 8px; padding:8px 10px; border:1px solid var(--line); border-radius:6px;}
+.bd-add{color:var(--green);}
+.bd-del{color:var(--warn-text);}
+.bd-form textarea{width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; resize:vertical;}
+.bd-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px;}
+.bd-model{font-size:13px; color:var(--muted);}
+.bd-ready{margin-left:auto;}
