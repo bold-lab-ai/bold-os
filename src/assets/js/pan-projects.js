@@ -63,20 +63,33 @@
   function load(id){
     return loads[id] || (loads[id]=Promise.all([call({action:'snapshot',id:id}),call({action:'choices'})]).catch(function(e){delete loads[id];throw e;}));
   }
-  async function mountProject(at,id,linkedAt){
+  // opts.badge: shown as a badge (the project page's head), which opens its editor.
+  async function mountProject(at,id,linkedAt,opts){
     if(!at)return;
+    var badge=!!(opts&&opts.badge);
     at.classList.add('pan-controls');
-    if(!loads[id])at.innerHTML='<p class="field-hint">Loading project kind…</p>';
+    if(!loads[id])at.innerHTML=badge?'':'<p class="field-hint">Loading project kind…</p>';
     try{
       var loaded=await load(id),s=loaded[0],choices=loaded[1];
       if(!at.isConnected)return;
       function showKind(){
+        at.classList.remove('is-editing');
+        if(badge){
+          // Only a pan-project says so; an ordinary one is made one from Manage (at.panEdit).
+          at.panEdit=editKind;
+          if(s.kind!=='pan'){at.innerHTML=s.error?'<p class="field-error">'+esc(s.error)+'</p>':'';return;}
+          at.innerHTML='<button type="button" class="badge badge-kind" data-pan-kind-edit'+(s.canEdit?' title="Change the project kind"':' disabled title="Only project editors can convert this project."')+'>'+esc(s.kind==='pan'?'Pan-project':'Normal project')+'</button>'+
+            (s.error?'<p class="field-error">'+esc(s.error)+'</p>':'');
+          at.querySelector('[data-pan-kind-edit]').onclick=editKind;
+          return;
+        }
         at.innerHTML=esc(s.kind==='pan'?'Pan-project':'Normal project')+
           ' <span class="detail-act"><button type="button" class="btn-text detail-inline-edit" data-pan-kind-edit aria-label="Edit project kind"'+(s.canEdit?'':' disabled title="Only project editors can convert this project."')+'>Edit</button></span>'+
           (s.error?'<p class="field-error">'+esc(s.error)+'</p>':'');
         at.querySelector('[data-pan-kind-edit]').onclick=editKind;
       }
       function editKind(){
+        at.classList.add('is-editing');
         at.innerHTML='<select aria-label="Project kind" id="panKind"><option value="normal"'+(s.kind==='normal'?' selected':'')+'>Normal project</option><option value="pan"'+(s.kind==='pan'?' selected':'')+'>Pan-project</option></select>'+
           '<p data-pan-warning class="field-hint" hidden>Switching to a normal project removes all linked-project relationships and members inherited only through those links. Explicit members remain. You will review the affected people before confirming.</p>'+
           '<div class="field-error" data-pan-error role="alert" hidden></div><div class="stage-fields-actions"><button class="btn" type="button" data-pan-save disabled>Save</button> <button class="btn" type="button" data-pan-kind-cancel>Cancel</button></div>';

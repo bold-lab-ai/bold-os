@@ -3769,14 +3769,59 @@ function projectTitlesOnly(groups, mine, ask){
 }
 
 // Pure: marks the projects the caller is on (`mine`: their workspaces' ids, from `members`)
-// `joined`, for the Projects page's join button and its Yours filter; `v` 2 marks a list that
-// has them, so the page refetches an older cached one (tests/projects-join.test.cjs).
+// `joined`, for the Projects page's join button and its Yours filter, and how they're on it
+// (`via`, when `mine` says: 'submitter', 'author' or 'joined', or 'other' through a linked
+// project, or 'paper': an author of its paper past registration), as its submitter and the
+// authors of such a paper stay; `v` marks a list that has them, so the page
+// refetches an older cached one (tests/projects-join.test.cjs).
 function markJoined(shown, mine){
   ['proposed', 'ongoing', 'submission', 'completed', 'planned'].forEach(function(g){
-    (shown[g] || []).forEach(function(i){ if (mine[i.pid]) i.joined = true; });
+    (shown[g] || []).forEach(function(i){
+      if (!mine[i.pid]) return;
+      i.joined = true;
+      if (typeof mine[i.pid] === 'string') i.via = mine[i.pid];
+    });
   });
-  shown.v = 4;   // 3: with `proposed` (#226); 4: with `level` and `parents` (#248)
+  shown.v = 5;   // 3: with `proposed` (#226); 4: with `level` and `parents` (#248); 5: with `via`
   return shown;
+}
+
+// Pure: whether an author list can still change: a card registered or pitched (the project page's
+// authorsLocked), not a paper past registration at a venue.
+function authorsOpen(card){ return !card.status || card.status === 'register' || card.status === 'pitch'; }
+
+// Pure: why `email` can't leave a project, given its cards ({ boardId, data }), or null: its
+// submitter stays ('submitter'), and so does an author of a card whose authors are closed ('paper').
+function leavingBlock(email, cards){
+  const sub = cards.find(function(c){ return String(c.data.submittedBy && c.data.submittedBy.email || '').toLowerCase() === email; });
+  if (sub) return { why: 'submitter', boardId: sub.boardId || null };
+  const paper = cards.find(function(c){ return !authorsOpen(c.data) && projectMembers({ authorEmails: c.data.authorEmails }, []).indexOf(email) >= 0; });
+  return paper ? { why: 'paper', boardId: paper.boardId || null } : null;
+}
+
+// Pure: a card's authors without `email`: { authors, authorEmails }.
+function withoutAuthor(card, email){
+  const other = function(e){ return String(e || '').trim().toLowerCase() !== email; };
+  return { authors: (Array.isArray(card.authors) ? card.authors : []).filter(function(a){ return other(a && a.email); }),
+    authorEmails: (card.authorEmails || []).filter(other) };
+}
+
+// Pure: how `email` is on each project whose workspace has them in `members` (`memberOf`: pid →
+// its workspace): its submitter on any of its cards (who stays on it), an author of a paper past
+// registration ('paper', who stays too), an author ('author') or joined (who both can leave), else
+// 'other' (a pan-project's linked one).
+function projectVia(email, memberOf, cards){
+  const via = {};
+  Object.keys(memberOf).forEach(function(pid){
+    via[pid] = (memberOf[pid].joined || []).map(lowerEmail).indexOf(email) >= 0 ? 'joined' : 'other';
+  });
+  cards.forEach(function(c){
+    const pid = projectIdOf(c.data, c.id);
+    if (!via[pid] || via[pid] === 'submitter') return;
+    if (String(c.data.submittedBy && c.data.submittedBy.email || '').toLowerCase() === email) via[pid] = 'submitter';
+    else if (projectMembers(c.data, []).indexOf(email) >= 0 && via[pid] !== 'paper') via[pid] = authorsOpen(c.data) ? 'author' : 'paper';
+  });
+  return via;
 }
 
 // Whether `email` joins a project straight away (BOLDiquette › Who can do what, 2026-11-04):
@@ -3822,8 +3867,11 @@ exports.getAllProjects = onCall(
       wsSnap.docs.filter(function(d){ return d.data().completedAt > 0; }).map(function(d){ return d.id; }),
       wsSnap.docs.filter(function(d){ return workspaceStarted(d.data()); }).map(function(d){ return d.id; })
     );
-    const mine = {}, health = {};
-    wsSnap.docs.forEach(function(d){ if ((d.data().members || []).indexOf(email) >= 0) mine[d.id] = true; health[d.id] = projectHealth(d.data()); });
+    const memberOf = {}, health = {};
+    wsSnap.docs.forEach(function(d){ if ((d.data().members || []).indexOf(email) >= 0) memberOf[d.id] = d.data(); health[d.id] = projectHealth(d.data()); });
+    // How they're on each (`via`): only whoever joined, not its submitter or authors, can leave.
+    const mine = projectVia(email, memberOf, cardsSnap.docs.concat(unassignedSnap.docs)
+      .filter(function(d){ return !isPastPaper(d.data()); }).map(function(d){ return { id: d.id, data: d.data() }; }));
     const shown = full ? groups : projectTitlesOnly(groups, mine, askOnly);
     const items = shown.ongoing.concat(shown.submission, shown.completed, shown.planned);
     markJoined(shown, mine);
@@ -5412,7 +5460,9 @@ exports.onVenueCardWritten = onProjectCard('boards/{boardId}/cards/{cardId}');
 // - 'setUp': (re)tries setting up the workspace; whoever can edit the project.
 // - 'meeting': sets the meeting ({ day, time, minutes, every }, or null for none); same.
 // - 'join': makes the caller a member (and invites them to the Slack channel).
-// - 'leave': stops them being one; not its submitter or authors.
+// - 'drop': takes { emails } who joined off it (its Team, edited); editors only.
+// - 'leave': stops them being one, off its authors too; not its submitter, nor an author of its paper
+//   past registration (leavingBlock).
 // - 'repo': makes its repository from a template ({ mode: 'template', template });
 //   editors only; once made, it stays.
 // - 'complete' / 'reopen': marks the project completed (its meeting is cancelled) or
@@ -5726,14 +5776,35 @@ exports.projectWorkspace = onCall(
       const joining = data.action === 'join';
       // Northstars and moonshots aren't joined (#248): their stepping stones are. Leaving one is fine.
       if (joining && research.levelOf(card) !== 'project') throw new HttpsError('failed-precondition', 'Only a stepping stone is joined: join one of its stepping stones.');
-      if (!joining && projectMembers(card, []).indexOf(email) >= 0) {
-        throw new HttpsError('failed-precondition', 'Its submitter and authors stay on the project — remove yourself from the authors first.');
+      // Leaving: off every card's authors too (an author is one of its people, as whoever joined).
+      // Its submitter stays, and so does an author of its paper at a venue past registration
+      // (leavingBlock), whose authors no longer change.
+      let authorCards = [];
+      if (!joining){
+        const all = await projectCards(pid);
+        if (!all.some(function(c){ return c.id === id; })) all.push({ id, boardId, ref: cardSnap.ref, data: card });
+        const block = leavingBlock(email, all);
+        if (block){
+          const venue = block.boardId ? ((await db.collection('boards').doc(block.boardId).get()).data() || {}).label || block.boardId : '';
+          throw new HttpsError('failed-precondition', block.why === 'submitter'
+            ? 'You registered \u201c' + (card.title || 'this project') + '\u201d, so you stay on it: whoever registers a project can\u2019t leave it.'
+            : 'You\u2019re an author of its paper' + (venue ? ' at ' + venue : '') + ', which is past registration, so its authors can\u2019t change now.');
+        }
+        authorCards = all.filter(function(c){ return projectMembers({ authorEmails: c.data.authorEmails }, []).indexOf(email) >= 0; });
       }
       const noSlack = joining && data.slack === false && !!card.slackChannel;
+      for (const c of authorCards) await c.ref.update(Object.assign(withoutAuthor(c.data, email), { updatedAt: Date.now() }));
       await wsRef.set({ joined: joining
         ? FieldValue.arrayUnion(email)
         : FieldValue.arrayRemove(email), slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }, { merge: true });
-      const out = workspaceView(await syncWorkspace(pid));
+      let out;
+      try { out = workspaceView(await syncWorkspace(pid)); }
+      catch (err){
+        if (joining) throw err;
+        // They're off it already; only its meeting and files lag behind.
+        logger.error('projectWorkspace: left, but syncing the workspace failed', { pid, error: err.message });
+        throw new HttpsError('internal', 'You left \u201c' + (card.title || 'the project') + '\u201d, but BOLD.OS couldn\u2019t take you off its meeting or stop sharing its slides and notes with you. Report it with /bug in Slack so someone finishes it.', { left: true });
+      }
       // data.slack === false: not invited to the channel (they chose so).
       if (joining && card.slackChannel && data.slack !== false){
         const n = normalizeProjectChannel(card.slackChannel);
@@ -5741,6 +5812,15 @@ exports.projectWorkspace = onCall(
         catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
       }
       return out;
+    }
+    // Taken off its team by whoever edits it (the project page's Team, 2026-12-10): whoever had joined
+    // leaves (off its meeting, slides and notes); authors come off by saving the card.
+    if (data.action === 'drop'){
+      if (!(await canEditCard(email, card))) throw new HttpsError('permission-denied', 'Only the project’s submitter, authors, PIs and admins can change its team.');
+      const emails = (Array.isArray(data.emails) ? data.emails : []).map(lowerEmail).filter(Boolean).slice(0, 50);
+      if (!emails.length) throw new HttpsError('invalid-argument', 'Nobody to take off it.');
+      await wsRef.set({ joined: FieldValue.arrayRemove.apply(FieldValue, emails) }, { merge: true });
+      return workspaceView(await syncWorkspace(pid));
     }
     if (data.action === 'slack'){
       if (!card.slackChannel) throw new HttpsError('failed-precondition', 'It has no Slack channel yet.');
@@ -10150,7 +10230,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
   }
 });
 
-exports._internal = { ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
+exports._internal = { projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
   slackImagesOf, slackToPlain, pingText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
