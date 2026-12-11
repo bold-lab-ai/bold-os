@@ -309,6 +309,16 @@ function meetingText(m){
 function meetLabel(m){ return m && m.link ? 'Own link' : 'Google Meet'; }
 function meetVia(m){ return m && m.link ? 'with your own link' : 'with a Meet link'; }
 
+// Studies (pages/studies.js): someone added by the email typed in, who needn't be on BOLD.OS or
+// its Slack → { person: { name, email } } (named by their email when no name is given), { error },
+// or {} when it's `me` or already among `people`.
+function studyPersonFrom(name, email, me, people){
+  email = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Give a valid email.' };
+  if (email === me || (people || []).some(function(p){ return p.email === email; })) return {};
+  return { person: { name: String(name || '').trim() || email, email: email } };
+}
+
 // The project's GitHub repository (projectWorkspace in functions/index.js): made from
 // one of bold-lab-ai's template repositories, never empty: the template has the
 // project-tracking tools the QA audit checks; or one the lab already has, linked.
