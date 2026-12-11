@@ -291,10 +291,10 @@ service cloud.firestore {
     match /apiKeys/{scope} {
       allow read, write: if false;
     }
-    // Links to what the lab uses elsewhere (resources.html): read by whoever sees the Service desk,
+    // The apps the lab uses (apps.html): read by whoever sees the Service desk,
     // added, edited and removed by PIs and admins.
-    match /externalLinks/{id} {
-      function okLink(d) {
+    match /apps/{id} {
+      function okApp(d) {
         return d.keys().hasOnly(['title', 'url', 'text', 'group', 'updatedBy', 'updatedAt'])
           && d.title is string && d.title.size() > 0 && d.title.size() <= 80
           && d.url is string && d.url.size() <= 1000 && d.url.matches('^https://.+')
@@ -303,7 +303,7 @@ service cloud.firestore {
           && d.updatedBy == email().lower() && d.updatedAt is number;
       }
       allow read: if may('service-desk', 'view');
-      allow create, update: if may('service-desk', 'view') && hasFullWrite() && okLink(request.resource.data);
+      allow create, update: if may('service-desk', 'view') && hasFullWrite() && okApp(request.resource.data);
       allow delete: if may('service-desk', 'view') && hasFullWrite();
     }
     // The join form's choices (join.html, read before signing in) and, for PIs and
