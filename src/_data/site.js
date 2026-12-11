@@ -55,7 +55,12 @@ export default {
       { label: 'Projects', href: 'projects.html', area: 'projects', areaWhat: 'titles' },
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
+    ] },
+    // What the lab computes with: its GPU servers, and who asks for a coding agent subscription
+    // (coding-agents.html, shown with the Service desk).
+    { label: 'Compute', href: 'gpu-servers.html', area: 'gpu-servers', links: [
       { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
+      { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
     ] },
     { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     { label: 'People', href: 'people.html', area: 'people', links: [
