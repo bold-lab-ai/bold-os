@@ -43,7 +43,7 @@ async function setup(search = '', stored = {}, opts = {}){
   let n = 0;
   const doc = (id) => ({ id, set: async (v, o) => { drafts.set(id, o && o.merge ? {...(drafts.get(id) || {}), ...JSON.parse(JSON.stringify(v))} : v); }, delete: async () => { drafts.delete(id); } });
   const firestore = () => ({ collection: () => ({ doc: (id) => doc(id || 'd' + (++n)),
-    where: (f, op, v) => ({ limit: () => ({ get: async () => ({ docs: [...drafts].filter(([, d]) => d[f] === v).map(([id, d]) => ({ id, data: () => d })) }) }) }) }) });
+    where: (f, op, v) => ({ get: async () => ({ docs: [...drafts].filter(([, d]) => d[f] === v).map(([id, d]) => ({ id, data: () => d })) }) }) }) });
   let onUser;
   const ctx = {document, window, console, crypto: {randomUUID: () => '11111111-2222-3333-4444-555555555555'}, setInterval, clearInterval, setTimeout, clearTimeout, Event: window.Event,
     location: {assign: (u) => visits.push(u), search, pathname: '/problem-new.html'}, history: {replaceState(){}}, localStorage: {setItem(){}},
@@ -211,4 +211,15 @@ test('a benchmark is saved as its category, and as the older benchmark choice', 
   const create = f.calls.find((c) => c.data.action === 'create').data;
   assert.equal(create.category, 'benchmark'); assert.equal(create.builds_benchmark, true); assert.equal(create.reminders, false);
   assert.equal('inspiration' in create, false);
+});
+
+test('saved drafts remain downloadable in the form view and after thirty records', async () => {
+  const stored = Object.fromEntries(Array.from({length: 31}, (_, n) => [
+    String(n).padStart(20, '0'), {email:'me@example.com', title: 'Saved draft ' + n, updatedAt: n}
+  ]));
+  const f = await setup('', stored, {variant: 'form'});
+  assert.equal(f.$('pbDrafts').hidden, false);
+  assert.equal(f.document.querySelectorAll('[data-download]').length, 31);
+  assert.equal(f.$('pbDrafts').querySelector('a').getAttribute('href'),
+    'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/my-drafts');
 });

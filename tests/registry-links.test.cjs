@@ -46,3 +46,14 @@ test('Research lists the Problem Bank; old Benchmarks bookmarks lead there', asy
   assert.match(redirect, /http-equiv="refresh" content="0; url=problems\.html"/);
   assert.match(redirect, /href="problems\.html"/);
 });
+
+test('Apps lists the Open Intelligence Arenas first, and drafts go to its own My drafts', () => {
+  const run = (can) => { const x = {window:{}, URL, BOLD:{can:() => can}}; vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/registry-links.js'),'utf8'), x); return x.window.BOLDRegistryLinks; };
+  const links = run(true), apps = links.researchApps(null);
+  assert.equal(apps[0].title, 'Open Intelligence Arenas');
+  assert.match(apps[0].url, /^https:\/\/v2\..*\/bold\/arenas$/);
+  assert.ok(!apps.some(a => a.title === 'Problem Bank'));
+  assert.match(links.arenaDraftsUrl(null), /\/bold\/my-drafts$/);
+  assert.equal(links.arenaDraftsUrl({arenaUrl: 'https://arenas.example.org/bold/arenas'}), 'https://arenas.example.org/bold/my-drafts');
+  assert.equal(run(false).researchApps(null).length, 0);
+});

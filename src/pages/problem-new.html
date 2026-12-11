@@ -5,7 +5,7 @@ description: "Define a research question for the Problem Bank."
 sdk: ["firestore", "functions"]
 css: "problems"
 styles: ["problem-steps", "problem-family-picker"]
-scripts: ["markdown.js", "md-field.js", "problem-category.js", "problem-projects.js", "problem-family-picker.js", "pages/problem-new.js"]
+scripts: ["markdown.js", "md-field.js", "problem-category.js", "problem-projects.js", "problem-family-picker.js", "problem-draft-export.js", "pages/problem-new.js"]
 permalink: "problem-new.html"
 nav: "problems.html"
 ---
@@ -55,6 +55,7 @@ nav: "problems.html"
       <p class="pb-status" role="status" id="pbStatus">Loading…</p>
       <section class="pb-drafts" id="pbDrafts" aria-labelledby="pbDraftsTitle" hidden>
         <h2 class="home-box-title" id="pbDraftsTitle">Your drafts</h2>
+        <p class="field-hint">Download a saved draft, then import it in <a id="pbArenaDrafts" href="https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/my-drafts" target="_blank" rel="noopener noreferrer">My drafts in the Open Intelligence Arenas</a>.</p>
         <ul class="pb-draft-list" id="pbDraftList"></ul>
         <button type="button" class="btn-text" id="pbNew" hidden>+ New problem</button>
       </section>

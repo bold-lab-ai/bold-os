@@ -115,7 +115,8 @@ a.btn{display:inline-block; text-decoration:none;}
 .pb-draft-list li.is-current a{color:var(--ink); font-weight:600;}
 .pb-draft-list small{color:var(--muted); font-size:11px; white-space:nowrap;}
 .pb-draft-list .btn-text{font-size:11px; color:var(--muted); padding:0;}
-.pb-draft-list .btn-text:hover{color:var(--danger-text);}
+.pb-draft-list .btn-text:hover{color:var(--link);}
+.pb-draft-list [data-drop]:hover{color:var(--danger-text);}
 .pb-busy{margin:0 0 12px; padding:8px 12px; border-left:2px solid var(--danger-text); font:13px var(--sans); color:var(--ink-soft);}
 .pb-busy[hidden], #pbChatPart[hidden], #pbNeedsPart[hidden], .pb-switch .btn-text[hidden]{display:none;}
 .pb-switch{margin:18px 0 0; font:12.5px var(--sans);}

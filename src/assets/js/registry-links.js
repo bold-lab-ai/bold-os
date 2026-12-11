@@ -40,13 +40,18 @@
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  // The lab's research apps (apps.html and the sidebar's Apps): the Arena and AutoKaggle, at their addresses (loadServiceUrls).
+  // The lab's research apps (apps.html and the sidebar's Apps): the Open Intelligence Arenas and AutoKaggle, at their addresses (loadServiceUrls).
   function researchApps(urls){
     if (!BOLD.can('problem-bank', 'view')) return [];
     var b = urls || defaults;
-    return [['Arena', b.arenaUrl, 'The Open Intelligence Arena.'], ['AutoKaggle', b.autokaggleUrl, ''], ['AutoKaggle Lite', b.autokaggleLiteUrl, '']].map(function(x){
+    return [['Open Intelligence Arenas', b.arenaUrl, 'Live benchmarks, open scientific specs, and their standings.'], ['AutoKaggle', b.autokaggleUrl, ''], ['AutoKaggle Lite', b.autokaggleLiteUrl, '']].map(function(x){
       return { title: x[0], url: serviceUrl(x[1]), text: x[2] };
     }).filter(function(x){ return x.url; });
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, researchApps:researchApps};
+  // Where the Arenas import a problem's draft (problem-new.html), beside the address in Settings.
+  function arenaDraftsUrl(urls){
+    var u = serviceUrl((urls || defaults).arenaUrl);
+    return u ? new URL('my-drafts', u).href : '';
+  }
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, researchApps:researchApps, arenaDraftsUrl:arenaDraftsUrl};
 })(window);
