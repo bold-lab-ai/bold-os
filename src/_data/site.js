@@ -90,8 +90,8 @@ export default {
       { label: 'Overview', href: 'service-desk.html', area: 'service-desk' },
       { label: 'Get started at BOLD', href: 'get-started.html', area: 'get-started' },
     ], separatorAfter: true },
-    // The apps the lab uses (apps/{id}, pages/apps.js), the Open Intelligence Arenas and AutoKaggle first; filled in by bold.js.
-    { label: 'Apps', href: 'apps.html', links: [{ label: 'All apps', href: 'apps.html', area: 'service-desk' }], apps: true, area: 'service-desk' },
+    // The apps the lab uses (apps/{id}, Settings › Apps), the Open Intelligence Arenas first; filled in by bold.js. No page of its own.
+    { label: 'Apps', links: [], apps: true, area: 'service-desk' },
     // Hidden from the sidebar for now (2026-11-05: Conversations, its only experiment, has its own
     // place); experimental.html still works. To bring it back, uncomment it and put
     // separatorAfter: true back on the Service desk.

@@ -269,9 +269,3 @@ a.btn.is-off:hover{border-color:var(--line); color:var(--muted);}
 .mcp-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}
 .mcp-connect .btn{display:inline-block; margin-top:12px; text-decoration:none;}
 .tool-builtin{margin-left:8px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); border:1px solid var(--line); padding:1px 6px; vertical-align:2px;}
-
-/* ---------- Apps (apps.html, pages/apps.js) ---------- */
-#appNew:not(:empty){margin-top:16px;}
-#appList .event-controls{flex:none;}
-#appList .event-form{flex:1; min-width:0; width:100%;}
-#appTabs{flex-wrap:wrap; column-gap:28px; row-gap:0;}

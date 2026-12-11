@@ -13,7 +13,11 @@
 {%- for group in site.nav | navState(current) %}
       <div class="nav-group"{% if group.area %} data-area="{{ group.area }}"{% endif %}{% if group.areaWhat %} data-area-what="{{ group.areaWhat }}"{% endif %}{% if group.events %} data-nav-events{% endif %}{% if group.skills %} data-nav-skills{% endif %}{% if group.guides %} data-nav-guides{% endif %}{% if group.desk %} data-nav-desk{% endif %}{% if group.apps %} data-nav-apps{% endif %}{% if group.handbook %} data-nav-handbook{% endif %}{% if group.experiments %} data-nav-experiments{% endif %}>
         <div class="nav-group-head">
+          {%- if group.href %}
           <a class="nav-group-label{% if group.active %} active{% endif %}" href="{{ group.href }}">{{ group.label }}</a>
+          {%- else %}
+          <button class="nav-group-label" type="button">{{ group.label }}</button>
+          {%- endif %}
           <button class="nav-group-toggle" type="button" aria-label="Open or close {{ group.label }}"></button>
         </div>
 {%- for link in group.links %}

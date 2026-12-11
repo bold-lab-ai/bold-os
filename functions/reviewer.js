@@ -6,7 +6,7 @@
 // concern | block, summary, reasons, model, at, of }), shown on the tool's page for
 // whoever decides. On `block` it declines the proposal (decidedBy 'reviewer'; its
 // proposer and the PIs and admins hear of it as of any decision); on `concern` the PIs
-// and admins are told. It never accepts anything. Claude's key: Settings › API keys, Code review (functions/api-keys.js).
+// and admins are told. It never accepts anything. Claude's key: Settings › BOLD Agent (functions/api-keys.js).
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MODEL = 'claude-opus-5-5';

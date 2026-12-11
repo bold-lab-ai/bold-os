@@ -47,9 +47,9 @@
   // Notifications (#notifications): the Web Push key desktop notifications use (settings/webPush).
   // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen.
   // Apps (#problem-bank): the Open Intelligence Arenas', BOLD LLM's and AutoKaggle's addresses, for Apps and the links to sessions (settings/problemBank, problems.html).
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Apps'], ['bold-agent', 'BOLD Agent'], ['api-keys', 'API keys'], ['features', 'Features']];
-  // API keys (#api-keys): the lab's keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
-  var keysEl = null, keysTab = null;
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
+  // And there, the lab's API keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  var keysEl = null, keysTab = null, appsEl = null;
   var AUTOKAGGLE = BOLDRegistryLinks.defaults;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
@@ -104,7 +104,7 @@
       .catch(function(err){ console.error('[BOLD Settings] saving how often failed', err); letterError = 'Couldn’t save it — try again.'; letterLab = Object.assign({}, letterLab, { refresh: was }); })
       .then(function(){ letterBusy = false; drawLetter(); });
   }
-  function drawLetter(){ var x = document.getElementById('bold-agent'); if (x) x.innerHTML = letterHtml(); }
+  function drawLetter(){ var x = document.getElementById('stLetter'); if (x) x.innerHTML = letterHtml(); }
   // A rung moved up (-1) or down (1). Asked first: it changes where everyone's day may be sent. Saved with writer and
   // model too (the first model), for pages from before the ladder.
   function moveRung(w, by){
@@ -196,20 +196,20 @@
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
       '<section class="profile-panel" id="problem-bank"><div class="event-form join-form">' + group('Addresses') +
-      '<p class="proj-meta">Where Apps and the Problem Bank’s links go.</p>' +
+      '<p class="proj-meta">Where these open, from Apps in the menu and the Problem Bank.</p>' +
       '<label>Open Intelligence Arenas<input type="url" class="jr-arena" maxlength="300" spellcheck="false" value="' + esc(problemBank.arenaUrl || AUTOKAGGLE.arenaUrl) + '"></label>' +
       '<label>BOLD LLM<input type="url" class="jr-llm" maxlength="300" spellcheck="false" value="' + esc(problemBank.llmUrl || AUTOKAGGLE.llmUrl) + '"></label>' +
       '<label>AutoKaggle<input type="url" class="jr-ak-full" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleUrl || AUTOKAGGLE.autokaggleUrl) + '"></label>' +
       '<label>AutoKaggle Lite<input type="url" class="jr-ak-lite" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleLiteUrl || AUTOKAGGLE.autokaggleLiteUrl) + '"></label></fieldset>' +
-      save + '</div></section></div>' +
-      '<section class="profile-panel" id="bold-agent">' + letterHtml() + '</section>' +
-      '<section class="profile-panel" id="api-keys"></section>' +
+      save + '</div><div id="stApps"></div></section></div>' +
+      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
   }
   function showTab(){
     var tabs = document.getElementById('stTabs');
     if (!tabs) return;
-    var h = location.hash.slice(1) === 'pilots' ? 'features' : location.hash.slice(1), want = TABS.some(function(t){ return t[0] === h; }) ? h : 'slack';
+    var h = location.hash.slice(1); h = { pilots: 'features', 'api-keys': 'bold-agent' }[h] || h;
+    var want = TABS.some(function(t){ return t[0] === h; }) ? h : 'slack';
     TABS.forEach(function(t){ var x = document.getElementById(t[0]); if (x) x.hidden = t[0] !== want; });
     Array.prototype.forEach.call(tabs.querySelectorAll('.guide-tab'), function(a){
       var on = a.getAttribute('href') === '#' + want;
@@ -363,12 +363,14 @@
     if (staff === null || invite === null || form === null) { main.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     // Settings being changed aren't redrawn over: only the Features tab is.
     if (editing) { var pp = document.getElementById('features'); if (pp) pp.innerHTML = pilotHtml(); return; }
+    if (!appsEl) { appsEl = document.createElement('div'); unsubs.push(BoldAppsList.mount(appsEl, { db: db, me: me.email })); }
     if (!keysEl) { keysEl = document.createElement('div'); keysTab = BoldApiKeys.mount(keysEl, { nameOf: nameOf }); }
-    var typing = keysEl.contains(document.activeElement) ? document.activeElement : null;
+    var typing = [keysEl, appsEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
     main.innerHTML = settingsHtml();
-    document.getElementById('api-keys').appendChild(keysEl);
+    document.getElementById('stApps').appendChild(appsEl);
+    document.getElementById('stKeys').appendChild(keysEl);
     keysTab.show();
-    if (typing && keysEl.contains(typing)) typing.focus();
+    if (typing) typing.focus();
     // Typing in a chip's box isn't a change until it's added.
     main.querySelector('.jr-settings').addEventListener('input', function(e){ if (!e.target.classList.contains('st-chip-in')) editing = true; });
     var drawn = readSettings(); settingsFrom = drawn.error ? null : drawn;
@@ -523,7 +525,7 @@
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: (user.email || '').toLowerCase() } : null;
-    keysEl = keysTab = null;
+    keysEl = keysTab = appsEl = null;
     staff = null; invite = null; form = null;
     if (!user) return;
     render();

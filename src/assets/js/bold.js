@@ -1583,6 +1583,7 @@
       // Service desk, for PAN-BOLD): only those links, and its heading goes to the first of them.
       Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-group[data-area]'), function(g){
         var label = g.querySelector('.nav-group-label');
+        if (label && !label.hasAttribute('href')) label = null;   // a group with no page (Apps)
         if (label && !label.hasAttribute('data-href')) label.setAttribute('data-href', label.getAttribute('href'));
         var open = BOLD.can(g.getAttribute('data-area'), g.getAttribute('data-area-what') || 'view'), own = [];
         Array.prototype.forEach.call(g.querySelectorAll('.nav-sub'), function(a){
@@ -1624,7 +1625,7 @@
         a.setAttribute('data-loaded', '');
         a.href = e.href;
         a.textContent = e.title;
-        a.title = e.title;
+        a.title = e.text || e.title;
         // Only its organisers, PIs and admins see it until it's released.
         if (e.hidden) { a.classList.add('nav-hidden'); a.title = e.title + ' (hidden: not released yet)'; }
         if (e.external) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
@@ -1696,17 +1697,16 @@
     });
   }
 
-  // The apps (apps/{id}, pages/apps.js), in the page's order: research's, then the rest by title. Each opens in a new tab.
+  // The apps: research's (registry-links.js), then the ones added in Settings › Apps (apps/{id}), by title. Each opens in a new tab.
   function appsNav(){
     firestoreNav('apps', 'boldNavApps', 'service-desk', function(db){
       return Promise.all([
         BOLDRegistryLinks.loadServiceUrls().catch(function(){ return null; }),
         db.collection('apps').get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(err){ console.error('[BOLD Lab] loading the apps for the sidebar failed', err); return []; }),
       ]).then(function(r){
-        var research = function(x){ return String(x.group || '').trim() === 'Research'; };
         var added = r[1].filter(function(x){ return x.title && /^https:\/\//.test(x.url || ''); })
-          .sort(function(a, b){ return research(b) - research(a) || a.title.localeCompare(b.title); });
-        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, external: true }; });
+          .sort(function(a, b){ return a.title.localeCompare(b.title); });
+        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, text: x.text, external: true }; });
       });
     });
   }
@@ -1814,7 +1814,7 @@
       var fixed = {};
       try { fixed = JSON.parse(localStorage.getItem('boldNavGroups') || '{}') || {}; } catch (e){}
       Array.prototype.slice.call(sidebar.querySelectorAll('.nav-group')).forEach(function(group){
-        var key = group.querySelector('.nav-group-label').getAttribute('href');
+        var key = group.querySelector('.nav-group-label').getAttribute('href') || group.querySelector('.nav-group-label').textContent;
         var btn = group.querySelector('.nav-group-toggle');
         var label = group.querySelector('.nav-group-label').textContent;
         function isOpen(){

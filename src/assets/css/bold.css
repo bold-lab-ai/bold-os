@@ -206,6 +206,7 @@ footer{
   font-family:var(--sans); font-size:13px; font-weight:600;
   color:var(--ink); padding:4px 0; text-decoration:none;
 }
+button.nav-group-label{border:0; background:none; line-height:inherit; text-align:left; cursor:pointer;}
 .nav-group-label:hover{color:var(--link);}
 .nav-group-label.active{color:var(--link);}
 /* The dash beside a group with sub-links. A group opens on its own pages and by clicking

@@ -42,7 +42,7 @@
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  // The lab's research apps (apps.html and the sidebar's Apps): the Open Intelligence Arenas, BOLD LLM's chat and AutoKaggle, at their addresses (loadServiceUrls).
+  // The lab's research apps (the sidebar's Apps): the Open Intelligence Arenas, BOLD LLM's chat and AutoKaggle, at their addresses (loadServiceUrls).
   function researchApps(urls){
     var b = urls || defaults, bank = BOLD.can('problem-bank', 'view');
     return [['Open Intelligence Arenas', b.arenaUrl, 'Live benchmarks, open scientific specs, and their standings.', bank], ['BOLD LLM', b.llmUrl, 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.', true], ['AutoKaggle', b.autokaggleUrl, '', bank], ['AutoKaggle Lite', b.autokaggleLiteUrl, '', bank]].filter(function(x){ return x[3]; }).map(function(x){
