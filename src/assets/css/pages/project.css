@@ -459,10 +459,15 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .ack-project-label{font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);}
 .ack-note{margin:10px 0 0; font-size:13px; color:var(--muted);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
-/* Overview: what it is (a stepping stone's pitch, or its abstract) leads; its facts in a column beside it.
-   While a fact is edited, the facts take the width, under it. */
-.pj-overview{display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:0 40px; align-items:start; margin-top:26px;}
-.pj-overview.is-wide{grid-template-columns:minmax(0,1fr);}
+/* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
+   outside it, as a board card's page (bold.css .side-cols; #detail as wide as the card page's, everything else in it
+   kept to the column). While a fact is edited, the facts take the column, above it. */
+.pj-overview{margin-top:26px;}
+@media (min-width:1101px){
+  #detail:has(.pj-overview:not(.is-wide)){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
+  #detail:has(.pj-overview:not(.is-wide)) > :not(#projectBody), #projectBody:has(.pj-overview:not(.is-wide)) > :not(#projectPanel){max-width:calc(100% - 278px);}
+}
+.pj-overview.is-wide{display:flex; flex-direction:column-reverse; max-width:var(--content-max);}
 .pj-main{min-width:0;}
 .pj-main .detail-abstract{max-width:none;}
 .pj-pitch-piece{margin:0 0 26px;}
@@ -475,16 +480,17 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split-ask.is-alone{margin:0 0 28px; font-size:14px;}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
-/* the facts, stacked: each label over its value */
-.pj-side .detail-grid{grid-template-columns:minmax(0,1fr); margin:0 0 24px; padding:0; border-top:none; font-size:15px; line-height:1.5;}
-.pj-side .detail-grid dt{margin-top:14px;}
-.pj-side .detail-grid dt:first-child{margin-top:0;}
+/* the facts, as a card page's side notes: each label a small-caps title over its value, a hairline between */
+.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; font-family:var(--sans); font-size:13px; line-height:1.45; max-width:none;}
+.pj-side .detail-grid dt{margin:0 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.pj-side .detail-grid dd{color:var(--ink-soft); padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);}
+.pj-side .detail-grid dd:last-of-type{border-bottom:none; margin-bottom:0;}
 .pj-side .detail-grid dd:has(.detail-act){padding-right:28px;}
-.pj-overview.is-wide .pj-side{order:-1;}
-.pj-overview.is-wide .pj-side .detail-grid{grid-template-columns:150px 1fr; font-size:16px; margin-bottom:32px;}
-.pj-overview.is-wide .pj-side .detail-grid dt{margin-top:0;}
+.pj-side .detail-grid dd .detail-act{line-height:18px;}
+.pj-overview.is-wide .pj-side{position:static;}
+.pj-overview.is-wide .pj-side .detail-grid{display:grid; grid-template-columns:150px 1fr; font-family:inherit; font-size:16px; line-height:1.55; margin-bottom:32px;}
+.pj-overview.is-wide .pj-side .detail-grid dt{font-family:var(--sans); font-size:13px; font-weight:400; letter-spacing:0; text-transform:none; margin:0;}
+.pj-overview.is-wide .pj-side .detail-grid dd{color:inherit; padding-bottom:0; margin-bottom:0; border-bottom:none;}
 .pj-overview.is-wide .pj-side .detail-grid dd:has(.detail-act){padding-right:120px;}
-@media (max-width:860px){
-  .pj-overview{grid-template-columns:minmax(0,1fr);}
-  .pj-side{border-top:1px solid var(--line); padding-top:16px;}
-}
+.pj-overview.is-wide .pj-side .detail-grid dd .detail-act{line-height:24.8px;}
+

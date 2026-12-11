@@ -375,7 +375,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       facts += row('Registered', card.createdAt ? formatDate(card.createdAt) : missing());
       facts += '</dl>';
       var wide = editing && !/^(pitch|abstract)/.test(editing);
-      return '<div class="pj-overview' + (wide ? ' is-wide' : '') + '"><div class="pj-main">' + pitchHtml() + '</div><aside class="pj-side" aria-label="Details">' + facts + '</aside></div>';
+      return '<div class="pj-overview' + (wide ? ' is-wide' : ' side-cols') + '"><div class="pj-main">' + pitchHtml() + '</div><aside class="pj-side' + (wide ? '' : ' side-col') + '" aria-label="Details">' + facts + '</aside></div>';
     },
     // The write-up and its submission: its venues, Overleaf and arXiv.
     paper: function(){
