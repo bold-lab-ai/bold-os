@@ -238,7 +238,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var level = R.levelOf(card), pid = card.projectId || projectId, html = '';
     var partOf = level === 'northstar' ? '<a href="boldiquette.html#our-goals-for-bold">BOLD\u2019s goals</a>'
       : !rmap ? '<span class="detail-muted">Loading\u2026</span>'
-      : (BoldResearchPicker.linksHtml(rmap, card) || '<span class="detail-muted">Not linked yet: say what it\u2019s part of</span>');
+      : (BoldResearchPicker.linksHtml(rmap, card, pid) || '<span class="detail-muted">Not linked yet: say what it\u2019s part of</span>');
     var editor = '<label class="detail-hint" for="partLevel">It\u2019s a</label> <select id="partLevel">' + R.LEVELS.map(function(l){
         return '<option value="' + l + '"' + (l === level ? ' selected' : '') + '>' + R.NAMES[l] + '</option>'; }).join('') + '</select>' +
       '<div id="partPicker" class="part-picker"></div>' +
@@ -249,11 +249,68 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (editing !== 'part' && card.connection && level !== 'northstar') html += row('How it connects', esc(card.connection));
     var down = R.childLevel(level);
     if (down && rmap) {
+      // What points at it (its incoming links), each with its owner's approval, and Approve/Decline on
+      // a pending one (linkDecide, projectLinkApproval): its owner or a PI or admin decides it, or it's
+      // approved by itself in seven days.
       var kids = (rmap.items || []).filter(function(i){ return (i.parents || []).indexOf(pid) >= 0 && i.level === down; });
-      html += row('Made of', (kids.length ? kids.map(function(i){ return '<a href="' + esc(BoldResearchPicker.href(i)) + '">' + esc(i.title) + '</a>'; }).join(', ') : '<span class="detail-muted">No ' + R.PLURAL[down].toLowerCase() + ' yet</span>') +
+      html += row('Made of', (kids.length ? kids.map(function(i){
+        return '<a href="' + esc(BoldResearchPicker.href(i)) + '">' + esc(i.title) + '</a>' + BoldResearchPicker.linkNote(rmap, i.pid, pid) + linkDecideHtml(i);
+      }).join(', ') : '<span class="detail-muted">No ' + R.PLURAL[down].toLowerCase() + ' yet</span>') +
         act('<a class="btn-text detail-inline-edit" href="projects-register.html#level=' + down + '&part=' + encodeURIComponent(pid) + '">+ ' + R.NAMES[down] + '</a>'));
     }
     return html;
+  }
+  var linkDeclining = null,   // the child whose decline note is open
+      linkDeciding = false;   // a decision in flight
+  function canDecideLinks(){ return !!me && (fullWrite || isMe(card.submittedBy && card.submittedBy.email)); }
+  function linkItem(childId){ return ((rmap && rmap.items) || []).filter(function(i){ return i.pid === childId; })[0]; }
+  function linkDecideHtml(i){
+    var self = card.projectId || projectId;
+    var l = R.linkRecord((rmap && rmap.links) || [], self, i.pid);
+    if (!l || l.status !== 'pending') return '';
+    if (linkDeclining === i.pid){
+      return ' <span class="link-decline"><input type="text" id="linkDeclineNote" maxlength="1000" placeholder="Why (optional)" aria-label="Why (optional)">' +
+        '<button class="btn" type="button" data-link-decline-go="' + esc(i.pid) + '">Decline</button>' +
+        '<button class="btn-text" type="button" data-link-decline-cancel>Cancel</button></span>';
+    }
+    var off = !canDecideLinks();
+    var why = 'Only this project\u2019s owner, or a PI or admin, decides its incoming links';
+    return ' <span class="detail-act">' +
+      '<button class="btn-text" type="button" data-link-decide="' + esc(i.pid) + ':accept"' + (off ? ' disabled title="' + esc(why) + '"' : '') + '>Approve</button>' +
+      '<button class="btn-text" type="button" data-link-decide="' + esc(i.pid) + ':decline"' + (off ? ' disabled title="' + esc(why) + '"' : '') + '>Decline</button></span>';
+  }
+  function linkDecide(btn){
+    var m = String(btn.getAttribute('data-link-decide')).split(':'), i = linkItem(m[0]);
+    if (!i || !canDecideLinks()) return;
+    if (m[1] === 'accept'){
+      BOLD.confirmAction({ title: 'Approve \u201c' + i.title + '\u201d as part of \u201c' + (card.title || 'this project') + '\u201d?', go: 'Approve',
+        effects: ['Tell ' + (i.owner || 'its owner') + ' (its owner) in their Inbox'] }).then(function(ok){ if (ok) doLinkDecision(m[0], true, ''); });
+    } else {
+      linkDeclining = m[0];
+      render();
+      var f = el('linkDeclineNote'); if (f) f.focus();
+    }
+  }
+  function linkDecideGo(btn){
+    var childId = btn.getAttribute('data-link-decline-go'), i = linkItem(childId);
+    if (!i || !canDecideLinks()) return;
+    var note = el('linkDeclineNote') ? el('linkDeclineNote').value.trim() : '';
+    BOLD.confirmAction({ title: 'Decline \u201c' + i.title + '\u201d linking to \u201c' + (card.title || 'this project') + '\u201d?', go: 'Decline',
+      effects: ['Tell ' + (i.owner || 'its owner') + ' (its owner) in their Inbox' + (note ? ', with your note' : '')] }).then(function(ok){ if (ok) doLinkDecision(childId, false, note); });
+  }
+  function doLinkDecision(childId, accept, note){
+    if (linkDeciding) return;
+    linkDeciding = true;
+    firebase.app().functions('europe-west2').httpsCallable('projectLinkApproval')({ parentId: card.projectId || projectId, childId: childId, accept: accept, note: note })
+      .then(function(){
+        linkDeclining = null;
+        return BoldResearchPicker.load(true).then(function(m){ rmap = m; }, function(){});
+      })
+      .catch(function(err){
+        console.error('[BOLD Lab] deciding the link failed', err);
+        window.alert((err && err.message) || 'That didn\u2019t work \u2014 try again.');
+      })
+      .then(function(){ linkDeciding = false; render(); });
   }
   function wirePart(){
     var draw = function(){
@@ -1556,6 +1613,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-setup]'), function(btn){
       btn.addEventListener('click', function(){ openSetup(btn.getAttribute('data-setup')); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-link-decide]'), function(btn){
+      btn.addEventListener('click', function(){ linkDecide(btn); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-link-decline-go]'), function(btn){
+      btn.addEventListener('click', function(){ linkDecideGo(btn); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-link-decline-cancel]'), function(btn){
+      btn.addEventListener('click', function(){ linkDeclining = null; render(); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-edit]'), function(btn){
       btn.addEventListener('click', function(){

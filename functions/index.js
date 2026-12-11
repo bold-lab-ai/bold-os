@@ -3824,8 +3824,8 @@ function markJoined(shown, mine){
       if (typeof mine[i.pid] === 'string') i.via = mine[i.pid];
     });
   });
-  shown.v = 5;   // 3: with `proposed` (#226); 4: with `level` and `parents` (#248); 5: with `via`
-  return shown;
+    shown.v = 6;   // 3: with `proposed` (#226); 4: with `level` and `parents` (#248); 5: with `via`; 6: with `links` (incoming links' approvals)
+    return shown;
 }
 
 // Pure: whether an author list can still change: a card registered or pitched (the project page's
@@ -3895,12 +3895,13 @@ exports.getAllProjects = onCall(
     const group = await access.groupFor(email);
     const joins = await joinsStraightAway(email);
     const askOnly = !joins;
-    const [boardsSnap, cardsSnap, unassignedSnap, wsSnap, mineAsked] = await Promise.all([
+    const [boardsSnap, cardsSnap, unassignedSnap, wsSnap, mineAsked, linkSnap] = await Promise.all([
       db.collection('boards').get(),
       db.collectionGroup('cards').get(),
       db.collection('projects').get(),
       db.collection('projectWorkspaces').get(),
-      db.collection('projectInvites').where('email', '==', email).get()
+      db.collection('projectInvites').where('email', '==', email).get(),
+      db.collection('linkApprovals').get()
     ]);
     const groups = allProjectsFromCards(
       boardsSnap.docs.map(function(d){ return { id: d.id, label: d.data().label, status: d.data().status || 'approved' }; }),
@@ -3917,6 +3918,11 @@ exports.getAllProjects = onCall(
     const shown = full ? groups : projectTitlesOnly(groups, mine, askOnly);
     const items = shown.ongoing.concat(shown.submission, shown.completed, shown.planned);
     markJoined(shown, mine);
+    // Its "Part of" not yet approved (pending or declined; an approved or unknown link has no row).
+    shown.links = linkSnap.docs.map((d) => { const l = d.data();
+      return l.status === 'approved' ? null : { parent: l.parentId, child: l.childId, status: l.status, at: l.at || 0, dueAt: l.dueAt || 0,
+        decidedByName: l.decidedByName || '', decidedAt: l.decidedAt || 0, note: l.note || '' };
+    }).filter(Boolean);
     // Its health, for whoever sees the project in full (not a title only).
     items.forEach(function(i){ if (!i.titleOnly && health[i.pid]) i.health = health[i.pid]; });
     // Their own asks and invitations, on each title: asked (waiting on its lead) or invited (theirs to answer).
@@ -3956,9 +3962,10 @@ exports.researchMap = onCall(
     const email = signedInEmail(request).toLowerCase();
     await access.requireAccess(email, 'projects', 'list');   // Who can see what
     const full = await access.can(email, 'projects', 'view');
-    const [boardsSnap, cardsSnap, unassignedSnap, wsSnap, peopleSnap, problemSnap] = await Promise.all([
+    const [boardsSnap, cardsSnap, unassignedSnap, wsSnap, peopleSnap, problemSnap, linkSnap] = await Promise.all([
       db.collection('boards').get(), db.collectionGroup('cards').get(), db.collection('projects').get(),
-      db.collection('projectWorkspaces').get(), db.collection('people').get(), db.collection('problemBank').get()
+      db.collection('projectWorkspaces').get(), db.collection('people').get(), db.collection('problemBank').get(),
+      db.collection('linkApprovals').get()
     ]);
     const groups = allProjectsFromCards(
       boardsSnap.docs.map((d) => ({ id: d.id, label: d.data().label, status: d.data().status || 'approved' })),
@@ -3976,11 +3983,17 @@ exports.researchMap = onCall(
       const sees = full || mine[i.pid];
       items.push({ pid: i.pid, title: i.title, level: i.level, parents: i.parents, problems: i.problems, connection: sees ? i.connection : '', group: g,
         projectId: i.projectId || null, cardId: i.cardId || null, boardId: i.boardId || null, titleOnly: !sees,
-        people: sees ? (members[i.pid] || []).map((e) => names[e] || '').filter(Boolean).sort() : [] });
+        owner: sees ? i.owner : '', people: sees ? (members[i.pid] || []).map((e) => names[e] || '').filter(Boolean).sort() : [] });
     }));
     const problems = problemSnap.docs.map((d) => ({ id: d.id, title: d.data().title || d.id, project: d.data().project_id || '', stage: d.data().stage || 'open', archived: !!d.data().archived }))
       .filter((p) => !p.archived).map((p) => ({ id: p.id, title: p.title, project: p.project, stage: p.stage }));
-    return { items, problems };
+    // Its incoming links not yet approved (pending or declined; an approved or unknown one has no row),
+    // for a project's page to mark its "Part of" and offer Approve/Decline on its "Made of".
+    const links = linkSnap.docs.map((d) => { const l = d.data();
+      return l.status === 'approved' ? null : { parent: l.parentId, child: l.childId, status: l.status, at: l.at || 0, dueAt: l.dueAt || 0,
+        byName: l.byName || '', decidedByName: l.decidedByName || '', decidedAt: l.decidedAt || 0, note: l.note || '' };
+    }).filter(Boolean);
+    return { items, problems, links };
   }
 );
 
@@ -5193,10 +5206,64 @@ async function syncWorkspace(id, changes){
   return latest;
 }
 
+// An incoming link's approval: when a card's "Part of" gains a parent (a stepping stone a moonshot,
+// a moonshot a northstar), the parent's owner approves it (projectLinkApproval), or it's approved by
+// itself after seven days (approveDueLinkApprovals) — the same rule as a proposal asking for more
+// compute. A link from before the rule, or one whose owner is both sides, has no row and counts as
+// approved. Removing the link takes its pending row with it; re-adding it after a decline makes it
+// pending again (its owner is told again). linkApprovals is server-only (firestore.rules).
+const LINK_APPROVAL_DAYS = 7, LINK_APPROVAL_MS = LINK_APPROVAL_DAYS * 86400000;
+function linkApprovalId(parentId, childId){ return parentId + '_' + childId; }
+// The pending rows for a card's new links, and none for a link it dropped: called from onProjectCard
+// on every write, a no-op when "Part of" didn't change.
+async function syncLinkApprovals(before, after, pid){
+  const diff = research.parentsDiff(before || {}, after || {});
+  if (!after){
+    // Its card gone: its pending links go with it — unless it's a move to a venue, whose new card
+    // keeps the links (and whose own trigger would only make them pending again if they were gone).
+    if ((await projectCards(pid)).length) return;
+    const snap = await db.collection('linkApprovals').where('childId', '==', pid).get();
+    for (const d of snap.docs) if (d.data().status === 'pending') await d.ref.delete();
+    return;
+  }
+  for (const p of diff.removed){
+    const ref = db.collection('linkApprovals').doc(linkApprovalId(p, pid));
+    const s = await ref.get();
+    if (s.exists && s.data().status === 'pending') await ref.delete();
+  }
+  if (!diff.added.length) return;
+  const up = research.parentLevel(research.levelOf(after));
+  if (!up) return;   // a northstar is part of nothing
+  const childOwner = lowerEmail(after.submittedBy && after.submittedBy.email);
+  const now = Date.now();
+  for (const p of diff.added){
+    const cards = await projectCards(p);
+    const parent = cards[cards.length - 1];
+    if (!parent || research.levelOf(parent.data) !== up) continue;   // not a project, or not one level up
+    const owner = lowerEmail(parent.data.submittedBy && parent.data.submittedBy.email);
+    if (!owner || owner === childOwner) continue;   // its own link: no decision needed
+    const ref = db.collection('linkApprovals').doc(linkApprovalId(p, pid));
+    const s = await ref.get();
+    if (s.exists && (s.data().status === 'pending' || s.data().status === 'approved')) continue;
+    const by = (after.submittedBy && (after.submittedBy.name || after.submittedBy.email)) || 'Someone';
+    if (s.exists){
+      // Declined, then linked again: pending again, told again.
+      await ref.update({ status: 'pending', at: now, dueAt: now + LINK_APPROVAL_MS, decidedBy: null, decidedByName: null, decidedAt: null, note: '' });
+    } else {
+      await ref.set({ parentId: p, childId: pid, status: 'pending', at: now, dueAt: now + LINK_APPROVAL_MS,
+        by: childOwner, byName: (after.submittedBy && after.submittedBy.name) || '', parentTitle: parent.data.title || '', childTitle: after.title || '' });
+    }
+    const due = new Date(now + LINK_APPROVAL_MS).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: PROJECT_TZ });
+    await deliver([owner], { text: by + ' linked \u201c' + (after.title || 'Untitled') + '\u201d to your \u201c' + (parent.data.title || 'Untitled') + '\u201d as part of it. Approve or decline it on its page, or it\u2019s approved by itself on ' + due + '.',
+      href: projectPageUrl(p), feature: 'project-link', source: 'bold', about: 'project:' + p });
+  }
+}
+
 // A new project is set up at once (a card submitted to another venue from its
 // project's page joins that project's); a changed one is brought in line when its
 // title, channel, submitter, authors or stage change; when a project's last card
-// is removed, its meeting is cancelled.
+// is removed, its meeting is cancelled. It also keeps the parent's approval of its
+// incoming links in step (syncLinkApprovals).
 function onProjectCard(document){
   return onDocumentWritten({ document, secrets: [GOOGLE_OAUTH, GITHUB_APP, SLACK_BOT_TOKEN] }, async function(event){
     const before = event.data.before.exists ? event.data.before.data() : null;
@@ -5204,6 +5271,9 @@ function onProjectCard(document){
     const id = event.params.cardId;
     if (isPastPaper(after || before)) return;
     const pid = projectIdOf(after || before, id);
+    await syncLinkApprovals(before, after, pid).catch(function(err){
+      logger.warn('Keeping a project\u2019s link approvals in step failed', { pid, error: String(err && err.message || err) });
+    });
     const wsRef = db.collection('projectWorkspaces').doc(pid);
     if (!after){
       const snap = await wsRef.get();
@@ -5490,6 +5560,53 @@ exports.projectProposal = onCall(
     return { ok: true };
   }
 );
+// An incoming link's decision: the project a link points at, its owner (or a PI or admin), approves
+// or declines a pending one; whoever linked it is told (their Inbox, and it's marked on both pages).
+// A link nobody decides is approved by itself (approveDueLinkApprovals), as a proposal is.
+exports.projectLinkApproval = onCall(
+  async (request) => {
+    const email = callerEmail(request);
+    await access.requireAccess(email, 'projects', 'list');   // Who can see what
+    const d = request.data || {};
+    const parentId = String(d.parentId || ''), childId = String(d.childId || '');
+    if (!validSlug(parentId) || !validSlug(childId)) throw new HttpsError('invalid-argument', 'No project given.');
+    const parentCards = await projectCards(parentId);
+    const parent = parentCards[parentCards.length - 1];
+    if (!parent) throw new HttpsError('not-found', 'That project isn\u2019t there.');
+    const owner = lowerEmail(parent.data.submittedBy && parent.data.submittedBy.email);
+    if (email !== owner && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only the project\u2019s owner, or a PI or admin, decides its incoming links.');
+    const accept = !!d.accept, note = String(d.note || '').trim().slice(0, 1000), name = request.auth.token.name || email;
+    const link = await db.runTransaction(async (tx) => {
+      const s = await tx.get(db.collection('linkApprovals').doc(linkApprovalId(parentId, childId)));
+      if (!s.exists || s.data().status !== 'pending') return null;
+      tx.update(s.ref, { status: accept ? 'approved' : 'declined', decidedBy: email, decidedByName: name, decidedAt: Date.now(), note });
+      return s.data();
+    });
+    if (!link) throw new HttpsError('failed-precondition', 'That link isn\u2019t waiting on a decision.');
+    await deliver([link.by], { text: (accept ? name + ' approved' : name + ' declined') + ' the link from \u201c' + link.childTitle + '\u201d to \u201c' + link.parentTitle + '\u201d' + (note ? ': \u201c' + note + '\u201d' : '.'),
+      href: projectPageUrl(childId), feature: 'project-link-decided', source: 'bold', about: 'project:' + childId });
+    return { ok: true };
+  }
+);
+// Hourly: an incoming link nobody decided by its `dueAt` is approved by itself (the same rule as a
+// proposal asking for more compute); whoever linked it is told.
+exports.approveDueLinkApprovals = onSchedule({ schedule: 'every 60 minutes', timeoutSeconds: 300 }, async function(){
+  const now = Date.now();
+  for (const d of (await db.collection('linkApprovals').where('status', '==', 'pending').get()).docs) {
+    const due = d.data();
+    if (!due.dueAt || due.dueAt > now) continue;
+    const link = await db.runTransaction(async (tx) => {
+      const s = await tx.get(d.ref);
+      if (!s.exists || s.data().status !== 'pending') return null;
+      tx.update(s.ref, { status: 'approved', decidedBy: 'auto', decidedByName: 'BOLD.OS', decidedAt: now, note: '' });
+      return s.data();
+    });
+    if (!link) continue;
+    await deliver([link.by], { text: 'The link from \u201c' + link.childTitle + '\u201d to \u201c' + link.parentTitle + '\u201d is approved: nobody decided within ' + LINK_APPROVAL_DAYS + ' days.',
+      href: projectPageUrl(link.childId), feature: 'project-link-decided', source: 'bold', about: 'project:' + link.childId })
+      .catch((err) => logger.warn('Telling of an auto-approved link failed', { id: d.id, error: String(err && err.message || err) }));
+  }
+});
 async function announceProject(card, cardId){
   const token = SLACK_BOT_TOKEN.value();
   const channel = await slackChannelId(token, ACTIVE_PROJECTS_CHANNEL);
@@ -10410,7 +10527,7 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
   projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
-  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
+  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts, linkApprovalId,
   flattenMessages, newMessages, cardEventsToNotify, homeRefreshTargetsForReviewers,
   newlyAddedAuthorEmails, reviewsOutCandidates, todayIsoLondon, venueUrl, cardUrl, linkedTitle,
   reviewStateEmoji, verifySlackSignatureRaw, nearestChannel, pilotSlack, appliedProposal, proposalSummary, proposalOutcome, proposalClosed, projectAnnouncement, commentQueueDue, commentRecipients, commentDigest, pilotStateOf, sendEvent, cardTalkRecipients, cardTalkDigest, cardDoneText, canAssignReviewer, parseAssignAction,

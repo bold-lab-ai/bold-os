@@ -20,6 +20,7 @@
 // RATE_PER_MINUTE requests a minute. Every call is logged in apiLog { email, token
 // (prefix), tool, args, at, expireAt } (expireAt: for a Firestore TTL policy, 90 days).
 const crypto = require('crypto');
+const research = require('./research-map');
 const keycloak = require('./keycloak');
 const verifierHandoff = require('./verifier-handoff');
 const { isPastPaper } = require('./past-paper');
@@ -824,6 +825,8 @@ module.exports = function(deps){
     const pid = hit.data.projectId || hit.id;
     const mine = all.filter((c) => (c.data.projectId || c.id) === pid).sort((x, y) => (x.data.createdAt || 0) - (y.data.createdAt || 0));
     const card = mine[mine.length - 1].data, w = workspaces.find((x) => x._id === pid) || {};
+    // Its incoming links not yet approved (linkApprovals): a part only counts once its owner approved it.
+    const linkRows = (await db.collection('linkApprovals').where('parentId', '==', pid).get()).docs.map((d) => { const l = d.data(); return { parent: l.parentId, child: l.childId, status: l.status }; });
     const commitments = new Map((await db.collection('projectWorkspaces').doc(pid).collection('commitments').get()).docs.map(d => [d.id, d.data()]));
     const members = w.members || [...new Set([card.submittedBy?.email, ...(card.authorEmails || [])].filter(Boolean).map(e => e.toLowerCase()))];
     const presentations = (await db.collection('projectWorkspaces').doc(pid).collection('presentations').get()).docs.map((d) => d.data())
@@ -848,7 +851,7 @@ module.exports = function(deps){
       abstract: card.abstractText || '', keywords: card.keywords || [],
       project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
-      parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
+      parts: all.filter((c) => research.effectiveParents(c.data.projectId || c.id, c.data.parents, linkRows).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
         .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),
       registered_by: card.submittedBy ? card.submittedBy.name || name(card.submittedBy.email) : '',
       authors: (card.authors || []).map((x) => ({ name: x.name || name(x.email), profile: profile(x.email) })),

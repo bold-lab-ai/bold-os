@@ -57,11 +57,23 @@
     return { read: function(){ return { parents: parents.slice(), problems: problems.slice() }; } };
   }
 
-  // What a card is part of, as links (a project's page, Projects).
-  function linksHtml(map, card){
+  function day(ms){ return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; }
+
+  // A link's approval, as a note after its title (research-map.js's linkRecord: a row is one not yet
+  // approved — a link from before the rule, or one whose owner is both sides, has none and counts).
+  function linkNote(map, childPid, parentPid){
+    var l = R.linkRecord((map && map.links) || [], parentPid, childPid);
+    if (!l) return '';
+    return l.status === 'pending'
+      ? ' <span class="detail-muted">(awaiting its owner' + (l.dueAt ? ', approved by itself ' + day(l.dueAt) : '') + ')</span>'
+      : ' <span class="detail-muted">(declined by ' + esc(l.decidedByName || 'its owner') + (l.note ? ': ' + esc(l.note) : '') + ')</span>';
+  }
+
+  // What a card is part of, as links (a project's page, Projects), marking each link's approval.
+  function linksHtml(map, card, pid){
     var out = (card.parents || []).map(function(p){
       var i = (map.items || []).filter(function(x){ return x.pid === p; })[0];
-      return i ? '<a href="' + esc(href(i)) + '">' + esc(i.title) + '</a>' : '';
+      return i ? '<a href="' + esc(href(i)) + '">' + esc(i.title) + '</a>' + linkNote(map, pid, p) : '';
     }).filter(Boolean);
     (card.problems || []).forEach(function(id){
       var p = (map.problems || []).filter(function(x){ return x.id === id; })[0];
@@ -71,5 +83,5 @@
   }
   function href(i){ return 'project.html#id=' + encodeURIComponent(i.projectId || i.cardId || i.pid) + (i.boardId ? '&board=' + encodeURIComponent(i.boardId) : ''); }
 
-  window.BoldResearchPicker = { load: load, mount: mount, linksHtml: linksHtml, href: href };
+  window.BoldResearchPicker = { load: load, mount: mount, linksHtml: linksHtml, linkNote: linkNote, href: href };
 })();

@@ -82,6 +82,31 @@
     return { nodes: nodes, edges: edges };
   }
 
+  // An incoming link's approval: the project a link points at has an owner (whoever registered it),
+  // who approves the link, or it's approved by itself after seven days (the same rule as a proposal
+  // asking for more compute). `links` is the linkApprovals rows as the researchMap callable returns
+  // them: [{ parent, child, status, at, dueAt, … }], only the ones not yet approved — a link from
+  // before the rule, or one whose owner is both sides, has no row and counts as approved.
+  function linkRecord(links, parent, child){
+    for (var i = 0; i < (links || []).length; i++){
+      var l = links[i];
+      if (l && l.parent === parent && l.child === child && l.status !== 'approved') return l;
+    }
+    return null;
+  }
+  // What `childId`'s declared `parents` count as: pending and declined ones don't, the rest do.
+  function effectiveParents(childId, parents, links){
+    var out = [];
+    ids(parents).forEach(function(p){ if (!linkRecord(links, p, childId)) out.push(p); });
+    return out;
+  }
+  // What a card's "Part of" changed to: `added` are new incoming links for the parents (the server makes
+  // them pending and tells the parents' owners), `removed` are links dropped (their pending row goes too).
+  function parentsDiff(before, after){
+    var a = ids(before && before.parents), b = ids(after && after.parents);
+    return { added: b.filter(function(p){ return a.indexOf(p) < 0; }), removed: a.filter(function(p){ return b.indexOf(p) < 0; }) };
+  }
+
   // Everything above and below a node (`id`), through 'part' and problem edges both ways → { id: true }.
   function lineage(map, id){
     var up = {}, down = {};
@@ -96,5 +121,6 @@
   }
 
   return { LEVELS: LEVELS, NAMES: NAMES, PLURAL: PLURAL, MAX_LINKS: MAX_LINKS, levelOf: levelOf, parentLevel: parentLevel, childLevel: childLevel,
-    normalizeLinks: normalizeLinks, linkIssue: linkIssue, linked: linked, buildMap: buildMap, lineage: lineage };
+    normalizeLinks: normalizeLinks, linkIssue: linkIssue, linked: linked, buildMap: buildMap, lineage: lineage,
+    linkRecord: linkRecord, effectiveParents: effectiveParents, parentsDiff: parentsDiff };
 });

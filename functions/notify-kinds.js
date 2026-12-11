@@ -11,6 +11,7 @@
 const KINDS = [
   { section: 'Needs you', act: true, items: [
     { id: 'ask-project', label: 'Invitations to projects, and asks to join mine', features: ['project-invites'], was: 'proj-invites' },
+    { id: 'project-links', label: 'A project asking to be part of one of mine', features: ['project-link'] },
     { id: 'asks', label: 'Asks for letters, introductions, supervision meetings and reviews', features: ['letters', 'introductions', 'supervision-requests', 'review-asked'] },
     { id: 'ask-join', label: 'Requests to join BOLD from people I invited', features: ['join-requests', 'inviter-confirm'], was: 'asks' },
     { id: 'conv-invites', label: 'Invitations to conversations', features: ['conversation-invites'] },
@@ -31,6 +32,7 @@ const KINDS = [
   ] },
   { section: 'What I asked for', items: [
     { id: 'answers', label: 'Answers to my requests', features: ['ask-answered', 'project-decided'], was: 'asks' },
+    { id: 'project-link-decided', label: 'A project\u2019s owner deciding my links to it', features: ['project-link-decided'] },
     { id: 'proposal-decided', label: 'Proposed changes accepted or declined, and commits to mine', features: ['proposal-decided', 'proposal-commit'] },
   ] },
   { section: 'Conversations and comments', items: [

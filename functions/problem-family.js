@@ -55,14 +55,17 @@ module.exports = function problemFamily(db, error){
     const {from,to,kind} = d.data(); return {from,to,kind};
   });
   async function list(full){
-    const [goals, nodes, links] = await Promise.all([
-      objectives.select('title','level','parents').get(), problems.select('title','stage','archived','builds_benchmark','category').get(), relations.select('from','to','kind').get()
+    const [goals, nodes, links, approvals] = await Promise.all([
+      objectives.select('title','level','parents').get(), problems.select('title','stage','archived','builds_benchmark','category').get(), relations.select('from','to','kind').get(),
+      db.collection('linkApprovals').get()
     ]);
     const goalRows = goals.docs.filter(doc => OBJECTIVE_LEVELS.includes(research.levelOf(doc.data())));
     const northstars = new Set(goalRows.filter(doc => research.levelOf(doc.data()) === 'northstar').map(doc => doc.id));
-    // A moonshot contributes to its northstars (its project's parents), as a problem to what it's under.
+    // A moonshot contributes to its northstars (its project's parents), as a problem to what it's under —
+    // not while its owner hasn't approved the link yet (linkApprovals, pending or declined).
+    const rows = approvals.docs.map(d => { const l = d.data(); return { parent: l.parentId, child: l.childId, status: l.status }; });
     const partOf = goalRows.filter(doc => research.levelOf(doc.data()) === 'moonshot')
-      .flatMap(doc => (doc.data().parents || []).filter(up => northstars.has(up)).map(up => ({from:doc.id,to:up,kind:CONTRIBUTES})));
+      .flatMap(doc => research.effectiveParents(doc.id, doc.data().parents, rows).filter(up => northstars.has(up)).map(up => ({from:doc.id,to:up,kind:CONTRIBUTES})));
     return {
       // Northstars and moonshots (#248).
       objectives: goalRows.map(doc => ({id:doc.id,kind:research.levelOf(doc.data()),title:doc.data().title || doc.id,archived:false})),
