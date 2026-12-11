@@ -10,8 +10,6 @@
 .hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
 .hero-note{margin:20px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
 .skill-name{margin:10px 0 0; font-size:15px; color:var(--muted);}
-code{font-size:0.85em;}
-pre code{font-size:inherit;}
 main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
 section.block{max-width:var(--article-max); margin:48px 0 0;}
 section.block:first-of-type{margin-top:12px;}

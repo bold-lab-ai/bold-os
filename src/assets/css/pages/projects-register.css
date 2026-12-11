@@ -108,4 +108,8 @@ main .btn-text:hover{text-decoration-color:currentColor;}
 .pf-level legend{font-family:var(--sans); font-size:13px; color:var(--muted); margin-bottom:5px; padding:0;}
 .pf-level .check-row{align-items:baseline; margin-bottom:4px; color:var(--ink); font-size:14px;}
 .pf-level .check-row .field-hint{margin:0;}
-#projectForm:not([data-level="project"]) .pf-project{display:none;}
+#projectForm:not([data-level="project"]):not([data-level="pan"]) .pf-project{display:none;}
+
+#panCreate fieldset{border:1px solid var(--line);padding:12px;margin:12px 0;}
+
+.verifier-mode-detail{margin-bottom:12px;}

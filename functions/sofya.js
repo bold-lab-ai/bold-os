@@ -53,6 +53,16 @@ function httpsPost(url, init){
   });
 }
 
+// Pure: a level of thinking, as BOLD.OS's picker has it (effort.js: off, low, medium, high), in Sofya's own terms: off
+// turns it off; its server takes low, medium and xhigh (its default, which thinks far longer: 2026-12-11, one coding
+// question, ~1,000-1,500 thinking tokens at low or medium, 9,000 at xhigh, 12,000 with none given).
+function effortFor(level){
+  if (level === 'off' || level === false) return { chat_template_kwargs: { enable_thinking: false } };
+  if (level === 'low' || level === 'medium') return { reasoning_effort: level };
+  if (level === 'high' || level === 'xhigh') return { reasoning_effort: 'xhigh' };
+  return {};
+}
+
 module.exports = function({ key, post }){
   post = post || httpsPost;
   // One completion → { message, model, finish }. Throws on anything but an answer.
@@ -75,7 +85,7 @@ module.exports = function({ key, post }){
   // `think`: with Qwen's thinking first (2026-11-12: with it a letter took over 300 s, without it ~9 s); 'low', 'medium'
   // or 'high' asks for that much of it (reasoning_effort), true for the server's default.
   async function letter(system, user, schema, mode, think){
-    const steps = [], timed = async (body) => { const t0 = Date.now(), r = await complete(!think ? Object.assign({ chat_template_kwargs: { enable_thinking: false } }, body) : typeof think === 'string' ? Object.assign({ reasoning_effort: think }, body) : body, LETTER_TIMEOUT); steps.push({ ms: Date.now() - t0, thinkChars: String(r.message.reasoning_content || r.message.reasoning || '').length, answerChars: String(r.message.content || '').length, usage: r.usage, finish: r.finish }); if (r.finish === 'length') { const e = new Error('the letter was cut off'); e.steps = steps; e.tail = { think: String(r.message.reasoning_content || '').slice(-600), answer: String(r.message.content || '').slice(-600) }; e.full = { think: String(r.message.reasoning_content || r.message.reasoning || ''), answer: String(r.message.content || '') }; throw e; } return r; };
+    const steps = [], timed = async (body) => { const t0 = Date.now(), r = await complete(!think ? Object.assign({ chat_template_kwargs: { enable_thinking: false } }, body) : typeof think === 'string' ? Object.assign(effortFor(think), body) : body, LETTER_TIMEOUT); steps.push({ ms: Date.now() - t0, thinkChars: String(r.message.reasoning_content || r.message.reasoning || '').length, answerChars: String(r.message.content || '').length, usage: r.usage, finish: r.finish }); if (r.finish === 'length') { const e = new Error('the letter was cut off'); e.steps = steps; e.tail = { think: String(r.message.reasoning_content || '').slice(-600), answer: String(r.message.content || '').slice(-600) }; e.full = { think: String(r.message.reasoning_content || r.message.reasoning || ''), answer: String(r.message.content || '') }; throw e; } return r; };
     if (mode === 'steps') {
       const r = await timed({ max_tokens: 16000, messages: [{ role: 'system', content: system + '\n\n' + STEPS }, { role: 'user', content: user }] });
       return { value: lastJson(said(r.message)), model: r.model, steps, full: { think: String(r.message.reasoning_content || r.message.reasoning || ''), answer: String(r.message.content || '') } };
@@ -88,7 +98,7 @@ module.exports = function({ key, post }){
   // at most `rounds` rounds. → its text. `think`: false, no thinking first; 'low', 'medium' or 'high', that much of it
   // (reasoning_effort); left out, the server's default (it thinks).
   async function chat(system, turns, tools, run, rounds, think){
-    const how = think === false ? { chat_template_kwargs: { enable_thinking: false } } : typeof think === 'string' ? { reasoning_effort: think } : {};
+    const how = think === false || typeof think === 'string' ? effortFor(think) : {};
     const messages = [{ role: 'system', content: system }].concat(turns);
     const fns = openAITools(tools);
     for (let i = 0; i < rounds; i++) {
@@ -103,6 +113,7 @@ module.exports = function({ key, post }){
   return { letter, chat, complete };
 };
 module.exports.BASE = BASE;
+module.exports.effortFor = effortFor;
 module.exports.MODEL = MODEL;
 module.exports.openAITools = openAITools;
 module.exports.said = said;

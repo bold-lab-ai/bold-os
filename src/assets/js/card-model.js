@@ -116,13 +116,14 @@
   // always starting with "proj-"; `prefixed` = the prefix was added) or { error }.
   // For the form's live hint; the projectChannel Cloud Function
   // (functions/index.js) applies the same rules for real — keep them in sync.
-  function normalizeProjectChannel(input){
+  function normalizeProjectChannel(input, kind){
     var name = String(input || '').trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
     if (!name) return { error: 'Enter a channel name.' };
     if (!/^[a-z0-9_-]+$/.test(name)) return { error: 'Use letters, numbers, hyphens and underscores only.' };
-    var prefixed = name.indexOf('proj-') !== 0;
-    if (prefixed) name = 'proj-' + name;
-    if (name === 'proj-') return { error: 'Add a name after proj-.' };
+    var prefix = kind === 'pan' ? 'pan-' : 'proj-';
+    var prefixed = name.indexOf(prefix) !== 0;
+    if (prefixed) name = prefix + name;
+    if (name === prefix) return { error: 'Add a name after ' + prefix + '.' };
     if (name.length > 80) return { error: 'Slack channel names can be at most 80 characters.' };
     return { name: name, prefixed: prefixed };
   }

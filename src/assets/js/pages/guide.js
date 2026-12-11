@@ -263,7 +263,7 @@
     var q = viewed(), fold = !!folded[p.id] && !q, bq = branchQ();
     // The grip drags it above or below another part, or onto a tab (committed).
     var grip = why ? '' : '<span class="icon-btn gd-grip" draggable="true" data-id="' + esc(p.id) + '" role="img" aria-label="Drag to move it" title="Drag to move it">' + GRIP + '</span>';
-    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '">' +
+    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '" data-monitor="#' + esc(p.id) + '">' +
       // Its controls on the title's line, before it.
       '<div class="guide-part-head">' +
       (q ? '' : '<div class="guide-part-controls">' + (form ? '' : grip) + icon('gd-edit', 'Suggest a change', BOLD.ICON_PENCIL) +
@@ -304,8 +304,8 @@
   function noteHtml(placeholder){
     return '<label>What you changed and why' +
       '<input type="text" class="gd-note" maxlength="300" placeholder="' + esc(placeholder) + '"></label>' +
-      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to ' + esc(branchName()) + (BOLD.branch().draft ? ', a draft until it’s marked ready on its page.' : ', which ' + (fullWrite ? 'another PI or admin' : 'a PI or admin') + ' accepts before it shows.')
-        : 'Propose change opens a proposed change for ' + (fullWrite ? 'another PI or admin' : 'a PI or admin') + ' to accept. Save draft opens it as a draft: nobody is asked yet, and you can keep adding to it.') + '</p>';
+      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to ' + esc(branchName()) + (BOLD.branch().draft ? ', a draft until it’s marked ready on its page.' : ', which someone BOLD-internal who hasn’t committed to it accepts before it shows.')
+        : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet, and you can keep adding to it.') + '</p>';
   }
   // A commit to the branch you're on; or, on main, a new branch with it: proposed, or a draft (Save draft).
   function actionsHtml(extra){

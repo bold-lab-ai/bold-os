@@ -15,6 +15,8 @@
   var CONTRACT = 'It’s the evaluator’s contract: change it in AutoKaggle and register a new version';
   var STAGES = { open: 'Open problem', implemented: 'Implemented', checked: 'Checked', validated: 'Validated' };
   var urls = BOLDRegistryLinks.defaults;
+  // Its category (problem-category.js): only a method needs a verifier.
+  var categories = BoldProblemCategory;
 
   var p = null, releases = [], history = [], canApprove = false, canRemind = false, projects = [], projectsLoaded = false, editing = false, busy = false;
   var handoffRequired = false, launching = false;
@@ -30,7 +32,7 @@
   function row(label, valueHtml){
     var acts = [];
     var value = String(valueHtml).replace(/\s*<span class="detail-act">([\s\S]*?)<\/span>/g, function(m, inner){ acts.push(inner.trim()); return ''; });
-    return '<dt>' + esc(label) + '</dt><dd>' + value + (acts.length ? act(acts.join('<span class="detail-or">or</span>')) : '') + '</dd>';
+    return '<dt>' + esc(label) + '</dt><dd>' + (acts.length ? '<div class="detail-val">' + value + '</div>' + act(acts.join('<span class="detail-or">or</span>')) : value) + '</dd>';
   }
   function when(ms){ return ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function canEdit(){ return !!(p && p.can_edit); }
@@ -41,7 +43,8 @@
     if (!base) return '';
     var url = new URL(base);
     url.pathname = (url.pathname.replace(/\/$/, '') || '/lite') + '/from-problem';
-    var fields = new URLSearchParams({ problem: p.id, builds_benchmark: '0',
+    // Lite reads the category; one from before categories reads builds_benchmark.
+    var fields = new URLSearchParams({ problem: p.id, category: 'method', builds_benchmark: '0',
       title: p.title, question: [p.objective || p.title, p.significance && 'Why it matters: ' + p.significance, p.difficulties && 'Difficulties: ' + p.difficulties, p.existing_solutions && 'Frontier: ' + p.existing_solutions].filter(Boolean).join('\n').slice(0,4000) });
     if (project) { fields.set('project', project.id); if (project.board) fields.set('board', project.board); }
     url.hash = fields.toString();
@@ -51,10 +54,10 @@
     if (p.archived) return 'Restore this problem first.';
     if (handoffRequired && p.handoff_enabled !== true)
       return p.handoff_unavailable_reason || 'The verifier handoff is unavailable. Ask a BOLD OS administrator to check access and settings.';
-    return BOLD.can('projects','edit') ? '' : BOLD.cannotReason('projects','edit');
+    return BOLD.can('problem-bank','edit') ? '' : BOLD.cannotReason('problem-bank','edit');
   }
   async function openVerifier(){
-    if (launching || !p || p.builds_benchmark || this.disabled || verifierUnavailable()) return;
+    if (launching || !p || !categories.needsVerifier(p) || this.disabled || verifierUnavailable()) return;
     var picker = el('verifierProject');
     var project = picker && picker.value !== '' ? p.projects[Number(picker.value)] : null;
     var url = verifierLink(project);
@@ -87,9 +90,14 @@
       if (epoch === userEpoch) { launching = false; this.disabled = false; }
     }
   }
-  function editButton(what, why){
+  // The roster (people) is People's or Projects' to read (firestore.rules), not the Problem Bank's.
+  function rosterUnavailable(){
+    return BOLD.can('people','view') || BOLD.can('projects','list') ? '' : 'Choosing another definer needs People or Projects access (BOLDiquette › Who can do what).';
+  }
+  function editButton(what, why, label){
     var off = !canEdit() ? NOT_EDITOR : (why || '');
-    return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit</button>');
+    if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
+    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, 'the ' + String(label || what).replace(/<[^>]*>/g, '').toLowerCase()));
   }
   function saveCancelHtml(){
     return '<div class="field-error" id="detailEditError" hidden></div>' +
@@ -97,7 +105,7 @@
   }
   // A row with an Edit button; while it's being edited, its editor (with Save and Cancel) replaces the value.
   function editableRow(key, label, valueHtml, editorHtml, why){
-    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why));
+    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why, label));
   }
   function text(v){ return v ? BOLDRegistryLinks.formatText(String(v)) : missing(); }
   function external(href, label){ return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; }
@@ -119,17 +127,47 @@
       '<button class="btn-text" data-edit="family" type="button"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Edit family links</button></section>';
   }
 
+  function baselinePanel(release){
+    var baseline = release.baseline || {}, status = baseline.status;
+    if (status === 'completed') {
+      var s = baseline.summary;
+      return '<p><strong>AutoAstra baseline</strong> · ' + esc(s.metric) + ' (' + esc(s.direction) + ')' +
+        ' · Development ' + esc(String(s.development_fitness)) + ' · Final ' + esc(String(s.final_fitness)) + '</p>' +
+        '<details><summary>Baseline provenance</summary><dl class="detail-grid">' +
+        row('Run ID',esc(s.run_id)) + row('Candidate SHA-256',esc(s.candidate_sha256)) + '</dl></details>';
+    }
+    // Stopping it (cancel_baseline): its submitter while it waits, a PI or admin until it's done.
+    var stop = function(label){ return ' <button type="button" class="btn-text" data-cancel-baseline="' + esc(release.id) + '">' + label + '</button>'; };
+    if (status === 'pending') return '<p role="status">AutoAstra baseline requested. Awaiting compute assignment.' +
+      (p.can_edit || canApprove ? stop('Cancel request') : '') + '</p>';
+    if (status === 'claimed') return '<p role="status">An AutoAstra worker has claimed the request. Results are pending.' +
+      (canApprove ? stop('Stop this run') : '') + '</p>';
+    var failed = status === 'failed' ? '<p role="status">The AutoAstra baseline run failed' + (baseline.reason ? ': ' + esc(baseline.reason) : '.') + '</p>' : '';
+    var reason = p.archived ? 'Restore this problem first.' : release.stage !== 'validated' || !release.approval ?
+      'Validate this release on the research task and approve it in BOLD.OS first.' : !p.can_edit ?
+      'Only the problem submitter, a PI or an admin can request a baseline.' : '';
+    return failed + '<button type="button" class="btn" data-request-baseline="' + esc(release.id) + '"' +
+      (reason ? ' disabled title="' + esc(reason) + '"' : '') + '>' + (failed ? 'Request it again' : 'Request AutoAstra baseline') + '</button>';
+  }
+
   /* ---------- the tabs ---------- */
   var PANELS = {
     overview: function(){
       var d = p.details || {};
       var html = '<dl class="detail-grid">';
-      html += editableRow('builds_benchmark','Problem type',p.builds_benchmark ? 'Benchmark' : 'Research problem',
-        '<label class="pb-purpose"><input id="fieldInput" type="checkbox"' + (p.builds_benchmark ? ' checked' : '') + '> This problem is building a benchmark</label>' +
-        '<p class="detail-muted">This skips the verifier step and turns off verifier reminders.</p>',
-        p.archived ? 'Restore this problem to change its type.' : '');
+      var category = categories.of(p);
+      html += editableRow('category','Category',esc(categories.LABELS[category]) + ' <span class="detail-muted">' + esc(categories.HINTS[category]) + '</span>',
+        '<select id="fieldInput" aria-label="Category">' + categories.LIST.map(function(c){
+          return '<option value="' + c + '"' + (c === category ? ' selected' : '') + '>' + esc(categories.LABELS[c]) + '</option>';
+        }).join('') + '</select>' +
+        '<textarea id="fieldInspiration" aria-label="What inspired it" maxlength="4000" placeholder="What inspired it: an observation or a high-level idea"' + (category === 'open_question' ? '' : ' hidden') + '>' + esc(p.inspiration || '') + '</textarea>' +
+        '<p class="detail-muted">Only a method needs a verifier. A benchmark or an open question skips the verifier step and its reminders.</p>',
+        p.archived ? 'Restore this problem to change its category.' : '');
+      // An open question is defined by what inspired it.
+      if (category === 'open_question' || p.inspiration) html += editableRow('inspiration','What inspired it',text(p.inspiration),
+        '<textarea id="fieldInput" aria-label="What inspired it" maxlength="4000">' + esc(p.inspiration || '') + '</textarea>');
       html += editableRow('owner','Problem definer', d.owner ? (p.owner_id ? '<a href="person.html?id=' + encodeURIComponent(p.owner_id) + '">' + esc(d.owner) + '</a>' : esc(d.owner)) : missing(),
-        '<select id="fieldInput" aria-label="Problem definer"></select>');
+        '<select id="fieldInput" aria-label="Problem definer"></select>', rosterUnavailable());
       [['significance','Why it matters'],['difficulties','What are the difficulties?'],['existing_solutions','Where is the frontier?']].forEach(function(f){
         html += editableRow(f[0],f[1],text(p[f[0]]),'<textarea id="fieldInput" aria-label="' + esc(f[1]) + '" maxlength="8000">' + esc(p[f[0]] || '') + '</textarea>');
       });
@@ -144,7 +182,7 @@
       return p.papers.length ? BoldProblemPapers.list(p.papers) : '<p class="detail-muted">No papers registered for this problem.</p>';
     },
     releases: function(){
-      if (!releases.length) return '<p class="detail-muted">' + (p.builds_benchmark ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered verifiers and their checks will appear here.') + '</p>';
+      if (!releases.length) return '<p class="detail-muted">' + (categories.of(p) === 'open_question' ? 'This problem is an open question. A verifier is not required.' : categories.of(p) === 'benchmark' ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered verifiers and their checks will appear here.') + '</p>';
       return '<ul class="talk-list">' + releases.map(function(r){
         var e = r.evaluator, a = r.approval, ra = r.reported_approval, v = r.research;
         var details = r.details || (p.latest_benchmark === r.id && !p.has_linked_verifiers ? p.details : {}) || {};
@@ -157,12 +195,12 @@
         if (ra) checks = checks.concat([['AutoKaggle reports approval', ra.approved_at], ['Its approval note', ra.note]]);
         var approve = !a && r.stage === 'validated'
           ? '<button class="btn-text" type="button" data-approve="' + esc(r.id) + '"' + (canApprove ? '' : ' disabled title="Only a PI or admin approves a release"') + '>Approve</button>' : '';
-        return '<li id="release-' + esc(r.id) + '"><div class="talk-when">Registered ' + esc(when(r.createdAt)) + ' · ' + esc(STAGES[r.stage] || r.stage) + ', reported by AutoKaggle</div>' +
+        return '<li id="release-' + esc(r.id) + '" data-monitor="benchmark:' + esc(r.id) + '"><div class="talk-when">Registered ' + esc(when(r.createdAt)) + ' · ' + esc(STAGES[r.stage] || r.stage) + ', reported by AutoKaggle</div>' +
           '<div class="talk-title">' + esc(r.title) + ' · version ' + esc(String(e.version)) + '</div>' +
           '<div class="talk-when">' + (a ? 'Approved by ' + esc(a.name) + ', ' + esc(when(a.at)) + (a.note ? ': ' + esc(a.note) : '') : 'Not approved in BOLD.OS') + '</div>' +
           '<dl class="detail-grid">' + contract.map(function(f){return row(f[0],f[0]==='Verifier repository' ? f[1] : text(f[1]));}).join('') + '</dl>' +
           '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)), 'Lite session') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)) + '&review=handoff', 'Manage handoff access') + approve + '</div>' +
-          '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
+          baselinePanel(r) + '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
           [['Commit', e.commit], ['Contract SHA-256', e.contract_sha256], ['Run command', details.run_command], ['Dependencies', details.dependencies]].concat(checks).map(function(x){ return row(x[0], text(x[1] == null ? '' : x[1])); }).join('') +
           '</dl></details></li>';
       }).join('') + '</ul>';
@@ -186,7 +224,7 @@
     var html = '<div class="detail-head">' + (editing === 'title'
       ? '<div class="detail-title-edit"><input type="text" id="fieldInput" maxlength="180" value="' + esc(p.title || '') + '" aria-label="Title">' + saveCancelHtml() + '</div>'
       : '<h2>' + esc(p.title) + editButton('title', editableDefinition() ? '' : CONTRACT) + '</h2>');
-    if (p.builds_benchmark) html += '<span class="badge">Benchmark</span>';
+    if (!categories.needsVerifier(p)) html += '<span class="badge">' + esc(categories.label(p)) + '</span>';
     else if (!p.evaluator) html += '<span class="badge pb-missing">No verifier</span>';
     html += '<div class="detail-badges">';
     if (!isOpen()) html += '<span class="badge badge-stage">' + esc(STAGES[p.stage] || p.stage) + '</span>';
@@ -199,7 +237,7 @@
     var links=p.projects;
     // Its steps: defined; then its verifier (the current step until it has one), or none needed for a benchmark.
     html += '<ol class="pb-steps" aria-label="Problem onboarding"><li class="is-done">Problem defined</li>';
-    if (p.builds_benchmark) {
+    if (!categories.needsVerifier(p)) {
       html += '<li class="is-done">Verifier not required</li></ol>';
     } else {
       html += p.evaluator ? '<li class="is-done"><span>Verifier added</span>' : '<li aria-current="step"><span>Add a verifier</span>';
@@ -208,7 +246,8 @@
       var blocked = verifierUnavailable();
       html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
       if (blocked && handoffRequired) html += ' <small>' + esc(blocked) + '</small>';
-      html += '</li><li>Autoresearch baseline <small>Coming soon</small></li></ol>';
+      html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
+        'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
     }
     // Lite sessions linked to it (#43), newest first: each can be unlinked.
     if ((p.linked_sessions || []).length) html += '<div class="pb-sessions"><h3>Linked AutoKaggle Lite sessions</h3><ul>' + p.linked_sessions.map(function(x){
@@ -217,7 +256,7 @@
         (x.project_id ? ', for ' + esc(project ? project.title : x.project_id) : '') +
         (x.can_unlink ? ' <button type="button" class="btn-text" data-unlink="' + esc(x.session_id) + '">Unlink</button>' : '') + '</li>';
     }).join('') + '</ul></div>';
-    if (canRemind && !p.archived && !p.evaluator && !p.builds_benchmark) html += '<p><button type="button" class="btn-text" id="toggleReminder">' +
+    if (canRemind && !p.archived && !p.evaluator && categories.needsVerifier(p)) html += '<p><button type="button" class="btn-text" id="toggleReminder">' +
       (p.reminders ? 'Turn off my weekly reminders' : 'Remind me to add a verifier') + '</button></p>';
     html += '<div class="tabs" role="tablist" aria-label="Problem">' + TABS.map(function(t){
       var on = t[0] === tab;
@@ -288,6 +327,35 @@
   }
 
   function wire(){
+    if (el('baselineReleases')) el('baselineReleases').onclick = function(){setTab('releases',true);};
+    Array.prototype.forEach.call(document.querySelectorAll('[data-request-baseline]'), function(button){
+      button.addEventListener('click', async function(){
+        var epoch = userEpoch;
+        button.disabled = true;
+        try {
+          var ok = await BOLD.confirmAction({title:'Request an AutoAstra baseline?', always:true, go:'Request baseline',
+            effects:['Queue a run for this verifier version, and tell the PIs and admins on BOLD.OS: one of them must assign compute.',
+              'When the run finishes, show the scores on this release and email the baseline report to the original problem submitter.']});
+          if (!ok || epoch !== userEpoch) return;
+          await call({action:'request_baseline',benchmark_id:button.getAttribute('data-request-baseline')});
+          if (epoch === userEpoch) await load();
+        } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cancel-baseline]'), function(button){
+      button.addEventListener('click', async function(){
+        var epoch = userEpoch, claimed = button.textContent === 'Stop this run';
+        button.disabled = true;
+        try {
+          var ok = await BOLD.confirmAction({title: claimed ? 'Stop this AutoAstra run?' : 'Cancel this baseline request?', go: claimed ? 'Stop the run' : 'Cancel request',
+            effects: [claimed ? 'Clear the claimed run from this release. The worker can no longer report a result; stop it on the machine running it too.' : 'Remove the request from this release.',
+              'Anyone who may can request the baseline again afterwards.']});
+          if (!ok || epoch !== userEpoch) return;
+          await call({action:'cancel_baseline',benchmark_id:button.getAttribute('data-cancel-baseline')});
+          if (epoch === userEpoch) await load();
+        } catch(e){ if (epoch === userEpoch) alertLine(e); } finally { button.disabled = false; }
+      });
+    });
     if (el('retryFamily')) el('retryFamily').onclick = loadFamily;
     Array.prototype.forEach.call(el('problemBody').querySelectorAll('.tab:not(:disabled)'), function(t, i, all){
       t.addEventListener('click', function(){ setTab(t.getAttribute('data-tab')); });
@@ -337,15 +405,24 @@
     if (editing === 'family') { wireFamilyEditor(); return; }
     if (editing === 'owner') BoldPeopleSelect.load().then(function(list){input.innerHTML=BoldPeopleSelect.options(list,p.owner_id,'Choose the problem definer');}).catch(function(e){fail(e.message);});
     if (input && input.focus) input.focus();
+    // Choosing Open question asks for what inspired it, there and then.
+    if (editing === 'category') input.addEventListener('change', function(){ el('fieldInspiration').hidden = input.value !== 'open_question'; });
     el('fieldSave').addEventListener('click', function(){
       var v = input.value, patch = {};
       if (editing === 'projects') patch.projects=BoldProblemProjects.selected(input,projects);
       else if (editing === 'owner') { if (!v) return fail('Choose the problem definer.'); patch.owner_id=v; }
-      else if (editing === 'builds_benchmark') patch.builds_benchmark = input.checked;
+      else if (editing === 'category') {
+        patch.category = v;
+        if (v === 'open_question') {
+          var inspired = el('fieldInspiration').value.trim();
+          if (!inspired) return fail('Say what inspired it: an observation or a high-level idea.');
+          patch.inspiration = inspired;
+        }
+      }
       else { if (!v.trim() && editing!=='collaborators') return fail('Enter a value.'); patch[editing]=v.trim(); }
       el('fieldSave').disabled = true;
       save(patch).then(function(){
-        if ('builds_benchmark' in patch) {
+        if ('category' in patch) {
           try { localStorage.setItem('boldOpenProblemsChanged', crypto.randomUUID()); } catch (ignored) {}
         }
         editing = false; render();

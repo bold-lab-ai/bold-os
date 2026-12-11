@@ -27,6 +27,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Pull requests' previews, under pr-<number>/ (docs/PREVIEWS.md). Never in the way of the site itself.
+      - run: bash scripts/preview/gather.sh _site
+        continue-on-error: true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
