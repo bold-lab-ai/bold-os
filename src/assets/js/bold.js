@@ -1608,6 +1608,7 @@
       var label = group.querySelector('.nav-group-label');
       var anyActive = false;
       list.forEach(function(e){
+        if (key === 'guides' && document.querySelector('#sidebar .nav-sub:not([data-loaded])[href="' + e.href + '"]')) return;
         var a = document.createElement('a');
         a.className = 'nav-link nav-sub';
         a.setAttribute('data-loaded', '');
@@ -1692,7 +1693,15 @@
   }
 
   // The how-to guides (guides/{slug} — see guides-common.js), by title.
+  // One with a fixed link elsewhere in the sidebar (site.js: BOLD LLM, under Agents) isn't repeated.
   function guidesNav(){
+    var page = location.pathname.split('/').pop() + location.search;
+    Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-sub[href^="guide.html?"]:not([data-loaded])'), function(a){
+      if (a.getAttribute('href') !== page) return;
+      a.classList.add('active');
+      var how = document.querySelector('[data-nav-guides] .nav-group-label');
+      if (how) how.classList.remove('active');
+    });
     firestoreNav('guides', 'boldNavGuides', 'guides', function(db){
       return db.collection('guides').get().then(function(snap){
         return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.slug && !BOLD.GUIDE_PAGES[x.slug]; })
