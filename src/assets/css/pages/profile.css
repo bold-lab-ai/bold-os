@@ -336,3 +336,8 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ag-what{min-width:0; overflow-wrap:anywhere;}
 #agentName .type-badge{vertical-align:middle; font-size:12px;}
 @media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
+/* Agents › Activity (agents.html): Everyone's · Yours, and whose agent made each call. */
+.ag-whose{margin:0 0 14px; font-family:var(--sans); font-size:14px; color:var(--muted);}
+.ag-whose a.is-current{color:var(--ink); font-weight:600; text-decoration:none;}
+.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
+.ag-who a{color:inherit;}

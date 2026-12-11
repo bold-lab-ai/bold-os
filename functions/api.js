@@ -169,8 +169,9 @@ module.exports = function(deps){
       };
     }
     if (d.action === 'activity') {
-      // agents.html: your tokens and what they did; with `all`, everyone's (whoever can view Agents:
-      // everyone signed in once the table is Page | Edit, 2026-11-05).
+      // agents.html (Agents › Activity): what your agents did; with `all`, every agent's (whoever can view Agents:
+      // everyone signed in once the table is Page | Edit, 2026-11-05). Each call names its token, `id` opening its page (agent.html).
+      // Keyed by owner and prefix: every Sofya token's prefix is 'sofya'.
       const all = d.all === true;
       if (all) await access.requireAccess(email, 'agents', 'view');
       const [tokenDocs, logDocs] = await Promise.all([
@@ -178,13 +179,14 @@ module.exports = function(deps){
         (all ? db.collection('apiLog').orderBy('at', 'desc').limit(LOG_SHOWN) : db.collection('apiLog').where('email', '==', email)).get().then((x) => x.docs),
       ]);
       const name = await nameOf();
-      const labels = {};
-      tokenDocs.forEach((t) => { labels[t.data().prefix] = t.data().label; });
+      const tokenOf = {};
+      tokenDocs.forEach((t) => { tokenOf[String(t.data().email).toLowerCase() + '|' + t.data().prefix] = { id: t.id, label: t.data().label }; });
       return {
         all,
         tokens: tokenDocs.map((t) => Object.assign(view(t), { owner: name(t.data().email), mine: t.data().email === email })).sort((a, b) => (b.lastUsedAt || b.createdAt) - (a.lastUsedAt || a.createdAt)),
         log: logDocs.map((x) => x.data()).sort((a, b) => b.at - a.at).slice(0, LOG_SHOWN)
-          .map((x) => ({ at: x.at, who: name(x.email), token: labels[x.token] || x.token + '… (revoked)', tool: x.tool, args: x.args === '{}' ? '' : x.args })),
+          .map((x) => { const t = tokenOf[String(x.email).toLowerCase() + '|' + x.token];
+            return { at: x.at, who: name(x.email), mine: x.email === email, token: t ? t.label : x.token + '… (revoked)', id: t ? t.id : '', tool: x.tool, args: x.args === '{}' ? '' : x.args }; }),
       };
     }
     throw new HttpsError('invalid-argument', 'Unknown action.');

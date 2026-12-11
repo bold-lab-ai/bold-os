@@ -19,7 +19,7 @@ window.BoldTour = (function(){
     '- [Calendar](calendar.html): Meetings, events and deadlines, in one place.',
     '- [People](people.html): Who’s in BOLD, and what they work on.',
     '- [Events](events.html): Where BOLD gathers: the group meeting, reading groups, workshops.',
-    '- [Agents](people.html#agents): Connect your AI agent to BOLD.OS.',
+    '- [Agents](agents.html): What every agent did on BOLD.OS.',
     '- [How to](guides.html): Guides to doing things at BOLD.',
     '- [Service desk](service-desk.html): Letters, introductions, and getting started.',
     '- [Who can see what](#access): Who can see the page you’re on. Each page says so here.'

@@ -1,8 +1,19 @@
 ---
-title: "Agents | BOLD Lab"
-description: "Moved: every agent is in People › Agents, each with its own page."
+area: "agents"
+title: "Agent activity | BOLD Lab"
+description: "What every agent read or did on BOLD.OS in the last 90 days."
+sdk: ["functions"]
+css: "profile"
+scripts: ["pages/agents.js"]
 permalink: "agents.html"
-nav: "people.html"
+nav: "agents.html"
 ---
-<main><p class="proj-msg">Agents are now in <a href="people.html#agents">People › Agents</a>.</p></main>
-<script>location.replace('people.html#agents');</script>
+<div class="hero">
+  <h1>Activity</h1>
+  <p class="hero-note">What every agent read or did on BOLD.OS in the last 90 days. Each agent, its token and what it may do are in <a href="people.html#agents">People › Agents</a>.</p>
+</div>
+
+<main>
+  <p class="ag-whose" id="agWhose" hidden></p>
+  <div id="agents"><p class="proj-msg">Loading&hellip;</p></div>
+</main>
