@@ -243,7 +243,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         return '<option value="' + l + '"' + (l === level ? ' selected' : '') + '>' + R.NAMES[l] + '</option>'; }).join('') + '</select>' +
       '<div id="partPicker" class="part-picker"></div>' +
       '<label class="detail-hint" for="partConnection">How it connects</label><textarea id="partConnection" maxlength="2000" rows="3">' + esc(card.connection || '') + '</textarea>';
-    html += editableRow('part', 'Part of', partOf, '', editor, 'partSave');
+    // Named by what's above it: a stepping stone's Moonshot, a moonshot's Northstar(s).
+    var up = R.parentLevel(level), partLabel = !up ? 'Part of' : ((card.parents || []).length > 1 ? R.PLURAL : R.NAMES)[up];
+    html += editableRow('part', partLabel, partOf, '', editor, 'partSave');
     if (editing !== 'part' && card.connection && level !== 'northstar') html += row('How it connects', esc(card.connection));
     var down = R.childLevel(level);
     if (down && rmap) {

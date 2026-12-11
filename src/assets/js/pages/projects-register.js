@@ -113,6 +113,7 @@
     el('submitBtn').textContent = 'Propose';
     el('pfPartField').hidden = level === 'northstar';
     el('pfConnectionField').hidden = level === 'northstar';
+    el('pfPartLabel').textContent = level === 'moonshot' ? 'Northstar' : 'Moonshot';
     el('pfPartHint').textContent = level === 'moonshot' ? 'One or more northstars.' : 'One or more moonshots. If it\u2019s exploratory, its open problem is enough.';
     if (map) picker = BoldResearchPicker.mount(el('pfPart'), map, researchLevel, researchLevel === 'project' ? chosen : { parents: [] }, null, { noProblems: true });
   }
