@@ -1213,11 +1213,6 @@ service cloud.firestore {
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.createdAt is number && request.resource.data.updatedAt is number;
     }
-    // What Sofya asks its person to approve (functions/agent-actions.js): theirs alone to read, decided through agentAction.
-    match /agentActions/{id} {
-      allow read: if isSignedIn() && resource.data.for == email().lower();
-      allow write: if false;
-    }
     match /readPoints/{userId}/docs/{key} {
       allow read, delete: if isSignedIn() && request.auth.uid == userId;
       allow create, update: if isSignedIn() && request.auth.uid == userId

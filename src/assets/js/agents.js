@@ -44,7 +44,7 @@
       }).join('');
     },
   };
-  // An action waiting for its person (agentActions/{id}, theirs alone to read), wherever it's shown; followed while it's there.
+  // An action waiting for its person (agentAction, functions/api.js: theirs alone), wherever it's shown.
   var WAITED = 6 * 60000;   // one under way longer than this didn't finish (agentAction runs 5 minutes at most)
   function actionHtml(d){
     var esc = BOLD.escapeHtml, a = get(d.agent), name = esc(a ? a.name : d.agent), late = d.status === 'running' && Date.now() - (d.decidedAt || 0) > WAITED;
@@ -58,15 +58,21 @@
         : '<details><summary>What it was</summary>' + what + '</details><p class="ag-act-done" role="status">' + did + '</p>') + '<p class="ag-act-err" role="alert" hidden></p></div>';
   }
   var live = [], last = {}, signedIn = null;   // last: each as last read, so a page redrawing itself doesn't blink
+  function ask(d){ return firebase.app().functions('europe-west2').httpsCallable('agentAction', { timeout: 300000 })(d).then(function(r){ return r.data; }); }
+  function show(id, d){
+    last[id] = d;
+    live.forEach(function(el){ if (el.getAttribute('data-id') === id) el.innerHTML = actionHtml(d); });
+  }
+  var asking = {};
   function follow(el){
-    var id = el.getAttribute('data-id');
-    if (el._off) { el._off(); el._off = null; }
-    el.innerHTML = signedIn && last[id] ? actionHtml(last[id]) : '';
-    if (!signedIn || !id) return;
-    el._off = firebase.firestore(BOLD.getApp()).collection('agentActions').doc(id).onSnapshot(function(s){
-      if (!s.exists) return;
-      last[id] = s.data(); el.innerHTML = actionHtml(last[id]);
-    }, function(){ el.dispatchEvent(new CustomEvent('agent-action-none', { bubbles: true })); });   // someone else's: nothing shows
+    var id = el.getAttribute('data-id'), who = signedIn;
+    el.innerHTML = who && last[id] ? actionHtml(last[id]) : '';
+    if (!who || !id || last[id]) return;
+    (asking[id] = asking[id] || ask({ id: id })).then(function(d){ if (who === signedIn) show(id, d); }, function(err){
+      delete asking[id];
+      if (!err || err.code !== 'functions/not-found') console.error('[BOLD Agents] loading an action failed', err);
+      el.dispatchEvent(new CustomEvent('agent-action-none', { bubbles: true }));   // someone else's: nothing shows
+    });
   }
   if (window.customElements && !customElements.get('agent-action')) {
     var AgentAction = function(){ return Reflect.construct(HTMLElement, [], AgentAction); };
@@ -79,21 +85,23 @@
         if (!b) return;
         var id = el.getAttribute('data-id'), both = el.querySelectorAll('[data-go]'), yes = b.getAttribute('data-go') === '1';
         Array.prototype.forEach.call(both, function(x){ x.disabled = true; });
-        firebase.app().functions('europe-west2').httpsCallable('agentAction', { timeout: 300000 })({ id: id, yes: yes }).catch(function(err){
+        if (yes) b.textContent = 'Doing it…';
+        ask({ id: id, yes: yes }).then(function(d){ show(id, d); }, function(err){
           console.error('[BOLD Agents] deciding on an action failed', err);
           var p = el.querySelector('.ag-act-err');
           if (p) { p.textContent = (err && err.code !== 'functions/internal' && err.message) || 'That didn’t go through: try again.'; p.hidden = false; }
           Array.prototype.forEach.call(el.querySelectorAll('[data-go]'), function(x){ x.disabled = false; });
+          if (yes) b.textContent = 'Approve';
         });
       }); }
     };
-    AgentAction.prototype.disconnectedCallback = function(){ var el = this; live = live.filter(function(x){ return x !== el; }); if (el._off) { el._off(); el._off = null; } };
+    AgentAction.prototype.disconnectedCallback = function(){ var el = this; live = live.filter(function(x){ return x !== el; }); };
     customElements.define('agent-action', AgentAction);
   }
   if (!BOLD.onUser) return;
   BOLD.onUser(function(user){
     if (unsub) { unsub(); unsub = null; }
-    signedIn = user || null; last = {}; live.forEach(follow);
+    signedIn = user || null; last = {}; asking = {}; live.forEach(follow);
     if (!user) return;
     try {
       unsub = firebase.firestore(BOLD.getApp()).collection('agents').onSnapshot(function(snap){

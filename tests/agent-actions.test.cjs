@@ -35,6 +35,8 @@ test('what changes something waits: shown in full, asked once, run only when app
   const d = s.docs['agentActions/' + k.asked[0]];
   assert.deepEqual([d.title, d.for, d.status], ['Add a comment', 'ann@x.com', 'waiting']);
   assert.deepEqual(d.details, [{ label: 'Page', value: 'g' }, { label: 'Text', value: 'Hello' }, { label: 'Project', value: 'World models' }]);
+  assert.equal((await s.m.read('ANN@x.com', k.asked[0])).title, 'Add a comment');
+  await assert.rejects(s.m.read('bo@x.com', k.asked[0]), /isn’t yours/);
   await assert.rejects(s.m.decide({ email: 'bo@x.com', name: 'Bo' }, k.asked[0], true), /isn’t yours/);
   assert.equal(s.ran.length, 0);
   assert.match(await s.m.outcomes(k.asked, 'ann@x.com'), /Add a comment: not decided yet/); assert.equal(await s.m.outcomes(k.asked, 'bo@x.com'), '');

@@ -4,11 +4,11 @@
 // - Reading runs at once.
 // - What changes anything never runs when Sofya calls it. It's kept as an action waiting for that person
 //   (agentActions/{id}), who sees exactly what it would do under Sofya's message (assets/js/agents.js <agent-action>) and
-//   approves it or not. Approved, it runs as them, through the same rules and callables as the page, and what it makes
+//   approves it or not (agentAction, api.js). Approved, it runs as them, through the same rules and callables as the page, and what it makes
 //   is marked as the agent's, with who approved it (byAgent; agent-via.js).
 // agentActions/{id}: { agent, for (email), name, tool, args (JSON), title, warn, details: [{ label, value }], place, at,
-// status: 'waiting' | 'running' | 'done' | 'failed' | 'declined', decidedAt, url, error }. Read by its person only;
-// written only here.
+// status: 'waiting' | 'running' | 'done' | 'failed' | 'declined', decidedAt, url, error }. No page reads or writes it: its
+// person gets it through agentAction.
 'use strict';
 
 const via = require('./agent-via');
@@ -105,6 +105,13 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     return own.length ? '\n\nWhat you asked to do earlier in this conversation:\n' + own.join('\n') : '';
   }
 
+  // One as its person sees it, or a 404.
+  async function read(email, id){
+    const d = /^[A-Za-z0-9]{1,40}$/.test(String(id || '')) ? (await col().doc(String(id)).get()).data() : null;
+    if (!d || d.for !== String(email).toLowerCase()) throw Object.assign(new Error('That isn’t there, or isn’t yours to decide.'), { status: 404 });
+    return { agent: d.agent, title: d.title, warn: d.warn || '', details: d.details || [], status: d.status, decidedAt: d.decidedAt || 0, url: d.url || '', error: d.error || '' };
+  }
+
   // Its person's decision. user: { email, name }. → { status, url?, error? }
   async function decide(user, id, yes){
     const email = String(user.email).toLowerCase(), ref = col().doc(String(id || '-'));
@@ -151,6 +158,6 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     for (const p of made) await db.doc(p).update({ byAgent: by }).catch((err) => logger.warn('agent-actions: marking failed', { path: p, error: String(err.message) }));
   }
 
-  return { kit, outcomes, decide };
+  return { kit, outcomes, read, decide };
 };
 Object.assign(module.exports, { acts, titleOf, warnOf, detailsOf, guidance, noEmails });

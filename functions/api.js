@@ -1023,11 +1023,14 @@ module.exports = function(deps){
   }
   // Sofya's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
   const agentActions = require('./agent-actions')({ db, logger, agentName: (id) => (require('./agent-list').agent(id) || { name: id }).name, api: { list: toolsAs, named: toolNamed, describe, log } });
-  // Their decision on one: { id, yes } → { status, url, error }.
+  // One, for its person only ({ id }), and their decision on it ({ id, yes }) → the action as it is now. Read here rather
+  // than by a rule: agentActions is closed to every page.
   const agentAction = onCall({ secrets: deps.secrets, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
     const email = callerEmail(request), d = request.data || {};
-    if (d.yes === true) await access.requireAccess(email, 'profile', 'view');
-    try { return await agentActions.decide({ email, name: request.auth.token.name || '' }, d.id, d.yes === true); }
+    try {
+      if (typeof d.yes === 'boolean') await agentActions.decide({ email, name: request.auth.token.name || '' }, d.id, d.yes);
+      return await agentActions.read(email, d.id);
+    }
     catch (err){ if (err.status) throw new HttpsError(err.status === 404 ? 'not-found' : 'failed-precondition', err.message); throw err; }
   });
 
