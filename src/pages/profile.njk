@@ -2,9 +2,9 @@
 area: "profile"
 title: "Profile | BOLD Lab"
 description: "Your BOLD Lab profile."
-sdk: ["functions"]
+sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/test-account.js"]
+scripts: ["pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "local-time.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js"]
 permalink: "profile.html"
 ---
 <div class="hero">
@@ -32,11 +32,11 @@ permalink: "profile.html"
     <a class="guide-tab" href="#connections">Connections</a>
     <a class="guide-tab" href="#linked-accounts">Linked accounts</a>
     <a class="guide-tab" href="#agents">Agents</a>
+    <a class="guide-tab" href="#settings">Settings</a>
   </nav>
 
   <section class="profile-panel" id="details">
     <div id="memberDetails"><p class="proj-msg">Loading&hellip;</p></div>
-    <label class="confirm-setting" id="confirmSetting" hidden><input type="checkbox" id="confirmAsk"> Ask me before BOLD.OS does something outside it for me (Slack, Google Calendar and Drive, GitHub, email)</label>
     <p class="profile-delete" id="profileDelete" hidden><button type="button" class="btn-text profile-delete-btn" id="profileDeleteBtn">Delete my profile</button></p>
   </section>
 
@@ -73,5 +73,16 @@ permalink: "profile.html"
     <div id="agentsBody"><span class="proj-msg">Loading&hellip;</span></div>
   </section>
 
-</main>
+  <section class="profile-panel" id="settings" hidden>
+    <fieldset class="profile-photo-style" id="photoStyle" aria-describedby="photoStyleHint">
+      <legend>Profile pictures</legend>
+      <p class="event-form-hint" id="photoStyleHint">How everyone’s profile pictures appear to you in this browser.</p>
+      <label><input type="radio" name="photoStyle" value="greyscale" checked> Greyscale</label>
+      <label><input type="radio" name="photoStyle" value="original"> Original colours</label>
+    </fieldset>
+    <label class="confirm-setting" id="confirmSetting" hidden><input type="checkbox" id="confirmAsk"> Ask me before BOLD.OS does something outside it for me (Slack, Google Calendar and Drive, GitHub, email)</label>
+    <div class="nt-settings" id="notifySettings"><p class="proj-msg">Loading&hellip;</p></div>
+  </section>
 
+</main>
+<script type="application/json" id="notifyKinds">{{ notifyKinds | jsonScript | safe }}</script>

@@ -101,9 +101,9 @@
     return '<section class="block"><div class="block-head"><h2>Content</h2></div><ul class="skill-files">' +
       allFiles().map(function(f){
         var on = f.path === open;
-        var preview = /\.html?$/i.test(f.path) ? '<button type="button" class="btn-text sk-preview" data-path="' + esc(f.path) + '">Preview</button>' : '';
+        var preview = /\.html?$/i.test(f.path) ? '<button type="button" class="btn-text sk-preview" data-use="file" data-path="' + esc(f.path) + '">Preview</button>' : '';
         return '<li class="skill-file' + (on ? ' is-open' : '') + '">' +
-          '<div class="skill-file-head"><button type="button" class="skill-file-name" data-path="' + esc(f.path) + '" aria-expanded="' + on + '">' +
+          '<div class="skill-file-head"><button type="button" class="skill-file-name" data-use="file" data-path="' + esc(f.path) + '" aria-expanded="' + on + '">' +
             esc(x.name + '/' + f.path) + '</button><span class="skill-file-size">' + sizeLabel(f.content) + '</span>' + preview + '</div>' +
           (on ? '<pre class="skill-file-body"><code>' + esc(f.content) + '</code></pre>' : '') + '</li>';
       }).join('') + '</ul></section>';
@@ -131,7 +131,7 @@
       '<p class="event-form-hint">Text files only (Markdown, HTML, code, …), under about 900 KB in all. Adding a SKILL.md fills in the description and instructions above.</p>' +
       (isNew ? '<label>What changed (optional)<input type="text" class="sk-note" maxlength="300" placeholder="Added the skill"></label>'
         : '<label>What you changed and why, for whoever reviews it<input type="text" class="sk-note" maxlength="300" placeholder="e.g. Clearer figure rules"></label>' +
-          '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for ' + (fullWrite ? 'another' : 'a') + ' PI or admin to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>') +
+          '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>') +
       '<p class="ev-error" hidden></p>' +
       '<div class="event-form-actions"><button type="button" class="ev-save">' + (isNew ? 'Add skill' : BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose change') + '</button>' +
         (isNew || BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage sk-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';

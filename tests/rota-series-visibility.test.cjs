@@ -6,18 +6,24 @@ const vm = require('node:vm');
 
 const script = fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/group-meetings.js'), 'utf8');
 
-async function page(seriesHidden, admin) {
-  const handlers = {}, calls = [], confirms = [];
+async function page(seriesHidden, admin, options = {}) {
+  const handlers = {}, tabHandlers = {}, calls = [], confirms = [], urls = [];
   const body = {
     innerHTML: '', hidden: true,
     addEventListener: (event, fn) => { handlers[event] = fn; },
     querySelectorAll: () => [],
+    setAttribute() {},
   };
+  const tabButtons = ['upcoming', 'archive', 'info', 'organisers'].map(name => ({
+    dataset: { tab: name }, classList: { toggle() {} }, setAttribute() {}, focus() {},
+  }));
+  const tabList = { addEventListener: (event, fn) => { tabHandlers[event] = fn; }, getBoundingClientRect: () => ({ top: 0 }) };
   const message = { textContent: '', hidden: false };
+  const panel = { innerHTML: '', scrollIntoView() {} };
   const elements = {
     rotaBody: body, rotaMessage: message, rotaMeta: { textContent: '' },
     rotaSearch: { addEventListener() {} },
-    rotaArchiveLink: { href: '', textContent: '' },
+    rota: { style: {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
     registered: true, slackId: 'U1', people: [], swaps: [] };
@@ -25,14 +31,18 @@ async function page(seriesHidden, admin) {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
     getElementById: id => elements[id],
-    querySelector: () => ({ textContent: '' }),
+    querySelector: selector => selector === '.rota-tabs' ? tabList : tabButtons[0],
+    querySelectorAll: selector => selector === '.rota-tab' ? tabButtons : [],
   };
+  const query = { get: async () => ({ docs: [] }), where: () => query, orderBy: () => query, limit: () => query,
+    doc: () => ({ get: async () => ({ exists: true, data: () => ({ description: options.description || '' }) }) }) };
   const firebase = {
-    firestore: () => ({ collection: () => ({ get: async () => ({ docs: [] }) }) }),
+    firestore: () => ({ collection: () => query }),
     app: () => ({ functions: () => ({ httpsCallable: name => async data => {
       calls.push({ name, data });
-      if (name === 'groupRotaPage') return { data: { access, snapshot: { meetings: [], slots: [], members: [], seasons: [] } } };
+      if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -40,15 +50,21 @@ async function page(seriesHidden, admin) {
     getAuth: () => ({}), getApp: () => ({}), escapeHtml: value => String(value || ''),
     onUser: fn => fn({ email: 'organiser@example.org' }),
     confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
+    confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
+    switchTab: (_bar, _container, change) => change(),
   };
-  vm.runInNewContext(script, { document, firebase, BOLD, URLSearchParams,
-    location: { search: '', href: '' }, console, setTimeout });
+  const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
+  const location = { search: options.search || '', href: 'https://example.org/group-meetings.html' + (options.search || ''), pathname: '/group-meetings.html' };
+  const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
+    location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, handlers, calls, confirms };
+  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
   const p = await page(true, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
   assert.match(p.body.innerHTML, /data-action="seriesVisibility"[^>]*>Release event series</);
   p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
     disabled: false, dataset: { action: 'seriesVisibility' }, closest: () => null,
@@ -60,13 +76,16 @@ test('an organiser can release the hidden series from the rota', async () => {
     { action: 'release', id: 'group-meetings-afb58e' });
 });
 
-test('a non-organiser sees why the series action is disabled', async () => {
-  const p = await page(true, false);
-  assert.match(p.body.innerHTML, /data-action="seriesVisibility" disabled title="Only a series organiser, PI or admin can change visibility"/);
+test('a non-organiser has no Organisers tab or rota management panel', async () => {
+  const p = await page(true, false, { search: '?tab=organisers' });
+  assert.equal(p.tabButtons[3].hidden, true);
+  assert.equal(p.tabButtons[0].tabIndex, 0);
+  assert.doesNotMatch(p.body.innerHTML, /Rota management|data-action="seriesVisibility"/);
 });
 
 test('an organiser can hide a released series with the same confirmation', async () => {
   const p = await page(false, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
   assert.match(p.body.innerHTML, /data-action="seriesVisibility"[^>]*>Hide event series</);
   p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
     disabled: false, dataset: { action: 'seriesVisibility' }, closest: () => null,
@@ -76,4 +95,161 @@ test('an organiser can hide a released series with the same confirmation', async
   assert.ok(p.confirms[0].effects.some(e => /every meeting/.test(e)), 'says every meeting follows the series');
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'eventSeries').data)),
     { action: 'hide', id: 'group-meetings-afb58e' });
+});
+
+test('the Info tab shows site-edited series text and its edit control', async () => {
+  const p = await page(false, true, { description: 'How our meetings work.' });
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
+  assert.match(p.body.innerHTML, /How our meetings work\./);
+  assert.match(p.body.innerHTML, /data-action="editSeries"[^>]*>Edit info</);
+  assert.match(p.body.innerHTML, /Your participation/);
+  assert.equal(p.urls[0], '/group-meetings.html?tab=info');
+});
+
+test('an organiser sees history and management together without a presentation tracker', async () => {
+  const p = await page(false, true, { search: '?tab=organisers' });
+  assert.equal(p.tabButtons[3].hidden, false);
+  assert.match(p.body.innerHTML, /Rota management/);
+  assert.match(p.body.innerHTML, /History/);
+  assert.doesNotMatch(p.body.innerHTML, /Presentation tracker/);
+});
+
+test('the meeting editor offers a presentation slot count', async () => {
+  const p = await page(false, true);
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'meeting' }, closest: () => null,
+  } : null } });
+  assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="3"/);
+  assert.doesNotMatch(p.panel.innerHTML, /name="format"/);
+  assert.match(p.panel.innerHTML, /Reducing the count removes only unclaimed, untouched presentation slots/);
+});
+
+test('choosing an existing date makes the Add meeting form explain the update', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: {
+    meetings: [{ date, seasonId: 's2', location: 'Seminar room' }],
+    slots: [{ meetingId: date }, { meetingId: date }], members: [],
+    seasons: [{ id: 's1', label: 'First' }, { id: 's2', label: 'Second' }],
+  } });
+  const notice = { textContent: '', hidden: true };
+  const form = { id: 'rotaForm', dataset: { submit: 'SaveMeeting' }, querySelector: () => notice,
+    elements: { seasonId: { value: 's1' }, slotCount: { value: 3 }, location: { value: 'Draft room' } } };
+  p.handlers.input({ target: { form, name: 'date', value: date, readOnly: false } });
+  assert.equal(notice.hidden, false);
+  assert.match(notice.textContent, /editing an existing meeting/);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s2', 2, 'Seminar room']);
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-09', readOnly: false } });
+  assert.equal(notice.hidden, true);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['s1', 3, 'Draft room']);
+});
+
+test('changing between new meeting dates keeps the details already entered', async () => {
+  const p = await page(false, true);
+  const notice = { textContent: '', hidden: true };
+  const form = { id: 'rotaForm', dataset: { submit: 'SaveMeeting' }, querySelector: () => notice,
+    elements: { seasonId: { value: 'season' }, slotCount: { value: '2' }, location: { value: 'Seminar room' } } };
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-02', readOnly: false } });
+  p.handlers.input({ target: { form, name: 'date', value: '2099-02-09', readOnly: false } });
+  assert.equal(notice.hidden, true);
+  assert.deepEqual([form.elements.seasonId.value, form.elements.slotCount.value, form.elements.location.value], ['season', '2', 'Seminar room']);
+});
+
+test('an organiser can edit the slot count from a meeting without changing its date', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: {
+    meetings: [{ date, startTime: '11:00', status: 'scheduled', seasonId: 's1', location: 'Lab' }], seasons: [{ id: 's1', label: 'Season' }], members: [],
+    slots: [{ id: 'one', meetingId: date, slotNumber: 1 }, { id: 'two', meetingId: date, slotNumber: 2 }],
+  } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'meeting', date }, closest: () => null,
+  } : null } });
+  assert.match(p.panel.innerHTML, /name="date" required readonly value="2099-02-02"/);
+  assert.match(p.panel.innerHTML, /name="slotCount" min="1" max="12" step="1" required value="2"/);
+});
+
+test('only organisers see meeting skip and remove controls, with removal limited to untouched slots', async () => {
+  const date = '2099-02-02';
+  const meeting = { date, startTime: '11:00', status: 'scheduled', origin: 'site' };
+  const untouched = { id: 'open', meetingId: date, slotNumber: 1, origin: 'site', revision: 0, outcome: 'unconfirmed' };
+  const snapshot = { meetings: [meeting], slots: [untouched], members: [], seasons: [] };
+  const organiser = await page(false, true, { snapshot });
+  assert.match(organiser.body.innerHTML, /data-action="skipMeeting" data-date="2099-02-02"[^>]*>Skip meeting</);
+  assert.match(organiser.body.innerHTML, /data-action="deleteMeeting" data-date="2099-02-02"[^>]*>Remove meeting</);
+  const viewer = await page(false, false, { snapshot });
+  assert.doesNotMatch(viewer.body.innerHTML, /data-action="skipMeeting"|data-action="deleteMeeting"/);
+  const assigned = await page(false, true, { snapshot: { ...snapshot, slots: [{ ...untouched, presenterSlackId: 'U2' }] } });
+  assert.match(assigned.body.innerHTML, /data-action="deleteMeeting"[^>]*disabled title="Only a new meeting with untouched open slots can be removed"/);
+});
+
+test('skipping confirms the Calendar effect and targets one series occurrence', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'skipMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(p.confirms[0].effects.some(effect => /Google.*email/.test(effect)));
+  assert.ok(p.confirms[0].effects.some(effect => /outside BOLD.OS/.test(effect)));
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'moveMeeting').data)),
+    { kind: 'series', id: 'group-meetings-afb58e', scope: 'once', date, to: { cancelled: true } });
+});
+
+test('skipping a moved meeting names its new date but cancels its original occurrence', async () => {
+  const date = '2099-02-02', onDate = '2099-02-05';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, onDate, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'skipMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(p.confirms[0].title, /Thursday/);
+  assert.doesNotMatch(p.confirms[0].title, /Monday/);
+  assert.equal(p.calls.find(call => call.name === 'moveMeeting').data.date, date);
+});
+
+test('removing an untouched meeting confirms before deleting the meeting and its slots', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { snapshot: { meetings: [{ date, startTime: '11:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? {
+    disabled: false, dataset: { action: 'deleteMeeting', date }, closest: () => null,
+  } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(p.confirms[0].effects[0], /untouched open slots/);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(call => call.name === 'groupRotaDeleteMeeting').data)), { date });
+});
+
+test('generic presentation slots can be claimed and swapped without format labels', async () => {
+  const date = '2099-02-02';
+  const openDate = '2099-02-09';
+  const p = await page(false, false, { snapshot: {
+    meetings: [{ date, startTime: '11:00', status: 'scheduled' }, { date: openDate, startTime: '11:00', status: 'scheduled' }], seasons: [], members: [],
+    slots: [
+      { id: 'open', meetingId: openDate, slotNumber: 1, presenterSlackId: '', revision: 0 },
+      { id: 'theirs', meetingId: date, slotNumber: 2, presenterSlackId: 'U2', revision: 0 },
+      { id: 'mine', meetingId: date, slotNumber: 3, presenterSlackId: 'U1', revision: 0 },
+    ],
+  } });
+  assert.match(p.body.innerHTML, /data-action="claim" data-id="open">Claim slot/);
+  assert.match(p.body.innerHTML, /data-action="swap" data-id="theirs"[^>]*aria-label="Request swap"/);
+  assert.doesNotMatch(p.body.innerHTML, /Slot [123] · (Short|Long)/);
+});
+
+test('a BOLD discussion uses the regular slot layout and logo without presenter actions', async () => {
+  const date = '2099-02-02';
+  const slot = { id: 'discussion', meetingId: date, slotNumber: 2, slotType: 'discussion', topic: 'Outer Loop', origin: 'site', revision: 1 };
+  const snapshot = { meetings: [{ date, startTime: '11:00', status: 'scheduled' }], slots: [slot], members: [], seasons: [] };
+  const viewer = await page(false, false, { snapshot });
+  assert.match(viewer.body.innerHTML, /class="rota-slot" id="slot-2099-02-02-2"/);
+  assert.match(viewer.body.innerHTML, /assets\/img\/bold-discussion\.png/);
+  assert.match(viewer.body.innerHTML, /<p class="rota-person">BOLD<\/p>/);
+  assert.match(viewer.body.innerHTML, /<p class="rota-topic">Outer Loop<\/p>/);
+  assert.doesNotMatch(viewer.body.innerHTML, /data-action="claim"|data-action="swap"|person\.html/);
+  const organiser = await page(false, true, { snapshot });
+  assert.match(organiser.body.innerHTML, /data-action="configureSlot" data-id="discussion"[^>]*>Edit discussion</);
+});
+
+test('an existing archive link opens the Archive tab', async () => {
+  const p = await page(false, true, { search: '?archive=1' });
+  assert.equal(p.tabButtons[1].tabIndex, 0);
+  assert.match(p.body.innerHTML, /No past meetings yet/);
 });

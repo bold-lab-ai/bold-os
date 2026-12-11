@@ -5,13 +5,14 @@
   var el = function(id){ return document.getElementById(id); };
   var form = el('projectForm'), errorBox = el('projectError'), submitBtn = el('submitBtn');
   var me, lastProposal;
+  var panCreate = BoldPanProjects.mountProposalLinks(el('panCreate'));
   function registry(data){
     return firebase.app().functions('europe-west2').httpsCallable('benchmarkRegistry')(data).then(function(r){return r.data;});
   }
   var verifier = BoldProjectVerifiers.mount(function(cursor){ return registry({action:'benchmark_catalogue',cursor:cursor}); });
   function syncProblem(){
     var option = el('pfProblem').selectedOptions[0];
-    verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'));
+    verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'), !!(option && option.dataset.category === 'open_question'));
   }
   el('pfProblem').addEventListener('change', syncProblem);
   var problemGeneration = 0, returningFromBank = false;
@@ -32,6 +33,7 @@
       result.items.forEach(function(p){
         var option = new Option(p.title, p.id);
         if (p.builds_benchmark) option.dataset.buildsBenchmark = 'true';
+        if (p.category) option.dataset.category = p.category;
         select.add(option);
       });
       select.value = previous;
@@ -95,24 +97,32 @@
   /* ---------- its level and what it's part of (#248: research-map.js, research-picker.js) ---------- */
   var R = window.BoldResearch, map = null, picker = null;
   var levelNow = function(){ var r = form.querySelector('input[name="pfLevel"]:checked'); return r ? r.value : 'project'; };
-  var HEADINGS = { project: 'Propose a new project', moonshot: 'Propose a new moonshot', northstar: 'Propose a new northstar' };
+  var HEADINGS = { project: 'Propose a new project', moonshot: 'Propose a new moonshot', northstar: 'Propose a new northstar', pan: 'Propose a new pan-project' };
   function showLevel(){
-    var level = levelNow(), chosen = picker ? picker.read() : {};
+    var level = levelNow(), chosen = picker ? picker.read() : {}, researchLevel = level === 'pan' ? 'project' : level;
     form.setAttribute('data-level', level);
     el('prHeading').textContent = HEADINGS[level];
+    el('panCreate').hidden = level !== 'pan';
+    document.querySelector('.hero-note').textContent = 'Once it’s approved, its channel, meeting, slides, notes and repository are made.';
+    var previousChannel = channelInput.value, kind = level === 'pan' ? 'pan' : 'normal';
+    el('channelEntry').innerHTML = channelEntryHtml(previousChannel.replace(/^#?(proj-|pan-)/, ''), kind);
+    channelInput = el('pfChannel');
+    channelField = wireChannelField('submit', null, {kind:kind});
+    channelField.refresh();
+    el('submitBtn').textContent = 'Propose';
     el('pfPartField').hidden = level === 'northstar';
     el('pfConnectionField').hidden = level === 'northstar';
     el('pfPartHint').textContent = level === 'moonshot' ? 'One or more northstars.' : 'One or more moonshots. If it\u2019s exploratory, its open problem is enough.';
-    if (map) picker = BoldResearchPicker.mount(el('pfPart'), map, level, level === 'project' ? chosen : { parents: [] }, null, { noProblems: true });
+    if (map) picker = BoldResearchPicker.mount(el('pfPart'), map, researchLevel, researchLevel === 'project' ? chosen : { parents: [] }, null, { noProblems: true });
   }
   form.querySelectorAll('input[name="pfLevel"]').forEach(function(r){ r.addEventListener('change', showLevel); });
   // #level=moonshot (Projects' + New…) chooses it; #part=<id> ticks what it's part of.
-  var want = (location.hash.match(/[#&]level=(northstar|moonshot|project)/) || [])[1], partOf = (location.hash.match(/[#&]part=([A-Za-z0-9_-]+)/) || [])[1];
+  var want = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1], partOf = (location.hash.match(/[#&]part=([A-Za-z0-9_-]+)/) || [])[1];
   if (want) form.querySelector('input[name="pfLevel"][value="' + want + '"]').checked = true;
   showLevel();
   // The + menu's Moonshot or Northstar, from this page: only the address's hash changes.
   window.addEventListener('hashchange', function(){
-    var l = (location.hash.match(/[#&]level=(northstar|moonshot|project)/) || [])[1] || 'project';
+    var l = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1] || 'project';
     form.querySelector('input[name="pfLevel"][value="' + l + '"]').checked = true;
     showLevel();
   });
@@ -120,7 +130,7 @@
     if (!u || map) return;
     BoldResearchPicker.load().then(function(m){
       map = m;
-      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow(), { parents: partOf ? [partOf] : [] }, null, { noProblems: true });
+      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: partOf ? [partOf] : [] }, null, { noProblems: true });
     }).catch(function(err){ console.error('[BOLD Lab] loading the map failed', err); el('pfPart').innerHTML = '<p class="field-hint">Couldn\u2019t load them: reload the page.</p>'; });
   });
   BOLD.onAccess(moreHint);
@@ -129,10 +139,12 @@
   form.addEventListener('submit', function(e){
     e.preventDefault();
     if (!me || !me.email) return showError('Sign in to propose a project.');
+    var pan = levelNow() === 'pan';
+    if (pan && !panCreate.ready()) return showError('Wait for linked projects to load.');
     var submitter = me.uid;
     var title = el('pfTitle').value.trim();
     var abstractText = el('stageAbstractText').value.trim();
-    var level = levelNow(), project = level === 'project';
+    var level = pan ? 'project' : levelNow(), project = level === 'project';
     // Only a stepping stone explores an open problem and has a verifier (#41).
     var problem = project ? el('pfProblem').value : '';
     if (project && (el('pfProblem').disabled || !problem)) { el('pfProblem').focus(); return showError('Choose an open problem for this project.'); }
@@ -155,7 +167,7 @@
     // A project led elsewhere may have its channel in another Slack and its meetings
     // organised by another group: left empty, BOLD.OS makes neither (#169).
     var noChannel = !channelInput.value.trim(), noMeeting = !project || !el('pmTime').value;
-    var channel = noChannel ? { name: '' } : normalizeProjectChannel(channelInput.value);
+    var channel = noChannel ? { name: '' } : normalizeProjectChannel(channelInput.value, pan ? 'pan' : 'normal');
     if (channel.error) return showError(channel.error);
     var meeting = noMeeting ? null : readMeetingEntry();
     if (meeting && meeting.error) return showError(meeting.error);
@@ -165,6 +177,8 @@
     errorBox.hidden = true;
     // Each can be left out, and done later from the project's page (its workspace's `skipped`).
     var channelEffects = noChannel ? [] : channelField.effects(channel.name);
+    var linkedIds = pan ? panCreate.read() : [];
+    if (pan && linkedIds.length && noChannel) return showError('Give the shared Slack channel a name before linking projects.');
     // Approved at once, or once a PI or admin approves it (or 7 days pass): the rest happens then.
     var now = internal() && !more, asks = more ? gpuHours.toLocaleString('en-GB') + ' GPU hours' : 'the standard compute allowance';
     var later = function(t){ return now ? t : 'Once approved: ' + t.charAt(0).toLowerCase() + t.slice(1); };
@@ -176,27 +190,29 @@
     var verifierSummary = !plan ? null : plan.mode === 'linked'
       ? 'Link ' + plan.releaseIds.length + (plan.releaseIds.length === 1 ? ' verifier release' : ' verifier releases') + ' to this project'
       : plan.mode === 'benchmark' ? 'Record that this project is building a benchmark and needs no separate verifier'
+      : plan.mode === 'open_question' ? 'Record that this project explores an open question and needs no verifier'
       : 'Record the reason for deferral and the expected verifier onboarding time (' + plan.expectedOnboarding + ')';
-    BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return { key: 'channel', text: later(t) }; })).concat([
+    BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return linkedIds.length ? {text:later(t)} : {key:'channel',text:later(t)}; }), linkedIds.length ? [{text:later('Include members of the ' + linkedIds.length + (linkedIds.length === 1 ? ' linked project in' : ' linked projects in') + ' the private shared channel and project workspace, including its shared resources; keep membership in sync. They can read the channel’s history')}] : []).concat([
       { key: 'announce', text: later('Announce it in #all-active-projects on Slack') },
-      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingText(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
+      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
       project ? { key: 'docs', text: later('Make its slides and notes on Google Drive') } : null,
       repo && repo.template ? { key: 'repo', text: later('Make its GitHub repository in bold-lab-ai, from the ' + repo.template + ' template') }
         : repo && repo.name ? { key: 'repo', text: later('Link bold-lab-ai/' + repo.name.replace(/^.*\//, '') + ' and give the project\u2019s people with GitHub write access to it') } : null].filter(Boolean)) }).then(function(ok){
       if (!ok || !me || me.uid !== submitter) return;
       var skip = ok.skip || {};
+      if (pan && linkedIds.length && ok.skip && ok.skip.channel) return showError('The shared channel is required when projects are linked.');
       if (noChannel) skip.channel = true;
       if (noMeeting) skip.meeting = true;
       if (!repo) skip.repo = true;
       if (!project) skip.docs = true;
-      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links);
+      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds);
     });
   });
 
-  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links){
+  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds){
     submitBtn.disabled = true;
     var keywords = keywordField.get();
-    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links]);
+    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds]);
     // Its channel is made (or linked) once it's approved (projectProposal), under this name.
     Promise.resolve(null).then(function(){
       // A project is a card (card-model.js) \u2014 the same one "+ Register paper" makes.
@@ -204,6 +220,7 @@
       var card = makeRegisteredCard({ name: me.displayName, email: me.email }, {
         title: title, abstractText: abstractText, keywords: keywords, slackChannel: ''
       });
+      if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = linkedIds; }
       if (problem) { card.openProblemId = problem; card.verificationPlan = plan; }
       card.setUpChannel = channel.name && !skip.channel ? '#' + channel.name : '';
       // Its level (none for a stepping stone, as every project from before) and what it's part of.

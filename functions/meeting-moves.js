@@ -27,6 +27,16 @@ function isOccurrence(meeting, start, iso){
   return true;
 }
 
+// A moved occurrence remains cancellable until the day it now takes place,
+// even when its original recurring date has passed.
+function canCancelOccurrence(meeting, start, moved, orig, today){
+  if (!isOccurrence(meeting, start, orig)) return false;
+  const exception = (moved || {})[orig];
+  if (exception && exception.cancelled) return false;
+  const date = exception && isoDay.test(exception.date || '') ? exception.date : orig;
+  return date >= today;
+}
+
 // Pure: a move asked for → { date, time, minutes } or { error }. `orig`: the date it moves from; `today` (London).
 function normalizeMove(meeting, start, orig, to, today){
   if (!isOccurrence(meeting, start, orig)) return { error: 'That isn’t one of its dates.' };
@@ -94,4 +104,4 @@ function movesToSync(meeting, moved, applied){
   return out;
 }
 
-module.exports = { WEEKDAYS, MAX, weekdayOf, isOccurrence, normalizeMove, withMove, movedTo, occurrences, instanceId, movesToSync };
+module.exports = { WEEKDAYS, MAX, weekdayOf, isOccurrence, canCancelOccurrence, normalizeMove, withMove, movedTo, occurrences, instanceId, movesToSync };

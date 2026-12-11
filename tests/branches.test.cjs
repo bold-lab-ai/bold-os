@@ -62,7 +62,16 @@ test('commits on a skill or tool: the whole of it as last committed, from what i
 
 test('who decides, and who withdraws', () => {
   const b = { status: 'open', by: ana, contributors: ['ana@x.org', 'ben@x.org'] };
-  assert.match(B.cannotDecide(b, 'cy@x.org', false), /Only PIs/);
+  assert.match(B.cannotDecide(b, 'cy@x.org', false), /Only BOLD-internal/);
+  // Anyone BOLD-internal decides a guide, skill or tool (2026-12-03); not someone below, nor the BOLDiquette.
+  const guide = Object.assign({}, b, { pages: ['guides/bold-llm'] }), book = Object.assign({}, b, { pages: ['guides/x', 'handbook/boldiquette'] });
+  assert.strictEqual(B.cannotDecide(guide, 'cy@x.org', false, 'internal'), '');
+  assert.strictEqual(B.cannotDecide(guide, 'cy@x.org', false, 'staff'), '');
+  assert.match(B.cannotDecide(guide, 'cy@x.org', false, 'associate'), /Only BOLD-internal/);
+  assert.match(B.cannotDecide(guide, 'cy@x.org', false, 'pan'), /Only BOLD-internal/);
+  assert.match(B.cannotDecide(book, 'cy@x.org', false, 'internal'), /BOLDiquette/);
+  assert.strictEqual(B.cannotDecide(book, 'cy@x.org', true), '');
+  assert.match(B.cannotDecide(guide, 'Ben@x.org', false, 'internal'), /committed to it/);
   assert.match(B.cannotDecide(b, 'Ben@x.org', true), /committed to it/);
   assert.strictEqual(B.cannotDecide(b, 'cy@x.org', true), '');
   assert.match(B.cannotDecide(Object.assign({}, b, { status: 'accepted' }), 'cy@x.org', true), /already/);

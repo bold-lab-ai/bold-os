@@ -12,13 +12,13 @@ _test_*.js
 
 # Build output and dependencies
 _site/
-node_modules/
+node_modules
 
 # OS cruft
 .DS_Store
 
 # Cloud Functions (functions/) — installed deps, never committed
-functions/node_modules/
+functions/node_modules
 functions/.env
 functions/.env.*
 functions/lib/
