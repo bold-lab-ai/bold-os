@@ -757,7 +757,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     else {
       rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('');
       var none = list.filter(function(p){ return !p.commitment; });
-      if (none.length) rows += row('No role yet', names(none));
+      if (none.length) rows += row('Others', names(none));
     }
     rows += row('Followers', followersHtml());
     var mine = me && me.email && commitments[me.email.toLowerCase()];
@@ -861,6 +861,27 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     try {
       return firebase.app().functions('europe-west2').httpsCallable('projectWorkspace')(Object.assign({ id: projectId, board: boardId || null }, args));
     } catch (e){ return Promise.reject(e); }
+  }
+
+  // Whoever's on it without a role and hours is asked for them, once each time they open it (2026-12-11).
+  // A moment later, so someone joining has both their membership and their role in.
+  var roleAsked = false;
+  function needsRole(){
+    return !roleAsked && card && wsLoaded && commitmentsLoaded && !editing && !wsBusy && !(ws && ws.completedAt) && !BOLD.viewAs() &&
+      !(card.proposal && card.proposal.status !== 'approved') && me && me.email && memberEmails().some(isMe) &&
+      !commitments[me.email.toLowerCase()] && !document.querySelector('dialog[open]');
+  }
+  function askRole(){
+    if (!needsRole()) return;
+    setTimeout(async function(){
+      if (!needsRole()) return;
+      roleAsked = true;
+      var value = await BoldCommitmentForm.prompt(card.title, null, { lead: 'Add your role on this project and your hours a week.', go: 'Save', cancel: 'Not now' });
+      if (!value) return;
+      try { await callWorkspace({ action: 'setCommitment', commitment: value }); wsMsg = 'Your role is saved.'; }
+      catch (err) { wsMsg = esc('Couldn\u2019t save your role: ' + ((err && err.message) || 'try again from the Team tab.')); }
+      if (card && !editing) render();
+    }, 1500);
   }
 
   // Once, and only for someone not on it yet; the address loses &join=1, so a reload doesn't join again.
@@ -1283,6 +1304,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       commitments = Object.fromEntries(snap.docs.map(function(d){ return [d.id, d.data()]; }));
       commitmentsLoaded = true; commitmentsError = false;
       if (card && !editing) render();
+      askRole();
     }, function(err){
       console.error('[BOLD Lab] loading project commitments failed', err);
       commitments = {}; commitmentsLoaded = false; commitmentsError = true;
@@ -1300,6 +1322,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         return;
       }
       maybeJoin();
+      askRole();
       // Members show by name.
       loadPeople().then(function(){ if (card && !editing) render(); });
       if (card && !editing) render();

@@ -16,14 +16,15 @@
     return {value, error};
   }
   // The same fields open from the projects list, a project's page and invitations.
-  function prompt(title, initial){
+  // `o`: { lead, go, cancel }, a line above the fields and the buttons' names.
+  function prompt(title, initial, o = {}){
     return new Promise(resolve => {
       const dialog = document.createElement('dialog');
       dialog.className = 'commitment-dialog';
       dialog.setAttribute('aria-labelledby', 'commitment-heading');
-      dialog.innerHTML = '<form><h2 id="commitment-heading"></h2>' + fields(initial) +
-        '<p role="alert" hidden></p><div class="event-form-actions"><button type="submit" class="btn-box is-primary">Continue</button>' +
-        '<button type="button" class="btn-box">Cancel</button></div></form>';
+      dialog.innerHTML = '<form><h2 id="commitment-heading"></h2>' + (o.lead ? '<p>' + BOLD.escapeHtml(o.lead) + '</p>' : '') + fields(initial) +
+        '<p role="alert" hidden></p><div class="event-form-actions"><button type="submit" class="btn-box is-primary">' + (o.go || 'Continue') + '</button>' +
+        '<button type="button" class="btn-box">' + (o.cancel || 'Cancel') + '</button></div></form>';
       dialog.querySelector('h2').textContent = title;
       function finish(value){
         dialog.close();
