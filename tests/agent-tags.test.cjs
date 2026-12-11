@@ -115,3 +115,24 @@ test('the agents people have: whose each is, with no email; one with no owner go
   assert.deepEqual(rows.map((r) => [r.owner, r.ownerId, r.name, r.acts]), [['', '', 'Wanderer', false], ['Ann', 'U1', 'Codex', false], ['Bo', 'U2', 'Claude Code', true]]);
   assert.doesNotMatch(JSON.stringify(rows), /@|bold_ab/);
 });
+test('Sofya answers the first direct reply to its message, untagged; no other reply, and no other agent', async () => {
+  const by = (agent, parentMore) => Object.assign(conv('And why?', { parent: 's' }), { 'conversations/p/messages/s': Object.assign({ body: 'Forty-two', createdBy: '', name: 'X', source: 'agent', agent, parent: 'p', at: 2 }, parentMore) });
+  const yes = await run(by('sofya'));
+  assert.deepEqual([yes.state.sofya.state, yes.asked.length], ['done', 1]);
+  assert.match(yes.asked[0].body.messages[0].content, /Ann replied to you/);
+  const answer = Object.values(yes.db.docs).filter((d) => d.source === 'agent' && d.parent === 'm');
+  assert.equal(answer.length, 1);
+  assert.equal((await run(by('sofya', { source: 'bold-llm', agent: undefined }))).asked.length, 1);
+  assert.equal((await run(by('gpt'))).asked.length, 0);
+  assert.equal((await run(by('sofya', { source: 'build' }))).asked.length, 0);
+  // A second reply to it, and a reply to a person's reply: a tag is needed.
+  const earlier = msg('First!', { parent: 's', at: 3, name: 'Bo', createdBy: 'bo@x.com' });
+  assert.equal((await run(Object.assign(by('sofya'), { 'conversations/p/messages/e': earlier }))).asked.length, 0);
+  assert.equal((await run(Object.assign(by('sofya'), { 'conversations/p/messages/e': earlier, 'conversations/p/messages/m': msg('Hm', { parent: 'e' }) }))).asked.length, 0);
+  // Someone's own agent replying first doesn't count, and isn't answered.
+  assert.equal((await run(Object.assign(by('sofya'), { 'conversations/p/messages/e': Object.assign({}, earlier, { viaAgent: true }) }))).asked.length, 1);
+  assert.equal((await run(Object.assign(by('sofya'), { 'conversations/p/messages/m': msg('Hm', { parent: 's', viaAgent: true }) }))).asked.length, 0);
+  // Another agent tagged in the reply: that one answers, alone.
+  const gpt = await run(Object.assign(by('sofya'), { 'conversations/p/messages/m': msg('@[GPT](agent:gpt) you?', { parent: 's' }) }));
+  assert.deepEqual(Object.keys(gpt.state), ['gpt']);
+});

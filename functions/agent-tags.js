@@ -2,7 +2,8 @@
 
 // Tagging an AI agent (agent-list.js): @[Sofya](agent:sofya) in a conversation (Conversations, a card's, a proposed
 // change's, an Internal Review paper's: conversations/{pid} and its messages) or in a comment on the BOLDiquette or a
-// guide. Whoever it tags answers there, in the thread: the message shows `agents.<id>`, { state: 'working' | 'done' |
+// guide. In a conversation, Sofya also answers the first direct reply to each of its messages, untagged (repliesTo).
+// Whoever it tags answers there, in the thread: the message shows `agents.<id>`, { state: 'working' | 'done' |
 // 'failed', at, error? }, and the answer is a message by the agent (source 'agent', agent: its id, createdBy '').
 // What an agent may read: the thread and what it's about; then Sofya, whatever the person who tagged it can (the agents'
 // reading tools, as them); Claude, GPT and Gemini, only pages all of BOLD can see. None of those three in Internal
@@ -24,10 +25,20 @@ const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:
 
 // Pure: whether a message by a person, written on the site, asks agents something → their ids.
 function asks(d){
-  if (!d || d.viaAgent || !String(d.createdBy || '').trim()) return [];
+  return byPerson(d) ? Agents.tagged(d.body).slice(0, MAX_AGENTS) : [];
+}
+// Pure: whether a message was just written on the site by a person themselves.
+function byPerson(d){
+  if (!d || d.viaAgent || !String(d.createdBy || '').trim()) return false;
   // said: just written, by commentConversation, as a conversation starts (its other copies are old).
-  if (d.source !== 'site' && !(d.source === 'comment' && d.said === true)) return [];
-  return Agents.tagged(d.body).slice(0, MAX_AGENTS);
+  return d.source === 'site' || (d.source === 'comment' && d.said === true);
+}
+// Pure: whether a message (id, d) is the first direct reply by a person to a message of Sofya's (parent; replies: every
+// message answering it, [{ id, d }]). Sofya's: where it was tagged, or in Talking to BOLD, not while building a card.
+function repliesTo(id, d, parent, replies){
+  if (!byPerson(d) || !parent || String(parent.createdBy || '').trim()) return false;
+  if (!(parent.source === 'agent' && parent.agent === 'sofya') && parent.source !== 'bold-llm') return false;
+  return !replies.some((r) => r.id !== id && byPerson(r.d) && (ms(r.d.at) < ms(d.at) || (ms(r.d.at) === ms(d.at) && r.id < id)));
 }
 // Pure: whether an agent may not answer here → why, or ''.
 function refusal(a, on){
@@ -63,7 +74,7 @@ function failure(a, err){
   return a.name + ' couldn’t answer.';
 }
 function systemOf(a, o){
-  return 'You are ' + a.name + ', an AI agent at BOLD, a research lab. ' + o.by + ' tagged you in ' + o.where + ' on BOLD.OS, the lab’s site. Answer them: your whole reply is posted in that thread, where everyone who reads it sees it.\n' +
+  return 'You are ' + a.name + ', an AI agent at BOLD, a research lab. ' + o.by + (o.replied ? ' replied to you in ' : ' tagged you in ') + o.where + ' on BOLD.OS, the lab’s site. Answer them: your whole reply is posted in that thread, where everyone who reads it sees it.\n' +
     '- Write to the point' + (o.short ? ', in a few sentences of plain text' : ', in Markdown') + '. No greeting, no sign-off, no restating the question.\n' +
     '- You can only answer. You can’t change anything on BOLD.OS, message anyone or do things later: say so if asked to.\n' +
     '- Say what you don’t know or can’t see, rather than guess. Link the pages you used.\n' +
@@ -168,7 +179,7 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
       try {
         if (!(await countChat(db, o.email))) return mark(o.ref, id, 'failed', 'That’s as many answers as anyone gets in a day: ask again tomorrow.');
         const who = { email: o.email, name: o.name, prefix: 'agent-' + id, label: '', write: false };
-        const said = answerText(await ask(a, who, systemOf(a, { by: o.name || 'Someone', where: o.where, short: o.short }), await o.text(a)), o.short ? MAX_COMMENT : MAX_ANSWER);
+        const said = answerText(await ask(a, who, systemOf(a, { by: o.name || 'Someone', where: o.where, short: o.short, replied: o.replied }), await o.text(a)), o.short ? MAX_COMMENT : MAX_ANSWER);
         if (!said) throw new Error('an empty answer');
         await o.reply(a, said);
         await mark(o.ref, id, 'done');
@@ -181,9 +192,15 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
   }
 
   async function inConversation(pid, mid, d){
-    const ids = asks(d);
+    const pref = db.collection('conversations').doc(pid);
+    let ids = asks(d), replied = false;
+    if (!ids.length && mid && byPerson(d) && d.parent && d.parent !== pid) {
+      const all = pref.collection('messages'), parent = (await all.doc(String(d.parent)).get()).data();
+      const answers = parent ? (await all.where('parent', '==', d.parent).get()).docs.map((x) => ({ id: x.id, d: x.data() })) : [];
+      if (repliesTo(mid, d, parent, answers)) { ids = ['sofya']; replied = true; }
+    }
     if (!ids.length) return;
-    const pref = db.collection('conversations').doc(pid), ref = mid ? pref.collection('messages').doc(mid) : pref;
+    const ref = mid ? pref.collection('messages').doc(mid) : pref;
     const post = (await pref.get()).data();
     if (!post) return;
     const on = (post.from || {}).on || '';
@@ -194,7 +211,7 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
     const done = !!build && ((await db.doc(cardPath).get()).data() || {}).column === 'done';   // built: it reads nothing more
     const mine = ids.filter((id) => !(build && !done && build.model === id));
     if (!mine.length) return;
-    await answerAll({ ref, ids: mine, on, email: String(d.createdBy).toLowerCase(), name: String(d.name || ''), where: 'the conversation “' + String(post.title || '') + '”',
+    await answerAll({ ref, ids: mine, on, replied, email: String(d.createdBy).toLowerCase(), name: String(d.name || ''), where: 'the conversation “' + String(post.title || '') + '”',
       text: async (a) => {
         const thing = await thingOf(on, a, String(d.createdBy).toLowerCase());
         const ms0 = (await pref.collection('messages').get()).docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((x, y) => ms(x.at) - ms(y.at));
@@ -236,4 +253,4 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
   const onAgentTaggedComment = onDocumentCreated(Object.assign({ document: '{col}/{slug}/comments/{id}' }, opts), (e) => e.data && onComment(e.params.col, e.params.slug, e.params.id, e.data.data()));
   return { onAgentTagged, onAgentTaggedPost, onAgentTaggedComment, syncReady, _: { inConversation, onComment } };
 };
-Object.assign(module.exports, { asks, refusal, transcript, answerText, failure, systemOf });
+Object.assign(module.exports, { asks, repliesTo, refusal, transcript, answerText, failure, systemOf });

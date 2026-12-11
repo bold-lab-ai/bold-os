@@ -1005,6 +1005,15 @@ window.BoldConversations = (function(){
         return post;
       });
     }
+    // The first reply to a message of Sofya's, with no agent tagged, is answered by Sofya (functions/agent-tags.js
+    // repliesTo): asked first. → whether to post it.
+    function askSofya(pid, parent, body){
+      var m = msgOf(pid, parent), theirs = m && m.id !== pid && !m.createdBy && (m.source === 'bold-llm' || (m.source === 'agent' && m.agent === 'sofya'));
+      var first = !kids(parent).some(function(k){ return k.source === 'site' && k.createdBy && !k.viaAgent; });
+      if (!theirs || !first || !BOLD.agents || /\]\(agent:[a-z]+\)/.test(body)) return Promise.resolve(true);
+      var name = BOLD.agents.name('sofya');
+      return BOLD.confirmAction({ title: 'Reply to ' + name + '?', go: 'Reply', effects: ['Let ' + name + ' read this thread, and what you can see on BOLD.OS; its requests are logged for training', 'Post its answer here, for everyone who reads the thread'] });
+    }
     // A reply answers `parent`, shown nested under it (`branch: true`; also read by older clients).
     function newReply(pid, parent, body, viaAgent){
       var o = { parent: parent, body: body, name: me.name, createdBy: me.email, at: FV().serverTimestamp(), source: 'site', viaAgent: !!viaAgent, votes: {}, branch: true };
@@ -1279,8 +1288,11 @@ window.BoldConversations = (function(){
         eref.update({ body: body, editedAt: FV().serverTimestamp() }).then(function(){ editing = ''; render(); }, function(err){ go.disabled = false; oops('Saving')(err); });
         return;
       }
-      newReply(f.getAttribute('data-pid'), f.getAttribute('data-id'), body, false)
-        .then(function(ref){ replying = ''; show(f.getAttribute('data-pid'), ref.id); }, function(err){ go.disabled = false; oops('Replying')(err); });
+      var rpid = f.getAttribute('data-pid'), rid = f.getAttribute('data-id');
+      askSofya(rpid, rid, body).then(function(ok){
+        if (!ok) { go.disabled = false; return; }
+        return newReply(rpid, rid, body, false).then(function(ref){ replying = ''; show(rpid, ref.id); }, function(err){ go.disabled = false; oops('Replying')(err); });
+      });
     });
 
     // The search box: the list redraws below it as you type (the box itself is left alone, spaces and all).
