@@ -736,7 +736,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     memberEmails().forEach(function(e){ add('', e); });
     return out;
   }
-  // The Team tab (and a proposed project's Overview): the team once, by role, then its followers (2026-12-11).
+  // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
     if (editing === 'authors') return '<dl class="detail-grid"><dt>Team</dt><dd><div id="authorsWrap"></div>' +
@@ -753,13 +753,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
     }
     var rows;
-    if (!commitmentsLoaded) rows = ROLE_GROUPS.map(function(g){ return row(g[1], '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load' : 'Loading\u2026') + '</span>'); }).join('') + row('Others', names(list));
+    if (!commitmentsLoaded) rows = ROLE_GROUPS.map(function(g){ return row(g[1], '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load' : 'Loading\u2026') + '</span>'); }).join('') + row('Followers', followersHtml()) + row('Others', names(list));
     else {
-      rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('');
+      rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('') + row('Followers', followersHtml());
       var none = list.filter(function(p){ return !p.commitment; });
       if (none.length) rows += row('Others', names(none));
     }
-    rows += row('Followers', followersHtml());
     var mine = me && me.email && commitments[me.email.toLowerCase()];
     var off = !commitmentsLoaded ? 'Their roles haven’t loaded.' : !memberEmails().some(isMe) ? 'Only project members have a role.' : '';
     var lockedOut = !canEdit() ? NOT_EDITOR : authorsLocked() ? AUTHORS_LOCKED : '';
