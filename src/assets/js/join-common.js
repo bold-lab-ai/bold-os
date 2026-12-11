@@ -23,7 +23,7 @@ window.BoldJoin = (function(){
   }
   function groupBadge(g){ return '<span class="type-badge pp-' + g + '">' + esc(categoryLabel(g)) + '</span>'; }
   // The role choices on offer (the join form's, else the defaults), keeping a current role that
-  // has left the list (People's role button).
+  // has left the list (the person page's role pencil).
   function roleOptions(current, roles){
     roles = (roles && roles.length ? roles : ROLES).slice();
     current = String(current || '');

@@ -133,11 +133,9 @@ fieldset.md-group:first-child{margin-top:0;}
 #people[data-view="grid"] .pp-person-row .member-photo{width:56px; height:56px; margin-top:0; font-size:17px;}
 #people[data-view="grid"] .pp-head{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 #people[data-view="grid"] .pp-head:has(.pp-choices){white-space:normal;}
-/* The group badge (and, for PIs and admins, the role button) in the same place on every card:
-   the top right, level with the portrait, one above the other. */
+/* The group badge in the same place on every card: the top right, level with the portrait. */
 #people[data-view="grid"] .proj-list li{position:relative;}
 #people[data-view="grid"] .pp-head > .type-badge{position:absolute; top:14px; right:16px; margin:0;}
-#people[data-view="grid"] .pp-head > .pp-badges:not(:has(.pp-choices)){position:absolute; top:14px; right:16px; margin:0; flex-direction:column; align-items:flex-end;}
 #people[data-view="grid"] .proj-meta{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden;}
 #people[data-view="grid"] .proj-meta.pp-interests{-webkit-line-clamp:2; line-clamp:2;}
 #people[data-view="grid"] .pp-links{display:none;}
@@ -145,10 +143,6 @@ fieldset.md-group:first-child{margin-top:0;}
 /* A person's group (Who is BOLD): the talks' type badges (bold.css .type-badge). For
    PIs and admins the badge is a button that shows the groups to choose from. */
 .proj-list .type-badge{margin-left:6px; vertical-align:2px;}
-/* The group badge and, for PIs and admins, the role button beside it (people.js). */
-.pp-badges{display:inline-flex; align-items:center; gap:6px; vertical-align:2px;}
-.pp-badges .type-badge{margin-left:0;}
-.pp-role{color:var(--ink-soft);}
 .pp-choices{display:inline-flex; flex-wrap:wrap; gap:4px; vertical-align:2px;}
 .pp-choices .type-badge{margin-left:0; opacity:.55;}
 .pp-choices .type-badge.is-current, .pp-choices .type-badge:hover{opacity:1;}
@@ -158,6 +152,11 @@ fieldset.md-group:first-child{margin-top:0;}
 .back-link{font-family:var(--sans); font-size:13px; color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:18px;}
 .back-link:hover{color:var(--link);}
 #person .md-group:first-child{margin-top:24px;}
+/* A PI's or admin's pencil beside a detail row (person.js, BOLD.pencilButton); its editor
+   is just that field's input (the profile's form styles) with Save and Cancel. */
+#person .fact .fact-edit{margin-left:8px;}
+#person .ff-form{margin-top:6px;}
+#person .ff-form .jn-dates label{margin-bottom:0;}
 .pp-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;}
 a.btn-box{text-decoration:none; display:inline-block;}
 /* Studies: requests to join the meeting, from the Calendar */

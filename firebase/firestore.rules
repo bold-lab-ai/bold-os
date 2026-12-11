@@ -188,7 +188,7 @@ service cloud.firestore {
         && request.resource.data.email == memberEmail
         && request.resource.data.keys().hasOnly(['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'requestId', 'approvedBy', 'approvedAt', 'category', 'categoryBy', 'categoryAt', 'categoryVia', 'invitedBy', 'roleBy', 'roleAt', 'test', 'testOf'])
         // categoryVia (an accepted group request), test and testOf (a test account), and roleBy and
-        // roleAt (a PI's or admin's role fix on the People page), are kept, never set here.
+        // roleAt (a PI's or admin's role fix on their page, person.html), are kept, never set here.
         && (resource == null
           ? !('approvedBy' in request.resource.data) && !('requestId' in request.resource.data) && !('approvedAt' in request.resource.data) && !('category' in request.resource.data) && !('invitedBy' in request.resource.data)
             && !('categoryVia' in request.resource.data) && !('test' in request.resource.data) && !('testOf' in request.resource.data)
@@ -206,14 +206,27 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'categoryBy', 'categoryAt'])
         && request.resource.data.category in ['exec', 'internal', 'associate', 'staff', 'pan']
         && request.resource.data.categoryBy == email();
-      // Their role (position) at BOLD: set by PIs and admins on the People page. The member
-      // edits their own role through the profile rule above; the choices are the join form's
-      // (settings/joinForm), so the rule checks a non-empty string, not a fixed list.
+      // Their details, one field at a time, set by PIs and admins through the pencils on their
+      // page (person.html): the fields the member edits on their own profile, never the group's
+      // (the People page's badge, above) or the approval's. A role change notes who and when
+      // (roleBy, roleAt), as the group does. The choices of role and pillar are the join form's
+      // (settings/joinForm), so role is checked as a non-empty string, not a fixed list.
       allow update: if hasFullWrite()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleBy', 'roleAt'])
-        && request.resource.data.role is string
-        && request.resource.data.role.size() > 0 && request.resource.data.role.size() <= 120
-        && request.resource.data.roleBy == email();
+        && request.resource.data.keys().hasOnly(['pronouns', 'institution', 'basedIn', 'links', 'role', 'contact', 'interests', 'pillars', 'listOnWebsite', 'bookingUrl', 'feedback', 'startDate', 'endDate', 'roleBy', 'roleAt', 'updatedAt'])
+        && request.resource.data.get('pronouns', '') is string && request.resource.data.get('pronouns', '').size() <= 40
+        && request.resource.data.get('institution', '') is string && request.resource.data.get('institution', '').size() <= 120
+        && request.resource.data.get('basedIn', '') is string && request.resource.data.get('basedIn', '').size() <= 120
+        && request.resource.data.get('links', '') is string && request.resource.data.get('links', '').size() <= 500
+        && (!('role' in request.resource.data) || (request.resource.data.role is string && request.resource.data.role.size() > 0 && request.resource.data.role.size() <= 120 && 'roleBy' in request.resource.data))
+        && request.resource.data.get('contact', '') is string && request.resource.data.get('contact', '').size() <= 200
+        && request.resource.data.get('interests', '') is string && request.resource.data.get('interests', '').size() <= 300
+        && request.resource.data.get('pillars', []) is list && request.resource.data.get('pillars', []).size() <= 20
+        && request.resource.data.get('listOnWebsite', false) is bool
+        && request.resource.data.get('bookingUrl', '') is string && request.resource.data.get('bookingUrl', '').size() <= 300
+        && request.resource.data.get('feedback', '') in ['', 'direct', 'balanced', 'gentle']
+        && request.resource.data.get('startDate', '') is string && request.resource.data.get('startDate', '').size() <= 10
+        && request.resource.data.get('endDate', '') is string && request.resource.data.get('endDate', '').size() <= 10
+        && (!('roleBy' in request.resource.data) || request.resource.data.roleBy == email());
       allow delete: if false;
     }
     // Recommendation letters (letters.html; functions/index.js "Service desk"):
