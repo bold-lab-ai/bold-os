@@ -48,11 +48,11 @@ function toolText(out){
 }
 const textOf = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
-module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, ANTHROPIC_API_KEY, BOLD_LLM_KEY, letterInputs, chatTools, runChatTool }){
+module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, letterInputs, chatTools, runChatTool }){
   const FieldValue = admin.firestore.FieldValue;
-  const client = () => new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
+  const client = async () => new Anthropic({ apiKey: await claudeKey() });
   const sofya = Sofya({ key: () => BOLD_LLM_KEY.value() });
-  const SECRETS = [ANTHROPIC_API_KEY, BOLD_LLM_KEY];
+  const SECRETS = [...keySecrets, BOLD_LLM_KEY];
   const asPerson = (email, name) => ({ email, name: name || '', prefix: 'bold-llm', label: '', write: false });
   // The lab's switch (Settings › BOLD Agent): who writes the letters, and how often.
   // models: the ladder's models above 'rules', in order (none: rule-based for everyone).
@@ -88,7 +88,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
       return Object.assign(c.letter, { model: s.model });
     },
     claude: async (p, user) => {
-      const r = await client().beta.messages.create(request({
+      const r = await (await client()).beta.messages.create(request({
         output_config: { effort: EFFORT, format: { type: 'json_schema', schema: LETTER_SCHEMA } }, system: system(p), messages: [{ role: 'user', content: user }],
       }));
       if (r.stop_reason === 'refusal') throw new Error('Claude declined to write it');
@@ -247,7 +247,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
         const messages = m.messages.slice();
         messages[0] = { role: 'user', content: [{ type: 'text', text: context }, { type: 'text', text: messages[0].content }] };
         for (let round = 0; round < CHAT_ROUNDS; round++) {
-          const r = await client().beta.messages.create(request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools, messages }));
+          const r = await (await client()).beta.messages.create(request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools, messages }));
           if (r.stop_reason === 'refusal') return 'That’s something BOLD LLM can’t help with.';
           // Kept as it came (thinking included), for the next round.
           messages.push({ role: 'assistant', content: r.content });

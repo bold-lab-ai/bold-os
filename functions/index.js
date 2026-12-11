@@ -10312,11 +10312,21 @@ exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten, logger, ANTHROPIC_API_KEY, SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
+// The lab's API keys for Claude, GPT and Gemini, by what they're for (Settings › API keys, functions/api-keys.js). Encrypted
+// under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
+const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
+const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
+const claudeKey = (scope) => apiKeys.keyFor(scope, 'claude', () => ANTHROPIC_API_KEY.value());
+exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the API keys.');
+  return apiKeys.run(request.data, email);
+});
+exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten, logger, claudeKey: () => claudeKey('code-review'), keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, ANTHROPIC_API_KEY, BOLD_LLM_KEY,
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey: () => claudeKey('general'), keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
   letterInputs: agentApi.letterInputs, chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool });
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
@@ -10325,7 +10335,7 @@ exports.onVisit = boldLlm.onVisit;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => ANTHROPIC_API_KEY.value() }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY], projectPageUrl, nameOf: nameForEmail });
+  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => claudeKey('feature-building') }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;

@@ -17,7 +17,7 @@ fi
 java -version >/dev/null 2>&1 || { echo 'The emulators need Java 11 or later: unpack a JDK from adoptium.net into ~/.local/jdk'; exit 1; }
 cp src/assets/js/card-model.js src/assets/js/search-rank.js functions/
 if [ ! -f functions/.secret.local ]; then
-  printf 'SLACK_BOT_TOKEN=outbox\nSLACK_SIGNING_SECRET=outbox\nGOOGLE_OAUTH={}\nGITHUB_APP={}\nANTHROPIC_API_KEY=none\n' > functions/.secret.local
+  printf 'SLACK_BOT_TOKEN=outbox\nSLACK_SIGNING_SECRET=outbox\nGOOGLE_OAUTH={}\nGITHUB_APP={}\nANTHROPIC_API_KEY=none\nAPI_KEYS_SECRET=0000000000000000000000000000000000000000000000000000000000000000\n' > functions/.secret.local
 fi
 (cd functions && npm install --silent)
 npx --yes --package firebase-tools firebase emulators:start --only auth,firestore,functions,storage --project demo-bold-os &

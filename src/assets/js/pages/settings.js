@@ -47,7 +47,9 @@
   // Notifications (#notifications): the Web Push key desktop notifications use (settings/webPush).
   // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen.
   // Problem Bank (#problem-bank): AutoKaggle's addresses, for the links to its sessions (settings/problemBank, problems.html).
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Problem Bank'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Problem Bank'], ['bold-agent', 'BOLD Agent'], ['api-keys', 'API keys'], ['features', 'Features']];
+  // API keys (#api-keys): the lab's keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  var keysEl = null, keysTab = null;
   var AUTOKAGGLE = BOLDRegistryLinks.defaults;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
@@ -199,6 +201,7 @@
       '<label>AutoKaggle Lite<input type="url" class="jr-ak-lite" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleLiteUrl || AUTOKAGGLE.autokaggleLiteUrl) + '"></label></fieldset>' +
       save + '</div></section></div>' +
       '<section class="profile-panel" id="bold-agent">' + letterHtml() + '</section>' +
+      '<section class="profile-panel" id="api-keys"></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
   }
   function showTab(){
@@ -358,7 +361,12 @@
     if (staff === null || invite === null || form === null) { main.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     // Settings being changed aren't redrawn over: only the Features tab is.
     if (editing) { var pp = document.getElementById('features'); if (pp) pp.innerHTML = pilotHtml(); return; }
+    if (!keysEl) { keysEl = document.createElement('div'); keysTab = BoldApiKeys.mount(keysEl, { nameOf: nameOf }); }
+    var typing = keysEl.contains(document.activeElement) ? document.activeElement : null;
     main.innerHTML = settingsHtml();
+    document.getElementById('api-keys').appendChild(keysEl);
+    keysTab.show();
+    if (typing && keysEl.contains(typing)) typing.focus();
     // Typing in a chip's box isn't a change until it's added.
     main.querySelector('.jr-settings').addEventListener('input', function(e){ if (!e.target.classList.contains('st-chip-in')) editing = true; });
     var drawn = readSettings(); settingsFrom = drawn.error ? null : drawn;
@@ -513,6 +521,7 @@
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: (user.email || '').toLowerCase() } : null;
+    keysEl = keysTab = null;
     staff = null; invite = null; form = null;
     if (!user) return;
     render();

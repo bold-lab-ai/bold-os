@@ -19,9 +19,9 @@ const https = require('node:https');
 const REPO = 'bold-os';
 const MODELS = {
   sofya: { name: 'Sofya', model: 'Qwen/Qwen3.8-27B-FP8', host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
-  // Not yet: needs a working ANTHROPIC_API_KEY (then take `off` out here and in build-session.js).
+  // Not yet: needs a working key for Feature building in Settings › API keys (then take `off` out here and in build-session.js).
   claude: { name: 'Claude', model: 'claude-opus-5-5', host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
-  // Not yet: needs the GPT_BOLD secret.
+  // Not yet: needs its key (Settings › API keys) and its model.
   gpt: { name: 'GPT', model: '', host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
 };
 // settings/build changes these.
@@ -381,7 +381,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     // Sofya: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
     const level = m[1] === 'sofya' ? effortFor(req.body, run.s.effort) : '';
     const extra = m[1] === 'sofya' ? Object.assign(require('./sofya').effortFor(level), req.body && req.body.stream ? { stream_options: Object.assign({}, req.body.stream_options, { include_usage: true }) } : {}) : {};
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, extra))), key = keys[m[1]]();
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, extra))), key = await keys[m[1]]();
     const t0 = Date.now();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){

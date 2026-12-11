@@ -90,6 +90,8 @@ export default {
       { label: 'Overview', href: 'service-desk.html', area: 'service-desk' },
       { label: 'Get started at BOLD', href: 'get-started.html', area: 'get-started' },
     ] },
+    // Links to what the lab uses outside BOLD.OS (externalLinks, pages/resources.js), and the Problem Bank's services.
+    { label: 'External resources', href: 'resources.html', links: [], area: 'service-desk' },
     // Hidden from the sidebar for now (2026-11-05: Conversations, its only experiment, has its own
     // place); experimental.html still works. To bring it back, uncomment it and put
     // separatorAfter: true back on the Service desk.

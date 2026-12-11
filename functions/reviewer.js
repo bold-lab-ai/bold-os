@@ -6,7 +6,7 @@
 // concern | block, summary, reasons, model, at, of }), shown on the tool's page for
 // whoever decides. On `block` it declines the proposal (decidedBy 'reviewer'; its
 // proposer and the PIs and admins hear of it as of any decision); on `concern` the PIs
-// and admins are told. It never accepts anything. Needs the ANTHROPIC_API_KEY secret.
+// and admins are told. It never accepts anything. Claude's key: Settings › API keys, Code review (functions/api-keys.js).
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MODEL = 'claude-opus-5-5';
@@ -73,8 +73,8 @@ async function review(client, text){
   return { verdict: out.verdict, summary: String(out.summary || ''), reasons: (out.reasons || []).map(String).slice(0, 20), model: response.model };
 }
 
-module.exports = function({ db, onDocumentWritten, logger, ANTHROPIC_API_KEY, SLACK_BOT_TOKEN, tellStaff, slackText, linkedTitle, SITE_URL }){
-  const reviewMcpChange = onDocumentWritten({ document: 'agentTools/{name}/proposals/{id}', secrets: [ANTHROPIC_API_KEY, SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async (event) => {
+module.exports = function({ db, onDocumentWritten, logger, claudeKey, keySecrets, SLACK_BOT_TOKEN, tellStaff, slackText, linkedTitle, SITE_URL }){
+  const reviewMcpChange = onDocumentWritten({ document: 'agentTools/{name}/proposals/{id}', secrets: [...keySecrets, SLACK_BOT_TOKEN], timeoutSeconds: 300 }, async (event) => {
     const q = event.data.after.exists ? event.data.after.data() : null;
     // Each version once: when it's proposed, and again after each edit.
     const version = q && (q.editedAt || q.at);
@@ -83,7 +83,7 @@ module.exports = function({ db, onDocumentWritten, logger, ANTHROPIC_API_KEY, SL
     const cur = await db.collection('agentTools').doc(name).get();
     let r;
     try {
-      r = await review(new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() }), changeText(q, name, cur.exists ? cur.data() : null));
+      r = await review(new Anthropic({ apiKey: await claudeKey() }), changeText(q, name, cur.exists ? cur.data() : null));
     } catch (err) {
       logger.error('reviewMcpChange failed', { name, error: String((err && err.message) || err) });
       r = { verdict: 'concern', summary: 'The reviewer couldn’t review this proposal (' + String((err && err.message) || err).slice(0, 120) + '), so whoever decides should look at it closely.', reasons: [], model: MODEL };

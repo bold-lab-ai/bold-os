@@ -310,3 +310,15 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .md-dd .pencil-edit{flex:none; margin-top:2px;}
 .md-none{color:var(--muted);}
 .md-dd .md-editor{flex:1 1 auto; min-width:0; padding:4px 0 12px; border:0; background:none;}
+
+/* Settings › API keys (settings-keys.js). */
+.ak-keys{list-style:none; margin:8px 0 0; padding:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+.ak-key{padding:10px 12px; font-family:var(--sans); font-size:14px;}
+.ak-key + .ak-key{border-top:1px solid var(--rule);}
+.ak-line{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px;}
+.ak-line strong{flex:none; width:64px; color:var(--ink);}
+.ak-state{flex:1; min-width:140px;}
+.ak-do{flex:none; display:inline-flex; gap:12px;}
+.ak-form{margin-top:10px;}
+.ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
+#api-keys .event-controls{margin-top:8px;}

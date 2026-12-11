@@ -287,6 +287,25 @@ service cloud.firestore {
         && deskCard(request.resource.data);
       allow delete: if may('service-desk', 'view') && hasFullWrite();
     }
+    // The lab's API keys, encrypted (functions/api-keys.js, Settings › API keys): server only.
+    match /apiKeys/{scope} {
+      allow read, write: if false;
+    }
+    // Links to what the lab uses elsewhere (resources.html): read by whoever sees the Service desk,
+    // added, edited and removed by PIs and admins.
+    match /externalLinks/{id} {
+      function okLink(d) {
+        return d.keys().hasOnly(['title', 'url', 'text', 'group', 'updatedBy', 'updatedAt'])
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 80
+          && d.url is string && d.url.size() <= 1000 && d.url.matches('^https://.+')
+          && d.text is string && d.text.size() <= 300
+          && d.group is string && d.group.size() <= 60
+          && d.updatedBy == email().lower() && d.updatedAt is number;
+      }
+      allow read: if may('service-desk', 'view');
+      allow create, update: if may('service-desk', 'view') && hasFullWrite() && okLink(request.resource.data);
+      allow delete: if may('service-desk', 'view') && hasFullWrite();
+    }
     // The join form's choices (join.html, read before signing in) and, for PIs and
     // admins only, the Slack invite link and the welcome email's text.
     // Who writes the lab's home letters (Settings › BOLD Agent, settings.html): BOLD LLM or the rule-based letter for
