@@ -25,6 +25,7 @@
 <script>window.BOLD_PREVIEW = {{ site.preview | jsonScript | safe }};</script>
 <script src="assets/js/preview.js?v={{ build.stamp }}"></script>
 {% endif %}<script src="assets/js/bold.js?v={{ build.stamp }}"></script>
+<script src="assets/js/registry-links.js?v={{ build.stamp }}"></script>
 {% if site.testMode %}<script src="assets/js/test-mode.js?v={{ build.stamp }}"></script>
 {% endif %}
 {% if not bare %}<script src="assets/js/profile-photo.js?v={{ build.stamp }}"></script>

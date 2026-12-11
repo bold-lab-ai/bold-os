@@ -38,5 +38,14 @@
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls};
+  // The Problem Bank's apps (apps.html and the sidebar's Apps): its page, and its services (their addresses: loadServiceUrls).
+  function bankApps(urls){
+    var b = urls || defaults, rows = [{ title: 'Problem Bank', url: 'problems.html', text: 'The lab’s open problems.' }];
+    if (BOLD.can('problem-bank', 'view')) [['AutoKaggle', b.autokaggleUrl], ['AutoKaggle Lite', b.autokaggleLiteUrl]].forEach(function(x){
+      var u = serviceUrl(x[1]);
+      if (u) rows.push({ title: x[0], url: u, text: 'A service of the Problem Bank.' });
+    });
+    return rows;
+  }
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, bankApps:bankApps};
 })(window);

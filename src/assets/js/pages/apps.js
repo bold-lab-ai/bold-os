@@ -11,16 +11,6 @@
   var col = function(){ return firebase.firestore(BOLD.getApp()).collection('apps'); };
   function safe(u){ try { var x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password ? x.href : ''; } catch (e){ return ''; } }
 
-  // The Problem Bank's own rows.
-  function bankRows(){
-    var b = bank || BOLDRegistryLinks.defaults;
-    var rows = [{ title: 'Problem Bank', url: 'problems.html', text: 'The lab’s open problems.' }];
-    if (BOLD.can('problem-bank', 'view')) [['AutoKaggle', b.autokaggleUrl], ['AutoKaggle Lite', b.autokaggleLiteUrl]].forEach(function(x){
-      var u = BOLDRegistryLinks.serviceUrl(x[1]);
-      if (u) rows.push({ title: x[0], url: u, text: 'A service of the Problem Bank.' });
-    });
-    return rows;
-  }
   function formHtml(x){
     x = x || {};
     var groups = (links || []).map(function(l){ return l.group; }).filter(function(g, i, a){ return g && g !== BANK && a.indexOf(g) === i; }).concat(BANK);
@@ -46,7 +36,7 @@
     add.disabled = !full || links === null; add.title = full ? '' : NO;
     msg.hidden = links !== null;
     if (links === null) { msg.innerHTML = 'Loading&hellip;'; list.innerHTML = tabs.innerHTML = slot.innerHTML = ''; return; }
-    var all = bankRows().concat(links.filter(function(l){ return groupOf(l) === BANK; }), links.filter(function(l){ return groupOf(l) !== BANK; }));
+    var all = BOLDRegistryLinks.bankApps(bank).concat(links.filter(function(l){ return groupOf(l) === BANK; }), links.filter(function(l){ return groupOf(l) !== BANK; }));
     var groups = all.map(groupOf).filter(function(g, i, a){ return a.indexOf(g) === i; })
       .sort(function(a, b){ return (b === BANK) - (a === BANK) || (a === OTHER) - (b === OTHER) || a.localeCompare(b); });
     if (groups.indexOf(tab) < 0) tab = '';
