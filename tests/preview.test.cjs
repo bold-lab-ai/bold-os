@@ -83,6 +83,8 @@ test('made: the copy, its rules, its functions; never the real database', async 
   assert.deepStrictEqual(fns.map((c) => c[3]), ['pr201-projectworkspace', 'pr201-onprojectwritten']);
   for (const c of fns) assert.ok(has(c, '--service-account=preview-runtime@bold-d7ff2.iam.gserviceaccount.com', '--build-service-account=projects/bold-d7ff2/serviceAccounts/preview-build@bold-d7ff2.iam.gserviceaccount.com'));
   assert.ok(has(fns[1], '--trigger-event-filters=database=pr-201') && !has(fns[1], '--allow-unauthenticated'));
+  // Its events may call a trigger, on that function alone; a callable is open already.
+  assert.deepStrictEqual(io.ran.filter((c) => has(c, 'add-iam-policy-binding')).map((c) => [c[4], c.includes('--member=serviceAccount:preview-runtime@bold-d7ff2.iam.gserviceaccount.com'), c.includes('--role=roles/run.invoker')]), [['pr201-onprojectwritten', true, true]]);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(work, 'env.json'))).BOLD_PREVIEW_DB, 'pr-201');
   // Removed: what this pull request no longer changes. Not another's, nor the live site's.
   assert.deepStrictEqual(io.ran.filter((c) => has(c, 'functions', 'delete')).map((c) => c[3]), ['pr201-old']);

@@ -44,7 +44,8 @@ memory. `preview-outbox.js` keeps what would have been sent in the copy's `outbo
 In the pages, `src/assets/js/preview.js`, only in a preview's build.
 
 Three accounts, none able to reach the live data while running a pull request's code: `preview-deployer` (the
-workflow), `preview-build` (builds functions) and `preview-runtime` (runs them).
+workflow), `preview-build` (builds functions) and `preview-runtime` (runs them). `preview-deployer` can also set who may
+call any function, the live site's included: Cloud Run can't limit that by name.
 
 **Who to trust:** a preview's pages run with the sign-in of whoever opens them, as the live site's do, so they can do
 what that person can. That's why only branches of this repository get one. Don't open one from someone you wouldn't let

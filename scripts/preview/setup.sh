@@ -49,6 +49,12 @@ grant preview-deployer roles/firebaserules.admin --condition=None
 CHECK=(gcloud iam roles describe previewDeployer --project=$P)
 new gcloud iam roles create previewDeployer --project=$P --title="Previews: list and upload" --permissions=cloudfunctions.functions.list,cloudfunctions.functions.generateUploadUrl,cloudfunctions.operations.get,cloudfunctions.operations.list,cloudfunctions.locations.list,cloudbuild.builds.get,run.services.list,serviceusage.services.get,serviceusage.services.use,firebase.projects.get,resourcemanager.projects.get
 grant preview-deployer projects/$P/roles/previewDeployer --condition=None
+# Who may call a function is set on its Cloud Run service, and Cloud Run isn't among the services whose names a
+# condition can check (2026-12-11: every callable's deploy ended in a 403). So this holds for every service, the live
+# site's too: only these two permissions, and only for our two workflows, which never run a pull request's code.
+CHECK=(gcloud iam roles describe previewPublisher --project=$P)
+new gcloud iam roles create previewPublisher --project=$P --title="Previews: who may call a function" --permissions=run.services.getIamPolicy,run.services.setIamPolicy
+grant preview-deployer projects/$P/roles/previewPublisher --condition=None
 for a in build runtime; do
   run gcloud iam service-accounts add-iam-policy-binding "$(sa preview-$a)" --project=$P --member="serviceAccount:$(sa preview-deployer)" --role=roles/iam.serviceAccountUser
 done

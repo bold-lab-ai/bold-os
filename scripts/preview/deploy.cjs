@@ -24,6 +24,10 @@ const commands = {
     f.kind === 'callable' ? ['--trigger-http', '--allow-unauthenticated'] :
       ['--no-allow-unauthenticated', '--trigger-location=' + REGION, '--trigger-service-account=' + account('preview-runtime'), '--trigger-event-filters=type=' + f.event,
         '--trigger-event-filters=database=' + dbName(pr), '--trigger-event-filters=namespace=(default)', '--trigger-event-filters-path-pattern=document=' + f.document]),
+  // A trigger's events reach it as preview-runtime, which may call it: on the function itself, as Cloud Run's names can't
+  // be checked by a condition on the project (setup.sh).
+  invoker: (pr, name) => ['gcloud', 'run', 'services', 'add-iam-policy-binding', fnName(pr, name), '--quiet', '--region=' + REGION, '--project=' + PROJECT,
+    '--member=serviceAccount:' + account('preview-runtime'), '--role=roles/run.invoker', '--format=none'],
   listFns: (pr) => ['gcloud', 'functions', 'list', '--project=' + PROJECT, '--regions=' + REGION, '--filter=name~/functions/pr' + pr + '-', '--format=value(name.basename())'],
   dropFn: (name) => ['gcloud', 'functions', 'delete', name, '--gen2', '--quiet', '--region=' + REGION, '--project=' + PROJECT],
 };
@@ -64,7 +68,11 @@ async function open({ input, src, work }, io){
     const dir = pack('pr', { from: src, to: path.join(work, 'pack'), names: p.functions.map((f) => f.name) });
     const env = path.join(work, 'env.json');
     fs.writeFileSync(env, JSON.stringify(ENV(p.db)));
-    for (const f of p.functions) { log('Deploying ' + f.name + '…'); must(await run(commands.fn(p.pr, f, dir, env)), f.name + ' couldn’t be deployed.'); }
+    for (const f of p.functions) {
+      log('Deploying ' + f.name + '…');
+      must(await run(commands.fn(p.pr, f, dir, env)), f.name + ' couldn’t be deployed.');
+      if (f.kind !== 'callable') must(await run(commands.invoker(p.pr, f.name)), f.name + ' couldn’t be allowed to run.');
+    }
   }
   // What an earlier push changed and this one doesn't.
   const keep = new Set(p.functions.map((f) => fnName(p.pr, f.name)));
