@@ -183,7 +183,7 @@
         (f.roles || BoldJoin.ROLES).map(function(r){
           return row(r, chipsHtml('chan', r, chanList((groups.roleChannels || {})[r]), 'role'), (groups.roleChannelErrors || {})[r]);
         }).join('') + '</fieldset>' + save + '</div><div id="stAlign" class="event-form join-form st-align">' + alignHtml() + '</div></section>' +
-      '<section class="profile-panel" id="join"><div class="event-form join-form">' + group('Join form') +
+      '<section class="profile-panel" id="join"><div class="event-form join-form" data-draft-scope="settings-join">' + group('Join form') +
       row('Roles', chipsHtml('role', '', f.roles || BoldJoin.ROLES)) +
       row('Research pillars', chipsHtml('pillar', '', f.pillars || BoldJoin.PILLARS)) + '</fieldset>' +
       group('Welcome email') + '<label>Subject<input type="text" class="jr-subject" maxlength="200" value="' + esc(inv.subject || SUBJECT) + '"></label>' +

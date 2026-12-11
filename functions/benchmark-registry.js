@@ -19,6 +19,7 @@
 // registration is recorded as whoever's token sent it (docs/BENCHMARK_REGISTRY.md).
 const crypto = require('crypto');
 const linkedVerifier = require('./verifier-handoff');
+const categories = require('./problem-category');
 const {isPastPaper, registerPastPaper} = require('./past-paper');
 
 const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
@@ -126,7 +127,8 @@ function primary(links){
 // Pure: what makes a release itself; registering it again must match exactly.
 const releaseFingerprint = (data) => sha(canonical({ evaluator: data.evaluator, validation: data.validation, research: data.research, reported_approval: data.reported_approval, stage: data.stage }));
 
-module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked }){
+module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested, validatePanLinks }){
+
   const error = (code, message) => new HttpsError(code, message);
   const family = require('./problem-family')(db,error);
   // What a page or agent sees of a document: no emails.
@@ -142,7 +144,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
   const handoffs = linkedVerifier.verifierHandoffs(db,error,async (tx,target) => {
     const [problem,project] = await Promise.all([tx.get(db.collection('problemBank').doc(target.problem_id)),
       target.project_id ? tx.get(projectRef(target.project_id,target.project_board)) : null]);
-    if (!problem.exists || problem.data().archived || problem.data().builds_benchmark === true)
+    if (!problem.exists || problem.data().archived || !categories.needsVerifier(problem.data()))
       throw error('failed-precondition','Choose an active problem that needs a verifier.');
     if (project && (!project.exists || isPastPaper(project.data()) ||
         (!storedProjects(problem.data()).some(link=>sameProject(link,{id:target.project_id,board:target.project_board,stable_id:project.data().projectId || target.project_id})) &&
@@ -183,10 +185,10 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
   }
 
   async function activeProblemChoices(includePurpose){
-    const fields = includePurpose ? ['title','archived','builds_benchmark'] : ['title','archived'];
+    const fields = includePurpose ? ['title','archived','builds_benchmark','category'] : ['title','archived'];
     const snap = await db.collection('problemBank').select(...fields).get();
     const items = snap.docs.filter(doc => /^ak-[a-f0-9]{24}$/.test(doc.id) && !doc.data().archived && typeof doc.data().title === 'string' && doc.data().title)
-      .map(doc => ({id:doc.id,title:doc.data().title,...(includePurpose ? {builds_benchmark:doc.data().builds_benchmark === true} : {})})).sort((a,b)=>a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+      .map(doc => ({id:doc.id,title:doc.data().title,...(includePurpose ? {builds_benchmark:doc.data().builds_benchmark === true,category:categories.of(doc.data())} : {})})).sort((a,b)=>a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
     return {items};
   }
 
@@ -197,17 +199,27 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       if (action === 'past_paper_problem_choices') return activeProblemChoices(false);
       return registerPastPaper({db,error,fingerprint:value=>sha(canonical(value))},d,email,request.auth?.token?.name);
     }
-    const permission = ['open_choices','benchmark_catalogue'].includes(action) ? 'list' : ['list', 'get', 'projects', 'search', 'family'].includes(action) ? 'view' : 'change';
-    await access.requireAccess(email, 'projects', permission);
+    // Who can do what: the Problem Bank's own row (2026-11-27; it was Projects' before). A project proposal
+    // is Projects'; its form's choices of problems and releases are open to either page.
+    const seesProjects = await access.can(email,'projects','list');
+    if (action === 'create_project_proposal') await access.requireAccess(email,'projects','change');
+    else if (!(['open_choices','benchmark_catalogue'].includes(action) && seesProjects))
+      await access.requireAccess(email, 'problem-bank', ['open_choices','benchmark_catalogue','list', 'get', 'projects', 'search', 'family'].includes(action) ? 'view' : 'change');
     const full = await isFullWrite(email);
-    const mayEdit = full || await access.can(email, 'projects', 'change');
+    const mayEdit = full || await access.can(email, 'problem-bank', 'change');
     const canEdit = (doc) => mayEdit && (full || doc.data().createdBy === email);
+    // The projects a problem links to: their titles, which everyone signed in sees (getAllProjects); the venue
+    // only for whoever sees Projects.
+    async function directory(includePapers){
+      const all = await readDirectory(includePapers);
+      return seesProjects ? all : {...all, projects:all.projects.map(({venue, ...project}) => project)};
+    }
     async function problemDirectory(){
-      return readDirectory(await access.can(email,'ml-cycle','view'));
+      return directory(await access.can(email,'ml-cycle','view'));
     }
     function withLinks(doc, directory){
       const p = publicRow(doc,canEdit(doc));
-      return {...p,builds_benchmark:p.builds_benchmark === true,projects:linkedProjects(p,directory.projects),papers:directory.papers ? (directory.papers.get(p.id) || []) : null};
+      return {...p,builds_benchmark:p.builds_benchmark === true,category:categories.of(p),projects:linkedProjects(p,directory.projects),papers:directory.papers ? (directory.papers.get(p.id) || []) : null};
     }
 
     if (action === 'issue_verifier_handoff') {
@@ -224,13 +236,16 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       try { pid = problemId(d.problem_id); } catch(e) { throw error('invalid-argument',e.message); }
       return handoffs.unlink(pid,d.session_id,email,full);
     }
+    if (require('./autoastra-baseline').ACTIONS.includes(action)) {
+      return require('./autoastra-baseline').changeBaseline({db, error, publicRow, full, canEdit, email, onRequested:onBaselineRequested}, d);
+    }
     if (action === 'create_project_proposal') {
-      return require('./project-verification-plan').createProposal({db,error,fingerprint:value=>sha(canonical(value))},d,email,request.auth?.token?.name);
+      return require('./project-verification-plan').createProposal({db,error,fingerprint:value=>sha(canonical(value)),validatePanLinks},d,email,request.auth?.token?.name);
     }
     if (action === 'family') return family.list(full);
     if (action === 'set_family') return family.setFamily(d,email,canEdit);
     if (action === 'benchmark_catalogue') return require('./benchmark-catalogue').listBenchmarkReleases(db,d,error);
-    if (action === 'projects') return { items:(await readDirectory(false)).projects };
+    if (action === 'projects') return { items:(await directory(false)).projects };
 
     if (action === 'open_choices') return activeProblemChoices(true);
     if (action === 'search') {
@@ -251,17 +266,19 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       const modern = d.projects !== undefined || d.difficulties !== undefined;
       const owner = modern ? await ownerOf(d.owner_id) : null;
       if (modern && !owner) throw error('invalid-argument','Choose the problem definer.');
-      let definition, collaborators;
+      let definition, collaborators, category;
       try {
-        const required = modern ? ['title', 'significance', 'difficulties', 'existing_solutions'] : ['title', 'objective', 'significance', 'existing_solutions'];
-        definition = Object.fromEntries(required.map(k => [k, text(d[k], k === 'title' ? 180 : 8000, k)]));
+        // Its category (functions/problem-category.js): an open question is defined by its inspiration alone.
+        category = categories.chosen(d.category, d.builds_benchmark) || 'method';
+        const openQuestion = category === 'open_question', described = ['significance', 'difficulties', 'existing_solutions'];
+        const required = openQuestion ? ['title', 'inspiration'] : modern ? ['title'].concat(described) : ['title', 'objective', 'significance', 'existing_solutions'];
+        definition = Object.fromEntries(required.map(k => [k, text(d[k], k === 'title' ? 180 : k === 'inspiration' ? 4000 : 8000, k === 'inspiration' ? 'the inspiration' : k)]));
+        if (openQuestion) described.forEach(k => { definition[k] = d[k] ? text(d[k], 8000, k) : ''; });
         collaborators = d.collaborators ? text(d.collaborators,8000,'collaborators') : '';
       } catch (e) { throw error('invalid-argument',e.message); }
-      if (d.builds_benchmark !== undefined && typeof d.builds_benchmark !== 'boolean')
-        throw error('invalid-argument','Choose whether this problem builds a benchmark.');
-      const buildsBenchmark = d.builds_benchmark === true;
-      const reminders = buildsBenchmark ? false : d.reminders;
-      if ((typeof d.reminders !== 'boolean' && !(buildsBenchmark && d.reminders === undefined)) || typeof d.request_id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(d.request_id))
+      const buildsBenchmark = category === 'benchmark', needsVerifier = category === 'method';
+      const reminders = needsVerifier ? d.reminders : false;
+      if ((typeof d.reminders !== 'boolean' && !(!needsVerifier && d.reminders === undefined)) || typeof d.request_id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(d.request_id))
         throw error('invalid-argument', 'Confirm the reminder choice and supply a request ID.');
       const list = modern ? (d.projects === undefined ? [] : d.projects) : [{id:d.project_id,board:d.project_board || ''}];
       const refs = projectRefs(list);
@@ -273,6 +290,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       const hasLinks = selection && (selection.parents.length || selection.related.length);
       if (hasLinks) inputs.push(selection);
       if (buildsBenchmark) inputs.push({builds_benchmark:true});
+      if (category === 'open_question') inputs.push({category});
       const fingerprint = sha(canonical(inputs));
       return db.runTransaction(async tx => {
         const previous = await tx.get(ref);
@@ -285,7 +303,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         const familyChange = hasLinks ? await family.replace(tx,id,selection,null,email,at) : null;
         const row = { ...definition, origin: 'problem_bank', stage: 'open', archived: false, task_kind: '',
           ...primary(links), projects:links, owner_id:owner ? owner.owner_id : null,
-          details:owner ? {owner:owner.owner,collaborators} : {}, notes: '', createdBy: email, updatedBy: email, createdAt: at, updatedAt: at, builds_benchmark: buildsBenchmark, reminders };
+          details:owner ? {owner:owner.owner,collaborators} : {}, notes: '', createdBy: email, updatedBy: email, createdAt: at, updatedAt: at, builds_benchmark: buildsBenchmark, category, reminders };
         tx.set(ref, { ...row, createFingerprint: fingerprint, verifierNoticeDue: reminders ? at : null });
         tx.set(ref.collection('versions').doc('created'), { ...row, changeNote: 'Defined the open problem', ...(familyChange ? {familyChange} : {}) });
         return { problem_id: id };
@@ -314,15 +332,15 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       const problem = withLinks(doc,directory);
       problem.selected_projects = storedProjects(doc.data());
       const handoffRequired = linkedVerifier.enabled();
-      problem.handoff_enabled = linkedVerifier.configured() && mayEdit && !problem.archived && !problem.builds_benchmark;
+      problem.handoff_enabled = linkedVerifier.configured() && mayEdit && !problem.archived && categories.needsVerifier(problem);
       if (handoffRequired && !problem.handoff_enabled) {
         if (!linkedVerifier.configured()) problem.handoff_unavailable_reason = 'A BOLD OS administrator must finish configuring the AutoKaggle Lite connection.';
-        else if (!mayEdit) problem.handoff_unavailable_reason = 'You need permission to edit projects to start a verifier in Lite.';
+        else if (!mayEdit) problem.handoff_unavailable_reason = 'You need permission to edit the Problem Bank to start a verifier in Lite.';
       }
       // Lite sessions linked to it (#43): each can be unlinked by whoever linked it, a PI or an admin.
       if (linkedVerifier.configured() && mayEdit)
         problem.linked_sessions = (await handoffs.linkedTo(problem.id,email)).map(x => ({...x,can_unlink:x.mine || full}));
-      return { handoff_enabled: handoffRequired, can_manage_reminders: !problem.builds_benchmark && mayEdit && doc.data().createdBy === email, history: history.docs.map((x) => publicRow(x)), problem, can_approve: full,
+      return { handoff_enabled: handoffRequired, can_manage_reminders: categories.needsVerifier(problem) && mayEdit && doc.data().createdBy === email, history: history.docs.map((x) => publicRow(x)), problem, can_approve: full,
         versions: releases.docs.map((x) => publicRow(x)).sort((a, b) => b.createdAt - a.createdAt || b.evaluator.version - a.evaluator.version) };
     }
 
@@ -372,7 +390,8 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           tx.set(receipt, { fingerprint, receipt: out, createdBy: email, createdAt: at });
           return out;
         }
-        if (prior.builds_benchmark === true) throw error('failed-precondition', 'This problem builds a benchmark and skips verifier registration.');
+        if (!categories.needsVerifier(prior)) throw error('failed-precondition', categories.of(prior) === 'open_question'
+          ? 'This problem is an open question and skips verifier registration.' : 'This problem builds a benchmark and skips verifier registration.');
         if (prior.archived) throw error('failed-precondition', 'Restore this problem before registering a new release.');
         const previousVersion = streamDoc.exists ? streamDoc.data().version : (prior.source_id === data.source_id ? prior.latest_version : 0);
         if (previousVersion >= data.evaluator.version) throw error('failed-precondition', 'Version ' + data.evaluator.version + ' or a newer one is already registered.');
@@ -438,7 +457,8 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         if (!snap.exists) throw error('not-found', 'This problem no longer exists.');
         const p = snap.data();
         if (p.createdBy !== email) throw error('permission-denied', 'Only the submitter can change their reminders.');
-        if (p.builds_benchmark === true && d.reminders) throw error('failed-precondition','Benchmark-building problems skip verifier reminders.');
+        if (!categories.needsVerifier(p) && d.reminders) throw error('failed-precondition', categories.of(p) === 'open_question'
+          ? 'Open questions skip verifier reminders.' : 'Benchmark-building problems skip verifier reminders.');
         if (p.evaluator || p.archived) throw error('failed-precondition', 'Reminders apply to active problems without a verifier.');
         if (!!p.reminders === d.reminders) return;
         tx.update(ref, { reminders: d.reminders, verifierNoticeDue: d.reminders ? Date.now() : null, verifierNoticeCycle: null });
@@ -450,7 +470,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       let id;
       try { id=problemId(d.problem_id); } catch (e){throw error('invalid-argument',e.message);}
       const changes=d.changes, keys=Object.keys(changes);
-      if (!keys.length || keys.some(k=>!['title','significance','difficulties','existing_solutions','owner_id','collaborators','projects','archived','builds_benchmark'].includes(k)))
+      if (!keys.length || keys.some(k=>!['title','significance','difficulties','existing_solutions','owner_id','collaborators','projects','archived','builds_benchmark','category','inspiration'].includes(k)))
         throw error('invalid-argument','Choose a problem field to edit.');
       const owner='owner_id' in changes ? await ownerOf(changes.owner_id) : null;
       if ('owner_id' in changes && !owner) throw error('invalid-argument','Choose the problem definer.');
@@ -466,8 +486,11 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           throw error('failed-precondition', 'Change a released evaluator title through AutoKaggle.');
         try {
           for (const key of ['title', 'significance', 'difficulties', 'existing_solutions']) {
-            if (key in changes) patch[key] = text(changes[key], key === 'title' ? 180 : 8000, key);
+            // An open question is defined by its inspiration: its other descriptions can be emptied.
+            if (key in changes) patch[key] = key !== 'title' && changes[key] === '' && categories.of({...was, category: categories.chosen(changes.category, changes.builds_benchmark) || categories.of(was)}) === 'open_question'
+              ? '' : text(changes[key], key === 'title' ? 180 : 8000, key);
           }
+          if ('inspiration' in changes) patch.inspiration = text(changes.inspiration, 4000, 'the inspiration');
           if (owner || 'collaborators' in changes) {
             patch.details = { ...was.details };
             if (owner) {
@@ -491,19 +514,30 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           }
           Object.assign(patch, primary(links), { projects: links });
         }
-        if ('builds_benchmark' in changes) {
-          if (typeof changes.builds_benchmark !== 'boolean') throw error('invalid-argument','Choose whether this problem builds a benchmark.');
-          patch.builds_benchmark = changes.builds_benchmark;
-          if (patch.builds_benchmark) Object.assign(patch, {reminders:false, verifierNoticeDue:null, verifierNoticeCycle:null});
+        if ('builds_benchmark' in changes || 'category' in changes) {
+          let next;
+          try { next = categories.chosen(changes.category, changes.builds_benchmark); } catch (e) { throw error('invalid-argument', e.message); }
+          if (!next) throw error('invalid-argument','Choose the problem’s category: method, benchmark or open_question.');
+          patch.category = next; patch.builds_benchmark = next === 'benchmark';
+          // An open question has nothing to score yet: a problem with a registered verifier can't become one.
+          if (next === 'open_question' && (was.evaluator || was.latest_version))
+            throw error('failed-precondition', 'This problem has a registered verifier, so it can’t be an open question.');
+          if (next !== 'method') Object.assign(patch, {reminders:false, verifierNoticeDue:null, verifierNoticeCycle:null});
         }
+        if (categories.of({...was,...patch}) === 'open_question' && !({...was,...patch}).inspiration)
+          throw error('invalid-argument','Say what inspired this open question: an observation or a high-level idea.');
         if ('archived' in changes) {
           if (typeof changes.archived !== 'boolean') throw error('invalid-argument', 'Supply the archive choice.');
           patch.archived = changes.archived;
-          if (patch.archived !== !!was.archived && !(patch.builds_benchmark ?? was.builds_benchmark) && was.reminders && !was.evaluator)
+          if (patch.archived !== !!was.archived && categories.needsVerifier({...was,...patch}) && was.reminders && !was.evaluator)
             Object.assign(patch, { verifierNoticeDue: patch.archived ? null : at, verifierNoticeCycle: null });
         }
         tx.update(ref,patch);
-        tx.set(ref.collection('versions').doc(crypto.randomUUID()),{...was,...patch,changeNote:'Updated the problem definition'});
+        const before = categories.of(was), after = categories.of({...was,...patch});
+        const changeNote = before === after ? 'Updated the problem definition'
+          : 'Changed the category from ' + categories.LABELS[before] + ' to ' + categories.LABELS[after] +
+            (before === 'method' ? ': it no longer needs a verifier' : after === 'method' ? ': it now needs a verifier' : '');
+        tx.set(ref.collection('versions').doc(crypto.randomUUID()),{...was,...patch,changeNote});
       });
       return {ok:true};
     }
@@ -531,7 +565,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
           update.projects = [project,...was.projects.filter(link=>!sameProject(link,project) && !(link.id===was.project_id && (link.board||'')===(was.project_board||'')))];
         if (was.has_linked_verifiers && (was.project_id !== project.id || (was.project_board || '') !== project.board))
           throw error('failed-precondition', 'A problem with registered verifiers must keep its project.');
-        if (d.archived !== !!was.archived && !was.builds_benchmark && was.reminders && !was.evaluator)
+        if (d.archived !== !!was.archived && categories.needsVerifier(was) && was.reminders && !was.evaluator)
           Object.assign(update, { verifierNoticeDue: d.archived ? null : Date.now(), verifierNoticeCycle: null });
         if (d.definition) {
           if (was.stage !== 'open' && was.origin !== 'problem_bank') throw error('failed-precondition', 'Change an evaluator contract through AutoKaggle.');
@@ -557,7 +591,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       if (typeof args.email !== 'string') throw error('invalid-argument','Supply the verified Lite email.');
       const member = args.email.trim().toLowerCase();
       await handoffs.countFor(member);
-      await access.requireAccess(member,'projects','change');
+      await access.requireAccess(member,'problem-bank','change');
       return handoffs.claim(args);
     }
     if (action !== 'register_linked_verifier') throw error('invalid-argument','Unknown linked verifier operation.');

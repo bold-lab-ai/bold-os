@@ -43,10 +43,15 @@ async function call(name,args,expected=200) {
    else assert.deepEqual(stored.verificationPlan,{mode:'benchmark'});
   }
   await docs[1].update({builds_benchmark:true});
-  const inherited=await call('projects',proposal), p=db.doc('projects/'+inherited.id);
-  docs.push(p,db.doc('projectProposalReceipts/'+inherited.id));
-  assert.deepEqual((await p.get()).data().verificationPlan,{mode:'benchmark'});
-  await call('projects',{...proposal,verification_plan:{mode:'linked',releaseIds:[release]}},409);
+  await call('projects',proposal,400);
+  for(const verification_plan of [{mode:'linked',releaseIds:[release]},{mode:'deferred',reason:'Still designing evaluation',expectedOnboarding:'Next month'},{mode:'benchmark'}]) {
+   const result=await call('projects',{...proposal,verification_plan});
+   const p=db.doc('projects/'+result.id);docs.push(p,db.doc('projectProposalReceipts/'+result.id));
+   assert.equal((await p.get()).data().verificationPlan.mode,verification_plan.mode);
+  }
+  const pan=await call('projects',{...proposal,project_kind:'pan',linked_project_ids:[],slack_channel:'pan-emulator-shared',verification_plan:{mode:'benchmark'}});
+  const panRef=db.doc('projects/'+pan.id);docs.push(panRef,db.doc('panProjects/'+pan.id),db.doc('projectProposalReceipts/'+pan.id));
+  const panCard=(await panRef.get()).data();assert.equal(panCard.projectKind,'pan');assert.equal(panCard.setUpChannel,'#pan-emulator-shared');assert.equal(panCard.proposal.status,'proposed');assert.equal(panCard.setUpDocs,undefined,'same default document setup as normal project proposals');assert.equal(panCard.setUpSkipped,undefined,'pan kind never silently disables optional setup');
   console.log('Actual agent API passed for discovering releases, required verification, global pinned references explicit deferral and benchmark construction.');
  }finally{await Promise.all(docs.map(d=>d.delete())); await admin.app().delete();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

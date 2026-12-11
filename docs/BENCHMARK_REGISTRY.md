@@ -24,11 +24,30 @@ Choose **Graph** to explore the same records visually. Select a node to see its 
 
 On **Add problem**, select any broader objectives or problems and, separately, any related problems. On a saved problem, use **Edit family links**. The same problem can appear under several objectives. Its projects, verifiers and history are shared across every path. Add a moonshot with **+ Moonshot**, which opens the project form; rename it or change its northstars on its project page.
 
+## Problem categories
+
+Requested by the owner on 27 November 2026. Each problem has one category. The member chooses it when they add the problem, in the conversation with Sofya or in the form, and can change it on the problem's page.
+
+| Category | Meaning | Verifier |
+| --- | --- | --- |
+| Method (`method`) | A research problem whose solutions are scored and compared. This includes a problem that uses a benchmark to measure another result. | Required. **Add verifier** opens AutoKaggle Lite. |
+| Benchmark (`benchmark`) | Building the benchmark is the goal. | Not required, as before. |
+| Open question (`open_question`) | An observation or a high-level idea to follow. There is nothing to score yet. | Not required. |
+
+- An open question is defined by a title and by what inspired it (`inspiration`, at most 4,000 characters). Adding one asks for nothing else. Its significance, difficulties and frontier are optional.
+- Only a method problem shows **Add verifier**, gets verifier reminders, can issue a verifier handoff, and accepts a verifier registration. A benchmark and an open question show **Verifier not required**.
+- `functions/problem-category.js` holds the rule for the server and the pages. A problem saved before categories has no `category`: `builds_benchmark` true is a benchmark, anything else is a method. Nothing is migrated.
+- The server keeps `builds_benchmark` (true for a benchmark only) and still accepts it from an older page or agent. `category` and `builds_benchmark` must agree when a request sends both.
+- The link to Lite adds `category=method` to its fragment and keeps `builds_benchmark=0`, so a Lite release from before categories reads it as before.
+- Deploy the `benchmarkRegistry` and `problemInterview` functions with this page change. A function from before categories refuses a saved open question and a category edit; the other paths work with either version.
+- A project proposal always asks for an explicit verification approach, independently of its problem category: select verifier releases, defer onboarding, or build a benchmark. For an open-question problem, the dropdown also offers **Open question — no verifier required**, recorded as `open_question`. Other approaches remain available; selecting a problem never forces or locks the dropdown. Only an open-question problem accepts an `open_question` plan.
+- A problem with a registered verifier can't become an open question. It can still become a benchmark and keep its releases.
+
 ## Onboard an open problem
 
-1. Select **Add problem**. Enter the title, select the person who defined it, and describe its significance, difficulties and current frontier. Link existing projects and name collaborators if applicable. Save the problem. To propose a new project, follow **All projects**, select **Propose a project**, and choose the open problem. If the problem is missing, follow **here** below the project form’s **Open problem** field. The bank opens in a separate tab. Save the problem and return to the proposal to select it. **Refresh list** reloads the choices if needed. The project then appears on the problem page.
-2. Select **Add verifier**. You can start before a project exists. To associate the verifier with a linked project, select it before opening Lite. Confirm the transfer. The handoff includes the problem ID, title, and a research brief of up to 4,000 characters in the URL fragment. It includes a project ID only when selected. Lite asks for storage consent. Each verifier has its own session, releases, data and assets, repository, metrics and score format, submission format, and constraints. Open **Verifiers** to compare releases. Older releases can lack recorded contract details.
-3. **Autoresearch baseline** is planned. This release does not start a baseline run or send a result email.
+1. Select **Add problem**. Enter the title, choose its category, select the person who defined it, and describe its significance, difficulties and current frontier. For an open question, describe only what inspired it. Link existing projects and name collaborators if applicable. Save the problem. To propose a new project, follow **All projects**, select **Propose a project**, and choose the open problem. If the problem is missing, follow **here** below the project form’s **Open problem** field. The bank opens in a separate tab. Save the problem and return to the proposal to select it. **Refresh list** reloads the choices if needed. The project then appears on the problem page.
+2. On a method problem, select **Add verifier**. You can start before a project exists. To associate the verifier with a linked project, select it before opening Lite. Confirm the transfer. The handoff includes the problem ID, title, and a research brief of up to 4,000 characters in the URL fragment. It includes a project ID only when selected. Lite asks for storage consent. Each verifier has its own session, releases, data and assets, repository, metrics and score format, submission format, and constraints. Open **Verifiers** to compare releases. Older releases can lack recorded contract details.
+3. Open **Verifiers** and select **Request AutoAstra baseline** on the version you want. The original problem submitter, a PI or an admin can request one baseline per release. The problem must be active and the release must be validated on the actual research task and approved in BOLD.OS. Confirm that results will appear here and the original submitter will receive the report. A pending request waits for a lab operator to assign compute: PIs and admins are told on BOLD.OS (`baseline-requests`, under For PIs and admins in Notifications › Settings). The submitter can cancel it while it waits; a PI or admin can stop it at any point before it finishes. A failed run shows why, and can be requested again.
 
 The submitter can accept or decline reminders when saving. People who submitted older problems can turn reminders on in their problem. The first reminder on a new problem is due at creation. It repeats every seven days until a verifier is registered. Opening Lite does not count. Archiving pauses delivery. Restoring resumes it when the submitter has reminders enabled. The submitter can change this choice on the problem.
 
@@ -54,7 +73,7 @@ The receiver checks that the evidence is complete and consistent. It doesn't rer
 
 Each release has a pinned evaluator repository, commit, ZIP, contract digest, check results, research evidence where available, and separate approval. Earlier releases and changes remain in history.
 
-The page uses the existing Projects access rules and Slack identity. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
+The page uses Slack identity and its own row, **Problem Bank**, in the BOLDiquette's Who can do what (page key `problem-bank`; before 27 November 2026 it used the Projects row). Until the saved table has a row for it, it has Projects' row (`INHERITS` in `functions/access.js`, held to by `firestore.rules` and `bold.js`); a row of its own is proposed from the page's access chip, as a change to the BOLDiquette. The pages, the `benchmarkRegistry`, `problemInterview` and `problemTrial` callables, the handoff claim from Lite, problem drafts in the rules, and the agents' `list_benchmarks`, `create_open_problem`, `edit_problem`, `register_benchmark` and `search` tools all check this row. Projects keeps its own row: a project proposal needs Projects' Edit, the project form's choices of problems and releases are open to Projects or the Problem Bank, and a linked project shows its venue only to whoever sees Projects. Choosing another definer reads the roster, which needs People's View or Projects access. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
 
 The Lite session link on each verifier opens its saved interview. Use the sharing controls there to manage handoff access. The bank stores no bearer handoff code. The session owner creates or revokes codes in AutoKaggle; existing session access checks still apply.
 
@@ -70,7 +89,7 @@ The optional `problem_id` identifies an existing problem. An optional `project_i
 
 **A release is written once.** Registering the same commit again with identical evidence returns the same release; with different evidence it fails (`already-exists`). Changed evidence is a new version, with a new commit. A version lower than or equal to the latest is refused.
 
-**Whose token.** Each registration is recorded as the person whose acting token sent it, and that person owns that verifier series. Its registering account or a PI/admin can add its next release. Other members with Projects edit access can contribute a separate verifier. The original problem submitter keeps their definition and reminders. So AutoKaggle sends each researcher's own acting token, never one shared token, which would make its holder the owner of every problem.
+**Whose token.** Each registration is recorded as the person whose acting token sent it, and that person owns that verifier series. Its registering account or a PI/admin can add its next release. Other members with Problem Bank edit access can contribute a separate verifier. The original problem submitter keeps their definition and reminders. So AutoKaggle sends each researcher's own acting token, never one shared token, which would make its holder the owner of every problem.
 
 **Reads go through the callable.** The rules allow no direct reads of `problemBank`, `benchmarks` or their history: `benchmarkRegistry` (list, get, search) serves the page, site search and agents, without people's emails. AutoKaggle's two addresses, for the links to sessions, are in `settings/problemBank`, which PIs and admins set on Settings › Problem Bank.
 
@@ -125,3 +144,19 @@ Once a session is linked, the member gets a Slack message (`verifier-session`, i
 Both REST routes use the dedicated token in the Authorization header. Neither route logs the submitted code or request body. The server stores the code digest and a private binding for the session. An expired unused code can be replaced by reopening Lite from the problem. Marking a problem as building a benchmark or archiving it stops new verifier releases. Existing release receipts remain available.
 
 The `tests/verifier-handoff.emulator.cjs` integration test needs the local demo project's Firestore and Functions emulator addresses and `BOLD_TEST_LITE_TOKEN_FILE`, a local file containing a disposable credential with the prefix `bold_local_verifier_`. Approve the fixture credential in the emulator and configure its digest as above. Use `GCLOUD_PROJECT=demo-bold-os`.
+
+## AutoAstra worker handoff
+
+The server stores requests in the private `autoastraBaselineJobs` collection. A request captures the original problem submitter's address from the server. The website shows the status on the selected release. A worker can claim a request after an operator assigns compute. On completion, the website shows the development and final scores, metric, direction, run ID and frozen candidate digest. The AutoAstra worker delivers the detailed report by email. The displayed scores describe the measured baseline. Email delivery has its own status in AutoAstra.
+
+Workers use the existing `benchmarkRegistry` Firebase callable with a Slack-signed-in PI or admin identity. The operator runs the separate AutoAstra CLI. No worker credential belongs in the browser or the evaluator repo.
+
+| Action | Fields | Result |
+| --- | --- | --- |
+| `request_baseline` | `benchmark_id` | Request status. Retrying uses the existing request. |
+| `claim_baseline` | `benchmark_id`, `claim_key` | The pinned release and private recipient. A claim takes a new random 32-byte key as lowercase hex. Reuse the same key and operator account to resume. |
+| `finish_baseline` | `benchmark_id`, `claim_key`, `summary` | Completed status. Repeating the same result succeeds. Another worker or a different result is rejected. |
+| `fail_baseline` | `benchmark_id`, `claim_key`, `reason` | Failed status, with the one-line reason (up to 500 characters) shown on the release. Repeating it succeeds. Anyone who may request can then request again, which starts a new job. |
+| `cancel_baseline` | `benchmark_id` | No request. The submitter can cancel a pending request; a PI or admin can cancel a pending or claimed one (a crashed run, or a lost claim key). A finished baseline stays. A cancelled worker can no longer report. |
+
+The finite-score summary requires `run_id` (32 lowercase hex characters), `candidate_sha256` (64 lowercase hex characters), `development_fitness`, `final_fitness`, `metric` and `direction` (`minimize` or `maximize`). The worker owns compute assignment and email delivery. The OS checks roles and release eligibility before a request, claim or first result. The owning worker can finish or fail a run it claimed even if the problem was archived meanwhile, and acknowledge an identical saved result after that. A request alone spends no compute. Keep the claim key in private worker storage across restarts.

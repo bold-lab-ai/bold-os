@@ -12,6 +12,10 @@ test('its own dates, and what can be moved', () => {
   assert.ok(M.isOccurrence(tue, START, '2026-11-17'));
   assert.ok(!M.isOccurrence(tue, START, '2026-11-10'));    // not its week
   assert.ok(!M.isOccurrence(tue, START, '2026-11-18'));    // not a Tuesday
+  assert.equal(M.canCancelOccurrence(tue, START, { '2026-11-17': { date: '2026-11-19', time: '15:00', minutes: 60 } }, '2026-11-17', '2026-11-18'), true);
+  assert.equal(M.canCancelOccurrence(tue, START, {}, '2026-11-17', '2026-11-18'), false);
+  assert.equal(M.canCancelOccurrence(tue, START, { '2026-11-17': { date: '2026-11-18', time: '15:00', minutes: 60 } }, '2026-11-17', '2026-11-19'), false);
+  assert.equal(M.canCancelOccurrence(tue, START, { '2026-11-17': { cancelled: true } }, '2026-11-17', '2026-11-18'), false);
   assert.deepStrictEqual(M.normalizeMove(tue, START, '2026-11-17', { date: '2026-11-18', time: '15:30', minutes: 30 }, TODAY), { date: '2026-11-18', time: '15:30', minutes: 30 });
   assert.match(M.normalizeMove(tue, START, '2026-11-10', { date: '2026-11-18', time: '15:30' }, TODAY).error, /one of its dates/);
   assert.match(M.normalizeMove(tue, START, '2026-11-17', { date: '2026-11-09', time: '15:30' }, TODAY).error, /past/);

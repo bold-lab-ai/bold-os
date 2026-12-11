@@ -68,10 +68,43 @@ test('what people can turn off: each feature in one kind, each kind with an id o
   assert.strictEqual(new Set(ids).size, ids.length);
   assert.strictEqual(new Set(features).size, features.length);
 });
-test('an unticked kind is heard of in the Inbox only; a feature in no kind, always', () => {
-  assert.strictEqual(kinds.kindOf('conversation-reply-mine'), 'conv-mine');
-  assert.strictEqual(kinds.wants(['conv-mine'], 'conversation-reply-mine'), false);
-  assert.strictEqual(kinds.wants(['conv-mine'], 'conversation-replies'), true);
-  assert.strictEqual(kinds.wants(['conv-mine'], 'channel-alignment'), true);
-  assert.strictEqual(kinds.wants(undefined, 'project-joined'), true);
+test('by default, only what needs someone to act, on BOLD.OS and on Slack; a feature in no kind, always', () => {
+  for (const where of ['os', 'slack']) {
+    for (const f of ['project-invites', 'letters', 'review-asked', 'tags', 'irb-to-do', 'group-requests', 'proposals', 'verifier-session'])
+      assert.strictEqual(kinds.wants({}, f, where), true, f);
+    for (const f of ['conversation-reply-mine', 'card-moved', 'ask-answered', 'project-decided', 'edition-new', 'venue-calls', 'guide-comments'])
+      assert.strictEqual(kinds.wants(undefined, f, where), false, f);
+  }
+});
+test('a kind is chosen in each place by itself', () => {
+  const p = { on: { os: { 'conv-mine': true, tags: false }, slack: { cards: true } } };
+  assert.strictEqual(kinds.wants(p, 'conversation-reply-mine', 'os'), true);
+  assert.strictEqual(kinds.wants(p, 'conversation-reply-mine', 'slack'), false);
+  assert.strictEqual(kinds.wants(p, 'tags', 'os'), false);
+  assert.strictEqual(kinds.wants(p, 'tags', 'slack'), true);
+  assert.strictEqual(kinds.wants(p, 'card-done', 'slack'), true);
+});
+test('what was unticked before stays quiet on Slack, until ticked again', () => {
+  assert.strictEqual(kinds.wants({ off: ['cards'] }, 'card-assigned', 'slack'), false);
+  assert.strictEqual(kinds.wants({ off: ['cards'] }, 'card-assigned', 'os'), true);
+  assert.strictEqual(kinds.wants({ off: ['cards'], on: { slack: { 'card-assigned': true } } }, 'card-assigned', 'slack'), true);
+});
+test('every feature a kind names is one something sends', () => {
+  const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../functions');
+  const src = fs.readdirSync(dir).filter((f) => /\.js$/.test(f) && f !== 'notify-kinds.js').map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const missing = kinds.KINDS.flatMap((x) => x.items.flatMap((i) => i.features)).filter((f) => !src.includes("'" + f + "'") && !['skill-proposal', 'tool-proposal'].includes(f));   // notify.js: kind + '-proposal'
+  assert.deepStrictEqual(missing, []);
+});
+test('Internal Review: what the paper’s people have to do is told apart from its progress', () => {
+  const { cardEventsToNotify } = require('../functions/index.js')._internal;
+  const base = { status: 'abstract', submittedBy: { email: 'a@x' }, reviewers: {}, jrReviewState: 'in_review', srReviewState: 'in_review' };
+  const kindsOf = (patch) => cardEventsToNotify(base, Object.assign({}, base, patch), 'P', 'b', 'c').map((e) => e.kind || '');
+  assert.deepStrictEqual(kindsOf({ reviewers: { junior: 'j@x' } }), ['irb-to-do']);
+  assert.deepStrictEqual(kindsOf({ jrReviewState: 'changes_requested' }), ['irb-to-do']);
+  assert.deepStrictEqual(kindsOf({ jrReviewState: 'approved' }), ['']);
+  assert.deepStrictEqual(kindsOf({ status: 'rebuttal' }), ['']);
+});
+test('a notification as a Slack message: escaped, and linked', () => {
+  const { deliverText } = require('../functions/index.js')._internal;
+  assert.strictEqual(deliverText({ text: 'A <b> & c', href: 'https://x' }), '🔔 A &lt;b&gt; &amp; c <https://x|Open it>.');
 });

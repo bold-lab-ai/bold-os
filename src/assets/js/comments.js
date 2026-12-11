@@ -226,7 +226,7 @@ window.BoldComments = (function(){
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;
-      return '<textarea rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
+      return '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
         (editError ? '<p class="ev-error">' + esc(editError) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-e-save" data-id="' + esc(c.id) + '"' + (busy ? ' disabled' : '') + '>Save</button>' +
         '<button type="button" class="btn-text cm-e-cancel" data-id="' + esc(c.id) + '">Cancel</button></div>';
@@ -235,7 +235,7 @@ window.BoldComments = (function(){
     function commentHtml(c){
       if (editing === c.id) return '<div class="cm-comment"><p class="cm-meta">' + metaHtml(c) + '</p>' + editBoxHtml(c) + '</div>';
       var can = mine(c) || opts.fullWrite();
-      return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) + '</p>' +
+      return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) + '</p>' +
         '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' +
         (can ? '<p class="cm-actions">' + editButton(c) +
           '<button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button></p>' : '') + '</div>';
@@ -259,7 +259,7 @@ window.BoldComments = (function(){
         (c.conversation ? '<p class="cm-moved">This thread goes on in Conversations. <a href="conversations.html#post=' + encodeURIComponent(c.conversation) + '">Open the conversation</a></p>' +
           (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
         !canComment() ? cannotNote() + (id === 'new' ? '' : '<div class="cm-buttons">' + convoButton() + '</div>') + (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
-        '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
         (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-send"' + (busy ? ' disabled' : '') + '>' + (id === 'new' ? 'Comment' : 'Reply') + '</button>' +
           '<button type="button" class="btn-text cm-cancel">Cancel</button>' +
@@ -275,12 +275,12 @@ window.BoldComments = (function(){
       var key = 'p:' + pid;
       return '<div class="cm-discussion">' + list.map(function(c){
           if (editing === c.id) return '<div class="cm-comment"><p class="cm-meta">' + metaHtml(c) + '</p>' + editBoxHtml(c) + '</div>';
-          return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) +
+          return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) +
             (mine(c) ? ' ' + editButton(c) : '') +
             (mine(c) || opts.fullWrite() ? ' <button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button>' : '') + '</p>' +
             '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p></div>';
         }).join('') +
-        (boxOpen[key] ? '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        (boxOpen[key] ? '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
           (error && open === key ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
           '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-p-send" data-pid="' + esc(pid) + '"' + (busy ? ' disabled' : '') + '>Comment</button>' +
           '<button type="button" class="btn-text cm-p-cancel" data-pid="' + esc(pid) + '">Cancel</button></div>' :
@@ -366,7 +366,9 @@ window.BoldComments = (function(){
       if (!BOLD.can('conversations', 'edit')) return '';
       return '<button type="button" class="btn-text cm-convo"' + (busy ? ' disabled' : '') + ' title="Copy this thread to Conversations, where it goes on">Make it a conversation</button>';
     }
-    function toConversation(id){
+    async function toConversation(id){
+      var selection = await conversationTopicPicker.prompt();
+      if (!selection) return;
       var n = replies(id).length;
       BOLD.confirmAction({ title: 'Make this thread a conversation?', go: 'Make it a conversation', effects: [
         'Copy it to Conversations' + (n ? ', with its ' + (n === 1 ? 'reply' : n + ' replies') : '') + ', each by whoever wrote it',
@@ -374,7 +376,7 @@ window.BoldComments = (function(){
         'Close it to replies here: it goes on there'] }).then(function(go){
         if (!go) return;
         busy = true; error = ''; changed();
-        return firebase.app().functions('europe-west2').httpsCallable('commentConversation')({ on: opts.ref.parent.id + '/' + opts.ref.id, id: id })
+        return firebase.app().functions('europe-west2').httpsCallable('commentConversation')(Object.assign({ on: opts.ref.parent.id + '/' + opts.ref.id, id: id }, selection))
           .then(function(){ busy = false; changed(); });
       }).catch(function(err){
         console.error('[BOLD Comments] making a conversation failed', err);

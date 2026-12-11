@@ -4,8 +4,8 @@
 // committed to it, and three tabs: Conversation (its description, its commits and what became of it, then its
 // conversation: talk.js), Commits (each, by day, with what it changed) and Changes (each page as it would leave it,
 // against main, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
-// BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: a PI or
-// admin who hasn't committed to it (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
+// BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: anyone
+// BOLD-internal who hasn't committed to it (a PI or admin for the BOLDiquette) (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
 (function(){
   var root = document.getElementById('proposal');
   if (!root || !BOLD.getAuth()) return;
@@ -82,20 +82,53 @@
 
   var live = function(){ return !!b && (b.status === 'open' || b.status === 'draft'); };
   function canEdit(){ return !!(me && live() && (BOLD.isFullWrite() || (b.contributors || []).indexOf(me) >= 0)); }
+  // Who decides (functions/branches.js cannotDecide): anyone BOLD-internal and above who hasn't committed to it;
+  // a change to the BOLDiquette, a PI or admin.
+  function whoOff(){
+    var full = BOLD.isFullWrite();
+    if (!full && ['internal', 'staff', 'exec'].indexOf(BOLD.myGroup()) < 0) return 'Only BOLD-internal members, PIs and admins accept or decline';
+    if (!full && (b.pages || []).some(function(p){ return /^handbook\//.test(p); })) return 'It changes the BOLDiquette: a PI or admin decides it';
+    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: someone else reviews it';
+    return '';
+  }
   function decideOff(){
     if (b && b.status === 'draft') return 'It’s a draft: it’s marked ready for review first';
     if (!b || b.status !== 'open') return 'It has been decided';
-    if (!BOLD.isFullWrite()) return 'Only PIs and admins accept or decline';
-    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: another PI or admin reviews it';
+    var why = whoOff();
+    if (why) return why;
     var bad = (b.pages || []).filter(function(p){ return stateOf(p) === 'conflict' || stateOf(p) === 'gone'; });
     return bad.length ? pageName(bad[0]) + ' needs rebasing on main first' : '';
   }
   function canWithdraw(){ return !!(me && live() && (BOLD.isFullWrite() || (b.by && String(b.by.email || '').toLowerCase() === me))); }
 
+  // Its preferred reviewer (branchMeta reviewer; onBranchWritten asks them): shown, and chosen or changed by whoever
+  // has committed to it, or a PI or admin, while it's open or a draft. Anyone else who may decide it still can.
+  var picking = false, people = null, reviewerError = '';
+  function reviewerHtml(){
+    var r = b.reviewer, mine = r && String(r.email || '').toLowerCase() === me, can = canEdit() && !editing;
+    if (picking) return '<div class="pr-reviewer event-form"><label>Preferred reviewer <select class="pr-reviewer-in">' +
+        (people ? BoldPeopleSelect.options(people, r && r.slackId, 'Nobody in particular') : '<option>Loading…</option>') + '</select></label>' +
+        '<p class="ev-error"' + (reviewerError ? '' : ' hidden') + '>' + esc(reviewerError) + '</p>' +
+        '<div class="event-form-actions"><button type="button" class="ev-save pr-reviewer-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-reviewer-cancel">Cancel</button></div></div>';
+    if (!r && !(can && live())) return '';
+    return '<p class="pr-reviewer">' + (r ? (mine && b.status === 'open' ? '<strong>You’re asked to review it.</strong>' : 'Preferred reviewer: <strong>' + esc(r.name || 'someone') + '</strong>') : '') +
+      (can && live() ? ' <button type="button" class="btn-text pr-reviewer-pick">' + (r ? 'Change' : 'Ask someone to review it') + '</button>' : '') + '</p>';
+  }
+  function pickReviewer(){
+    picking = true; reviewerError = ''; render();
+    BoldPeopleSelect.load().then(function(list){ people = list; if (picking) render(); }, function(){ reviewerError = 'Couldn’t load people — try again.'; render(); });
+  }
+  function saveReviewer(){
+    var v = (root.querySelector('.pr-reviewer-in') || {}).value || '';
+    busy = true; render();
+    call('branchMeta', { id: id, reviewer: v }).then(function(){ busy = false; picking = false; render(); }, function(err){
+      busy = false; reviewerError = (err && err.message) || 'Couldn’t save — try again.'; render();
+    });
+  }
   function headHtml(){
     var st = b.status, n = (b.pages || []).length, people = (b.contributors || []).length;
     var chip = '<span class="pr-state pr-' + esc(st) + '">' + esc({ open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' }[st] || st) + '</span>';
-    var title = editing ? '<div class="event-form pr-edit"><label>Title<input type="text" class="pr-title-in" maxlength="120" value="' + esc(b.title || '') + '"></label>' +
+    var title = editing ? '<div class="event-form pr-edit" data-draft-scope="proposal"><label>Title<input type="text" class="pr-title-in" maxlength="120" value="' + esc(b.title || '') + '"></label>' +
         '<label>Description<textarea class="pr-desc-in md-field" rows="6" data-preview-class="md-desc">' + esc(b.description || '') + '</textarea></label>' +
         '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save pr-save"' + (busy ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-cancel">Cancel</button></div></div>'
       : '<h1 class="pr-title">' + esc(b.title || 'A proposed change') + (num ? ' <span class="pr-num">#' + num + '</span>' : '') + '</h1>';
@@ -106,7 +139,8 @@
         ' · ' + (people > 1 ? people + ' people committed' : '1 person committed') + ' · opened ' + esc(dayOf(b.at || 0)) +
         (b.decidedAt && st !== 'open' ? ' · ' + esc(st) + ' by ' + esc(b.decidedByName || b.decidedBy || '') + ' on ' + esc(dayOf(b.decidedAt)) : '') +
         // With no decision, accepted by itself (functions/branches.js dueAt: 7 days from its opening or its last commit).
-        (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless a PI or admin decides first' : '') + '</span></p>' +
+        (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless someone decides first' : '') + '</span></p>' +
+      reviewerHtml() +
       (editing ? '' : '<div class="pr-actions">' +
         // On it, the site shows its changes and your edits are committed to it.
         (live() ? (BOLD.branchId() === id ? '<button type="button" class="btn-box pr-main">Back to main</button>'
@@ -125,8 +159,8 @@
   // Declining doesn't need it to apply cleanly.
   function decideOffSimple(){
     if (!b || b.status !== 'open') return 'It has been decided';
-    if (!BOLD.isFullWrite()) return 'Only PIs and admins accept or decline';
-    if ((b.contributors || []).indexOf(me) >= 0) return 'You’ve committed to it: another PI or admin reviews it';
+    var why = whoOff();
+    if (why) return why;
     return '';
   }
   function tabsHtml(){
@@ -207,7 +241,7 @@
     var name = b.by && b.by.name;
     busy = true; notice = ''; render();
     var job = what === 'ready'
-      ? BOLD.confirmAction({ title: 'Ready for review?', go: 'Ask for review', effects: ['Make it a proposed change, for a PI or admin who hasn’t committed to it to accept or decline', 'Send every PI and admin a Slack message asking them to review it'], always: true })
+      ? BOLD.confirmAction({ title: 'Ready for review?', go: 'Ask for review', effects: ['Make it a proposed change, for someone BOLD-internal who hasn’t committed to it to accept or decline (a PI or admin, for the BOLDiquette)', 'Send every PI and admin a Slack message asking them to review it'], always: true })
           .then(function(ok){ if (!ok) throw { cancelled: true }; return call('branchMeta', { id: id, ready: true }); })
       : what === 'withdraw'
       ? BOLD.confirmAction({ title: 'Withdraw it?', go: 'Withdraw it', effects: ['Tell everyone who committed to it, and the PIs and admins, on Slack that it’s withdrawn'], always: true })
@@ -247,6 +281,9 @@
     if (t.classList.contains('pr-commit-head')) { var k = t.getAttribute('data-key'); open[k] = !open[k]; render(); return; }
     if (t.classList.contains('pr-main')) { BOLD.setBranch(null); return; }
     if (t.classList.contains('pr-browse')) { BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: b.pages || [] }, { go: true }); return; }
+    if (t.classList.contains('pr-reviewer-pick')) { pickReviewer(); return; }
+    if (t.classList.contains('pr-reviewer-save')) { saveReviewer(); return; }
+    if (t.classList.contains('pr-reviewer-cancel')) { picking = false; reviewerError = ''; render(); return; }
     if (t.classList.contains('pr-accept')) { act('accept'); return; }
     if (t.classList.contains('pr-ready')) { act('ready'); return; }
     if (t.classList.contains('pr-decline')) { act('decline'); return; }

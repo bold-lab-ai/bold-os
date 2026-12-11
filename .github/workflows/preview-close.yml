@@ -1,0 +1,59 @@
+# Closed and merged pull requests: their previews go (docs/PREVIEWS.md). Every hour, on main, rather than when
+# one closes: GitHub doesn't let a public repository's workflow have credentials then (pull_request_target).
+name: "Preview: close"
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write      # the previews branch
+  actions: write       # starting pages.yml
+  pull-requests: read
+  id-token: write
+
+concurrency:
+  group: preview-close
+
+jobs:
+  close:
+    if: vars.PREVIEW_IDENTITY_PROVIDER != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which ones
+        id: which
+        run: |
+          # Those whose pages are still up, and any closed in the last day (whose pages may never have gone up).
+          git fetch -q --depth=1 origin refs/heads/previews && UP=$(git ls-tree --name-only FETCH_HEAD | sed -nE 's/^pr-([1-9][0-9]{0,5})$/\1/p') || UP=""
+          SINCE=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+          DAY=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq ".[] | select(.closed_at > \"$SINCE\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number")
+          CLOSED=""
+          for n in $(printf '%s\n' $UP $DAY | sort -nu); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq .state)" = closed ] && CLOSED="$CLOSED $n" || true
+          done
+          echo "Closed:${CLOSED:- none}"
+          echo "closed=$CLOSED" >> "$GITHUB_OUTPUT"
+      - uses: google-github-actions/auth@v2
+        if: steps.which.outputs.closed
+        with:
+          workload_identity_provider: ${{ vars.PREVIEW_IDENTITY_PROVIDER }}
+          service_account: preview-deployer@bold-d7ff2.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.which.outputs.closed
+      - name: Remove them
+        if: steps.which.outputs.closed
+        env:
+          CLOSED: ${{ steps.which.outputs.closed }}
+        run: |
+          tip(){ git ls-remote origin refs/heads/previews; }
+          BEFORE=$(tip); FAILED=""
+          for n in $CLOSED; do
+            bash scripts/preview/publish.sh drop "$n" || FAILED="$FAILED $n"
+            node scripts/preview/deploy.cjs close "$n" || FAILED="$FAILED $n"
+          done
+          [ "$BEFORE" = "$(tip)" ] || gh workflow run pages.yml --ref main
+          [ -z "$FAILED" ] || { echo "Not all removed:$FAILED (tried again next hour)"; exit 1; }

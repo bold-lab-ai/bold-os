@@ -20,7 +20,7 @@
 
   function formHtml(x){
     x = x || {};
-    return '<div class="event-form ex-form" data-id="' + esc(x.id || '') + '">' +
+    return '<div class="event-form ex-form" data-id="' + esc(x.id || '') + '" data-draft-scope="ex:' + esc(x.id || 'new') + '">' +
       '<p class="event-form-head">' + (x.id ? 'Edit ' + esc(x.title) : 'Add an experiment') + '</p>' +
       '<label>Name<input type="text" class="ex-title" maxlength="80" value="' + esc(x.title || '') + '"></label>' +
       '<label>What it is<textarea class="ex-summary no-tags" rows="3" maxlength="600">' + esc(x.summary || '') + '</textarea></label>' +

@@ -255,9 +255,8 @@
     'Skimming Conversations', 'Following the deadlines', 'Weighing what matters', 'Finding the bold bits',
     'Asking the reviewers nicely', 'Sharpening the argument', 'Licking the envelope'];
   var writing = { since: 0, verb: '', next: 0, timer: null };
-  function waveHtml(text){
-    return Array.from(text).map(function(ch, i){ return '<span style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : esc(ch)) + '</span>'; }).join('');
-  }
+  // The wave (bold.js waveHtml): its letters, the line's own span keeping its place.
+  function waveHtml(text){ return BOLD.waveHtml(text).replace(/^<span class="ai-wave"[^>]*>|<\/span>$/g, ''); }
   function pickVerb(){
     var others = VERBS.filter(function(v){ return v !== writing.verb; });
     writing.verb = others[Math.floor(Math.random() * others.length)];
@@ -272,7 +271,7 @@
       if (Date.now() >= writing.next) { pickVerb(); line.querySelector('.hl-wave').innerHTML = waveHtml(writingWords()); line.querySelector('.hl-wave').setAttribute('aria-label', writingWords()); }
       line.querySelector('.hl-secs').textContent = Math.round((Date.now() - writing.since) / 1000) + 's';
     }, 1000);
-    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
+    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave ai-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
       '<span class="hl-secs">' + Math.round((Date.now() - writing.since) / 1000) + 's</span></p>';
   }
   // BOLD LLM's letter as Markdown, with who wrote it; or ''. One letter (`long`; a short one from before isn't shown).
@@ -298,7 +297,7 @@
     var el = document.getElementById(id);
     if (!el) return;
     el.hidden = !body;
-    if (body) el.innerHTML = '<h2 class="home-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
+    if (body) el.innerHTML = '<h2 class="home-box-title side-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
   }
   // Every item, the first three shown and the rest behind "N more", which opens them in place (nothing left out).
   var SHOWN = 3;
@@ -385,7 +384,7 @@
     var box = document.getElementById('next-steps'), s = state.stepsFull;
     if (!box) return;
     if (!s || s.done) { box.hidden = true; return; }
-    box.innerHTML = '<h2 class="home-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
+    box.innerHTML = '<h2 class="home-box-title side-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
       '<p class="home-box-sub">' + (window.BoldJoin ? BoldJoin.groupBadge(s.group) + ' · ' : '') + esc(BoldOnboarding.count(s)) + ' done</p>' +
       '<div class="home-steps-text">' + BoldOnboarding.listHtml(s, 'your first steps') + '</div>' +
       (!s.tour ? '<p class="home-more"><a href="onboarding.html#tour">Take the tour</a></p>' : '');
@@ -423,7 +422,8 @@
     var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
     var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
     // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
-    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.ha-effort-pick');
+    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much Sofya thinks before answering' });
+    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
     try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
     effortPick.addEventListener('change', function(){ try { localStorage.setItem(EFFORT, effortPick.value); } catch (e){} });
     var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -617,7 +617,7 @@
     var el = document.getElementById('homeToday'); if (!el) return;
     var d = new Date(), t = letterAt ? new Date(letterAt) : null;
     el.textContent = DAY_FULL[(d.getDay() + 6) % 7] + ' ' + d.getDate() + ' ' + MONTHS_FULL[d.getMonth()] +
-      (t ? ' · ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
+      (t ? ' · written ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
   }
 
   function load(u){

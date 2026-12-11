@@ -146,7 +146,7 @@ module.exports = function(ctx){
       // Make it a conversation (commentConversation): the whole thread, copied to Conversations; it goes on there.
       case 'to_conversation': {
         const c = await existing();
-        const r = await act(who, 'commentConversation', { on: pg.col + '/' + pg.slug, id: c.parent || c.id });
+        const r = await act(who, 'commentConversation', { on: pg.col + '/' + pg.slug, id: c.parent || c.id, topicId: a.topic_id });
         return Object.assign({}, r, { url: url('conversations.html#post=' + encodeURIComponent(r.id)) });
       }
       case 'edit': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { text: text(), editedAt: now }); return { ok: true }; }
@@ -166,9 +166,12 @@ module.exports = function(ctx){
   // its id), or on a new one opened with it. → { branch, url (its page), note }.
   async function commitAs(who, a, target, change){
     if (a.branch !== undefined && !/^[A-Za-z0-9]{1,40}$/.test(String(a.branch))) throw httpError(400, 'branch is a proposed change’s id (from read_page or the branch’s address, proposal.html?b=<id>).');
+    if (a.reviewer !== undefined && !/^U[A-Z0-9]{2,20}$/.test(String(a.reviewer))) throw httpError(400, 'reviewer is a person’s Slack id (find_people: the id in their profile address, person.html?id=<id>).');
     const r = await act(who, 'branchCommit', Object.assign({ target, change }, a.branch ? { on: String(a.branch) } : {}));
+    // Its preferred reviewer, asked to review it (branchMeta checks they may decide it).
+    if (a.reviewer) await act(who, 'branchMeta', { id: r.id, reviewer: String(a.reviewer) });
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
-      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; a PI or admin who hasn’t committed to it accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
+      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
   }
   // Withdraw, accept or decline a proposed change (a branch), by its id (proposal_id).
   async function decideBranchAs(who, a){
@@ -403,6 +406,8 @@ module.exports = function(ctx){
       const more = a.gpu_hours !== undefined && a.gpu_hours !== null && a.gpu_hours !== '';
       const hours = more ? Number(String(a.gpu_hours).replace(/[,\s]/g, '')) : 0;
       if (more && (!isFinite(hours) || hours <= 0)) throw httpError(400, 'Give the GPU hours it needs (gpu_hours), or leave it out for the standard allowance.');
+      const pan = a.project_kind === 'pan';
+      if (a.project_kind !== undefined && !['normal','pan'].includes(a.project_kind)) throw httpError(400,'Choose normal or pan for project_kind.');
       // Its level and what it's part of (#248): required, as on the form. A stepping stone explores its
       // open problem (#41) and has a verifier plan; a northstar or moonshot has neither.
       const links = research.normalizeLinks({ level: a.level, parents: a.parents, problems: a.problems, connection: a.connection });
@@ -413,8 +418,9 @@ module.exports = function(ctx){
       if (issue) throw httpError(400, issue + ' (parents: their project ids, from list_projects)');
       if (more && !stone) throw httpError(400, 'Only a stepping stone asks for more compute.');
       // A stepping stone needs its channel; a northstar or moonshot may have one.
-      const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: need(a.slack_channel, 'its Slack channel (proj-…)'), mode: 'check' }) : null;
+      const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
+      if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
       card.setUpChannel = ch ? '#' + ch.name : '';
@@ -733,6 +739,10 @@ module.exports = function(ctx){
   // ownership, administrator status and slot revisions. Keep one action path.
   async function groupRota(who, a){
     const action = String(a.action || '');
+    if (action === 'skip_meeting') {
+      const access = await act(who, 'groupRotaAccess', {});
+      return act(who, 'moveMeeting', { kind: 'series', id: access.seriesId, scope: 'once', date: a.date, to: { cancelled: true } });
+    }
     const table = {
       register: ['Register', []], leave: ['Leave', []],
       edit: ['Edit', ['slotId', 'revision', 'topic', 'projectId', 'slidesUrl', 'auditNote']],
@@ -740,9 +750,10 @@ module.exports = function(ctx){
       request_swap: ['RequestSwap', ['slotId', 'otherSlotId']],
       cancel_swap: ['CancelSwap', ['id']], retry_swap: ['RetrySwap', ['id']],
       outcome: ['Outcome', ['slotId', 'revision', 'outcome']],
-      offer_short: ['OfferShort', ['slotId', 'recipientSlackId']], cancel_offer: ['CancelOffer', ['id']],
+      offer_slot: ['OfferShort', ['slotId', 'recipientSlackId']], offer_short: ['OfferShort', ['slotId', 'recipientSlackId']], cancel_offer: ['CancelOffer', ['id']],
       save_season: ['SaveSeason', ['id', 'label', 'regularTime', 'location', 'rotationDescription', 'publicationState']],
-      save_meeting: ['SaveMeeting', ['date', 'seasonId', 'format', 'location']],
+      save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
+      configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
       delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
     };
@@ -777,10 +788,10 @@ module.exports = function(ctx){
     const names = Object.fromEntries(people.map((p) => [p.slackId || p._id, p.name || '']));
     return { url: url('group-meetings.html'), seasons: seasons.filter((s) => published.has(s._id)).map((s) => ({ id: s._id, label: s.label, regular_time: s.regularTime, location: s.location })),
       meetings: visible.map((m) => { const mv = (series.meetingMoved || {})[m.date], mt = series.meeting || {}, moved = mv && !mv.cancelled ? mv : null;
-        return { date: moved ? moved.date : m.date, ...(moved ? { moved_from: m.date } : {}), format: m.format, start_time: moved ? moved.time : mt.time || '', location: m.location || '',
+        return { date: moved ? moved.date : m.date, ...(moved ? { moved_from: m.date } : {}), start_time: moved ? moved.time : mt.time || '', location: m.location || '',
           status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url('group-meetings.html?date=' + m.date) }; }),
-      slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, format: s.format,
-        presenter: names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
+      slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, slot_type: s.slotType === 'discussion' ? 'discussion' : 'presentation',
+        presenter: s.slotType === 'discussion' ? 'BOLD' : names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: s.slotType === 'discussion' ? false : !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
         topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
         url: url('group-meetings.html?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
   }
@@ -809,40 +820,49 @@ module.exports = function(ctx){
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
   const WRITE = [
+    {name:'pan_projects', description:'For existing pan-projects, preview membership and channel changes, or convert an existing project between normal and pan. Create pan-projects through projects(action=register, project_kind=pan), using the normal proposal workflow. Call preview first, show every returned effect to your person and obtain confirmation before apply. Use the confirmation digest from that exact preview; conversions back remove all linked-project relationships and inherited-only members. The same project permissions and stale-preview checks apply as on the site.',
+      inputSchema:S({action:ACTIONS(['choices','snapshot','preview','apply']),operation:ACTIONS(['update']),id:str('Stable project ID'),kind:ACTIONS(['normal','pan']),channelName:str('Rename the private pan- channel; keep the existing channel ID'),linkedProjectIds:{type:'array',items:{type:'string'}},confirmation:str('The digest returned by preview, after showing its effects and obtaining confirmation')}),run:async(who,a)=>{
+        const pool=await lab.people(), data={...a};
+        const result=await act(who,'panProjects',data), identities=new Map(pool.map(p=>[String(p.email || '').toLowerCase(),p.slackId || p.name || 'BOLD member']));
+        const clean=v=>typeof v==='string'?(identities.get(v.toLowerCase()) || (/^[^ @]+@[^ @]+$/.test(v)?'BOLD member':v)):Array.isArray(v)?v.map(clean):v && typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[clean(k),clean(x)])):v;
+        return clean(result);
+      }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open short or long slot, decline a slot with a private reason, or request a confirmed short-slot swap. Series organisers, PIs and admins can set outcomes, offer short slots (and withdraw an offer), and manage seasons and meetings. Swap and offer actions send a Slack message. All actions use the same callable and permissions as the rota page.',
-      inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_short', 'cancel_offer', 'save_season', 'save_meeting', 'create_slot', 'delete_slot', 'delete_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page.',
+      inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
         topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),
         reason: str('Private recusal reason.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
-        date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, seasonId: str('Season id.'),
-        format: ACTIONS(['short', 'long']),
+        date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),
         rotationDescription: str('Season rotation description.'), publicationState: ACTIONS(['draft', 'published']) }) },
-    { name:'create_open_problem', description:'Save a scientific problem. Select its definer from the lab roster. Projects and collaborators are optional. Ask about verifier reminders unless the problem builds a benchmark.',
+    { name:'create_open_problem', description:'Save a scientific problem. Select its definer from the lab roster and its category: method (its solutions are scored by a verifier), benchmark (building the benchmark is the goal) or open_question (an observation or a high-level idea to follow; give only its title and inspiration). Projects and collaborators are optional. Ask about verifier reminders for a method problem only.',
       inputSchema:S({title:str('Problem title'),owner_id:str('Slack ID of the problem definer'),significance:str('Why it matters'),
         difficulties:str('What makes it difficult'),existing_solutions:str('Current frontier'),collaborators:str('Collaborator names'),
         projects:{type:'array',items:{type:'object',properties:{id:str('Project ID'),board:str('Board ID if applicable')},required:['id']}},
-        builds_benchmark:{type:'boolean',description:'This problem builds a benchmark and skips the verifier step.'},
-        reminders:{type:'boolean',description:'Required unless this problem builds a benchmark. Choose whether to receive verifier reminders.'},request_id:str('Stable request UUID')},['title','owner_id','significance','difficulties','existing_solutions','request_id']),
+        category:{type:'string',enum:['method','benchmark','open_question'],description:'The problem’s category. Only a method problem needs a verifier. Without it, builds_benchmark decides: a benchmark or a method.'},
+        inspiration:str('An open question’s inspiration: an observation or a high-level idea. Required for an open question, which needs no significance, difficulties or existing_solutions.'),
+        builds_benchmark:{type:'boolean',description:'This problem builds a benchmark and skips the verifier step. Older form of category: benchmark.'},
+        reminders:{type:'boolean',description:'Required for a method problem. Choose whether to receive verifier reminders.'},request_id:str('Stable request UUID')},['title','owner_id','request_id']),
       run:(who,a)=>act(who,'benchmarkRegistry',{...a,action:'create'}) },
     { name: 'register_benchmark', description: 'Register an implemented evaluator from AutoKaggle Lite in the Problem Bank, linked to its Lite session. A project is optional. The server derives its stage from the evidence, shown as reported by AutoKaggle. Approval is a PI’s or admin’s, on the page; a release is written once. Retries reuse the same registration key. This saves lab records; it sends no messages or invitations.',
       inputSchema: S({registration:{type:'object',description:'The bold.autokaggle.registration.v1 record from the validated release.'}},['registration']),
       run: (who,a) => act(who,'benchmarkRegistry',{action:'register',registration:a.registration}) },
     { name:'edit_problem',description:'Edit a field of a problem or archive it. A verifier contract belongs to its released version.',
-      inputSchema:S({problem_id:str('Problem Bank ID'),changes:{type:'object',description:'Only fields to change: title, owner_id, significance, difficulties, existing_solutions, projects, collaborators, archived, builds_benchmark.'}},['problem_id','changes']),
+      inputSchema:S({problem_id:str('Problem Bank ID'),changes:{type:'object',description:'Only fields to change: title, owner_id, significance, difficulties, existing_solutions, projects, collaborators, archived, category (method, benchmark or open_question), inspiration, builds_benchmark.'}},['problem_id','changes']),
       run:(who,a)=>act(who,'benchmarkRegistry',{...a,action:'update'}) },
     { name: 'comments', run: comments,
       description: 'Comment on the BOLDiquette or a guide, as on the page: add (on words quoted from a part), reply, on_proposal (discuss a proposed change: its conversation, started or added to), edit or delete your own, resolve, or to_conversation: make a thread a conversation (copied to Conversations with its replies, each by whoever wrote it; it goes on there and takes no more replies here: everyone who sees Conversations is told, so ask your person first). People tagged or replied to get Slack messages.',
       inputSchema: S({ action: ACTIONS(['add', 'reply', 'on_proposal', 'edit', 'resolve', 'delete', 'to_conversation']), page: str('"boldiquette" or a guide’s slug.'), part_id: str('add: the part (read_page).'),
-        quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
+        topic_id: str('to_conversation: the topic chosen by your person (list_conversation_topics).'), quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
     { name: 'proposals', run: proposals,
-      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. A PI or admin who hasn’t committed to it accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for PIs and admins, accept or decline (proposal_id: its id). ' +
+      description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
+        reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),
         branch: str('propose: the open proposed change to add this commit to (its id, from the result of an earlier propose or its page’s address, proposal.html?b=<id>). Without it, a new one is opened.'),
         part_id: str('edit, remove: the part. add: optional, its id (else a new one).'), title: str('The part’s title, or the skill’s.'), body: str('The part’s text (Markdown), or the skill’s instructions.'), section: str('Its section (tab).'),
         description: str('A skill’s description.'), files: { type: 'array', description: 'A skill: all its files (besides SKILL.md).', items: { type: 'object', properties: { path: str(''), content: str('') }, required: ['path'] } },
@@ -856,8 +876,8 @@ module.exports = function(ctx){
     { name: 'projects', run: projects,
       description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
-        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Benchmark-building problems automatically use benchmark mode.',properties:{mode:ACTIONS(['linked','deferred','benchmark']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
-        id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
+        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
+        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
           properties: {roles: {type: 'array', minItems: 1, uniqueItems: true, items: ACTIONS(commitmentModel.roles)}, hoursPerWeek: {type: 'number', minimum: 0, description: 'Total across all selected roles.'}}},
