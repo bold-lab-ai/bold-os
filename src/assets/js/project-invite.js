@@ -1,4 +1,4 @@
-// Inviting someone to a project (#148, 2026-11-02), on its page (project.js): under People,
+// Inviting someone to a project (#148, 2026-11-02), on its page (project.js): on its Team tab,
 // "Invite someone" (the project's submitter, authors, PIs and admins; greyed for everyone
 // else), by email, picked from the people on BOLD's Slack or typed. Someone on BOLD.OS gets a
 // Slack message; someone who isn't gets an email to ask to join BOLD, and is put on the
@@ -8,7 +8,7 @@
 // the message's link) with Join and Decline: joining makes them one of its people, so they
 // see it in full whatever their group.
 // BoldProjectInvite.init({ db, root, id, board, canEdit(), people(), me(), onJoined, notEditor })
-// once; .html() inside the People row (redrawn with the page); .banner(el) for the invitation.
+// once; .html() under the team, on the Team tab (redrawn with the page); .banner(el) for the invitation.
 window.BoldProjectInvite = (function(){
   var esc = BOLD.escapeHtml;
   var o = null, invites = null, open = false, busy = false, msg = '', loading = false;
@@ -30,10 +30,8 @@ window.BoldProjectInvite = (function(){
     var people = o.people() || [];
     var pending = (invites || []).filter(function(i){ return i.status === 'open'; });
     var asks = (invites || []).filter(function(i){ return i.status === 'asked'; });
-    // Invite someone: the People row's action, on its right (project.css detail-act); what it lists, and its form, below.
+    // Who asks to join and who's invited, then Invite someone, or its form.
     return '<div class="pj-inv">' +
-      (open && can ? '' : '<span class="detail-act"><button type="button" class="btn-text pj-inv-open"' + (can ? '' : ' disabled title="' + esc(o.notEditor || 'Only the project’s submitter, authors, PIs and admins invite people') + '"') + '>Invite someone</button></span>' +
-          (msg && !open ? '<span class="detail-hint">' + esc(msg) + '</span>' : '')) +
       (can && asks.length ? '<ul class="pj-inv-list">' + asks.map(function(i){
         return '<li>' + esc(i.name || i.email) + ' asks to join <span class="detail-muted">· ' + when(i.at) + '</span>' +
           ' <button type="button" class="btn-text pj-inv-ask-yes" data-needs-commitment="' + (!i.commitment) + '" data-invite="' + esc(i.id) + '" data-name="' + esc(i.name || i.email) + '"' + (busy ? ' disabled' : '') + '>Accept</button>' +
@@ -44,6 +42,8 @@ window.BoldProjectInvite = (function(){
           (i.emailed && i.emailed.error ? ' · the email didn’t go' : i.emailed ? ' · emailed' : ' · on Slack') + '</span>' +
           ' <button type="button" class="btn-text pj-inv-withdraw" data-invite="' + esc(i.id) + '"' + (busy ? ' disabled' : '') + '>Withdraw</button></li>';
       }).join('') + '</ul>' : '') +
+      (open && can ? '' : '<span class="pj-inv-add"><button type="button" class="btn-text pj-inv-open"' + (can ? '' : ' disabled title="' + esc(o.notEditor || 'Only the project’s submitter, authors, PIs and admins invite people') + '"') + '>Invite someone</button></span>' +
+          (msg && !open ? '<span class="detail-hint">' + esc(msg) + '</span>' : '')) +
       (open && can ? '<div class="pj-inv-form"><label>Their email<input type="email" class="pj-inv-email" list="pjInvPeople" autocomplete="off" placeholder="Name or email"></label>' +
           '<datalist id="pjInvPeople">' + people.map(function(p){ return '<option value="' + esc(p.email) + '">' + esc(p.name) + '</option>'; }).join('') + '</datalist>' +
           (msg ? '<p class="st-error">' + esc(msg) + '</p>' : '') +

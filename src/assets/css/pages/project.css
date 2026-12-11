@@ -361,9 +361,13 @@
 #partLevel{font-family:var(--sans); font-size:14px;}
 
 .team-list{list-style:none; margin:0; padding:0;}
-.team-tools{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; margin:14px 0 24px; font-family:var(--sans); font-size:13px;}
+/* Every name's pencil and x in the same two columns. */
+.team-list li{display:grid; grid-template-columns:minmax(0,20rem) auto; justify-content:start; align-items:center; column-gap:12px;}
+.team-acts{display:inline-flex; align-items:center; gap:4px; margin-block:-2px;}
+.team-acts .detail-inline-edit{margin:0;}
+.team-tools{margin:14px 0 24px; font-family:var(--sans); font-size:13px;}
 .team-tools .pj-inv{margin:0;}
-.team-acts{white-space:nowrap; margin-left:4px;}
+.pj-inv-add + .detail-hint{margin-left:12px;}
 /* Its keywords, as pills under the title (2026-12-10). */
 .detail-keywords{flex:0 0 100%; order:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;}
 .detail-keywords .kw-pill{font-family:var(--sans); font-size:12.5px; line-height:1.6; padding:1px 10px; border-radius:999px; text-decoration:none;

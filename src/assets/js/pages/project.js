@@ -735,6 +735,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     memberEmails().forEach(function(e){ add('', e); });
     return out;
   }
+  // A name, linked to their page when they're on BOLD's Slack.
+  function personLink(name, email){
+    var p = personByEmail(String(email || '').toLowerCase()), n = esc(name || (p && p.name) || email || '?');
+    return p && p.slackId ? '<a href="person.html?id=' + encodeURIComponent(p.slackId) + '">' + n + '</a>' : n;
+  }
   // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
@@ -743,8 +748,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     function names(people){
       return people.length ? '<ul class="team-list">' + people.map(function(p){
         var c = p.commitment;
-        return '<li>' + esc(p.name || p.email || '?') + (p.email && isMe(p.email) ? ' <small>(you)</small>' : '') +
-          (c ? ' <span class="detail-muted">· ' + esc(String(c.hoursPerWeek)) + ' h/week' + (c.roles.length > 1 ? ' in total' : '') + '</span>' : '') + personButtons(p, list.indexOf(p)) + '</li>';
+        return '<li><span>' + personLink(p.name, p.email) + (p.email && isMe(p.email) ? ' <small>(you)</small>' : '') +
+          (c ? ' <span class="detail-muted">· ' + esc(String(c.hoursPerWeek)) + ' h/week' + (c.roles.length > 1 ? ' in total' : '') + '</span>' : '') + '</span>' + personButtons(p, list.indexOf(p)) + '</li>';
       }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
     }
     var rows;
@@ -887,7 +892,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var on = memberEmails().map(function(e){ return String(e).toLowerCase(); });
     var list = ((ws && ws.followers) || []).filter(function(e){ return on.indexOf(String(e).toLowerCase()) < 0; });
     if (!list.length) return '<span class="detail-muted">Nobody follows it yet.</span>';
-    return list.map(function(e){ var p = personByEmail(String(e).toLowerCase()); return esc((p && p.name) || e) + (isMe(e) ? ' <small>(you)</small>' : ''); }).join(', ');
+    return list.map(function(e){ var p = personByEmail(String(e).toLowerCase()); return personLink(p && p.name, e) + (isMe(e) ? ' <small>(you)</small>' : ''); }).join(', ');
   }
   // Leave, in Manage, for whoever is on it: whoever joined and its authors (off its authors too). Its
   // submitter stays on it, and so do the authors of its paper past registration (projectWorkspace refuses
@@ -1602,7 +1607,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (cached && cached.people) state.people = cached.people;
     }
     peoplePromise = db.collection('people').get().then(function(snap){
-      var fresh = snap.docs.map(function(d){ return d.data(); })
+      var fresh = snap.docs.map(function(d){ return Object.assign({}, d.data(), { slackId: d.id }); })
         .sort(function(a, b){ return (a.name || '').localeCompare(b.name || ''); });
       state.people = fresh;
       try { localStorage.setItem(CACHE_PREFIX + 'people', JSON.stringify({ people: fresh })); } catch (e){}
