@@ -1,7 +1,7 @@
 "use strict";
 
 // Build this: a card on BOLD.OS's own board, built by an AI agent in the card's conversation (docs/BUILD.md;
-// functions/build.js). It reads every reply there and answers those that tag it (@Sofya); its replies are the
+// functions/build.js). It reads and answers every message there; its replies are the
 // conversation's own, drawn with their steps by partsHtml (conversations-forum.js). Assigning an agent on the card
 // (its Assignee row, project-work.js: assign) starts it; this is the box under the conversation while it's on it: what
 // it's doing (the turn it's working on, live) and Stop; for the card's rows, setEffort (how much it thinks, effort.js:
@@ -26,11 +26,11 @@ var BoldBuild = (function(){
   // Pure: what the line under the conversation says, and whether it's working.
   function statusOf(s, messages){
     var last = messages.filter(function(m){ return m.role === 'agent'; }).slice(-1)[0], who = modelOf(s.model).name;
-    if (!awake(s)) return { busy: false, text: s.state === 'failed' ? (s.error || 'It stopped.') + ' Tag @' + who + ' in the conversation to start it again.'
-      : 'Asleep: tag @' + who + ' in the conversation to wake it, which takes a minute or two.' };
+    if (!awake(s)) return { busy: false, text: s.state === 'failed' ? (s.error || 'It stopped.') + ' Write in the conversation to start it again.'
+      : 'Asleep: write in the conversation to wake it, which takes a minute or two.' };
     if (s.state === 'starting') return { busy: true, text: 'Starting, which takes a minute or two…' };
     if (last && last.state === 'working') return { busy: true, stop: true, text: who + ' is working…' };
-    return { busy: false, text: who + ' reads the conversation, and answers whoever tags @' + who + '.' };
+    return { busy: false, text: who + ' reads every message here, and answers.' };
   }
   function partHtml(p){
     if (p.t === 'text') return '<div class="bs-text md-desc">' + BoldMarkdown.render(p.text, { breaks: true }) + '</div>';
@@ -122,7 +122,7 @@ var BoldBuild = (function(){
       if (busy || m.off || (!none && s.model === m.id)) return Promise.resolve(false);
       var ask = none ? BOLD.confirmAlways({ title: 'Assign ' + m.name + '?', go: 'Assign ' + m.name, effects: [
         'Give ' + m.name + ' the card and its conversation, which everyone who sees Conversations can read and write in',
-        m.name + ' reads every reply there from now on, and answers whoever tags @' + m.name,
+        m.name + ' reads and answers every message there from now on',
         m.told, 'Put what it makes on GitHub as a draft pull request, which anyone in the world can read'] })
         : BOLD.confirmAlways({ title: 'Switch to ' + m.name + '?', go: 'Switch', effects: [m.told, 'Use it from the next message on'] });
       return ask.then(function(ok){

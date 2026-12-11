@@ -13,10 +13,14 @@ test('awake: starting, or heard from lately', () => {
   assert.equal(B.awake({ state: 'waiting', seenAt: now - 120000 }, now), false);
   assert.equal(B.awake({ state: 'asleep', seenAt: now }, now), false);
 });
-test('only a reply that tags the agent asks it something; people’s tags read as names', () => {
-  for (const t of ['@Sofya can you', 'hi @sofya.', '(@Claude)', '@GPT']) assert.ok(B.tagged(t), t);
-  for (const t of ['Sofya, can you', 'me@sofya.com', '@[Sofya Rossi](U123)', '@Sofyas', '']) assert.ok(!B.tagged(t), t);
+test('people’s tags read as names; a turn that needs nothing of it isn’t posted', () => {
   assert.equal(B.plain('ask @[Ana B](U1) and @[C](U2)'), 'ask @Ana B and @C');
+  const step = (text) => ({ t: 'step', text, state: 'done' });
+  assert.equal(B.quiet({ state: 'done', parts: [{ t: 'text', text: '—' }] }), true);
+  assert.equal(B.quiet({ state: 'done', parts: [step('Read a.js'), { t: 'text', text: ' — ' }] }), true);
+  assert.equal(B.quiet({ state: 'done', parts: [step('Edited a.js'), { t: 'text', text: '—' }] }), false);
+  assert.equal(B.quiet({ state: 'done', parts: [{ t: 'text', text: 'Done — see the PR.' }] }), false);
+  assert.equal(B.quiet({ state: 'failed', parts: [{ t: 'text', text: '—' }] }), false);
 });
 test('how hard Sofya thinks: the card’s level, but lightly to look around', () => {
   const call = (...n) => ({ role: 'assistant', tool_calls: n.map((x) => ({ function: { name: x } })) });
@@ -32,15 +36,6 @@ test('how hard Sofya thinks: the card’s level, but lightly to look around', ()
   assert.deepEqual(S.effortFor('high'), { reasoning_effort: 'xhigh' });
   assert.deepEqual(S.effortFor('low'), { reasoning_effort: 'low' });
   assert.deepEqual(S.effortFor('off'), { chat_template_kwargs: { enable_thinking: false } });
-});
-test('a reply asks the agent when it tags it, or answers one of its messages', async () => {
-  const talk = { id: 'c', collection: () => ({ doc: (id) => ({ get: async () => ({ data: () => ({ a: { source: 'build' }, b: { agent: true }, p: { source: 'site' } })[id] }) }) }) };
-  assert.equal(await B.asks(talk, { body: '@Sofya go' }), true);
-  assert.equal(await B.asks(talk, { body: 'fine', parent: 'a' }), true);
-  assert.equal(await B.asks(talk, { body: 'fine', parent: 'b' }), true);
-  assert.equal(await B.asks(talk, { body: 'fine', parent: 'p' }), false);
-  assert.equal(await B.asks(talk, { body: 'fine', parent: 'c' }), false);
-  assert.equal(await B.asks(talk, { body: 'fine', parent: 'gone' }), false);
 });
 test('what may be committed', () => {
   const f = (path, text, mode) => [{ path, mode: mode || '100644', content: text === null ? null : b64(text) }];

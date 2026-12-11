@@ -1,13 +1,13 @@
 # Build this
 
-A card on BOLD.OS's own board, built by an AI agent in the card's conversation. Anyone who can edit Projects and sees the project can press **Build this**, stop it, change its AI, and mark its pull request ready for review. From then on the agent reads every reply in the card's conversation, and answers those that tag it (`@Sofya`) or reply to one of its messages, so anyone who can write in Conversations takes part. It's told who wrote each reply from their sign-in, not from the name on it. A person reviews and merges it: the agent never does.
+A card on BOLD.OS's own board, built by an AI agent in the card's conversation. Anyone who can edit Projects and sees the project can press **Build this**, stop it, change its AI, and mark its pull request ready for review. From then on the agent reads and answers every message in the card's conversation, so anyone who can write in Conversations takes part (one that needs nothing of it, it answers with "—", which isn't posted). It's told who wrote each reply from their sign-in, not from the name on it. A person reviews and merges it: the agent never does.
 
 ## How it works
 
 1. `buildSession` (`functions/build.js`) keeps the session (`projectWorkspaces/{pid}/work/{card}/build/session`, the turn it's working on in `messages/`, shown live under the conversation; read by whoever sees the project, written only by the server), and has GitHub start `.github/workflows/build.yml` (`repository_dispatch`, as the BOLD.OS GitHub App).
-2. There, `scripts/build/runner.mjs` runs [OpenCode](https://opencode.ai) on a copy of the code, told what to do by `scripts/build/instructions.md`. It asks `buildRunner` for the conversation's new replies (`conversations/cm-card-<project>-<card>`), and sends what the agent says and does. Replies that don't tag it wait, and go with the next that does. Each finished turn is a reply in the conversation (`source: 'build'`, with its steps), so its people are told once, when it has answered.
+2. There, `scripts/build/runner.mjs` runs [OpenCode](https://opencode.ai) on a copy of the code, told what to do by `scripts/build/instructions.md`. It asks `buildRunner` for the conversation's new replies (`conversations/cm-card-<project>-<card>`), and sends what the agent says and does. Each finished turn is a reply in the conversation (`source: 'build'`, with its steps), so its people are told once, when it has answered.
 3. Each time the agent finishes with files changed, `buildRunner` commits them on `build/…` and opens, or updates, a draft pull request, whose preview follows (`docs/PREVIEWS.md`).
-4. After 30 minutes without a tag it goes to sleep. A reply that tags it starts it again (`onBuildTalk`), with the conversation so far and its pull request's code.
+4. After 30 minutes without a message it goes to sleep. The next message starts it again (`onBuildTalk`), with the conversation so far and its pull request's code.
 
 ## What keeps it safe
 

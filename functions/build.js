@@ -1,10 +1,10 @@
 'use strict';
 
 // Build sessions (docs/BUILD.md): a card on BOLD.OS's own board, built by an AI agent in the card's conversation
-// (conversations/cm-card-<project>-<card>, talk.js). It reads every reply there, and answers those that tag it (@Sofya)
-// or reply to one of its messages.
+// (conversations/cm-card-<project>-<card>, talk.js). It reads and answers every message there (one that needs nothing
+// of it, it answers with "—", which isn't posted).
 // - buildSession (callable): what people do: start, stop, model, effort (how much it thinks), ready.
-// - onBuildTalk (Firestore): a reply that tags it wakes it, if it's asleep.
+// - onBuildTalk (Firestore): a message wakes it, if it's asleep.
 // - buildRunner (HTTP): what the agent's machine does (.github/workflows/build.yml, scripts/build/runner.mjs): asks for
 //   what people said, sends what the agent says and does, and its changes. They're committed here, as the BOLD.OS
 //   GitHub App, so the machine can't write to GitHub.
@@ -29,16 +29,12 @@ const LIMITS = { startsADay: 10, runsADay: 60, paidTokensADay: 4000000 };
 const ALIVE = 90000, STARTING = 8 * 60000, NONCE = 20 * 60000, RUN = 6 * 3600000, WAIT = 20000;
 const MAX_FILES = 150, MAX_BYTES = 6000000, MAX_TURN = 700000;
 
-// Pure: whether a reply asks the agent something: it tags it (@Sofya, @Claude, @GPT; not a person's tag, @[Name](id)).
-const TAG = /(^|[^\w@[\]])@(sofya|claude|gpt)\b/i;
-function tagged(text){ return TAG.test(String(text || '')); }
-// Whether a reply in a card's conversation asks the agent something: it tags it, or it answers one of its messages
-// (Reply on it).
-async function asks(talk, m){
-  if (tagged(m.body)) return true;
-  if (!m.parent || m.parent === talk.id) return false;
-  const p = (await talk.collection('messages').doc(String(m.parent)).get()).data();
-  return !!(p && (p.source === 'build' || p.agent));
+// Pure: whether a finished turn has nothing to say to the people: it answered "—" (nothing's needed of it), and
+// changed nothing. It isn't posted in the conversation.
+function quiet(t){
+  const texts = (t.parts || []).filter((p) => p.t === 'text').map((p) => String(p.text || '').trim()).filter(Boolean);
+  const changed = (t.parts || []).some((p) => p.t === 'step' && /^(Wrote|Edited) /.test(p.text || ''));
+  return t.state === 'done' && !changed && texts.length > 0 && /^[—–-]$/.test(texts[texts.length - 1]);
 }
 // Pure: a reply's text for the agent: people's tags as @Name.
 const plain = (text) => String(text || '').replace(/@\[([^\]]+)\]\([^)]*\)/g, '@$1');
@@ -258,8 +254,9 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       if (got.length || s.kick || stop || Date.now() >= until){
         const messages = s.kick ? [{ name: s.kick, text: 'Build this.', tagged: true }] : [];
         for (const d of got) {
-          const m = d.data(), toIt = !tagged(m.body) && await asks(talkOf(ref), m);
-          messages.push({ name: await nameFor(m) + (toIt ? ' (replying to you)' : ''), text: plain(m.body), tagged: tagged(m.body) || toIt });
+          // Every message is for it (2026-12-11: tagging it was too easy to miss); `tagged`, for the runner, says so.
+          const m = d.data();
+          messages.push({ name: await nameFor(m), text: plain(m.body), tagged: true });
         }
         const readAt = got.reduce((n, d) => Math.max(n, ms(d.data().at)), s.readAt || 0);
         await ref.update({ state: b.busy || messages.some((m) => m.tagged) ? 'working' : 'waiting', seenAt: Date.now(), stop: false, kick: '', readAt,
@@ -277,7 +274,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     await ref.collection('messages').doc(b.id).set(Object.assign({}, t, { role: 'agent', model, at, round: s.round }));
     // Finished: a reply in the card's conversation, answering its latest message, told to its people (slack-thread.js
     // onConversationMessage) once, now.
-    if (t.state !== 'working'){
+    if (t.state !== 'working' && !quiet(t)){
       const talk = talkOf(ref), reply = talk.collection('messages').doc(b.id);
       if (!(await reply.get()).exists){
         const last = (await talk.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0];
@@ -337,8 +334,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
   async function doze({ ref }){
     return db.runTransaction(async (tx) => {
       const s = (await tx.get(ref)).data() || {};
-      if (s.kick) return { stay: true };
-      for (const d of await fresh(ref, s)) if (await asks(talkOf(ref), d.data())) return { stay: true };
+      if (s.kick || (await fresh(ref, s)).length) return { stay: true };
       tx.update(ref, { state: 'asleep', seenAt: Date.now() });
       return {};
     });
@@ -412,11 +408,11 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
 
   // ---- The conversation ----
 
-  // A reply in a card's conversation that tags the agent, or answers one of its messages, wakes it, if it's being built and asleep (an awake one
+  // A message in a card's conversation wakes its agent, if it's being built and asleep (an awake one
   // reads it itself). Not once its pull request is merged or closed: Build this starts it again.
   const onBuildTalk = onDocumentCreated({ document: 'conversations/{cid}/messages/{mid}', secrets: [GITHUB_APP] }, async (event) => {
     const d = event.data && event.data.data();
-    if (!/^cm-card-/.test(event.params.cid) || !d || d.source !== 'site' || !(await asks(db.doc('conversations/' + event.params.cid), d))) return;
+    if (!/^cm-card-/.test(event.params.cid) || !d || d.source !== 'site') return;
     const c = /^card\/([\w-]+)\/([\w-]+)$/.exec(String((((await db.doc('conversations/' + event.params.cid).get()).data() || {}).from || {}).on || ''));
     if (!c) return;
     const ref = sessionRef(c[1], c[2]), s = (await ref.get()).data();
@@ -432,4 +428,4 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
 
   return { buildSession, buildRunner, buildModel, onBuildTalk };
 };
-Object.assign(module.exports, { MODELS, effortFor, tagged, asks, plain, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });
+Object.assign(module.exports, { MODELS, effortFor, quiet, plain, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });
