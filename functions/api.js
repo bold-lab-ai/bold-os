@@ -34,6 +34,16 @@ const rank = (function(){
   return ctx.module.exports;
 })();
 
+// Pure: the agents people have, from their tokens (apiTokens) and the roster (people): whose each is, what it's called,
+// whether it acts or only reads, and when it last did. No email, and nothing of the token. One whose owner has left isn't listed.
+function agentRows(tokens, people){
+  const by = {};
+  people.forEach((p) => { if (p.email) by[String(p.email).toLowerCase()] = p; });
+  return tokens.filter((t) => !t.revoked && (!t.email || by[String(t.email).toLowerCase()])).map((t) => {
+    const p = t.email ? by[String(t.email).toLowerCase()] : null;
+    return { name: String(t.label || 'An agent'), owner: p ? String(p.name || '') : '', ownerId: p ? String(p.slackId || p._id || '') : '', acts: !!t.write, lastUsedAt: t.lastUsedAt || 0 };
+  }).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
+}
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
@@ -135,6 +145,12 @@ module.exports = function(deps){
       if (snap.data().kind === 'sofya') await ref.update({ revoked: true, write: false, revokedAt: Date.now(), revokedBy: email });
       else await ref.delete();
       return { ok: true };
+    }
+    // People › Agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
+    if (d.action === 'agents') {
+      await access.requireAccess(email, 'people', 'view');
+      const [tokens, people] = await Promise.all([db.collection('apiTokens').get(), lab.people()]);
+      return { agents: agentRows(tokens.docs.map((t) => t.data()), people) };
     }
     if (d.action === 'activity') {
       // agents.html: your tokens and what they did; with `all`, everyone's (whoever can view Agents:
@@ -1165,3 +1181,4 @@ module.exports = function(deps){
 
   return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
 };
+module.exports.agentRows = agentRows;

@@ -2,7 +2,8 @@
 // profile), in two tabs: By role (PIs, adjuncts, Fellows, postdocs and students first,
 // then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
-// and BOLD's AI agents (#agents, and last in both; agents.js), each with its page (agent.html);
+// with BOLD's AI agents last (agents.js), and a third, Agents (#agents: the agents people have, "Ada's agent",
+// one for each token on their profile, functions/api.js apiTokens 'agents');
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
   var esc = BOLD.escapeHtml;
@@ -43,12 +44,34 @@
       (staff && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
   }
 
-  // An AI agent (agents.js): clearly one, not a person.
+  // An AI agent (agents.js), listed as anyone is, marked AI.
   function agentHtml(a){
-    var st = BOLD.agents.status(a);
-    return '<li><div class="pp-person-row"><span class="member-photo" data-id="agent:' + a.id + '" data-name="' + esc(a.name) + '">' + esc(BOLD.photo.initials(a.name)) + '</span><div><span class="pp-head">' +
-      '<a class="proj-title" href="agent.html?id=' + a.id + '">' + esc(a.name) + '</a> <span class="type-badge">AI</span>' + (st ? ' <span class="badge">' + st + '</span>' : '') + '</span>' +
-      '<span class="proj-meta pp-meta">' + esc(a.maker) + '</span><span class="proj-meta pp-interests">' + esc(a.about) + '</span></div></div></li>';
+    return '<li><div class="pp-person-row"><span class="member-photo" data-id="" data-name="' + esc(a.name) + '">' + esc(BOLD.photo.initials(a.name)) + '</span><div><span class="pp-head">' +
+      '<span class="proj-title">' + esc(a.name) + '</span> <span class="type-badge">AI</span>' + (a.ready ? '' : ' <span class="badge">Not set up</span>') + '</span></div></div></li>';
+  }
+
+  // The agents people have: whose, then what it's called. One nobody owns goes by its own name.
+  var theirs = null, theirsError = false, asking = false;
+  function loadTheirs(){
+    if (theirs || asking) return;
+    asking = true; theirsError = false;
+    firebase.app().functions('europe-west2').httpsCallable('apiTokens')({ action: 'agents' }).then(function(r){ theirs = r.data.agents; }, function(err){
+      console.error('[BOLD People] loading the agents failed', err); theirsError = true;
+    }).then(function(){ asking = false; render(); });
+  }
+  function theirHtml(a){
+    var name = a.owner ? esc(a.owner) + '’s agent' : esc(a.name), photo = a.owner || a.name;
+    return '<li><div class="pp-person-row"><span class="member-photo" data-id="' + esc(a.ownerId) + '" data-name="' + esc(photo) + '">' + esc(BOLD.photo.initials(photo)) + '</span><div><span class="pp-head">' +
+      (a.ownerId ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(a.ownerId) + '">' + name + '</a>' : '<span class="proj-title">' + name + '</span>') + ' <span class="type-badge">AI</span></span>' +
+      '<span class="proj-meta pp-meta">' + (a.owner ? esc(a.name) + ' · ' : '') + (a.acts ? 'Reads and acts' : 'Reads') + '</span></div></div></li>';
+  }
+  function drawTheirs(q){
+    if (!theirs && !theirsError) { loadTheirs(); root.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
+    if (theirsError) { root.innerHTML = '<p class="proj-msg">Couldn’t load the agents. Try reloading the page.</p>'; return; }
+    var list = theirs.filter(function(a){ return !q || (a.owner + ' ' + a.name).toLowerCase().indexOf(q) !== -1; });
+    root.innerHTML = list.length ? '<ul class="proj-list">' + list.map(theirHtml).join('') + '</ul>'
+      : '<p class="proj-msg">' + (theirs.length ? 'None match.' : 'Nobody has connected an agent yet. Connect yours on <a href="profile.html#agents">your profile</a>.') + '</p>';
+    BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
 
   function loadOnboarding(){
@@ -67,16 +90,12 @@
   function render(){
     if (!members) return;
     var q = search.value.trim().toLowerCase();
+    if (view() === 'agents') { drawTheirs(q); return; }
     var shown = members.filter(visible).filter(function(m){
       return !q || [m.name, m.institution, m.interests, m.basedIn, m.role, BoldJoin.categoryLabel(BoldJoin.groupOf(m))].join(' ').toLowerCase().indexOf(q) !== -1;
     });
-    var agents = !BOLD.agents ? [] : BOLD.agents.all().filter(function(a){ return !q || [a.name, a.maker, a.about, 'AI agent'].join(' ').toLowerCase().indexOf(q) !== -1; });
-    var agentsHtml = agents.length ? '<div class="proj-group"><h3>Agents<span class="proj-count">' + agents.length + '</span></h3><ul class="proj-list">' + agents.map(agentHtml).join('') + '</ul></div>' : '';
-    if (view() === 'agents') {
-      root.innerHTML = agentsHtml || '<p class="proj-msg">Nobody matches.</p>';
-      BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
-      return;
-    }
+    var agents = !BOLD.agents ? [] : BOLD.agents.all().filter(function(a){ return !q || (a.name + ' AI agent').toLowerCase().indexOf(q) !== -1; });
+    var agentsHtml = agents.length ? '<div class="proj-group"><h3>AI<span class="proj-count">' + agents.length + '</span></h3><ul class="proj-list">' + agents.map(agentHtml).join('') + '</ul></div>' : '';
     if (!members.length) { root.innerHTML = '<p class="proj-msg">Nobody has added their details yet.</p>'; return; }
     if (!shown.length && !agents.length) { root.innerHTML = '<p class="proj-msg">Nobody matches.</p>'; return; }
     var section = function(label, group){

@@ -28,15 +28,15 @@ permalink: "index.html"
   <!-- The letter (index.js): what matters to them now, in a few sentences, each part a way in. -->
   <article class="home-letter" id="homeLetter" data-monitor="page:home-letter" aria-live="polite"></article>
   <!-- Talking to Sofya (index.js): open under the letter while Sofya writes the letters; #ask shows it as a preview otherwise. -->
-  <section data-agent="sofya" class="home-ask ha-box is-open" id="homeAskBox" aria-label="Talk to Sofya" hidden>
+  <section class="home-ask ha-box is-open" id="homeAskBox" aria-label="Talk to Sofya" hidden>
     <ol class="ha-log" aria-live="polite"></ol>
     <!-- One click starts a talk: the first two always, the rest from their day (index.js starters). -->
     <ul class="ha-starters" aria-label="Start with"></ul>
     <div class="ha-fold"><form class="ha-form" id="homeAskForm" novalidate data-draft-scope="home-ask">
-      <textarea data-agent="sofya" class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Sofya" placeholder="Ask Sofya anything about the lab…"></textarea>
+      <textarea class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Sofya" placeholder="Ask Sofya anything about the lab…"></textarea>
       <div class="ha-actions"><span class="ha-effort"></span><button type="button" class="btn-text ha-new" hidden>New conversation</button><button type="submit" class="btn-box is-primary">Send</button></div>
     </form></div>
-    <p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span data-agent="sofya" class="ha-report-note">Sofya drafts the card; you check it first.</span></p>
+    <p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span class="ha-report-note">Sofya drafts the card; you check it first.</span></p>
     <!-- Once Sofya has a bug or a feature request: the card it drafted, checked and added to BOLD OS's board by them. -->
     <form class="ha-card" hidden novalidate data-draft-scope="home-card">
       <p class="ha-card-head">For BOLD OS&rsquo;s board</p>

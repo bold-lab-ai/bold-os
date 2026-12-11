@@ -30,13 +30,12 @@ const msg = (body, more) => Object.assign({ body, createdBy: 'ann@x.com', name: 
 const conv = (body, more, post) => ({ 'conversations/p': Object.assign({ title: 'Tea', body: 'When?', name: 'Bo', createdBy: 'bo@x.com', at: 1 }, post), 'conversations/p/messages/m': msg(body, more), 'agents/gpt': { ready: true } });
 const run = async (docs, o) => { const s = setUp(docs, o); await s.api._.inConversation('p', 'm', docs['conversations/p/messages/m']); s.reply = Object.values(s.db.docs).filter((d) => d.source === 'agent')[0]; s.state = s.db.docs['conversations/p/messages/m'].agents; return s; };
 
-test('the list: what PIs and admins changed, over the built-in; only a real name, model or photo counts', () => {
+test('the list: each agent, and whether it has a key', () => {
   const by = (saved) => Object.fromEntries(L.merge(saved).map((a) => [a.id, a]));
   assert.deepEqual(Object.keys(by({})), ['sofya', 'claude', 'gpt', 'gemini']);
   assert.equal(by({}).gpt.ready, false);
-  const x = by({ gpt: { ready: true, name: ' Gippy ', model: '' }, sofya: { model: 'other', off: true } });
-  assert.equal(x.gpt.name, 'Gippy'); assert.equal(x.gpt.model, L.agent('gpt').model); assert.equal(x.gpt.ready, true);
-  assert.equal(x.sofya.model, L.agent('sofya').model); assert.equal(x.sofya.off, true);
+  assert.equal(by({ gpt: { ready: true } }).gpt.ready, true);
+  assert.ok(L.AGENTS.every((a) => !('model' in a) && L.MODELS[a.id].chat));
 });
 test('a tag names an agent; a person’s doesn’t; both read as @Name', () => {
   assert.deepEqual(L.tagged('@[Sofya](agent:sofya) and @[GPT](agent:gpt) @[Sofya](agent:sofya) @[Ann](U1) @[X](agent:nope)'), ['sofya', 'gpt']);
@@ -76,9 +75,7 @@ test('in Internal Review, Sofya answers and GPT doesn’t', async () => {
   assert.equal(s.state.sofya.state, 'done');
   assert.equal(s.asked.length, 1); assert.match(s.asked[0].body.messages[1].content, /On tea/);
 });
-test('off, or not set up, or over the day’s number: it says so and asks nobody', async () => {
-  const off = await run(Object.assign(conv('@[Sofya](agent:sofya)'), { 'agents/sofya': { off: true } }));
-  assert.match(off.state.sofya.error, /is off/); assert.equal(off.asked.length, 0);
+test('not set up, or over the day’s number: it says so and asks nobody', async () => {
   const gem = await run(conv('@[Gemini](agent:gemini)'));
   assert.match(gem.state.gemini.error, /isn’t set up/);
   const day = require('../functions/home-letter').londonNow().date;
@@ -110,4 +107,11 @@ test('a guide’s comment is answered under its thread', async () => {
 test('a long thread keeps its first message and its last', () => {
   const t = T.transcript([{ name: 'A', text: 'start' }].concat(Array.from({ length: 50 }, (_, i) => ({ name: 'B', text: 'x'.repeat(2000) + i })), [{ name: 'C', text: 'end' }]));
   assert.ok(t.length < 41000); assert.match(t, /^A: start\n\n\[earlier messages left out\]/); assert.match(t, /C: end$/);
+});
+test('the agents people have: whose each is, with no email; one with no owner goes by its own name', () => {
+  const { agentRows } = require('../functions/api.js');
+  const rows = agentRows([{ email: 'bo@x.com', label: 'Claude Code', write: true, prefix: 'bold_ab' }, { email: 'ANN@x.com', label: 'Codex' }, { label: 'Wanderer' }, { email: 'gone@x.com', label: 'Old' }, { email: 'bo@x.com', label: 'Off', revoked: true }],
+    [{ _id: 'U1', name: 'Ann', email: 'ann@x.com' }, { _id: 'U2', name: 'Bo', email: 'Bo@x.com' }]);
+  assert.deepEqual(rows.map((r) => [r.owner, r.ownerId, r.name, r.acts]), [['', '', 'Wanderer', false], ['Ann', 'U1', 'Codex', false], ['Bo', 'U2', 'Claude Code', true]]);
+  assert.doesNotMatch(JSON.stringify(rows), /@|bold_ab/);
 });

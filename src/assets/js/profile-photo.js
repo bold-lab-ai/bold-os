@@ -96,13 +96,10 @@
   function mountMany(nodes){
     nodes = Array.prototype.slice.call(nodes);
     // batch() takes in the kept photos at once (known), and asks for the rest.
-    // An AI agent's (data-id "agent:<id>", agents.js): its own photo, if it has one.
-    var agentOf = function(id){ return id && id.indexOf('agent:') === 0; };
-    var pending = batch(nodes.map(function(node){ return node.dataset.id; }).filter(function(id){ return id && !agentOf(id); })), later = [];
+    var pending = batch(nodes.map(function(node){ return node.dataset.id; }).filter(Boolean)), later = [];
     nodes.forEach(function(node){
       var id = node.dataset.id, version = start(node, node.dataset.name);
-      if (agentOf(id)) { var a = BOLD.agents && BOLD.agents.get(id.slice(6)); if (a && a.photo) show(node, version, { state: 'active', url: a.photo }, true); }
-      else if (id && known[id]) show(node, version, known[id], true);
+      if (id && known[id]) show(node, version, known[id], true);
       else if (id) later.push({ node: node, id: id, version: version });
     });
     if (!later.length) return;

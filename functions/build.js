@@ -17,13 +17,13 @@ const crypto = require('node:crypto');
 const https = require('node:https');
 
 const REPO = 'bold-os';
-const { agent: agentOf, tagged: agentsTagged } = require('./agent-list');
+const { agent: agentOf, MODELS: MODEL_IDS, tagged: agentsTagged } = require('./agent-list');
 const MODELS = {
-  sofya: { name: agentOf('sofya').name, model: agentOf('sofya').build, host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
+  sofya: { name: agentOf('sofya').name, model: MODEL_IDS.sofya.build, host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
   // Not yet: needs a working key for Feature building in Settings › API keys (then take `off` out here and in build-session.js).
-  claude: { name: agentOf('claude').name, model: agentOf('claude').build, host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
+  claude: { name: agentOf('claude').name, model: MODEL_IDS.claude.build, host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
   // Not yet: needs its key (Settings › API keys) and its model.
-  gpt: { name: agentOf('gpt').name, model: agentOf('gpt').build, host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
+  gpt: { name: agentOf('gpt').name, model: MODEL_IDS.gpt.build, host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
 };
 // settings/build changes these.
 const LIMITS = { startsADay: 10, runsADay: 60, paidTokensADay: 4000000 };

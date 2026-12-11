@@ -32,7 +32,6 @@ function asks(d){
 // Pure: whether an agent may not answer here → why, or ''.
 function refusal(a, on){
   if (!a) return 'It isn’t one of BOLD’s agents.';
-  if (a.off) return a.name + ' is off.';
   if (!a.ready) return a.name + ' isn’t set up yet.';
   if (a.external && /^review\//.test(String(on || ''))) return a.name + ' doesn’t read Internal Review.';
   return '';
@@ -103,15 +102,15 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
       catch (err){ return 'Error: ' + String((err && err.message) || err); }
     };
     const turns = [{ role: 'user', content: text }];
-    if (testBase) return Sofya({ key: () => 'test', base: testBase, model: a.model, name: a.name, post }).chat(system, turns, t.tools, run, ROUNDS, a.id === 'sofya' ? 'low' : undefined);
+    if (testBase) return Sofya({ key: () => 'test', base: testBase, model: Agents.MODELS[a.id].chat, name: a.name, post }).chat(system, turns, t.tools, run, ROUNDS, a.id === 'sofya' ? 'low' : undefined);
     if (a.id === 'sofya') return Sofya({ key: sofyaKey, post }).chat(system, turns, t.tools, run, ROUNDS, 'low');
     if (a.id === 'claude') return claude(a, system, turns, t.tools, run);
-    return Sofya({ key: () => keyFor(a.id), base: BASES[a.id], model: a.model, name: a.name, post, limit: a.id === 'gpt' ? 'max_completion_tokens' : 'max_tokens' }).chat(system, turns, t.tools, run, ROUNDS);
+    return Sofya({ key: () => keyFor(a.id), base: BASES[a.id], model: Agents.MODELS[a.id].chat, name: a.name, post, limit: a.id === 'gpt' ? 'max_completion_tokens' : 'max_tokens' }).chat(system, turns, t.tools, run, ROUNDS);
   }
   async function claude(a, system, turns, tools, run){
     const client = anthropic ? anthropic() : new Anthropic({ apiKey: await claudeKey() }), messages = turns.slice();
     for (let i = 0; i < ROUNDS; i++) {
-      const r = await client.messages.create({ model: a.model, max_tokens: 16000, system, tools, messages });
+      const r = await client.messages.create({ model: Agents.MODELS[a.id].chat, max_tokens: 16000, system, tools, messages });
       if (r.stop_reason === 'refusal') return 'That’s something I can’t help with.';
       const uses = r.content.filter((b) => b.type === 'tool_use');
       if (r.stop_reason !== 'tool_use' || !uses.length) return r.content.filter((b) => b.type === 'text').map((b) => b.text).join('') || 'Nothing to say to that.';

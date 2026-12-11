@@ -1,35 +1,32 @@
 'use strict';
 
-// BOLD's AI agents, the one list of them: everything that names or runs one reads it here (the server), or as
-// BOLD.agents (the site: src/_data/agents.js, src/assets/js/agents.js). PIs and admins change an agent on its page
-// (agent.html, linked from People › Agents): agents/{id} holds what they changed over this, and `ready`, whether it
-// has a key (the server's: agent-tags.js syncReady). Pure but for load.
-// external: it runs outside BOLD, on its `maker`'s servers, and reads only what everyone in BOLD can.
-// model: what it answers with (PIs and admins can change it, where modelFixed isn't set); build: what it builds cards with.
+// BOLD's AI agents, the one list of them: users like any other, in People and tagged by name. Everything that names or
+// runs one reads it here (the server), or as BOLD.agents (the site: src/_data/agents.js, src/assets/js/agents.js).
+// Pure but for load. maker, external: whose servers it runs on; one outside BOLD reads only what everyone in BOLD can.
+// ready: whether it can answer, without a key of the lab's; with one, agents/{id}.ready (agent-tags.js syncReady).
+// The models behind them are the server's alone (MODELS): nobody sees them, so one can be changed here at any time.
 const AGENTS = [
-  { id: 'sofya', name: 'Sofya', maker: 'BOLD', about: 'BOLD’s own LLM. It reads what you can read on BOLD.OS, and its requests are logged for training.',
-    external: false, ready: true, model: 'Qwen/Qwen3.8-27B-FP8', modelFixed: true, build: 'Qwen/Qwen3.8-27B-FP8' },
-  // ready: the server has a Claude key of its own.
-  { id: 'claude', name: 'Claude', maker: 'Anthropic', about: 'Anthropic’s Claude. What it reads is sent to Anthropic, and the lab pays for it.',
-    external: true, ready: true, model: 'claude-sonnet-5-5', build: 'claude-opus-5-5' },
-  { id: 'gpt', name: 'GPT', maker: 'OpenAI', about: 'OpenAI’s GPT. What it reads is sent to OpenAI, and the lab pays for it.',
-    external: true, ready: false, model: 'gpt-6.2-astra', build: '' },
-  { id: 'gemini', name: 'Gemini', maker: 'Google', about: 'Google’s Gemini. What it reads is sent to Google, and the lab pays for it.',
-    external: true, ready: false, model: 'gemini-4-neon', build: '' },
+  { id: 'sofya', name: 'Sofya', maker: 'BOLD', external: false, ready: true },
+  { id: 'claude', name: 'Claude', maker: 'Anthropic', external: true, ready: true },
+  { id: 'gpt', name: 'GPT', maker: 'OpenAI', external: true, ready: false },
+  { id: 'gemini', name: 'Gemini', maker: 'Google', external: true, ready: false },
 ];
+// What each answers with (chat) and builds cards with (build).
+const MODELS = {
+  sofya: { chat: 'Qwen/Qwen3.8-27B-FP8', build: 'Qwen/Qwen3.8-27B-FP8' },
+  claude: { chat: 'claude-sonnet-5-5', build: 'claude-opus-5-5' },
+  gpt: { chat: 'gpt-6.2-astra', build: '' },
+  gemini: { chat: 'gemini-4-neon', build: '' },
+};
 const IDS = AGENTS.map((a) => a.id);
 // A tag of one, as mentions.js writes it: @[Sofya](agent:sofya).
 const AGENT_TAG = /@\[[^\]]+\]\(agent:([a-z]+)\)/g;
 // A tag of anyone, person or agent: read as @Name.
 const ANY_TAG = /@\[([^\]]+)\]\((?:U[A-Z0-9]+|agent:[a-z]+)\)/g;
 
-// Pure: the list with what PIs and admins changed (saved: { id: agents/{id} }).
+// Pure: the list, with whether each has a key (saved: { id: agents/{id} }).
 function merge(saved){
-  return AGENTS.map((a) => {
-    const s = (saved && saved[a.id]) || {}, text = (v, d) => (typeof v === 'string' && v.trim() ? v.trim() : d);
-    return Object.assign({}, a, { name: text(s.name, a.name), about: text(s.about, a.about), model: a.modelFixed ? a.model : text(s.model, a.model),
-      off: s.off === true, ready: typeof s.ready === 'boolean' ? s.ready : a.ready });
-  });
+  return AGENTS.map((a) => { const s = (saved && saved[a.id]) || {}; return Object.assign({}, a, { ready: typeof s.ready === 'boolean' ? s.ready : a.ready }); });
 }
 async function load(db){
   const saved = {};
@@ -46,4 +43,4 @@ function tagged(text){
 const agent = (id) => AGENTS.filter((a) => a.id === id)[0] || null;
 const untag = (text) => String(text || '').replace(ANY_TAG, '@$1');
 
-module.exports = { AGENTS, IDS, merge, load, tagged, agent, untag, ANY_TAG };
+module.exports = { AGENTS, MODELS, IDS, merge, load, tagged, agent, untag, ANY_TAG };

@@ -437,12 +437,12 @@ window.BoldConversations = (function(){
     // foot of its post (origin), not here.
     // The author: their profile (person.html), found by their email, or, for a Slack reply, by their name.
     function by(m, avatar){
-      // An AI agent's (agents.js): its own page.
+      // One of BOLD's AI agents (agents.js).
       var ag = !m.createdBy && window.BOLD.agents && BOLD.agents.get(typeof m.agent === 'string' ? m.agent : m.source === 'build' ? m.model : m.source === 'bold-llm' ? 'sofya' : '');
       var id = idByEmail[String(m.createdBy || '').toLowerCase()] || (!m.createdBy && m.source === 'slack' && idOf[m.name]) || '';
       var n = ag ? esc(ag.name) : esc(m.name || 'someone') + (m.viaAgent ? '’s agent' : '');
-      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(ag ? 'agent:' + ag.id : id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
-      return (ag ? '<a class="bs-author" href="agent.html?id=' + ag.id + '">' + n + '</a> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
+      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
+      return (ag ? '<span class="bs-author">' + n + '</span> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
         // Changed after it was written (Edit): said, with when on hover.
         (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '');
     }

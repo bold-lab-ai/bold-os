@@ -22,7 +22,7 @@ window.BoldMarkdown = (function(){
   // slack://user link: it opens their profile; nobody is notified).
   function mentions(escaped){
     return escaped.replace(BOLD.TAG, function(all, name, id){
-      if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="agent.html?id=' + id.slice(6) + '">@' + name + '</a>';
+      if (id.indexOf('agent:') === 0) return '<span class="md-mention">@' + name + '</span>';
       return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + name + '</a>';
     });
   }

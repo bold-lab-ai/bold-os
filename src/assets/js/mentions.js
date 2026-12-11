@@ -83,7 +83,7 @@
   function agentsFor(ta){
     if (!BOLD.agents || !ta.closest('.bs-root, .wk-talk, .cm-card, .cm-discussion') || ta.closest('.bs-editform, .bs-compose') || /^e:/.test(ta.getAttribute('data-key') || '')) return [];
     var review = !!ta.closest('.ir-talk, .is-review');
-    return BOLD.agents.all().filter(function(a){ return a.ready && !a.off && !(review && a.external); })
+    return BOLD.agents.all().filter(function(a){ return a.ready && !(review && a.external); })
       .map(function(a){ return { name: a.name, id: 'agent:' + a.id, agent: a }; });
   }
   function effectsOf(a){

@@ -323,6 +323,3 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
 #stKeys > div > .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}
-
-/* An AI agent's page (agent.html): its photo, being changed. */
-.ag-preview{width:56px; height:56px; border-radius:50%; object-fit:cover; vertical-align:middle;}

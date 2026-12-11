@@ -10,21 +10,13 @@
 // request changes }) → { el, id, draw(), stop(), info(), assign(model) }.
 var BoldBuild = (function(){
   var esc = BOLD.escapeHtml;
-  // As functions/build.js MODELS; named as BOLD's agents are (agents.js), and off when one is.
-  function named(list){
-    list.forEach(function(m){
-      var name = m.name, off = m.off, now = function(){ return (window.BOLD && BOLD.agents && BOLD.agents.get(m.id)) || null; };
-      Object.defineProperty(m, 'name', { enumerable: true, get: function(){ var a = now(); return a ? a.name : name; } });
-      Object.defineProperty(m, 'off', { enumerable: true, get: function(){ var a = now(); return a && a.off ? a.name + ' is off' : off; } });
-    });
-    return list;
-  }
-  // told: what starting a chat with it does with the chat.
-  var MODELS = named([
-    { id: 'sofya', name: 'Sofya', told: 'Send the chat to Sofya, BOLD’s own AI: its chats are kept for training' },
-    { id: 'claude', name: 'Claude', told: 'Send the chat to Claude, by Anthropic, at the lab’s cost', off: 'Claude isn’t set up yet' },
-    { id: 'gpt', name: 'GPT', off: 'GPT isn’t set up yet' }
-  ]);
+  function nameOf(id){ return BOLD.agents ? BOLD.agents.name(id) : id; }   // as everywhere (agents.js)
+  // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
+  var MODELS = [
+    { id: 'sofya', name: nameOf('sofya'), told: 'Send the chat to Sofya, BOLD’s own AI: its chats are kept for training' },
+    { id: 'claude', name: nameOf('claude'), told: 'Send the chat to Claude, by Anthropic, at the lab’s cost', off: 'Claude isn’t set up yet' },
+    { id: 'gpt', name: nameOf('gpt'), off: 'GPT isn’t set up yet' }
+  ];
   var ALIVE = 90000, STARTING = 8 * 60000;
   function modelOf(id){ return MODELS.filter(function(m){ return m.id === id; })[0] || MODELS[0]; }
   // As functions/build.js awake.
