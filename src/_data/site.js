@@ -47,6 +47,7 @@ export default {
     { label: 'BOLDiquette', href: 'boldiquette.html', links: [], handbook: true, area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], area: 'conversations' },
+    { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
@@ -61,8 +62,7 @@ export default {
     { label: 'Compute', href: 'gpu-servers.html', area: 'gpu-servers', links: [
       { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
       { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
-    ] },
-    { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
+    ], separatorAfter: true },
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
