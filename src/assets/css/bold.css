@@ -788,6 +788,21 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .mention-list{position:absolute; z-index:300; margin:0; padding:4px 0; list-style:none; min-width:200px; max-width:320px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 10px 30px color-mix(in srgb, var(--shade) 16%, transparent); font-family:var(--sans); font-size:14px; color:var(--ink);}
 .mention-list li{padding:5px 12px; cursor:pointer;}
 .mention-ai{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.08em; color:var(--muted); border:1px solid currentColor; border-radius:var(--radius); padding:0 4px; vertical-align:1px;}
+/* Sofya's trial (sofya-watch.js): what it would have said. */
+.sw-line{margin:10px 0 4px; padding:6px 12px; border:1px dashed var(--line); border-radius:var(--radius); font-family:var(--sans); font-size:14px;}
+.sw-line summary{cursor:pointer; color:var(--ink-soft);}
+.sw-note{font-family:var(--sans); font-size:13px; color:var(--muted); margin:6px 0 0;}
+.sw-line summary .sw-note{margin-left:6px;}
+.sw-answer{margin-top:8px;}
+.sw-marks{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 4px;}
+.sw-marks .btn-box{font-size:13px; padding:4px 12px;}
+.sw-mark[aria-pressed="true"]{background:var(--ink); color:var(--surface);}
+.sw-quote{margin:6px 0 0; padding-left:12px; border-left:2px solid var(--line); font-size:15px; color:var(--ink-soft); white-space:pre-line;}
+.sw-box{margin:10px 0 0; padding:8px 14px 10px; border:1px dashed var(--line); border-radius:var(--radius);}
+.sw-who{margin:0; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink);}
+#swTabs[hidden]{display:none;}
+.sw-score{font-family:var(--sans); font-size:17px; margin:0 0 4px;}
+.sw-switch{font-family:var(--sans); font-size:14px; color:var(--muted); margin:0 0 20px;}
 /* What an agent tagged in a message is doing (agents.js stateHtml). */
 .ag-state{margin:6px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .ag-state.is-failed{color:var(--danger-text);}

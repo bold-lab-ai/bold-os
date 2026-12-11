@@ -291,6 +291,19 @@ service cloud.firestore {
     match /apiKeys/{scope} {
       allow read, write: if false;
     }
+    // Sofya's trial (functions/sofya-watch.js): what it would have said, the server's; PIs and admins read and mark it.
+    match /sofyaWatch/{id} {
+      allow read: if hasFullWrite();
+      allow update: if hasFullWrite() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark', 'markedBy', 'markedByName', 'markedAt'])
+        && request.resource.data.mark in ['', 'useful', 'not', 'right', 'missed'] && request.resource.data.markedBy == email().lower()
+        && request.resource.data.markedByName is string && request.resource.data.markedByName.size() <= 200 && request.resource.data.markedAt is number;
+      allow create, delete: if false;
+    }
+    match /settings/sofyaWatch {
+      allow read: if hasFullWrite();
+      allow write: if hasFullWrite() && request.resource.data.keys().hasOnly(['on', 'updatedBy', 'updatedAt']) && request.resource.data.on is bool
+        && request.resource.data.updatedBy == email().lower() && request.resource.data.updatedAt is number;
+    }
     // Which of BOLD's AI agents have a key (functions/agent-tags.js): the server's.
     match /agents/{id} {
       allow read: if isSignedIn();

@@ -183,6 +183,26 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('projectWorkspaces/diverging-runs', { members: ['internal@example.com', 'associate@example.com'], joined: ['associate@example.com'], startedAt: Date.now() });
   set('projects/world-models', card('World models', 'pi@example.com', 'Pat PI'));
   set('projectWorkspaces/world-models', { members: ['pi@example.com'], joined: [], startedAt: Date.now() });
+  // Sofya's trial (functions/sofya-watch.js): made-up, as Sofya doesn't run here.
+  const hour = 3600000, SITE = 'https://bold-lab-ai.github.io/bold-os/';
+  const talk = (id, title, body, name, email, hours) => set('conversations/' + id, { topicId: 'about-bold', title, body, name, createdBy: email, at: Date.now() - hours * hour, lastAt: Date.now() - hours * hour, source: 'site', viaAgent: false, votes: {}, replies: 0, private: false });
+  talk('seed-gpu', 'Where do I ask for GPU time?', 'I’d like to run a small sweep next week, about 40 GPU hours. Who do I ask, or is there a form?', 'Nell New', 'new@example.com', 6);
+  talk('seed-deadline', 'Reading group this week', 'Reminder: the reading group is on Friday at 15:00. Ari is presenting.', 'Ari Associate', 'associate@example.com', 9);
+  talk('seed-papers', 'Favourite paper this month?', 'Mine is the one on open-ended learning. What did everyone else enjoy?', 'Ines Internal', 'internal@example.com', 20);
+  const watch = (id, r) => set('sofyaWatch/' + id, Object.assign({ kind: 'message', mid: '', project: '', mark: '', dueAt: 0, judgedAt: Date.now(), evidence: [], answer: '', reason: '' }, r));
+  watch('m-seed-gpu-post', { pid: 'seed-gpu', title: 'Where do I ask for GPU time?', name: 'Nell New', by: 'new@example.com', excerpt: 'I’d like to run a small sweep next week, about 40 GPU hours. Who do I ask, or is there a form?', at: Date.now() - 6 * hour, state: 'spoke',
+    reason: 'question', why: 'A direct question nobody had answered in three hours, and a page answers it.', evidence: [SITE + 'gpu-servers.html'],
+    answer: 'You can ask for GPU time with your project: open it and set its GPU hours. The [GPU servers page](' + SITE + 'gpu-servers.html) shows which are free now.' });
+  watch('m-seed-deadline-post', { pid: 'seed-deadline', title: 'Reading group this week', name: 'Ari Associate', by: 'associate@example.com', excerpt: 'Reminder: the reading group is on Friday at 15:00. Ari is presenting.', at: Date.now() - 9 * hour, state: 'spoke',
+    reason: 'mistake', why: 'It says Friday, and the calendar says Thursday.', evidence: [SITE + 'series.html?series=reading-group'],
+    answer: 'The [reading group](' + SITE + 'series.html?series=reading-group) is on Thursdays at 15:00. Has this week’s moved?' });
+  watch('j-world-models', { kind: 'project', pid: '', project: 'world-models', title: 'World models', name: 'Pat PI', by: 'pi@example.com', excerpt: 'A made-up project for the test copy.', at: Date.now() - 12 * hour, state: 'spoke',
+    reason: 'overlap', why: 'Both projects study the same training failures, and share nobody.', evidence: [SITE + 'project.html#id=diverging-runs'],
+    answer: 'This looks close to [Diverging runs](' + SITE + 'project.html#id=diverging-runs), led by Ines Internal. Worth a word with them before you start?' });
+  watch('m-seed-papers-post', { pid: 'seed-papers', title: 'Favourite paper this month?', name: 'Ines Internal', by: 'internal@example.com', excerpt: 'Mine is the one on open-ended learning. What did everyone else enjoy?', at: Date.now() - 20 * hour, state: 'quiet', sample: true,
+    why: 'It asks people for their taste: no page answers that.' });
+  watch('m-seed-chat-m3', { pid: 'seed-chat', mid: 'm3', title: 'Should we pool compute for the Q1 runs?', name: 'Ines Internal', by: 'internal@example.com', excerpt: 'Deadlines first, then whoever booked earliest.', at: Date.now() - 270 * 60000, state: 'quiet', sample: true,
+    why: 'People are working it out between them.' });
   await b.commit();
   console.log('Seeded the demo project: 5 accounts, Who is BOLD (' + (process.env.BOLDIQUETTE_PARTS ? 'the real one, from your file' : 'a stand-in') + '), 5 series, 2 events, 2 projects, 2 requests to join (Pat decides them).');
   console.log('Sam’s link to the changes Pat proposed: http://localhost:8150/join.html?changes=seedsam&key=' + DEMO_JOIN_KEY);

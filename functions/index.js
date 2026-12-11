@@ -2058,7 +2058,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'consumption', 'consumed'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'consumption', 'consumed', 'sofyaWatch'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -10343,6 +10343,14 @@ const agentTags = require('./agent-tags')({ db, onDocumentCreated, FieldValue, l
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
 exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
+
+// A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten, onSchedule, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
+  chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, SITE_URL });
+exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
+exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
+exports.onSofyaWatchProject = sofyaWatch.onSofyaWatchProject;
+exports.sofyaWatch = sofyaWatch.sofyaWatch;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,

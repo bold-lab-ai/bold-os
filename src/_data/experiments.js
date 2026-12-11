@@ -4,4 +4,6 @@
 // and has its page at `href` (src/pages/experiment-<slug>.html, area "experimental").
 // Read by site.js (the sidebar) and src/pages/experiments-json.njk (experiments.json, for the list).
 // (Conversations was the first, 2026-11-04, until it moved above the Calendar.)
-export default [];
+export default [
+  { title: 'Sofya’s trial', summary: 'What Sofya would have said, unasked. For PIs and admins.', href: 'experiment-sofya.html' },
+];
