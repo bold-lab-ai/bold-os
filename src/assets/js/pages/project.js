@@ -279,8 +279,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // its talks); its hash stays #presentations, so links keep working.
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
+  // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
   // Team: who's on it, their roles and hours, and who follows it (on Overview until 2026-12-11).
-  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['paper', 'Papers'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
+  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
@@ -338,8 +339,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     },
     // The write-up and its submission: its venues, Overleaf and arXiv.
     paper: function(){
-      return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>' + acksHtml();
+      return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>';
     },
+    acknowledgments: function(){ return acksHtml(); },
     // Its meeting, slides and notes; talks about the project; the pitch deck is the card's own (the board uses it).
     presentations: function(){
       return '<dl class="detail-grid">' + workspaceRows() + simpleRow('pitch') + '</dl>' + presentationsHtml();
@@ -1446,10 +1448,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
   }
   function acksHtml(){
-    if (!window.BoldPartnerships || !card || !BOLD.can('partnerships', 'view')) return '';
+    if (!window.BoldPartnerships || !card) return '';
+    if (!BOLD.can('partnerships', 'view')) return '<p class="ack-note">' + esc(BOLD.cannotReason('partnerships', 'view')) + '</p>';
     loadAckCatalog();
     loadAckMembers();
-    var shell = function(body){ return '<div class="detail-acks" id="projectAcks"><div class="detail-abstract-label">Acknowledgments</div>' + body + '</div>'; };
+    var shell = function(body){ return '<div class="detail-acks" id="projectAcks">' + body + '</div>'; };
     if (ackFailed) return shell('<p class="ack-missing">Couldn\u2019t load the funding sources. Reload the page to try again.</p>');
     if (!ackCatalog || ackKey() !== ackMembersReady) return shell('<p class="ack-note">Loading\u2026</p>');
     var M = window.BoldPartnerships;
@@ -1488,7 +1491,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var errHtml = ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '';
     return '<div class="detail-acks" id="projectAcks">' +
       '<div class="ack-head">' +
-        '<div class="detail-abstract-label">Acknowledgments</div>' +
         '<div class="ack-toggles">' +
           '<div class="ack-seg" role="group" aria-label="Author name format">' +
             '<button type="button" data-ack-names="initials" aria-pressed="' + (ackNameStyle === 'initials') + '">Initials</button>' +

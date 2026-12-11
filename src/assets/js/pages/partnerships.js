@@ -66,7 +66,7 @@
       '</div>';
     }
     if (p.ack.scope === 'project') {
-      return '<div class="pt-funding-bar"><div class="pt-funding-info">Papers that used it: tick it on the project’s Papers tab.</div></div>';
+      return '<div class="pt-funding-bar"><div class="pt-funding-info">Papers that used it: tick it on the project’s Acknowledgments tab.</div></div>';
     }
     if (p.ack.scope === 'lab') {
       return '<div class="pt-funding-bar"><div class="pt-funding-info">Acknowledged on every paper.</div></div>';
