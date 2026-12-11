@@ -280,14 +280,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // its talks); its hash stays #presentations, so links keep working.
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
-  var TABS = [['overview', 'Overview'], ['paper', 'Papers'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
-  // A fourth, Board, on a project with a board (pages/project-work.js).
+  // Team: who's on it, their roles and hours, and who follows it (on Overview until 2026-12-11).
+  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['paper', 'Papers'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
+  // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
   function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
-  // The Team tab's people and channel are on Overview now, its meeting, slides and notes on Meetings.
-  if (tab === 'team') tab = 'overview';
   if (tab === 'board') tab = 'work';
   // Work is kept until the workspace has loaded and shows whether there's a board.
   if (tab !== 'work' && !TABS.some(function(t){ return t[0] === tab; })) tab = 'overview';
@@ -309,13 +308,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
+    // Who's on it, and who follows it.
+    team: function(){ return teamHtml(); },
     // What the project is.
     overview: function(){
       var html = '<dl class="detail-grid">' + researchRows();
       // Its open problem (#41), unless Part of already names it.
       if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) html += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
       html += proposalVerifierRows(card.verificationPlan);
-      html += teamRows() + repoRow();
+      html += channelRows() + repoRow();
       html += simpleRow('compute');
       html += row('Submitted by', card.submittedBy && card.submittedBy.name
         ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
@@ -403,7 +404,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       html += '</div>' + title + '<div class="detail-actions">' + proposalActionsHtml();
       html += '<button class="btn-box danger" type="button" id="removeProject"' + (canRemove() ? '' : ' disabled title="' + NOT_SUBMITTER + '"') + '>Remove project</button>';
       html += '</div></div>' + proposalStatusHtml();
-      html += '<div class="tab-panel" id="projectPanel">' + PANELS.overview() + '<div class="proposal-talk" id="proposalTalk"></div></div>';
+      html += '<div class="tab-panel" id="projectPanel">' + PANELS.overview() + teamHtml() + '<div class="proposal-talk" id="proposalTalk"></div></div>';
       el('projectBody').innerHTML = html; el('projectBody').hidden = false; el('detailMsg').hidden = true;
       document.title = card.title + ' | BOLD Lab';
       wireAbstract(); wireProposal(); mountProposalTalk();
@@ -416,8 +417,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Its actions, at the right of the badges' line: Join, and the rarer ones (Leave among them) in Manage (manageHtml).
     html += '<span class="detail-actions is-inline">' + joinButton() + followButton() + manageHtml() + '</span>';
     html += '</div>' + title + '</div>';
-    // What Join, Leave and the rest said, beside them when People (Overview) isn't showing.
-    if (wsMsg && tab !== 'overview') html += '<p class="detail-hint">' + wsMsg + '</p>';
+    // What Join, Leave and the rest said, beside them when Team isn't showing.
+    if (wsMsg && tab !== 'team') html += '<p class="detail-hint">' + wsMsg + '</p>';
     html += setupPanelHtml();
     html += '<div class="tabs" role="tablist" aria-label="Project">' + tabs().map(function(t){
       var on = t[0] === tab;
@@ -709,34 +710,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (ws && ws.members) return ws.members;
     return [card.submittedBy && card.submittedBy.email].concat(card.authorEmails || []).filter(function(e, i, all){ return e && all.indexOf(e) === i; });
   }
-  // Overview's: its team, its Slack channel, and its announcement if that was skipped.
-  function teamRows(){
-    return teamRow() + row('Roles', membersHtml()) + row('Followers', followersHtml()) +
-      (card.projectKind === 'pan' ? row('Linked projects', '<div id="panLinkedControls">Loading linked projects…</div>') : '') +
+  // Overview's: its Slack channel, and its announcement if that was skipped.
+  function channelRows(){
+    return (card.projectKind === 'pan' ? row('Linked projects', '<div id="panLinkedControls">Loading linked projects…</div>') : '') +
       editableRow('slack', 'Slack channel', card.slackChannel ? '<span id="slackChannel">' + esc(card.slackChannel) + '</span>' +
           (ws && me && (ws.slackSkipped || []).indexOf(me.email.toLowerCase()) >= 0 ? ' <span class="detail-muted">\u00b7 you skipped joining it</span>' + wsButton('slack', 'Join it') : '')
         : missing() + skipped('channel'),
         '', channelEntryHtml(card.slackChannel, card.projectKind), 'slackSave') +
       (ws && (ws.skipped || []).indexOf('announce') >= 0 ? row('Announcement', '<span class="detail-muted">Not announced in #all-active-projects</span>' + skipped('announce') +
         (canEdit() ? wsButton('announce', 'Announce') : '')) : '');
-  }
-  // Each member's roles and hours a week (#56): theirs to set, here or when they join.
-  function membersHtml(){
-    var list = memberEmails();
-    var mine = me && me.email && commitments[me.email.toLowerCase()];
-    var off = !commitmentsLoaded ? (commitmentsError ? 'Reload to retry loading commitments.' : 'Loading commitments…') :
-      !list.some(isMe) ? 'Only project members can edit their commitment.' : '';
-    var rows = list.map(function(email){
-      var p = personByEmail(email.toLowerCase()), value = commitments[email.toLowerCase()];
-      var empty = '<span class="detail-muted">' + (commitmentsLoaded ? 'Not specified' : commitmentsError ? 'Unavailable' : 'Loading…') + '</span>';
-      return '<tr><th scope="row">' + esc(p && p.name || email) + (isMe(email) ? ' <small>(you)</small>' : '') +
-        '</th><td>' + (value ? esc(value.roles.join(', ')) : empty) +
-        '</td><td>' + (value ? esc(String(value.hoursPerWeek)) : empty) + '</td></tr>';
-    }).join('');
-    var table = rows ? '<table class="project-people" aria-label="Project commitments"><thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col">Hours / week</th></tr></thead><tbody>' + rows + '</tbody></table>' : missing();
-    var editor = editing === 'commitment' ? BoldCommitmentForm.fields(mine) + saveCancelHtml('commitmentSave') :
-      '<button type="button" class="btn-text" id="editCommitment"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit my commitment</button>';
-    return table + editor;
   }
   // Its team: its authors, in order, then whoever else is on it (its submitter, whoever joined, a
   // pan-project's linked ones), as [{ name, email }]. Team and authors are one (2026-12-10).
@@ -754,20 +736,38 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     memberEmails().forEach(function(e){ add('', e); });
     return out;
   }
-  var teamOpen = false;   // the whole team shown, not one line
-  function teamRow(){
-    if (editing === 'authors') return '<dt>Team</dt><dd><div id="authorsWrap"></div>' +
+  // The Team tab (and a proposed project's Overview): the team once, by role, then its followers (2026-12-11).
+  var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
+  function teamHtml(){
+    if (editing === 'authors') return '<dl class="detail-grid"><dt>Team</dt><dd><div id="authorsWrap"></div>' +
       '<button class="btn-text" type="button" id="authorsAdd">+ Add someone</button>' +
-      '<div class="detail-hint">Everyone on the project, in author order \u2014 the last one is the PI. Whoever you take off it leaves its meeting, slides and notes.</div>' +
+      '<div class="detail-hint">Everyone on the project, in author order — the last one is the PI. Whoever you take off it leaves its meeting, slides and notes.</div>' +
       '<div class="field-error" id="detailEditError" hidden></div>' +
-      '<div class="stage-fields-actions"><button class="btn" type="button" id="authorsSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></dd>';
-    var list = team(), shown = teamOpen ? list : list.slice(0, 3), more = list.length - shown.length;
-    var names = shown.map(function(a){ return esc(a.name || a.email || '?'); }).join(', ');
-    var toggle = more ? '<button class="btn-text team-toggle" type="button" data-team-toggle aria-expanded="false">+' + more + ' more</button>'
-      : teamOpen && list.length > 3 ? '<button class="btn-text team-toggle" type="button" data-team-toggle aria-expanded="true">Show less</button>' : '';
-    return row('Team', (list.length ? '<span class="team-line' + (teamOpen ? ' is-open' : '') + '"><span class="team-names">' + names + '</span>' + toggle + '</span>' : missing()) +
-      editButton('authors') + (wsMsg ? '<div class="detail-hint">' + wsMsg + '</div>' : '') +
-      (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : ''));
+      '<div class="stage-fields-actions"><button class="btn" type="button" id="authorsSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></dd></dl>';
+    var list = team().map(function(a){ return { name: a.name, email: a.email, commitment: a.email ? commitments[a.email.toLowerCase()] : null }; });
+    function names(people){
+      return people.length ? '<ul class="team-list">' + people.map(function(p){
+        var c = p.commitment;
+        return '<li>' + esc(p.name || p.email || '?') + (p.email && isMe(p.email) ? ' <small>(you)</small>' : '') +
+          (c ? ' <span class="detail-muted">· ' + esc(String(c.hoursPerWeek)) + ' h/week' + (c.roles.length > 1 ? ' in total' : '') + '</span>' : '') + '</li>';
+      }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
+    }
+    var rows;
+    if (!commitmentsLoaded) rows = row('Team', names(list) + '<span class="detail-muted">' + (commitmentsError ? 'Couldn’t load their roles: reload to try again.' : 'Loading their roles…') + '</span>');
+    else {
+      rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('');
+      var none = list.filter(function(p){ return !p.commitment; });
+      if (none.length) rows += row('No role yet', names(none));
+    }
+    rows += row('Followers', followersHtml());
+    var mine = me && me.email && commitments[me.email.toLowerCase()];
+    var off = !commitmentsLoaded ? 'Their roles haven’t loaded.' : !memberEmails().some(isMe) ? 'Only project members have a role.' : '';
+    var lockedOut = !canEdit() ? NOT_EDITOR : authorsLocked() ? AUTHORS_LOCKED : '';
+    return (wsMsg ? '<p class="detail-hint">' + wsMsg + '</p>' : '') + '<dl class="detail-grid">' + rows + '</dl>' +
+      (editing === 'commitment' ? BoldCommitmentForm.fields(mine) + saveCancelHtml('commitmentSave') :
+        '<div class="team-tools"><button type="button" class="btn-text" id="editCommitment"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit my role</button>' +
+        '<button type="button" class="btn-text" data-edit="authors"' + (lockedOut ? ' disabled title="' + esc(lockedOut) + '"' : '') + '>Edit the team</button>' +
+        (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : '') + '</div>');
   }
   // Manage ▾: marking it ongoing (or back to approved), completed (or reopened), and removing it; each
   // item greyed with its reason under it when it can't be used. The items keep their ids (startProject,
@@ -1332,9 +1332,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk-remove]'), function(btn){
       btn.addEventListener('click', function(){ removeTalk(btn.getAttribute('data-talk-remove')); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-team-toggle]'), function(btn){
-      btn.addEventListener('click', function(){ teamOpen = !teamOpen; render(); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ws]'), function(btn){
       btn.addEventListener('click', function(){ workspaceAction(btn.getAttribute('data-ws')); });

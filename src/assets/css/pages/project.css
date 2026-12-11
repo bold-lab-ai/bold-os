@@ -360,14 +360,9 @@
 #partConnection{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; margin-top:4px;}
 #partLevel{font-family:var(--sans); font-size:14px;}
 
-.project-people{width:100%; border-collapse:collapse; margin-bottom:8px; font:14px/1.45 var(--sans); color:var(--ink-soft);}
-.project-people th,.project-people td{text-align:left; vertical-align:baseline; padding:6px 10px 6px 0; border-bottom:1px solid var(--rule);}
-.project-people thead th,.project-people small{font-size:12px; font-weight:400; color:var(--muted);}
-.project-people tr > :last-child{text-align:right; font-variant-numeric:tabular-nums; padding-right:0;}
-@media (max-width:600px){
-  .detail-grid dd:has(.project-people){padding-right:0;}
-  .detail-grid dd:has(.project-people) .detail-act{position:static;}
-}
+.team-list{list-style:none; margin:0; padding:0;}
+.team-tools{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; margin:14px 0 24px; font-family:var(--sans); font-size:13px;}
+.team-tools .pj-inv{margin:0;}
 /* Its keywords, as pills under the title (2026-12-10). */
 .detail-keywords{flex:0 0 100%; order:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;}
 .detail-keywords .kw-pill{font-family:var(--sans); font-size:12.5px; line-height:1.6; padding:1px 10px; border-radius:999px; text-decoration:none;
@@ -381,13 +376,6 @@
 .detail-kind.is-editing{flex:0 0 100%; display:block; margin:6px 0;}
 .detail .badge-kind{background:none; cursor:pointer;}
 .detail .badge-kind:disabled{cursor:default;}
-/* Its team on one line, the rest behind +N more. */
-.team-line{display:flex; align-items:baseline; gap:8px; min-width:0;}
-.team-line .team-names{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.team-line.is-open{display:block;}
-.team-line.is-open .team-names{white-space:normal;}
-.team-line .team-toggle{flex:none; font-family:var(--sans); font-size:13px;}
-.team-line.is-open .team-toggle{margin-left:8px;}
 /* Its actions, on their own line under the badges: Join or Leave, then Manage ▾ (the + menu's look). */
 .detail-actions{flex:0 0 100%; order:4; display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:4px;}
 .detail-actions:empty{display:none;}
