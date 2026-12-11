@@ -48,9 +48,9 @@ export default {
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], separatorAfter: true, area: 'conversations' },
     // What's on: a section of their own (2026-12-11).
+    { label: 'Calendar', href: 'calendar.html', links: [], area: 'calendar' },
     // Its sub-pages are the released events (Firestore), filled in by bold.js.
-    { label: 'Events', href: 'events.html', links: [], events: true, area: 'events' },
-    { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
+    { label: 'Events', href: 'events.html', links: [], events: true, separatorAfter: true, area: 'events' },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
