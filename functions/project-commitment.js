@@ -1,6 +1,6 @@
 // Shared by the proposal, membership callables and the project forms.
 (function(){
-  const roles = ['Hands-on contributor', 'Advisor', 'Supervisor'];
+  const roles = ['Leader', 'Advisor', 'Supervisor'];
   function issue(value){
     if (!Array.isArray(value?.roles) || !value.roles.length ||
         value.roles.some(role => !roles.includes(role)) || new Set(value.roles).size !== value.roles.length)

@@ -414,7 +414,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (ws && window.BoldHealth) html += BoldHealth.html(BoldHealth.of(ws));
     if (ws && ws.completedAt) html += '<span class="badge">Completed</span>';
     // Its actions, at the right of the badges' line: Join, and the rarer ones (Leave among them) in Manage (manageHtml).
-    html += '<span class="detail-actions is-inline">' + joinButton() + manageHtml() + '</span>';
+    html += '<span class="detail-actions is-inline">' + joinButton() + followButton() + manageHtml() + '</span>';
     html += '</div>' + title + '</div>';
     // What Join, Leave and the rest said, beside them when People (Overview) isn't showing.
     if (wsMsg && tab !== 'overview') html += '<p class="detail-hint">' + wsMsg + '</p>';
@@ -711,7 +711,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
   // Overview's: its team, its Slack channel, and its announcement if that was skipped.
   function teamRows(){
-    return teamRow() + row('Roles', membersHtml()) +
+    return teamRow() + row('Roles', membersHtml()) + row('Followers', followersHtml()) +
       (card.projectKind === 'pan' ? row('Linked projects', '<div id="panLinkedControls">Loading linked projects…</div>') : '') +
       editableRow('slack', 'Slack channel', card.slackChannel ? '<span id="slackChannel">' + esc(card.slackChannel) + '</span>' +
           (ws && me && (ws.slackSkipped || []).indexOf(me.email.toLowerCase()) >= 0 ? ' <span class="detail-muted">\u00b7 you skipped joining it</span>' + wsButton('slack', 'Join it') : '')
@@ -822,6 +822,22 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (R.levelOf(card) !== 'project') return '';
     return '<button class="btn-box is-primary" type="button" data-ws="join"' + (wsBusy || !wsLoaded ? ' disabled' : '') + '>Join project</button>';
   }
+  // Follow, for whoever isn't on it (2026-12-11): its new conversations and its Slack channel, without joining
+  // it; Following (pressed) stops it. Any level: a northstar is followed too.
+  function following(){ return !!(ws && (ws.followers || []).some(isMe)); }
+  function followButton(){
+    if (memberEmails().some(isMe) || !wsLoaded) return '';
+    var on = following();
+    return '<button class="btn-box' + (on ? ' is-on' : '') + '" type="button" data-ws="' + (on ? 'unfollow' : 'follow') + '" aria-pressed="' + on + '"' +
+      (on ? ' title="Stop following it"' : ' title="Hear of its new conversations, and join its Slack channel, without joining it"') + (wsBusy ? ' disabled' : '') + '>' +
+      (on ? '\u2713 Following' : 'Follow') + '</button>';
+  }
+  // Its followers, under its people: names, or nobody yet.
+  function followersHtml(){
+    var list = (ws && ws.followers) || [];
+    if (!list.length) return '<span class="detail-muted">Nobody follows it yet.</span>';
+    return list.map(function(e){ var p = personByEmail(String(e).toLowerCase()); return esc((p && p.name) || e) + (isMe(e) ? ' <small>(you)</small>' : ''); }).join(', ');
+  }
   // Leave, in Manage, for whoever is on it: whoever joined and its authors (off its authors too). Its
   // submitter stays on it, and so do the authors of its paper past registration (projectWorkspace refuses
   // them): greyed, with why. → { why, author } or null (not on it, or on it only through a linked project).
@@ -871,6 +887,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     resume: function(){ return { title: 'Resume the meeting?', go: 'Resume', effects: ['Put its upcoming dates back on everyone\u2019s Google Calendar'] }; },
     announce: function(){ return { title: 'Announce \u201c' + card.title + '\u201d?', go: 'Announce', effects: ['Post it in #all-active-projects on Slack'] }; },
     slack: function(){ return { title: 'Join ' + card.slackChannel + '?', go: 'Join', effects: ['Invite you to ' + card.slackChannel + ' on Slack'] }; },
+    follow: function(){ return { title: 'Follow \u201c' + card.title + '\u201d?', go: 'Follow', effects: [
+      card.slackChannel ? { key: 'slack', text: 'Invite you to ' + card.slackChannel + ' on Slack' } : '',
+      'Tell you of its new conversations, in your Inbox',
+      'List you under its followers, for whoever sees the project'].filter(Boolean) }; },
+    unfollow: function(){ return { title: 'Stop following \u201c' + card.title + '\u201d?', go: 'Stop following', effects: [
+      'Stop telling you of its new conversations', 'Take you off its followers'].concat(card.slackChannel ? ['You stay in ' + card.slackChannel + ' on Slack: leave it there if you like'] : []) }; },
   };
 
   async function workspaceAction(action){
@@ -887,7 +909,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (wsBusy) return;
     wsBusy = true; wsMsg = '';
     render();
-    callWorkspace({ action: action, ...(commitment ? {commitment: commitment} : {}), slack: action === 'join' && skip.slack ? false : undefined }).then(function(r){
+    callWorkspace({ action: action, ...(commitment ? {commitment: commitment} : {}), slack: (action === 'join' || action === 'follow') && skip.slack ? false : undefined }).then(function(r){
       var d = r.data || {};
       wsBusy = false;
       if (action === 'slack') wsMsg = d.url ? 'You\u2019re in <a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>.' : '';
@@ -897,6 +919,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
           : 'You\u2019re invited to the meeting' + (d.slack.url ? ' and in <a href="' + esc(d.slack.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>' : '') + '.';
       } else if (action === 'join') wsMsg = 'You\u2019re invited to the meeting.';
       if (action === 'leave') wsMsg = 'You left the project.';
+      if (action === 'follow') wsMsg = 'You follow it' + (d.slack && d.slack.error ? ', but ' + esc(d.slack.error)
+        : d.slack && d.slack.url ? ', and you\u2019re in <a href="' + esc(d.slack.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>' : '') + '.';
+      if (action === 'unfollow') wsMsg = 'You no longer follow it.';
+      // Following lives on the workspace, which the page listens to; this shows it at once.
+      if ((action === 'follow' || action === 'unfollow') && ws && d.followers) ws.followers = d.followers;
       if (!editing) render();
     }).catch(function(err){
       console.error('[BOLD Lab] projectWorkspace ' + action + ' failed', err);

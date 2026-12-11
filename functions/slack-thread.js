@@ -437,9 +437,10 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
       if (d.private === true && d.source === 'site') return;
       // A board card's, made by its page being opened: nothing's been said; its replies are told as they come.
       if (d.opened === true) return;
-      // About a project (its Conversations tab, or a card's comments): its people, not the whole lab.
+      // About a project (its Conversations tab, or a card's comments): its people and its followers, not the whole lab.
       if (d.project && d.private !== true) {
-        to = (((await db.collection('projectWorkspaces').doc(String(d.project)).get()).data() || {}).members || []).map((e) => String(e).toLowerCase());
+        const w = (await db.collection('projectWorkspaces').doc(String(d.project)).get()).data() || {};
+        to = Array.from(new Set((w.members || []).concat(w.followers || []).map((e) => String(e).toLowerCase())));
       } else if (d.private === true) {
         const ids = d.readers || [];
         for (let i = 0; i < ids.length; i += 30) {

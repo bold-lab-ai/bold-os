@@ -4750,7 +4750,7 @@ function projectGroupForCards(cards, completed, started){
 // What a page reads: the workspace, as stored.
 function workspaceView(ws){
   const out = {};
-  ['cardId', 'boardId', 'venues', 'title', 'group', 'completedAt', 'startedAt', 'pausedAt', 'slackChannel', 'members', 'joined', 'meeting', 'meetingMoved', 'eventStart', 'eventLink', 'meetUrl',
+  ['cardId', 'boardId', 'venues', 'title', 'group', 'completedAt', 'startedAt', 'pausedAt', 'slackChannel', 'members', 'joined', 'followers', 'meeting', 'meetingMoved', 'eventStart', 'eventLink', 'meetUrl',
     'deckUrl', 'notesUrl', 'ownDeckUrl', 'ownNotesUrl', 'whiteboardUrl', 'ownWhiteboardUrl', 'noDocs', 'skipped', 'slackSkipped', 'error', 'repo', 'repoName', 'repoUrl', 'ownRepoUrl', 'repoError', 'work'].forEach(function(k){ if (ws[k] !== undefined) out[k] = ws[k]; });
   out.setupMissing = setupMissing(ws);
   return out;
@@ -5689,7 +5689,7 @@ exports.projectWorkspace = onCall(
     // they're one of the people of (invited to it: projectInvite), checked below.
     const lists = await access.can(email, 'projects', 'list');
     const data = request.data || {};
-    if (!lists && ['templates', 'mine', 'venues', 'join'].indexOf(data.action) >= 0) await access.requireAccess(email, 'projects', 'list');
+    if (!lists && ['templates', 'mine', 'venues', 'join', 'follow'].indexOf(data.action) >= 0) await access.requireAccess(email, 'projects', 'list');
     // Joining straight away is for BOLD-internal and above; BOLD-associate asks, PAN-BOLD talks to its lead.
     if (data.action === 'join' && !(await joinsStraightAway(email))) throw new HttpsError('permission-denied', 'Ask to join it: its lead accepts. (Joining straight away is for BOLD-internal and above.)');
     if (data.action === 'templates') return { templates: await projectTemplates() };
@@ -5867,9 +5867,9 @@ exports.projectWorkspace = onCall(
       const noSlack = joining && data.slack === false && !!card.slackChannel;
       for (const c of authorCards) await c.ref.update(Object.assign(withoutAuthor(c.data, email), { updatedAt: Date.now() }));
       const commitment = joining ? requiredCommitment(data.commitment) : null;
-      await writeProjectMembership(wsRef, email, { joined: joining
+      await writeProjectMembership(wsRef, email, Object.assign({ joined: joining
         ? FieldValue.arrayUnion(email)
-        : FieldValue.arrayRemove(email), slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }, commitment);
+        : FieldValue.arrayRemove(email) }, joining ? { followers: FieldValue.arrayRemove(email) } : {}, { slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }), commitment);
       let out;
       try { out = workspaceView(await syncWorkspace(pid)); }
       catch (err){
@@ -5882,6 +5882,26 @@ exports.projectWorkspace = onCall(
       if (joining && card.slackChannel && data.slack !== false){
         const n = normalizeProjectChannel(card.slackChannel);
         try { out.slack = await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, n.name); }
+        catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
+      }
+      return out;
+    }
+    // Following it (2026-12-11): for whoever isn't on it, without joining (no meeting, slides, notes or hours a
+    // week): listed as a follower under People, told of its new conversations (slack-thread.js), and invited to
+    // its Slack channel unless they choose not to be (data.slack === false). Joining it ends following it;
+    // unfollowing leaves the Slack channel to them.
+    if (data.action === 'follow' || data.action === 'unfollow'){
+      if (data.action === 'unfollow'){
+        await wsRef.set({ followers: FieldValue.arrayRemove(email) }, { merge: true });
+        return { followers: ((await wsRef.get()).data() || {}).followers || [] };
+      }
+      const now = (await wsRef.get()).data() || {};
+      if ((now.members || projectMembers(card, now.joined)).map(lowerEmail).indexOf(email) >= 0)
+        throw new HttpsError('already-exists', 'You’re on it already: you hear of it as one of its people.');
+      await wsRef.set({ followers: FieldValue.arrayUnion(email) }, { merge: true });
+      const out = { followers: ((await wsRef.get()).data() || {}).followers || [] };
+      if (card.slackChannel && data.slack !== false){
+        try { out.slack = await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, normalizeProjectChannel(card.slackChannel).name); }
         catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
       }
       return out;
@@ -8005,7 +8025,7 @@ function inviteUrl(inv, id){ return projectPageUrl(inv.cardId, inv.board) + '&in
 async function joinProjectAs(email, pid, card, slackToo, commitment){
   if (card && proposalPending(card)) throw new HttpsError('failed-precondition','Wait until the project proposal is approved before joining.');
   await writeProjectMembership(db.collection('projectWorkspaces').doc(pid), email,
-    { joined: FieldValue.arrayUnion(email) }, requiredCommitment(commitment));
+    { joined: FieldValue.arrayUnion(email), followers: FieldValue.arrayRemove(email) }, requiredCommitment(commitment));
   await syncWorkspace(pid);
   if (!slackToo || !card || !card.slackChannel) return {};
   try {

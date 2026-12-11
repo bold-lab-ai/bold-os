@@ -30,7 +30,7 @@ async function call(name,args,expected=200) {
   assert.ok(choices.items.some(i=>i.id===question));
   const catalogue=await call('list_benchmarks',{view:'releases'});
   assert.equal(catalogue.items.find(i=>i.id===release).problem_id,source);
-  const proposal={action:'register',commitment:{roles:['Hands-on contributor'],hoursPerWeek:2},title:'Test project proposal',abstract:'Validate the benchmark selection.',problem_id:question,slack_channel:'proj-emulator',gpu_hours:12000};
+  const proposal={action:'register',commitment:{roles:['Leader'],hoursPerWeek:2},title:'Test project proposal',abstract:'Validate the benchmark selection.',problem_id:question,slack_channel:'proj-emulator',gpu_hours:12000};
   await call('projects',proposal,400);
   for(const verification_plan of [{mode:'linked',releaseIds:[release]},{mode:'deferred',reason:'Missing licence',expectedOnboarding:'Next sprint'},{mode:'benchmark'}]){
    const out=await call('projects',{...proposal,verification_plan});

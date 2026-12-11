@@ -464,6 +464,9 @@ module.exports = function(ctx){
       case 'join': case 'set_commitment':
         await act(who, 'projectWorkspace', {...ws, action: a.action === 'join' ? 'join' : 'setCommitment', commitment});
         return {ok: true, project: c.data.title};
+      case 'follow': case 'unfollow':
+        await act(who, 'projectWorkspace', Object.assign({ action: a.action }, ws));
+        return { ok: true, project: c.data.title };
       case 'leave': case 'start': case 'plan': case 'complete': case 'reopen': case 'pause_meeting': case 'resume_meeting':
         await act(who, 'projectWorkspace', Object.assign({ action: a.action.replace('_meeting', '') }, ws));
         return { ok: true, project: c.data.title };

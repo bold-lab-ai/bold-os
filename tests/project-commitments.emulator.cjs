@@ -39,7 +39,7 @@ async function client(method, who) {
   assert.equal(await client('GET',owner),200);
   assert.equal(await client('GET',outsider),403);
   assert.equal(await client('DELETE',owner),403);
-  await workspace('join',joiner,{commitment:{roles:['Hands-on contributor'],hoursPerWeek:6}});
+  await workspace('join',joiner,{commitment:{roles:['Leader'],hoursPerWeek:6}});
   await workspace('setCommitment',joiner,{commitment:{roles:['Advisor'],hoursPerWeek:1.25}});
   assert.equal((await own(joiner).get()).data().hoursPerWeek,1.25);
   assert.deepEqual((await own(owner).get()).data(),answer);
