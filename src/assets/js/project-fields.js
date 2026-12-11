@@ -163,9 +163,10 @@ function wireKeywordField(initial, showError, clearError){
   };
 }
 
-function channelEntryHtml(value){
-  return '<input type="text" id="pfChannel" maxlength="81" placeholder="#proj-name" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="channelRules channelStatus" value="' + BOLD.escapeHtml(value || '') + '">' +
-    '<div class="field-hint" id="channelRules">Project channels start with <b>proj-</b> (added if missing). If the channel doesn&rsquo;t exist, it&rsquo;s created (private) and you&rsquo;re invited.</div>' +
+function channelEntryHtml(value, kind){
+  var prefix = kind === 'pan' ? 'pan-' : 'proj-';
+  return '<input type="text" id="pfChannel" maxlength="81" placeholder="#' + prefix + 'name" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="channelRules channelStatus" value="' + BOLD.escapeHtml(value || '') + '">' +
+    '<div class="field-hint" id="channelRules">Project channels start with <b>' + prefix + '</b> (added if missing). If the channel doesn&rsquo;t exist, it&rsquo;s created (private) and you&rsquo;re invited.</div>' +
     '<ul class="channel-status" id="channelStatus" aria-live="polite"></ul>';
 }
 
@@ -176,6 +177,7 @@ function channelEntryHtml(value){
 // new name that doesn't exist renames the old channel in Slack instead.
 function wireChannelField(verb, from, project){
   verb = verb || 'submit';
+  var kind = project && project.kind, prefix = kind === 'pan' ? 'pan-' : 'proj-';
   var channelInput = document.getElementById('pfChannel'), statusBox = document.getElementById('channelStatus');
   var callChannel = null;
   try {
@@ -203,19 +205,19 @@ function wireChannelField(verb, from, project){
     clearTimeout(checkTimer);
     var seq = ++checkSeq;
     if (!channelInput.value.trim()) return renderStatus([]);
-    var n = normalizeProjectChannel(channelInput.value);
+    var n = normalizeProjectChannel(channelInput.value, kind);
     if (n.error) return renderStatus([['warn', n.error]]);
     var name = '#' + n.name;
     var lines = [n.prefixed
-      ? ['', 'Will be saved as ' + name + ' — project channels start with proj-.']
-      : ['ok', 'Starts with proj- — no change.']];
+      ? ['', 'Will be saved as ' + name + ' — project channels start with ' + prefix + '.']
+      : ['ok', 'Starts with ' + prefix + ' — no change.']];
     renderStatus(lines.concat([['pending', 'Checking Slack…']]));
     checkTimer = setTimeout(function(){
       if (!callChannel) return renderStatus(lines);
       callChannel(n.name, 'check').then(function(r){
         checked[n.name] = !!r.exists;
         if (seq !== checkSeq) return;
-        var old = from && normalizeProjectChannel(from);
+        var old = from && normalizeProjectChannel(from, kind);
         renderStatus(lines.concat([r.exists
           ? ['ok', name + ' already exists — nothing to do.']
           : old && !old.error && old.name !== n.name ? ['new', '#' + old.name + ' will be renamed ' + name + ' in Slack: same channel, same people.']
@@ -232,7 +234,7 @@ function wireChannelField(verb, from, project){
   channelInput.addEventListener('input', updateChannelStatus);
   // Leaving the field shows the name as it will be stored.
   channelInput.addEventListener('blur', function(){
-    var n = normalizeProjectChannel(channelInput.value);
+    var n = normalizeProjectChannel(channelInput.value, kind);
     if (!n.error && channelInput.value.trim() && channelInput.value.trim() !== '#' + n.name){
       channelInput.value = '#' + n.name;
       updateChannelStatus();
@@ -245,7 +247,7 @@ function wireChannelField(verb, from, project){
     // that exists; else the old one renamed, or a new private one made.
     effects: function(name){
       if (checked[name]) return [];
-      var old = from && normalizeProjectChannel(from), sure = checked[name] === false ? '' : ' (if it doesn’t exist yet)';
+      var old = from && normalizeProjectChannel(from, kind), sure = checked[name] === false ? '' : ' (if it doesn’t exist yet)';
       if (old && !old.error && old.name === name) return [];
       return old && !old.error ? ['Rename #' + old.name + ' to #' + name + ' in Slack' + sure + ': same channel, same people']
         : ['Create the private Slack channel #' + name + sure + ' and invite you'];
@@ -272,7 +274,9 @@ function meetingEntryHtml(m){
   var opt = function(v, label, cur){ return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + label + '</option>'; };
   return '<div class="meeting-entry">' +
       '<select id="pmDay" aria-label="Day">' + MEETING_DAYS.map(function(d){ return opt(d[0], d[1] + 's', m.day); }).join('') + '</select>' +
-      '<input type="time" id="pmTime" step="900" aria-label="Time" value="' + BOLD.escapeHtml(m.time || '') + '">' +
+      '<input type="time" id="pmTime" step="900" aria-label="Time (London time)" value="' + BOLD.escapeHtml(m.time || '') + '">' +
+      // Whoever isn't on London's clock is told the day and time they choose are London's.
+      (meetingAway() ? '<span class="meeting-zone">London time</span>' : '') +
       '<select id="pmMinutes" aria-label="Length">' + MEETING_MINUTES.map(function(n){ return opt(n, n < 60 ? n + ' min' : (n / 60) + ' h', m.minutes); }).join('') + '</select>' +
       '<select id="pmEvery" aria-label="How often">' + [1, 2, 3, 4].map(function(n){ return opt(n, n === 1 ? 'Every week' : 'Every ' + n + ' weeks', m.every); }).join('') + '</select>' +
       '<label class="meeting-until">Until (optional) <input type="date" id="pmUntil" aria-label="Until (leave empty for no end)" value="' + BOLD.escapeHtml(m.until || '') + '"></label>' +
@@ -292,15 +296,39 @@ function readMeetingEntry(){
   return m;
 }
 
-// "Mondays, 14:00–15:00, every 2 weeks, until 18 Dec 2026"
+// "Mondays, 14:00–15:00, every 2 weeks, until 18 Dec 2026": in London time, as it's entered and kept.
 function meetingText(m){
   var day = MEETING_DAYS.filter(function(d){ return d[0] === m.day; })[0];
   var start = m.time.split(':').map(Number), endMin = start[0] * 60 + start[1] + m.minutes;
   var pad = function(n){ return (n < 10 ? '0' : '') + n; };
   var end = pad(Math.floor(endMin / 60) % 24) + ':' + pad(endMin % 60);
+  return (day ? day[1] + 's' : m.day) + ', ' + m.time + '\u2013' + end + meetingRepeats(m);
+}
+// ", every 2 weeks, until 18 Dec 2026" (its end date is London's).
+function meetingRepeats(m){
   var u = /^(\d{4})-(\d{2})-(\d{2})$/.exec(m.until || '');
   var until = u ? ', until ' + Number(u[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][u[2] - 1] + ' ' + u[1] : '';
-  return (day ? day[1] + 's' : m.day) + ', ' + m.time + '\u2013' + end + (m.every > 1 ? ', every ' + m.every + ' weeks' : '') + until;
+  return (m.every > 1 ? ', every ' + m.every + ' weeks' : '') + until;
+}
+// Whether the reader's clock (their Slack profile's timezone, BOLD.timeZone) reads another time than London's now.
+function meetingAway(){
+  var L = typeof BoldLocalTime !== 'undefined' ? BoldLocalTime : null;
+  if (!L || typeof BOLD === 'undefined' || !BOLD.timeZone || BOLD.timeZone() === L.LONDON) return false;
+  var now = Date.now();
+  return L.at(BOLD.timeZone(), now).time !== L.at(L.LONDON, now).time;
+}
+// What a form asks to confirm: meetingText, saying it's London's to whoever isn't on London's clock.
+function meetingTextLondon(m){ return meetingText(m) + (meetingAway() ? ', London time' : ''); }
+// The meeting where it's read, for whoever's Slack timezone isn't London's (BOLD.timeZone, local-time.js):
+// "Mondays, 09:00–10:00 your time (14:00 London), every 2 weeks", with London's day too when theirs is another.
+// Where the clocks read the same, meetingText's, followed by `note` (" · London time") if given.
+// What a form asks to confirm stays meetingText: meetings are entered in London time.
+function meetingTextLocal(m, note){
+  var L = typeof BoldLocalTime !== 'undefined' ? BoldLocalTime : null;
+  var x = L && typeof BOLD !== 'undefined' && BOLD.timeZone ? L.meetingIn(m, BOLD.timeZone(), Date.now()) : null;
+  if (!x || !x.differs) return meetingText(m) + (note || '');
+  var name = function(code){ var d = MEETING_DAYS.filter(function(y){ return y[0] === code; })[0]; return d ? d[1] + 's' : code; };
+  return name(x.day) + ', ' + x.time + '\u2013' + x.end + ' your time (' + (x.day !== m.day ? name(m.day) + ' ' : '') + m.time + ' London)' + meetingRepeats(m);
 }
 
 // How the meeting is joined: its own link, or the Google Meet BOLD.OS made.

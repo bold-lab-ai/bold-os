@@ -3,9 +3,12 @@
 // A local test copy (scripts/test-site.sh, BOLD_TEST=1): a demo project that only exists in the
 // Firebase emulators, so nothing can reach the real one; never set for the real build.
 const TEST = process.env.BOLD_TEST === '1';
+// A pull request's preview (docs/PREVIEWS.md): BOLD_PREVIEW is { pr, db, functions }, as JSON; never set for the real build.
+const PREVIEW = process.env.BOLD_PREVIEW ? JSON.parse(process.env.BOLD_PREVIEW) : null;
 
 export default {
   testMode: TEST,
+  preview: PREVIEW,
   repoUrl: 'https://github.com/bold-lab-ai/bold-os',
 
   // Firebase compat build from gstatic (docs/AGENTS.md-approved CDN exception,
@@ -48,10 +51,11 @@ export default {
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
     { label: 'Research', href: 'projects.html', area: 'projects', areaWhat: 'titles', links: [
-      { label: 'Problem Bank', href: 'problems.html', area: 'projects' },
+      { label: 'Problem Bank', href: 'problems.html', area: 'problem-bank' },
       { label: 'Projects', href: 'projects.html', area: 'projects', areaWhat: 'titles' },
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
+      { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
     ] },
     { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     { label: 'People', href: 'people.html', area: 'people', links: [

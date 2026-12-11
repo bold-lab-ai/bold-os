@@ -82,10 +82,7 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 .home-letter .hl-by .btn-text{font-size:13px;}
 /* While the letter is written: a wave of bold runs along the line (index.js writingHtml). Bold by a shadow, so the
    letters keep their width and the line doesn't shift. */
-.home-letter .hl-wave span{display:inline-block; animation:hl-wave 3.6s ease-in-out infinite;}
-@keyframes hl-wave{0%, 12%, 100%{color:var(--muted); text-shadow:none; transform:none;} 5%{color:var(--ink); text-shadow:.03em 0 0 currentColor, -.03em 0 0 currentColor; transform:translateY(-1px);}}
 .home-letter .hl-secs{color:var(--muted); font-variant-numeric:tabular-nums;}
-@media (prefers-reduced-motion: reduce){ .home-letter .hl-wave span{animation:none;} }
 .door{position:relative;}
 .door-link{color:var(--ink); text-decoration:underline; text-decoration-color:transparent; text-decoration-thickness:1px; text-underline-offset:3px; transition:color .15s ease, text-decoration-color .15s ease;}
 .door.is-strong .door-link{font-weight:600;}
@@ -105,10 +102,7 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 /* The letter, and beside it one column of margin notes (theirs, then the lab's), its top level with the letter's.
    The letter keeps every page's left edge. */
 #homeFeed{max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
-.home-cols{display:grid; grid-template-columns:minmax(0, 1fr) 230px; gap:48px; align-items:start;}
-.home-cols > .home-top{margin-bottom:0; min-width:0;}
-.home-side{position:sticky; top:16px; display:flex; flex-direction:column; gap:26px; font-family:var(--sans);}
-.home-box[hidden]{display:none;}
+/* Its two columns: bold.css .side-cols, .side-col, .side-box. */
 .home-box-sub{margin:6px 0 0; color:var(--muted); font-size:13px;}
 .home-box-sub a, .home-more a{color:var(--link); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;}
 .home-list{list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:9px;}
@@ -128,18 +122,10 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 .home-steps .ob-steps li{padding:6px 0;}
 .home-steps-text > :first-child{margin-top:0;} .home-steps-text > :last-child{margin-bottom:0;}
 /* Narrower: one column: the letter, then you and the lab, each part folded to three. */
-@media (max-width:1100px){
-  .home-cols{grid-template-columns:minmax(0, 1fr); gap:32px;}
-  .home-side{position:static;}
-}
 @media (max-width:700px){
 }
 
 /* The column beside the letter is margin notes: small, quiet, no rules or boxes, three items at most. */
-.home-side{gap:14px; font-size:12.5px; line-height:1.45;}
-/* A hairline between its parts, halfway between them: on every shown part after the first shown one. */
-.home-side > .home-box:not([hidden]) ~ .home-box:not([hidden]){border-top:1px solid var(--line); padding-top:14px;}
-.home-side .home-box-title{border-bottom:0; padding-bottom:0; margin-bottom:8px; font-size:10.5px; color:var(--muted);}
 .home-side .home-list{margin-top:0; gap:9px;}
 .home-side .home-list li > a{color:var(--ink-soft); -webkit-line-clamp:1;}
 .home-side .home-list li > a:hover{color:var(--link);}
@@ -177,8 +163,7 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 .ha-starters li:nth-child(2){margin-right:8px;}
 .home-ask .ha-new{font-size:13px; color:var(--muted);}
 /* Thinking: how much Sofya thinks first, quiet, at the left of the actions. */
-.ha-effort{margin-right:auto; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);}
-.ha-effort select{font:inherit; font-size:12px; color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:4px; padding:2px 4px;}
+.ha-effort{margin-right:auto;}
 .ha-report{margin:12px 0 0; font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;}
 .ha-report[hidden]{display:none;}
 .ha-card{margin:14px 0 0; padding:14px 16px; border:1px solid var(--line); border-radius:6px; background:var(--surface); display:flex; flex-direction:column; gap:10px;}

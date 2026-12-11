@@ -47,12 +47,67 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   // As on BOLD.OS since 2026-11-06 (the BOLDiquette's Who can do what): everyone signed in sees everything.
   set('settings/access', { pages: {
     boldiquette: LEVEL('everyone', 'internal'), profile: LEVEL('everyone', 'everyone'), 'get-started': LEVEL('everyone', 'associate'),
-    projects: LEVEL('everyone', 'everyone'), events: LEVEL('everyone', 'internal'), calendar: LEVEL('everyone', 'associate'),
+    projects: LEVEL('everyone', 'everyone'), 'problem-bank': LEVEL('everyone', 'everyone'), events: LEVEL('everyone', 'internal'), calendar: LEVEL('everyone', 'associate'),
     people: LEVEL('everyone', 'internal'), requests: LEVEL('everyone', 'internal'), 'service-desk': LEVEL('everyone', 'associate'),
     guides: LEVEL('everyone', 'internal'), agents: LEVEL('everyone', 'internal'), tools: LEVEL('everyone', 'internal'), skills: LEVEL('everyone', 'internal'),
     'ml-cycle': LEVEL('everyone', 'internal'), search: LEVEL('everyone', 'internal'), changelog: LEVEL('everyone', 'internal'),
     experimental: LEVEL('everyone', 'associate'), conversations: LEVEL('everyone', 'associate'),
+    'gpu-servers': LEVEL('everyone', 'exec'),
   } });
+  // Demo GPU servers (gpu-servers.html): available, overloaded, offline (stale), and GPU fault.
+  const nowMs = Date.now();
+  const makeGpus = (n, model, vramMb, specs) => Array.from({ length: n }, (_, i) => Object.assign(
+    { index: i, name: model, utilPct: 0, memUsedMb: 512, memTotalMb: vramMb, tempC: 34, powerW: 65, powerLimitW: 700, processes: 0 },
+    specs[i] || {}
+  ));
+  set('gpuServers/bold-h100-01', {
+    name: 'BOLD H100 Node 01', hostname: 'h100-01.bold.internal', location: 'UCL Cluster',
+    gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
+    maintenance: false, maintenanceNote: '', notes: 'Primary training node. Slurm partition `h100`.',
+    telemetry: {
+      reportedAt: nowMs - 25000, source: 'agent', agentStatus: 'ok', error: '',
+      gpus: makeGpus(8, 'NVIDIA H100 80GB', 81920, {
+        0: { utilPct: 84, memUsedMb: 64000, tempC: 67, powerW: 510, processes: 1 },
+        1: { utilPct: 79, memUsedMb: 61440, tempC: 65, powerW: 480, processes: 1 },
+        2: { utilPct: 42, memUsedMb: 32768, tempC: 54, powerW: 310, processes: 1 },
+      }),
+      host: { cpuLoad1: 12.4, cpuLoad5: 11.8, cpuCores: 128, memUsedGb: 310, memTotalGb: 1024, diskUsedPct: 48, uptimeSec: 86400 * 19 },
+    },
+    createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
+  });
+  set('gpuServers/bold-h100-02', {
+    name: 'BOLD H100 Node 02', hostname: 'h100-02.bold.internal', location: 'UCL Cluster',
+    gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
+    maintenance: false, maintenanceNote: '', notes: 'Dedicated to large-scale pretraining runs.',
+    telemetry: {
+      reportedAt: nowMs - 40000, source: 'agent', agentStatus: 'ok', error: '',
+      gpus: makeGpus(8, 'NVIDIA H100 80GB', 81920, Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, { utilPct: 97, memUsedMb: 77824, tempC: 78, powerW: 660, processes: 2 }]))),
+      host: { cpuLoad1: 96.2, cpuLoad5: 88.5, cpuCores: 128, memUsedGb: 820, memTotalGb: 1024, diskUsedPct: 71, uptimeSec: 86400 * 11 },
+    },
+    createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
+  });
+  set('gpuServers/bold-a100-01', {
+    name: 'BOLD A100 Node 01', hostname: 'a100-01.bold.internal', location: 'Isambard',
+    gpuModel: 'NVIDIA A100 80GB', expectedGpus: 4, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
+    maintenance: false, maintenanceNote: '', notes: 'Check IPMI if heartbeat stops for more than 10 minutes.',
+    telemetry: {
+      reportedAt: nowMs - 34 * 60000, source: 'agent', agentStatus: 'ok', error: '',
+      gpus: makeGpus(4, 'NVIDIA A100 80GB', 81920, {}),
+      host: { cpuLoad1: 2.1, cpuLoad5: 2.0, cpuCores: 64, memUsedGb: 90, memTotalGb: 512, diskUsedPct: 35, uptimeSec: 86400 * 4 },
+    },
+    createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
+  });
+  set('gpuServers/bold-l40s-01', {
+    name: 'BOLD L40S Eval Node', hostname: 'l40s-01.bold.internal', location: 'London Rack',
+    gpuModel: 'NVIDIA L40S 48GB', expectedGpus: 4, vramPerGpuGb: 48, staleMinutes: 10, overloadPct: 90,
+    maintenance: false, maintenanceNote: '', notes: 'Evaluation and inference server.',
+    telemetry: {
+      reportedAt: nowMs - 15000, source: 'agent', agentStatus: 'ok', error: '',
+      gpus: makeGpus(3, 'NVIDIA L40S 48GB', 49152, { 0: { utilPct: 55, memUsedMb: 24576, tempC: 61, powerW: 220, processes: 1 } }),
+      host: { cpuLoad1: 6.0, cpuLoad5: 5.4, cpuCores: 64, memUsedGb: 120, memTotalGb: 256, diskUsedPct: 52, uptimeSec: 86400 * 32 },
+    },
+    createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
+  });
   for (const [id, name, email, category, role] of people) {
     set('people/' + id, { name, email, slackId: id });
     if (category === undefined) continue;   // Nell: no record yet
@@ -83,10 +138,11 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('people/UTESTTA', { name: 'Pat PI (test)', email: 'pat.test@example.com', slackId: 'UTESTTA' });
   set('members/pat.test@example.com', { name: 'Pat PI (test)', email: 'pat.test@example.com', test: true, testOf: 'pi@example.com', category: 'pan', categoryBy: 'pi@example.com', categoryAt: t0,
     invitedBy: { email: 'pi@example.com', name: 'Pat PI', status: 'confirmed' } });
-  // A conversation that runs on, then branches (Conversations' blocks).
-  const msg = (id, parent, who, name, body, mins) => set('conversations/seed-chat/messages/' + id, { parent, body, name, createdBy: who, at: Date.now() - mins * 60000, source: 'bold', viaAgent: false, votes: {}, private: false });
-  set('conversations/seed-chat', { title: 'Should we pool compute for the Q1 runs?', body: 'Three projects need big runs in January. One booking, or each their own?', name: 'Ines Internal', createdBy: 'internal@example.com',
-    at: Date.now() - 300 * 60000, source: 'bold', viaAgent: false, votes: {}, replies: 6, private: false });
+  require('../functions/conversation-topics').starters.forEach(({ id, name, icon }) => set('conversationTopics/' + id, { name, icon }));
+  // Seed these as imported comments, whose count is already stored on the post.
+  const msg = (id, parent, who, name, body, mins) => set('conversations/seed-chat/messages/' + id, { parent, body, name, createdBy: who, at: Date.now() - mins * 60000, source: 'comment', viaAgent: false, votes: {}, private: false });
+  set('conversations/seed-chat', { topicId: 'about-bold', title: 'Should we pool compute for the Q1 runs?', body: 'Three projects need big runs in January. One booking, or each their own?', name: 'Ines Internal', createdBy: 'internal@example.com',
+    at: Date.now() - 300 * 60000, lastAt: Date.now() - 240 * 60000, source: 'bold', viaAgent: false, votes: {}, replies: 6, private: false });
   msg('m1', 'seed-chat', 'pi@example.com', 'Pat PI', 'One booking: it’s cheaper, and we can share the queue.', 290);
   msg('m2', 'm1', 'associate@example.com', 'Ari Associate', 'Who decides the order of the runs, then?', 280);
   msg('m3', 'm2', 'internal@example.com', 'Ines Internal', 'Deadlines first, then whoever booked earliest.', 270);

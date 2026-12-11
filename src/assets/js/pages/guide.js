@@ -263,7 +263,7 @@
     var q = viewed(), fold = !!folded[p.id] && !q, bq = branchQ();
     // The grip drags it above or below another part, or onto a tab (committed).
     var grip = why ? '' : '<span class="icon-btn gd-grip" draggable="true" data-id="' + esc(p.id) + '" role="img" aria-label="Drag to move it" title="Drag to move it">' + GRIP + '</span>';
-    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '">' +
+    return '<section class="guide-part' + ((q || bq) && changedIds(q || bq).indexOf(p.id) !== -1 ? ' gd-proposed' : '') + (fold ? ' is-folded' : '') + '" id="' + anchor(p) + '" data-pid="' + esc(p.id) + '" data-monitor="#' + esc(p.id) + '">' +
       // Its controls on the title's line, before it.
       '<div class="guide-part-head">' +
       (q ? '' : '<div class="guide-part-controls">' + (form ? '' : grip) + icon('gd-edit', 'Suggest a change', BOLD.ICON_PENCIL) +
@@ -304,8 +304,8 @@
   function noteHtml(placeholder){
     return '<label>What you changed and why' +
       '<input type="text" class="gd-note" maxlength="300" placeholder="' + esc(placeholder) + '"></label>' +
-      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to ' + esc(branchName()) + (BOLD.branch().draft ? ', a draft until it’s marked ready on its page.' : ', which ' + (fullWrite ? 'another PI or admin' : 'a PI or admin') + ' accepts before it shows.')
-        : 'Propose change opens a proposed change for ' + (fullWrite ? 'another PI or admin' : 'a PI or admin') + ' to accept. Save draft opens it as a draft: nobody is asked yet, and you can keep adding to it.') + '</p>';
+      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to ' + esc(branchName()) + (BOLD.branch().draft ? ', a draft until it’s marked ready on its page.' : ', which someone BOLD-internal who hasn’t committed to it accepts before it shows.')
+        : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet, and you can keep adding to it.') + '</p>';
   }
   // A commit to the branch you're on; or, on main, a new branch with it: proposed, or a draft (Save draft).
   function actionsHtml(extra){
@@ -318,7 +318,7 @@
   function partFormHtml(p){
     p = p || { title: '', body: '' };
     var isAdd = !p.id;
-    return '<div class="event-form guide-form">' +
+    return '<div class="event-form guide-form" data-draft-scope="part:' + esc(p.id || 'new') + '">' +
       '<p class="event-form-head">' + (isAdd && form.newTab ? 'New tab, with its first part' : isAdd ? 'New part' : 'Edit part') + '</p>' +
       (isAdd && form.newTab ? '<label>Tab<input type="text" class="gd-section gd-new-tab" maxlength="60" placeholder="e.g. Cambridge"></label>' :
       hasSections() ? '<label>Section<input type="text" class="gd-section" value="' + esc(p.section || (isAdd ? currentTab() : '') || '') + '" list="gdSections"></label>' +
@@ -387,14 +387,14 @@
   }
 
   function aboutFormHtml(){
-    return '<div class="event-form guide-form">' +
+    return '<div class="event-form guide-form" data-draft-scope="about">' +
       '<label>Title<input type="text" class="gd-title" value="' + esc(doc().title) + '"></label>' +
       '<label>Description<textarea class="gd-description" rows="3">' + esc(doc().description || '') + '</textarea></label>' +
       noteHtml('e.g. Shorter description') + actionsHtml() + '</div>';
   }
 
   function newFormHtml(){
-    return '<div class="event-form guide-form">' +
+    return '<div class="event-form guide-form" data-draft-scope="new-guide">' +
       '<label>Title<input type="text" class="gd-title" placeholder="e.g. Write a rebuttal"></label>' +
       '<label>Name in its link<input type="text" class="gd-slug" spellcheck="false" autocapitalize="off" placeholder="e.g. write-a-rebuttal"></label>' +
       '<p class="event-form-hint">guide.html?guide=<em>name</em>: lowercase letters, numbers and hyphens. It can’t be changed later.</p>' +
@@ -472,7 +472,7 @@
   }
   function resolveHtml(){
     var r = rebasing, v = r.resolve, n = r.changes.length;
-    return '<div class="event-form gd-resolve"><p class="gd-resolve-head"><strong>Resolving ' + (n > 1 ? 'change ' + (r.i + 1) + ' of ' + n + ', ' : '') + '“' + esc(v.part.title) + '”</strong>: main changed the same lines. ' +
+    return '<div class="event-form gd-resolve" data-draft-scope="resolve:' + esc(String(r.i)) + '"><p class="gd-resolve-head"><strong>Resolving ' + (n > 1 ? 'change ' + (r.i + 1) + ' of ' + n + ', ' : '') + '“' + esc(v.part.title) + '”</strong>: main changed the same lines. ' +
         'Between <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; Main</code> and <code>=======</code> is main’s text, then yours, to <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>. Keep what should stay and remove those lines.</p>' +
       (v.titleWas ? '<p class="event-form-hint">Main’s title for it is now “' + esc(v.titleWas) + '”.</p>' : '') +
       '<label>Title<input type="text" class="gd-r-title" maxlength="200" value="' + esc(v.title) + '"></label>' +

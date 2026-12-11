@@ -86,7 +86,7 @@ async function rules(path,method='GET',token,body){return fetch('http://'+proces
     openProblemId:benchmarkProblem,proposal:{status:'proposed',more:true,gpuHours:24},setUpSkipped:['repo','channel']};
   const projectId='card-'+crypto.randomUUID();
   const proposal=await fetch(base+'/benchmarkRegistry',{method:'POST',headers:{Authorization:'Bearer '+jwt(),'Content-Type':'application/json'},
-    body:JSON.stringify({data:{action:'create_project_proposal',project_id:projectId,card}})});
+    body:JSON.stringify({data:{action:'create_project_proposal',project_id:projectId,card,commitment:{roles:['Advisor'],hoursPerWeek:0.5}}})});
   assert.equal(proposal.status,200,await proposal.clone().text());
   assert.deepEqual((await db.doc('projects/'+projectId).get()).data().verificationPlan,{mode:'benchmark'});
   console.log('Registry HTTP, transactions, search, permissions, and Firestore rules passed.');

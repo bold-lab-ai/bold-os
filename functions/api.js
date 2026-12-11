@@ -37,7 +37,7 @@ const rank = (function(){
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
-    SLACK_BOT_TOKEN, tellStaff, tellPerson, slackText, linkedTitle, joinPageUrl, skillMd, onSchedule, access } = deps;
+    monitor, SLACK_BOT_TOKEN, tellStaff, tellPerson, slackText, linkedTitle, joinPageUrl, skillMd, onSchedule, access } = deps;
 
   const TOKENS_PER_PERSON = 5, RATE_PER_MINUTE = 60, LOG_DAYS = 90;
   const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -122,7 +122,7 @@ module.exports = function(deps){
       });
       await Promise.resolve(tellPerson(x.email, accept
         ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agents.html') + '.'
-        : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
+        : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests', 'ask-answered')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
       return { ok: true };
     }
     if (d.action === 'revoke') {
@@ -229,6 +229,11 @@ module.exports = function(deps){
   }
   function httpError(status, message){ const e = new Error(message); e.status = status; return e; }
 
+  // The monitor (functions/monitor.js): whoever's agent it is used a skill, a page, a project, or a tool the lab added.
+  function used(who, tool, args){
+    if (!monitor) return;
+    if (tool.added) monitor.toolUsed(who.email, tool.name); else monitor.agentUsed(who.email, tool.name, args);
+  }
   function log(who, tool, args){
     const now = Date.now();
     return db.collection('apiLog').add({
@@ -347,7 +352,7 @@ module.exports = function(deps){
     const doc = snap.docs[0], email = doc.id;
     if (!(await personByEmail(email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
     if (!(await access.can(email, 'calendar', 'view'))) throw httpError(403, 'The Calendar isn’t open to your group.');
-    if (Date.now() - (doc.data().lastUsedAt || 0) > 3600000) doc.ref.update({ lastUsedAt: Date.now() }).catch(() => {});
+    if (Date.now() - (doc.data().lastUsedAt || 0) > 3600000) { doc.ref.update({ lastUsedAt: Date.now() }).catch(() => {}); if (monitor) monitor.consumed(email, 'page:calendar.html', 'subscribed'); }
     const [seeEvents, seeMeetings, full] = await Promise.all([access.can(email, 'events', 'view'), access.can(email, 'projects', 'view'), isFullWrite(email)]);
     const mine = (list) => (list || []).some((e) => String(e || '').toLowerCase() === email);
     let events = [], meetings = [];
@@ -417,7 +422,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'];
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'];
   const TOOLS = [
     {
       name: 'search',
@@ -443,7 +448,7 @@ module.exports = function(deps){
     },
     {
       name: 'get_project',
-      description: 'One project in full: abstract, authors, members, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
+      description: 'One project in full: abstract, authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
       inputSchema: { type: 'object', properties: {
         id: { type: 'string', description: 'The project id (its card id).' },
       }, required: ['id'] },
@@ -489,6 +494,20 @@ module.exports = function(deps){
       inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words in the organisation, area or who offers.' } } },
       run: listOffers,
     },
+    {
+      name: 'list_gpu_servers',
+      description: 'Live status and available GPU capacity across the lab’s GPU servers (GPU servers page): online, offline, overloaded, or maintenance hosts, free GPUs, free VRAM, and per-GPU utilization.',
+      inputSchema: { type: 'object', properties: {
+        status: { type: 'string', enum: ['all', 'issues', 'available', 'overloaded', 'offline'], description: 'Filter by status view.' },
+        query: { type: 'string', description: 'Words in the server name, GPU model, or location.' },
+      } },
+      run: listGpuServers,
+    },
+    { name: 'list_conversation_topics', description: 'Topics available when posting in Conversations, with their id, name and icon.',
+      inputSchema: { type: 'object', properties: {} }, run: async () => {
+        const snap = await db.collection('conversationTopics').orderBy('name').get();
+        return snap.docs.map(require('./conversation-topics').fromDoc);
+      } },
     // Acting, and what it needs to read: functions/api-actions.js.
     ...actions.READ,
     ...actions.WRITE,
@@ -498,13 +517,13 @@ module.exports = function(deps){
   // Who can see what (functions/access.js): each reading tool reads one page, and answers
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
-  const TOOL_PAGE = { list_benchmarks: 'projects', register_benchmark: 'projects', create_open_problem: 'projects', edit_problem: 'projects', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+  const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page, permission = 'view'){
     if (!page || await access.can(who.email, page, permission)) return;
-    const level = ((await access.table())[page] || {}).view || 'internal';
+    const level = await access.levelOf(page, 'view');
     throw httpError(403, 'That page is for ' + (require('./access').LEVEL_NAMES[level] || level) + ' and above (BOLDiquette › Who can see what).');
   }
   const toolsFor = (who) => TOOLS.filter((t) => !t.write || who.write);
@@ -512,8 +531,9 @@ module.exports = function(deps){
   async function toolNamed(who, name){
     const t = TOOLS.find((x) => x.name === name);
     if (t) return Object.assign({}, t, { run: async (w, args) => {
+      // A project proposal's choices of problems and releases are open to Projects too (benchmarkRegistry holds the same).
       const proposalChoices = t.name === 'list_benchmarks' && ['problem_choices','releases'].includes(args?.view);
-      await mayView(w, pageOfTool(t.name, args), proposalChoices ? 'list' : 'view');
+      if (!(proposalChoices && await access.can(w.email, 'projects', 'list'))) await mayView(w, pageOfTool(t.name, args));
       return t.run(w, args);
     } });
     const one = (await added.toolList(Object.assign({}, who, { write: true }))).find((x) => x.name === name);
@@ -541,6 +561,39 @@ module.exports = function(deps){
           you_asked: mine ? { id: mine.id, status: mine.status } : null, url: url('introductions.html') };
       });
     return { total: rows.length, offers: rows };
+  }
+
+  // The page's own model (functions/gpu-model.js, shared with gpu-servers.html): the same status,
+  // reasons, filters and order the person sees there.
+  async function listGpuServers(who, a){
+    const M = require('./gpu-model');
+    const now = Date.now();
+    const snap = await db.collection('gpuServers').get();
+    const evaluated = snap.docs.map((d) => M.evaluateServer(Object.assign({}, d.data(), { id: d.id }), now));
+    const tab = String(a.status || 'all').trim().toLowerCase();
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const rows = M.filterServers(evaluated, { tab, query: a.query || '' }).map((e) => ({
+      id: e.id,
+      name: e.name,
+      location: e.server.location || '',
+      gpu_model: e.gpuModel,
+      status: e.status,
+      label: e.label,
+      reasons: e.reasons,
+      online: e.online,
+      is_issue: e.isIssue,
+      gpus_total: e.gpusTotal,
+      gpus_free: e.gpusFree,
+      vram_free_gb: r1(e.vramFreeGb),
+      vram_total_gb: r1(e.vramTotalGb),
+      vram_used_pct: e.online ? e.vramPct : 0,
+      avg_util_pct: e.online ? e.avgUtilPct : 0,
+      max_temp_c: e.online ? e.maxTempC : 0,
+      reported_at: e.reportedAt || null,
+      notes: e.server.notes || '',
+      url: url('gpu-servers.html#' + encodeURIComponent(e.id)),
+    }));
+    return { total: rows.length, servers: rows };
   }
 
   async function search(who, a){
@@ -594,7 +647,7 @@ module.exports = function(deps){
     if (want('projects')) jobs.push(allProjects().then((g) => [].concat(g.proposed || [], g.ongoing, g.submission, g.planned, g.completed).forEach((p) =>
       item('projects', p.title, 'Project' + (p.owner ? ' · ' + p.owner : ''), [p.abstract, (p.keywords || []).join(' '), p.owner, (p.authors || []).map((x) => x.name).filter((n) => n !== p.owner).join(' ')].join(' '), projectHref(p.projectId || p.cardId, p.boardId)))));
     // The Problem Bank: problems not archived, and their evaluator releases.
-    if ((want('problems') || want('benchmarks')) && await access.can(who.email, 'projects', 'view')) jobs.push(Promise.all([db.collection('problemBank').get(), db.collection('benchmarks').get()]).then(([problems, releases]) => {
+    if ((want('problems') || want('benchmarks')) && await access.can(who.email, 'problem-bank', 'view')) jobs.push(Promise.all([db.collection('problemBank').get(), db.collection('benchmarks').get()]).then(([problems, releases]) => {
       const live = new Set(problems.docs.filter((d) => !d.data().archived).map((d) => d.id));
       if (want('problems')) problems.docs.filter((d) => live.has(d.id)).forEach((d) => { const x = d.data();
         item('problems', x.title, 'Problem Bank', [x.objective, x.significance, x.existing_solutions, x.task_kind, x.notes].filter(Boolean).join(' '), 'problem.html?problem=' + encodeURIComponent(d.id)); });
@@ -605,6 +658,13 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
+    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(db.collection('gpuServers').get().then((s) => {
+      s.docs.forEach((d) => {
+        const x = d.data();
+        item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
+          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+      });
+    }));
     const approved = async () => {
       const boards = {};
       (await lab.boards()).forEach((b) => { if ((b.status || 'approved') === 'approved') boards[b._id] = b.label || b._id; });
@@ -688,6 +748,8 @@ module.exports = function(deps){
     const pid = hit.data.projectId || hit.id;
     const mine = all.filter((c) => (c.data.projectId || c.id) === pid).sort((x, y) => (x.data.createdAt || 0) - (y.data.createdAt || 0));
     const card = mine[mine.length - 1].data, w = workspaces.find((x) => x._id === pid) || {};
+    const commitments = new Map((await db.collection('projectWorkspaces').doc(pid).collection('commitments').get()).docs.map(d => [d.id, d.data()]));
+    const members = w.members || [...new Set([card.submittedBy?.email, ...(card.authorEmails || [])].filter(Boolean).map(e => e.toLowerCase()))];
     const presentations = (await db.collection('projectWorkspaces').doc(pid).collection('presentations').get()).docs.map((d) => d.data())
       .map((t) => ({ title: t.title, type: t.type, date: t.date || '', presenter: t.presenter && (t.presenter.name || name(t.presenter.email)), slides: t.slidesUrl || '', recording: t.recordingUrl || '' }));
     // Its work board's own cards (the Board tab); its issues, pull requests and proposals come with the work tool's list.
@@ -707,15 +769,16 @@ module.exports = function(deps){
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
       abstract: card.abstractText || '', keywords: card.keywords || [],
+      project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
         .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),
       registered_by: card.submittedBy ? card.submittedBy.name || name(card.submittedBy.email) : '',
       authors: (card.authors || []).map((x) => ({ name: x.name || name(x.email), profile: profile(x.email) })),
-      members: (w.members || []).map((e) => ({ name: name(e), profile: profile(e) })),
+      members: members.map(e => ({name: name(e), profile: profile(e), commitment: commitments.get(e.toLowerCase()) || null})),
       slack_channel: card.slackChannel || '',
       meeting: w.meeting ? meetingText(w.meeting) + (w.pausedAt ? ' (paused)' : '') : '', meet_url: w.meetUrl || '',
-      slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', repository: w.repoUrl || '',
+      slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', whiteboard: w.ownWhiteboardUrl || w.whiteboardUrl || '', repository: w.repoUrl || '',
       links: { overleaf: card.overleafLink || '', arxiv: card.arxivLink || '', pitch: card.pitchLink || '', submission: card.submissionLink || '', camera_ready: card.cameraReadyLink || '' },
       presentations, work,
     };
@@ -958,6 +1021,7 @@ module.exports = function(deps){
         log(who, tool.name, p.arguments);
         try {
           const out = await tool.run(who, p.arguments || {});
+          used(who, tool, p.arguments);
           return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] });
         } catch (err) {
           if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
@@ -969,8 +1033,10 @@ module.exports = function(deps){
         const R = documents();
         try {
           if (msg.method === 'prompts/get' || msg.method === 'resources/read') log(who, msg.method, p);
-          return reply(await ({ 'prompts/list': R.listPrompts, 'prompts/get': R.getPrompt, 'resources/list': R.listResources,
-            'resources/templates/list': R.listTemplates, 'resources/read': R.readResource })[msg.method](who, p));
+          const out = await ({ 'prompts/list': R.listPrompts, 'prompts/get': R.getPrompt, 'resources/list': R.listResources,
+            'resources/templates/list': R.listTemplates, 'resources/read': R.readResource })[msg.method](who, p);
+          used(who, { name: msg.method }, p);
+          return reply(out);
         } catch (err) {
           if (!err.status) { logger.error('boldApi ' + msg.method + ' failed', { error: String(err.stack || err) }); return fail(-32603, 'That failed on BOLD.OS’s side — try again.'); }
           return fail(err.status === 404 ? (msg.method === 'resources/read' ? -32002 : -32602) : -32602, err.message);
@@ -1046,7 +1112,7 @@ module.exports = function(deps){
       args[k] = type === 'boolean' ? v === 'true' || v === '1' : type === 'integer' ? Number(v) : v;
     });
     log(who, tool.name, args);
-    try { res.json(await tool.run(who, args)); }
+    try { const out = await tool.run(who, args); used(who, tool, args); res.json(out); }
     catch (err) {
       if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
       res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong.' });

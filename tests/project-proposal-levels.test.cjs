@@ -34,7 +34,7 @@ const world = () => fakeDb({
   'projects/moon': {title: 'M', level: 'moonshot', parents: ['north']},
   'projects/stone': {title: 'S'}
 });
-const propose = (db, c, id = 'card-x') => createProposal({db, error, fingerprint}, {project_id: id, card: c}, ME, 'Me');
+const propose = (db, c, id = 'card-x') => createProposal({db, error, fingerprint}, {project_id: id, card: c, commitment: {roles: ['Supervisor'], hoursPerWeek: 1}}, ME, 'Me');
 
 test('a stepping stone explores its open problem, with its verifier plan and moonshots', async () => {
   const db = world();
@@ -76,4 +76,25 @@ test('what is refused', async () => {
     [card({openProblemId: PROBLEM, verificationPlan: {mode: 'benchmark'}, parents: ['north']}), 'failed-precondition', 'a stepping stone part of a northstar']
   ];
   for (const [c, code, what] of cases) await assert.rejects(propose(world(), c), (e) => e.code === code, what);
+});
+
+test('pan proposals retain the normal project verification, compute, setup choices and approval state',async()=>{
+ const db=world(),setup={setUpChannel:'#pan-learning',setUpMeeting:{day:'MO',time:'10:00'},setUpRepo:{template:'standard'},setUpDocs:true,setUpSkipped:[],announce:true};
+ const c=card({...setup,projectKind:'pan',linkedProjectIds:['stone'],openProblemId:PROBLEM,verificationPlan:{mode:'benchmark'},parents:['moon'],keywords:['learning'],proposal:{status:'proposed',more:true,gpuHours:20}});
+ const validatePanLinks=async(email,id,ids)=>{assert.equal(email,ME);assert.equal(id,'card-pan');return ids;};
+ const deps={db,error,fingerprint,validatePanLinks};
+ await createProposal(deps,{project_id:'card-pan',commitment:{roles:['Supervisor'],hoursPerWeek:1},card:c},ME,'Me');
+ const saved=db.store.get('projects/card-pan');
+ for(const [key,value] of Object.entries(setup))assert.deepEqual(saved[key],value);
+ assert.equal(saved.projectKind,'pan');assert.equal(saved.proposal.status,'proposed');assert.equal(saved.proposal.gpuHours,20);
+ assert.equal(saved.openProblemId,PROBLEM);assert.equal(saved.verificationPlan.mode,'benchmark');assert.deepEqual(saved.keywords,['learning']);
+ assert.deepEqual(db.store.get('panProjects/card-pan').links,['stone']);
+ await createProposal(deps,{project_id:'card-pan',commitment:{roles:['Supervisor'],hoursPerWeek:1},card:c},ME,'Me');
+ await assert.rejects(createProposal(deps,{project_id:'card-pan',commitment:{roles:['Supervisor'],hoursPerWeek:1},card:{...c,linkedProjectIds:[]}},ME,'Me'),e=>e.code==='already-exists');
+});
+test('pan proposals cannot bypass normal scientific validation or link authorization',async()=>{
+ const c=card({projectKind:'pan',linkedProjectIds:['stone'],setUpChannel:'#pan-test'});
+ await assert.rejects(createProposal({db:world(),error,fingerprint,validatePanLinks:async()=>['stone']},{project_id:'card-pan',commitment:{roles:['Supervisor'],hoursPerWeek:1},card:c},ME,'Me'),e=>e.code==='invalid-argument');
+ const valid={...c,openProblemId:PROBLEM,verificationPlan:{mode:'benchmark'}};
+ await assert.rejects(createProposal({db:world(),error,fingerprint,validatePanLinks:async()=>{throw error('permission-denied','not an editor');}},{project_id:'card-pan',commitment:{roles:['Supervisor'],hoursPerWeek:1},card:valid},ME,'Me'),e=>e.code==='permission-denied');
 });
