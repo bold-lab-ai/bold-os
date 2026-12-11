@@ -1,0 +1,74 @@
+---
+area: "agents"
+title: "BOLD LLM | BOLD Lab"
+description: "Sofya, BOLD’s self-hosted LLM, and how to use it."
+css: "profile"
+styles: ["bold-llm"]
+scripts: ["pages/bold-llm.js"]
+permalink: "bold-llm.html"
+nav: "bold-llm.html"
+---
+<!-- Was a how-to guide (guides/bold-llm) until 2026-12-11; guide.html?guide=bold-llm comes here (BOLD.GUIDE_PAGES). -->
+<div class="hero">
+  <h1>BOLD LLM</h1>
+  <p class="hero-note">Sofya, BOLD’s self-hosted LLM, and how to use it.</p>
+</div>
+
+<main>
+  <nav class="guide-tabs" id="llmTabs" aria-label="BOLD LLM">
+    <a class="guide-tab" href="#sofya">Sofya</a>
+    <a class="guide-tab" href="#experiments">Experiments</a>
+  </nav>
+
+  <section class="llm-panel md-desc" id="sofya">
+    <h2>About</h2>
+    <p><a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya</a>, named after the mathematician Sofya Kovalevskaya, is BOLD’s self-hosted LLM. It runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change.</p>
+    <p><strong>The easiest way to use Sofya is on the <a href="index.html">BOLD.OS home page</a>:</strong> write in the box under your letter (<em>Ask Sofya anything about the lab…</em>) and press Send. No API key or setup needed. Or tag @Sofya in a conversation.</p>
+    <p><strong>All requests are logged for training.</strong></p>
+
+    <h2>How to use Sofya</h2>
+    <h4>On the BOLD.OS home page</h4>
+    <p>Open the <a href="index.html">home page</a> and write to Sofya in the box under your letter. Nothing to set up.</p>
+    <h4>cURL</h4>
+    <p>For cURL and OpenCode, first create an API key at <a href="https://llm.bold-lab.ai/">https://llm.bold-lab.ai/</a>. Then call the OpenAI-compatible chat completions endpoint:</p>
+<pre data-copy>curl -sS https://llm.bold-lab.ai/v1/chat/completions \
+  -H "Authorization: Bearer &lt;api key&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "Qwen/Qwen3.8-27B-FP8",
+    "messages": [{"role": "user", "content": "Who are you?"}]
+  }'</pre>
+    <h4>OpenCode</h4>
+    <p>Add this provider to <code>opencode.json</code>:</p>
+<pre data-copy>{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "boldlab": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "BoldLab",
+      "options": {
+        "baseURL": "https://llm.bold-lab.ai/v1",
+        "apiKey": "&lt;api key&gt;"
+      },
+      "models": {
+        "qwen3.8-27b-fp8": {
+          "id": "Qwen/Qwen3.8-27B-FP8",
+          "name": "Qwen 3.8 27B",
+          "limit": { "context": 262144, "output": 32768 }
+        }
+      }
+    }
+  },
+  "model": "boldlab/qwen3.8-27b-fp8"
+}</pre>
+    <h4>Chat</h4>
+    <p>For a chat interface, go to <a href="https://chat.bold-lab.ai">https://chat.bold-lab.ai</a>.</p>
+  </section>
+
+  <section class="llm-panel" id="experiments" hidden>
+    <ul class="proj-list">
+      <li><div class="proj-main"><a class="proj-title" href="experiment-sofya.html" data-trial>Sofya’s trial</a>
+        <span class="proj-meta">Sofya reads each new message in open conversations and each new project, and decides whether it would have answered unasked. It posts nothing: you vote on what it would have said.</span></div></li>
+    </ul>
+  </section>
+</main>

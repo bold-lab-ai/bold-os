@@ -1,0 +1,6 @@
+/* BOLD LLM (bold-llm.html). */
+.llm-panel{margin-top:24px;}
+.llm-panel h2{margin-top:28px;}
+.llm-panel h2:first-child{margin-top:0;}
+.llm-panel .copy-box{margin:10px 0 18px;}
+[data-trial][aria-disabled="true"]{opacity:.5; cursor:not-allowed;}

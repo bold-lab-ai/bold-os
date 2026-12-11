@@ -79,8 +79,8 @@ export default {
       { label: 'MCP server', href: 'tools.html', area: 'tools' },
       { label: 'Activity', href: 'agents.html#activity' },
       { label: 'Skills', href: 'skills.html', area: 'skills' },
-      // A how-to guide, listed here in the sidebar instead of under How to (bold.js guidesNav).
-      { label: 'BOLD LLM', href: 'guide.html?guide=bold-llm', area: 'guides' },
+      // Sofya and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
+      { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
     ], separatorAfter: true },
     // Its sub-pages are the how-to guides (Firestore), filled in by bold.js.
     { label: 'How to', href: 'guides.html', links: [{ label: 'All guides', href: 'guides.html', area: 'guides' }], guides: true, area: 'guides' },

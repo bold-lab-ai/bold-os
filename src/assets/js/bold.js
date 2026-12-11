@@ -87,8 +87,8 @@
   var ICON_DONE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   // Icons for .icon-btn buttons: edit, and move up and down.
   // Guides with a page of their own elsewhere (guides/{slug} → its page): edited
-  // like any guide, but not listed under How to. guide.html?guide=<slug> goes there.
-  BOLD.GUIDE_PAGES = { 'get-started-at-bold': 'get-started.html' };
+  // like any guide, but not listed under How to (BOLD LLM: no longer a guide, its page is in the code). guide.html?guide=<slug> goes there.
+  BOLD.GUIDE_PAGES = { 'get-started-at-bold': 'get-started.html', 'bold-llm': 'bold-llm.html' };
   // Its page in Who can see what, when not How to's (firestore.rules guideArea, functions/access.js GUIDE_AREAS).
   BOLD.GUIDE_AREAS = { 'get-started-at-bold': 'get-started' };
   BOLD.guideHref = function(slug){ return BOLD.GUIDE_PAGES[slug] || 'guide.html?guide=' + encodeURIComponent(slug); };

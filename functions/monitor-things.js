@@ -27,7 +27,7 @@
     gpu: { label: 'GPU servers', area: 'gpu-servers', docs: ['gpuServers'], viewsOnly: true, href: function(id){ return 'gpu-servers.html#' + q(id); } },
     handbook: { label: 'BOLDiquette', area: 'boldiquette', docs: ['handbook'], href: function(id, d, part){ return 'boldiquette.html' + (part ? '#' + part : ''); } },
     guide: { label: 'How to', area: 'guides', docs: ['guides'], href: function(id, d, part){
-      return (id === 'get-started-at-bold' ? 'get-started.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
+      return (id === 'get-started-at-bold' ? 'get-started.html' : id === 'bold-llm' ? 'bold-llm.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
     change: { label: 'Proposed changes', area: 'guides', docs: ['branches'], href: to('proposal.html', 'b') },
     skill: { label: 'Agent skills', area: 'skills', docs: ['skills'], href: to('skill.html', 'skill') },
     tool: { label: 'Agent tools', area: 'tools', docs: ['agentTools'], href: to('tool.html', 'tool') },
