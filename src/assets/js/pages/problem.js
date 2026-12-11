@@ -96,6 +96,7 @@
   }
   function editButton(what, why){
     var off = !canEdit() ? NOT_EDITOR : (why || '');
+    if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
     return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit</button>');
   }
   function saveCancelHtml(){

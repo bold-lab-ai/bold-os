@@ -48,7 +48,7 @@ window.BoldTalk = (function(){
       if (exists) {
         // The thread: Conversations' forum, that one conversation (the page shows what it's about: no title).
         if (!forum && window.BoldConversations) {
-          forum = BoldConversations.create({ note: false, title: false, thread: o.post, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
+          forum = BoldConversations.create({ note: false, title: false, thread: o.post, placeholder: o.placeholder, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
           forumEl.appendChild(forum.el);
         }
         aheadEl.hidden = true; offEl.hidden = true;
@@ -138,9 +138,10 @@ window.BoldTalk = (function(){
 // A board card's (project-work.js): conversations/cm-card-<project>-<card>, about the card's project; its
 // maker and assignees count as in it (slack-thread.js peopleIn).
 // Its description is its first message (2026-11-07): the card's notes, and any images it had, by whoever made it.
+// o.placeholder: what its comment box says before anything is written (a card agents can build: how to ask them).
 window.BoldCardTalk = { create: function(ref, o){
   var pid = ref.parent.parent.id;
-  return BoldTalk.create({ post: 'cm-card-' + pid + '-' + ref.id, on: 'card/' + pid + '/' + ref.id, project: { id: pid }, heading: true,
+  return BoldTalk.create({ post: 'cm-card-' + pid + '-' + ref.id, on: 'card/' + pid + '/' + ref.id, project: { id: pid }, heading: true, placeholder: o && o.placeholder,
     old: function(){ return ref.collection('comments'); },
     oldItems: function(){ var c = (o && o.card && o.card()) || {}, t = BoldTalk.descriptionOf(c); return t ? [{ text: t, by: c.by, at: c.at }] : []; },
     open: true, effects: ['Start it in Conversations, about this project', 'Tell the project’s people, on their Notifications page'] });

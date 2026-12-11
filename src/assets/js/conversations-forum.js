@@ -19,16 +19,18 @@ window.BoldConversations = (function(){
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
   var PINNED = '<span class="bs-pin-label">' + PIN + 'Pinned</span>';
   var CHEVRON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8 4 8 8-8 8"/></svg>';
-  // Shared comment composer. Keep its DOM node so live updates preserve the draft.
+  // Shared comment composer. Keep its DOM node so live updates preserve the draft. o.always: open from the start, no
+  // button or Close (a conversation shown where it's about: a card's, a proposal's).
   function replyBox(o){
     var esc = BOLD.escapeHtml, label = o.label || 'Reply';
     var el = document.createElement('section');
     el.className = 'ha-box bs-answer';
     el.innerHTML = '<button type="button" class="btn-box bs-comment-button" aria-expanded="false">' + esc(label) + '</button>' +
-      '<div class="ha-fold" hidden><form class="ha-form" novalidate><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="Your comment" aria-label="' + esc(label) + '"></textarea>' +
+      '<div class="ha-fold" hidden><form class="ha-form" novalidate><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="' + esc(o.placeholder || 'Your comment') + '" aria-label="' + esc(label) + '"></textarea>' +
       '<div class="ha-actions"><span class="bs-answer-to"></span><button type="button" class="btn-text ha-close">Close</button><button type="submit" class="btn-box is-primary">' + esc(o.button || 'Reply') + '</button></div></form></div>';
     var line = el.querySelector('.bs-comment-button'), form = el.querySelector('form'), box = form.querySelector('textarea'), go = form.querySelector('button[type=submit]');
     function open(yes){
+      if (o.always && !yes) { form.parentNode.hidden = false; return; }
       el.classList.toggle('is-open', yes);
       line.hidden = yes;
       form.parentNode.hidden = !yes;
@@ -40,6 +42,10 @@ window.BoldConversations = (function(){
       }
     }
     line.addEventListener('click', function(){ open(true); });
+    if (o.always) {
+      el.classList.add('is-open', 'is-always'); line.hidden = true; form.parentNode.hidden = false;
+      el.querySelector('.ha-close').hidden = true;
+    }
     el.querySelector('.ha-close').addEventListener('click', function(){ open(false); line.focus(); });
     el.addEventListener('keydown', function(e){
       if (e.key === 'Escape' && !box.value.trim()) { open(false); line.focus(); }
@@ -518,7 +524,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : m.source === 'build' && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){
@@ -725,7 +731,7 @@ window.BoldConversations = (function(){
     function drawAnswer(p){
       var slot = threadEl.querySelector('.bs-join');
       if (!canPost || !slot) return;
-      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', send: function(body){
+      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
         var q2 = postOf(answerPid); if (!q2) return Promise.reject(new Error('No such conversation'));
         return newReply(q2.id, q2.id, body, false).then(function(ref){ show(q2.id, ref.id); }, function(err){ oops('Replying')(err); throw err; });
       } });
@@ -741,6 +747,7 @@ window.BoldConversations = (function(){
       var label = !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : 'All conversations';
       return '<a class="back-link" href="' + esc(listHref()) + '">&larr; ' + esc(label) + '</a>';
     }
+    // Its topic and Pin: not on a thread shown where it's about (a card's, a proposal's), which has no topic page around it.
     function topicControls(p){
       var t = groupOf(p);
       var why = t === unassigned ? 'Only a conversation in a topic can be pinned' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
@@ -838,7 +845,7 @@ window.BoldConversations = (function(){
         threadEl.innerHTML = (opts.thread ? '' : backLink()) +
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).
-          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + topicControls(p) + head + '<div class="bs-join"></div>' +
+          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + head + '<div class="bs-join"></div>' +
           (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '');
         BOLD.photo.mountMany(threadEl.querySelectorAll('.bs-avatar'));
         clampLong();

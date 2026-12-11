@@ -1287,4 +1287,26 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 
 /* How much an AI thinks first (effort.js): the same picker everywhere. */
 .effort-pick{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);}
-.effort-pick select{font:inherit; font-size:12px; color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:4px; padding:2px 4px;}
+.effort-pick .effort-select{font:inherit; font-size:12px; color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:4px; padding:2px 4px;}
+
+/* A page's main column and, beside it, a column of side notes (side-col: its parts, side-box, each with a small title,
+   side-box-title; a hairline between shown parts), its top level with the main column's: the home page's letter and
+   its notes (index.html), a board card's conversation and what the card is (project-work.js). One column, the side
+   notes after, below 1100px. */
+.side-cols{display:grid; grid-template-columns:minmax(0, 1fr) 230px; gap:48px; align-items:start;}
+.side-cols > :first-child{min-width:0; margin-bottom:0;}
+.side-col{position:sticky; top:16px; display:flex; flex-direction:column; gap:14px; font-family:var(--sans); font-size:12.5px; line-height:1.45;}
+.side-box[hidden]{display:none;}
+.side-col > .side-box:not([hidden]) ~ .side-box:not([hidden]){border-top:1px solid var(--line); padding-top:14px;}
+.side-col .side-box-title{margin:0 0 8px; padding:0; border:0; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.side-col .side-box-title a{color:inherit; text-decoration:none;}
+.side-col .side-box-title a:hover{color:var(--link);}
+@media (max-width:1100px){
+  .side-cols{grid-template-columns:minmax(0, 1fr); gap:32px;}
+  .side-col{position:static;}
+}
+
+/* The pencil beside a page's title (bold.js titleEditButton). */
+.title-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; margin-left:6px; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
+.title-edit:hover:not(:disabled), .title-edit:focus-visible{color:var(--link); background:var(--wash);}
+.title-edit svg{width:14px; height:14px;}

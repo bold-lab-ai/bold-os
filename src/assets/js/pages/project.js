@@ -227,6 +227,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   function editButton(what){
     var off = !canEdit() ? NOT_EDITOR : what === 'authors' && authorsLocked() ? AUTHORS_LOCKED : '';
+    if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
     // A row's action (detail-act): on the right of its row (project.css).
     return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' +
       (off ? ' disabled title="' + off + '"' : '') + '>Edit</button>');
@@ -423,6 +424,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
     el('projectBody').innerHTML = html;
     el('projectBody').hidden = false;
+    // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
+    if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });

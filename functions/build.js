@@ -228,7 +228,8 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     // What was said in the card's conversation before it was (last) read: the agent's own replies as its.
     const said = (await talkOf(ref).collection('messages').get()).docs.map((x) => x.data()).filter((m) => ms(m.at) <= (s.readAt || 0)).sort((a, b) => ms(a.at) - ms(b.at));
     const lines = [];
-    for (const m of said) lines.push(m.source === 'build' ? 'You: ' + String(m.body || '') : (await nameFor(m)) + ': ' + plain(m.body));
+    // Its own: its replies (source 'build'), and those copied from its chat of before (agent: true).
+    for (const m of said) lines.push(m.source === 'build' || m.agent ? 'You: ' + String(m.body || '') : (await nameFor(m)) + ': ' + plain(m.body));
     const history = lines.join('\n\n').slice(-60000);
     await ref.update({ state: 'working', seenAt: Date.now() });
     return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '' };
@@ -239,7 +240,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
   // are looked at again, and the ones already read (seen) left out.
   async function fresh(ref, s){
     const snap = await talkOf(ref).collection('messages').where('at', '>', new Date((s.readAt || 0) - 60000)).get(), seen = new Set(s.seen || []);
-    return snap.docs.filter((d) => !seen.has(d.id) && d.data().source !== 'build').sort((a, b) => ms(a.data().at) - ms(b.data().at));
+    return snap.docs.filter((d) => !seen.has(d.id) && d.data().source !== 'build' && !d.data().agent).sort((a, b) => ms(a.data().at) - ms(b.data().at));
   }
   async function next({ ref }, b){
     const until = Date.now() + WAIT;

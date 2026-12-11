@@ -298,7 +298,7 @@
     var el = document.getElementById(id);
     if (!el) return;
     el.hidden = !body;
-    if (body) el.innerHTML = '<h2 class="home-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
+    if (body) el.innerHTML = '<h2 class="home-box-title side-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
   }
   // Every item, the first three shown and the rest behind "N more", which opens them in place (nothing left out).
   var SHOWN = 3;
@@ -385,7 +385,7 @@
     var box = document.getElementById('next-steps'), s = state.stepsFull;
     if (!box) return;
     if (!s || s.done) { box.hidden = true; return; }
-    box.innerHTML = '<h2 class="home-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
+    box.innerHTML = '<h2 class="home-box-title side-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
       '<p class="home-box-sub">' + (window.BoldJoin ? BoldJoin.groupBadge(s.group) + ' · ' : '') + esc(BoldOnboarding.count(s)) + ' done</p>' +
       '<div class="home-steps-text">' + BoldOnboarding.listHtml(s, 'your first steps') + '</div>' +
       (!s.tour ? '<p class="home-more"><a href="onboarding.html#tour">Take the tour</a></p>' : '');

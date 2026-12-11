@@ -150,7 +150,7 @@ var ProjectWork = (function(){
       draw();
     }).catch(function(err){ console.error('[BOLD Lab] loading the roster failed', err); });
   }
-  function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); }
+  function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); backLink(); }
   function endTalk(){ if (talk) talk.stop(); talk = null; if (build) build.stop(); build = null; }
   // Only BOLD.OS's own board's cards can be built (functions/build.js).
   function canBuild(){ var w = ctx.ws() || {}; return ((w.work && w.work.repos) || []).concat(w.repoName || []).indexOf('bold-os') >= 0; }
@@ -208,8 +208,11 @@ var ProjectWork = (function(){
       linked.forEach(function(x){ taken[x.ref] = true; (x.closesItems || []).forEach(function(i){ taken[i.ref] = true; }); });
       var column = c.column, since = c.movedAt || c.at || 0;
       linked.forEach(function(x){ if (ORDER[x.column] > ORDER[column]) { column = x.column; since = x.since || since; } });
-      var on = (c.assignees || []).map(function(a){ return { name: a.name, email: String(a.email || '').toLowerCase(), role: 'Working on it' }; });
-      linked.forEach(function(x){ on = on.concat(x.on || []); });
+      var on = (c.assignees || []).map(function(a){ return { name: a.name, email: String(a.email || '').toLowerCase(), role: 'Assignee' }; });
+      // Who's on what it links: whoever is writing a draft pull request is an Assignee too; bots aren't (an agent's
+      // pull request is opened by BOLD.OS's GitHub App: the agent shows in Assignee itself).
+      linked.forEach(function(x){ on = on.concat((x.on || []).filter(function(p){ return !/\[bot\]$/i.test(String(p.login || p.name || '')); })
+        .map(function(p){ return p.role === 'Working on it' ? Object.assign({}, p, { role: 'Assignee' }) : p; })); });
       // Its type: chosen, or from what it links (a pull request or issue: code; a proposal: content).
       var t = c.kind || (linked.some(function(x){ return x.type === 'code'; }) || (c.links || []).some(function(l){ return l.type === 'pr' || l.type === 'issue'; }) ? 'code'
         : (c.links || []).some(function(l){ return l.type === 'proposal'; }) || linked.some(function(x){ return x.type === 'content'; }) ? 'content' : 'other');
@@ -255,7 +258,7 @@ var ProjectWork = (function(){
   }
   function tag(t){ return '<span class="wk-tag">' + esc(t) + '</span>'; }
   // Who it's from, then who's responsible, each after a tag saying what they do:
-  // From, Reviewer, Decides, Writes it, Working on it…; or what it waits for.
+  // From, Reviewer, Decides, Writes it, Assignee…; or what it waits for.
   function whoHtml(x){
     var lines = [];
     if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by));
@@ -359,11 +362,23 @@ var ProjectWork = (function(){
       '</form>';
   }
 
+  // The page's own back link (project.html #detailBack): from a card or an item, back to the project's board, by its
+  // name; from the board, as project.js has it (back to Projects).
+  var pageBack = null;
+  function backLink(){
+    var a = document.getElementById('detailBack');
+    if (!a) return;
+    if (!pageBack || (a.dataset.wkBoard !== '1' && a.getAttribute('href') !== pageBack.href)) pageBack = { href: a.getAttribute('href'), html: a.innerHTML };
+    if (view && !view.milestones) {
+      a.href = hrefOf(null); a.textContent = '← Back to ' + ((ctx.ws() || {}).title || 'the board'); a.dataset.wkBoard = '1';
+    } else if (a.dataset.wkBoard === '1') { a.setAttribute('href', pageBack.href); a.innerHTML = pageBack.html; delete a.dataset.wkBoard; }
+  }
   function draw(){
     if (!ctx) return;
     // A card's page sits in the tab as the Overview does; only the board itself is wide.
     root.classList.toggle('wk-paged', !!view);
     if (!view || !view.card) endTalk();
+    backLink();
     if (view && view.milestones) { drawMilestones(); return; }
     if (view) { drawPage(); return; }
     // An open editor stays as it is; the rest redraws around it.
@@ -816,7 +831,8 @@ var ProjectWork = (function(){
     var ok = c ? canChange(c) : canAdd();
     var why = !canAdd() ? BOLD.cannotReason('projects', 'edit') : NO_EDIT;
     var off = ok ? '' : ' disabled title="' + esc(why) + '"';
-    var row = function(label, value){ return '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>'; };
+    // Each of what it is: a part of the side column (bold.css .side-box), under its small title.
+    var row = function(label, value){ return '<section class="side-box"><h3 class="side-box-title">' + esc(label) + '</h3><div class="wk-side-value">' + value + '</div></section>'; };
     var rows = '';
     // In the badge row (2026-11-07): its column, its milestone (picked there, saved at once; none planned: a
     // link to plan them), its labels (× to take one off, + Label to add: a small box), and who made it.
@@ -840,35 +856,66 @@ var ProjectWork = (function(){
     if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + '</span>';
     var roles = [], byRole = {};
     (x.on || []).forEach(function(p){ var r = p.role || x.role || 'On it'; if (!byRole[r]) { byRole[r] = []; roles.push(r); } byRole[r].push(p); });
-    roles.forEach(function(r){ rows += row(r, byRole[r].map(name).join(', ')); });
+    // A card's Assignee: its people, and an agent, where the board's cards can be built: assigning one starts it.
+    var agentRow = !!(c && canBuild());
+    roles.forEach(function(r){ if (!(agentRow && r === 'Assignee')) rows += row(r, byRole[r].map(name).join(', ')); });
+    if (agentRow) {
+      var on = build && build.id === c.id ? build.info().model : '', people = (byRole.Assignee || []).map(name);
+      var can = BOLD.can('projects', 'edit');
+      rows += row('Assignee', (people.length ? people.join(', ') : on ? '' : '<span class="detail-muted">Nobody</span>') +
+        ' <span class="wk-agent"><select class="wk-agent-pick" aria-label="Assign to an agent"' + (can ? '' : ' disabled title="' + esc(BOLD.cannotReason('projects', 'edit')) + '"') + '>' +
+        '<option value=""' + (on ? ' disabled' : '') + '>' + (on ? 'An agent' : 'No agent') + '</option>' +
+        BoldBuild.MODELS.map(function(m){ return '<option value="' + m.id + '"' + (m.id === on ? ' selected' : '') + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') +
+        '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>');
+    }
     if (!roles.length && x.waiting && x.column !== 'done') rows += row('Waiting for', x.waiting === 'a reviewer' ? 'Nobody yet' : esc(x.waiting.charAt(0).toUpperCase() + x.waiting.slice(1)));
     if (x.source === 'github' && x.url) rows += row('On GitHub', ext(x.url, esc(refLabel(x))));
+    // Its agent (build-session.js), with its pull request and preview: rows of their own, not among what's linked.
+    var agent = c && canBuild() && build && build.id === c.id ? build.info() : null;
+    if (agent && agent.pr) links = links.filter(function(l, i){ return ((c.links || [])[i] || {}).url !== agent.pr.url; });
+    if (agent && agent.pr) {
+      var st = prState(agent.pr.number);
+      var canReady = BOLD.can('projects', 'edit'), readyWhy = !canReady ? BOLD.cannotReason('projects', 'edit') : agent.busy ? 'Once it has finished' : '';
+      rows += row('Pull request', ext(agent.pr.url, '#' + Number(agent.pr.number)) + (st ? ' <span class="detail-muted">· ' + esc(st) + '</span>' : agent.ready ? '' : ' <span class="detail-muted">· draft</span>') +
+        // Ready for review: its draft, marked so on GitHub (build-session.js markReady, which asks first).
+        (agent.open ? '<p class="wk-ready-line">' + (agent.ready ? '<span class="detail-muted">Ready for review ✓</span>'
+          : '<button type="button" class="btn-box wk-ready"' + (readyWhy ? ' disabled title="' + esc(readyWhy) + '"' : '') + '>Ready for review</button>') + '</p>' : ''));
+      rows += row('Preview', ext('https://bold-lab-ai.github.io/bold-os/pr-' + Number(agent.pr.number) + '/', 'pr-' + Number(agent.pr.number)) +
+        ' <span class="detail-muted">· a few minutes after each change, longer if it needs a copy of the data</span>');
+    }
     if (links.length) rows += row('Linked', '<ul class="wk-linked">' + links.join('') + '</ul>');
     // Its column, a badge too: how long it's been there in its title.
     var colBadge = col ? '<span class="badge wk-badge-col"' + (x.since && x.column !== 'done' ? ' title="' + esc('In ' + col[1] + ' for ' + (n === 1 ? '1 day' : n + ' days')) + '"' : '') + '>' + esc(col[1]) + '</span>' : '';
     var badges = '<span class="badge wk-badge-' + t[0] + '">' + t[1] + '</span>' + (x.num ? '<span class="badge">#' + x.num + '</span>' : '') + colBadge + meta;
-    var html = '<div class="wk-page">' + back +
+    // The card alone (wk-card-page): the project's own head is hidden (project.css); the page's back link names it.
+    // Its title across the top; then its conversation in the main column (and its editor, when open, and its agent's
+    // box), and beside it what it is: its badges and labels, then each of its rows (the home page's side column: bold.css
+    // .side-cols).
+    var html = '<div class="wk-page wk-card-page">' +
       '<div class="detail-head"><h2 class="wk-page-title">' + esc(x.title) +
-        (c ? '<button class="btn-text detail-inline-edit wk-edit" type="button"' + off + '>Edit</button>' : '') + '</h2>' +
-        '<div class="detail-badges">' + badges + '</div>' + (labelRow ? '<div class="wk-labels-row">' + labelRow + '</div>' : '') + '</div>' +
-      (c ? '<div class="wk-page-edit"></div>' : '') +
-      (rows ? '<dl class="detail-grid">' + rows + '</dl>' : '');
+        (c ? ' ' + BOLD.titleEditButton('', ok ? '' : why, 'wk-edit') : '') + '</h2></div>' +
+      '<div class="side-cols"><div class="wk-main">' +
+      (c ? '<div class="wk-page-edit"></div>' : '');
     // A card's description, and its images, are its conversation's first message (talk.js, 2026-11-07): no fields of
     // their own; images go in its messages. A GitHub item has none until it's described (that makes it a card).
     if (!c) html += '<div class="detail-abstract"><div class="detail-abstract-label">Description</div>' +
       '<p class="detail-muted wk-none">No description yet. Describing it makes it a card on the board, linked to it.</p>' +
       '<button class="btn-text wk-adopt" type="button"' + off + '>Add a description</button></div>';
-    // Build this under the conversation, where its agent talks (build-session.js).
+    // Its agent's box under the conversation, where it talks (build-session.js).
     if (c) html += '<div class="wk-talk-slot"></div>';
     if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
-    root.innerHTML = html + (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>';
+    html += (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>' +
+      '<aside class="side-col wk-side" aria-label="About this card"><section class="side-box"><div class="detail-badges">' + badges + '</div>' +
+      (labelRow ? '<div class="wk-labels-row">' + labelRow + '</div>' : '') + '</section>' + rows + '</aside></div>';
+    root.innerHTML = html + '</div>';
 
     var talkSlot = el('.wk-talk-slot');
     if (talkSlot) {
       if (!talk || talk.id !== c.id) {
         endTalk();
         var cid = c.id;
-        talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; } });
+        talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; },
+          placeholder: canBuild() ? 'Write to everyone on this card. Tag @Sofya to send Sofya a message.' : '' });
         talk.id = cid;
       }
       talkSlot.replaceWith(talk.el);
@@ -877,11 +924,23 @@ var ProjectWork = (function(){
     if (buildSlot) {
       if (!build || build.id !== c.id) {
         if (build) build.stop();
-        build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState });
+        build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState, changed: function(){ if (!editing) draw(); } });
       }
       buildSlot.replaceWith(build.el);
       build.draw();
     }
+    var readyBtn = el('.wk-ready');
+    if (readyBtn) readyBtn.addEventListener('click', function(){
+      readyBtn.disabled = true;
+      build.markReady().then(function(r){ if (typeof r === 'string') msg = r; draw(); });
+    });
+    // Assigning an agent starts it (build-session.js assign, which asks first); cancelled, the row goes back.
+    var agentPick = el('.wk-agent-pick');
+    if (agentPick) agentPick.addEventListener('change', function(){
+      var v = agentPick.value;
+      if (!v || !build) return;
+      build.assign(v).then(function(r){ if (typeof r === 'string') msg = r; draw(); });
+    });
     var editSlot = el('.wk-page-edit');
     if (editSlot && editing === c.id) {
       var form = keepEditor;

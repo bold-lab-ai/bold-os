@@ -2,9 +2,12 @@
 
 // Build this: a card on BOLD.OS's own board, built by an AI agent in the card's conversation (docs/BUILD.md;
 // functions/build.js). It reads every reply there and answers those that tag it (@Sofya); its replies are the
-// conversation's own, drawn with their steps by partsHtml (conversations-forum.js). This is the box under it: start
-// it (whoever can edit the board), what it's doing (the turn it's working on, live), stop it, change its AI, and its
-// pull request, and how much it thinks (effort.js). BoldBuild.create({ ref: the card's document, project, card, prState }) → { el, id, draw(), stop() }.
+// conversation's own, drawn with their steps by partsHtml (conversations-forum.js). Assigning an agent on the card
+// (its Assignee row, project-work.js: assign) starts it; this is the box under the conversation while it's on it: what
+// it's doing (the turn it's working on, live), Stop and how much it thinks (effort.js); markReady, for the card's
+// Pull request row (Ready for review).
+// BoldBuild.create({ ref: the card's document, project, card, prState, changed?: called when who's on it or its pull
+// request changes }) → { el, id, draw(), stop(), info(), assign(model) }.
 var BoldBuild = (function(){
   var esc = BOLD.escapeHtml;
   // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
@@ -59,51 +62,39 @@ var BoldBuild = (function(){
     var ref = o.ref.collection('build').doc('session');
     var el = document.createElement('div');
     el.className = 'detail-abstract bd';
-    el.innerHTML = '<h3 class="wk-talk-title">Build this</h3>' +
-      '<p class="bd-start detail-muted" hidden>An AI agent builds it with you, in the conversation above: it plans, you discuss, it makes it, you try it and say what to change. It reads every reply, and answers those that tag it.</p>' +
-      '<div class="bd-links" hidden></div><ol class="bd-list" hidden></ol><p class="bd-status detail-muted" role="status" hidden></p>' +
+    el.innerHTML = '<h3 class="wk-talk-title bd-title"></h3>' +
+      '<ol class="bd-list" hidden></ol><p class="bd-status detail-muted" role="status" hidden></p>' +
       '<p class="wk-error" role="alert" hidden></p>' +
-      '<div class="bd-actions"><button type="button" class="btn-box is-primary bd-go">Build this</button><button type="button" class="btn-box bd-stop" hidden>Stop</button>' +
-      '<label class="bd-model">with <select aria-label="Which AI">' + MODELS.map(function(m){ return '<option value="' + m.id + '"' + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') + '</select></label>' +
-      (window.BoldEffort ? BoldEffort.html({ value: 'medium', aria: 'How much it thinks before each step' }) : '') +
-      '<button type="button" class="btn-box bd-ready" hidden>Ready for review</button></div>';
+      '<div class="bd-actions"><button type="button" class="btn-box bd-stop" hidden>Stop</button>' +
+      (window.BoldEffort ? BoldEffort.html({ value: 'medium', aria: 'How much it thinks before each step' }) : '') + '</div>';
     var q = function(x){ return el.querySelector(x); };
-    var startEl = q('.bd-start'), linksEl = q('.bd-links'), list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), go = q('.bd-go'), stop = q('.bd-stop'), pick = q('.bd-model select'), effort = q('.effort-select'), ready = q('.bd-ready');
-    var s = null, loaded = false, msgs = [], unsub = [], busy = false, drawn = {}, timer = null;
+    var title = q('.bd-title'), list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop'), effort = q('.effort-select');
+    var s = null, loaded = false, msgs = [], unsub = [], busy = false, drawn = {}, timer = null, told = '';
     // Its pull request is merged or closed (the page knows, from the board): another can start.
     function over(){ var st = o.prState && s && s.pr ? o.prState(s.pr.number) : ''; return st === 'merged' || st === 'closed'; }
     function idle(){ return !s || (over() && !awake(s)); }
 
     function draw(){
-      if (!loaded) { el.hidden = true; return; }
+      var none = idle();
+      // Who's on it and its pull request, for the card's rows (project-work.js).
+      var key = JSON.stringify(info());
+      if (loaded && key !== told) { told = key; if (o.changed) setTimeout(o.changed, 0); }
+      if (!loaded || none) { el.hidden = true; return; }
       el.hidden = false;
-      var can = BOLD.can('projects', 'edit'), none = idle(), st = s && !none ? statusOf(s, msgs) : null;
-      startEl.hidden = !none;
-      status.hidden = !st;
-      if (st) { status.textContent = st.text; status.classList.toggle('is-busy', st.busy); }
-      if (s && s.pr) {
-        linksEl.hidden = false;
-        var html = '<a href="' + esc(s.pr.url) + '" target="_blank" rel="noopener">Pull request #' + s.pr.number + '</a> · <a href="https://bold-lab-ai.github.io/bold-os/pr-' + Number(s.pr.number) + '/" target="_blank" rel="noopener">Preview</a>' +
-          '<span class="detail-muted"> · a preview takes a few minutes to appear or update, longer if it needs a copy of the data</span>';
-        if (linksEl.innerHTML !== html) linksEl.innerHTML = html;
-      } else linksEl.hidden = true;
+      var can = BOLD.can('projects', 'edit'), st = statusOf(s, msgs);
+      title.textContent = modelOf(s.model).name + ' is on it';
+      status.textContent = st.text; status.classList.toggle('is-busy', st.busy);
       drawList();
-      go.hidden = !none;
-      go.disabled = !can || busy;
-      go.title = can ? '' : BOLD.cannotReason('projects', 'edit');
-      pick.disabled = !can;
       if (effort) {
         effort.disabled = !can;
         effort.title = 'Used to plan and write; looking around the code never takes more than Low';
-        if (s && s.effort && document.activeElement !== effort) effort.value = s.effort;
+        if (s.effort && document.activeElement !== effort) effort.value = s.effort;
       }
-      stop.hidden = !(st && st.stop && can);
-      ready.hidden = !(s && s.pr && !over());
-      ready.disabled = !can || !!s && (!!s.ready || !!(st && st.busy));
-      ready.textContent = s && s.ready ? 'Ready for review ✓' : 'Ready for review';
-      ready.title = s && s.ready ? 'It’s marked ready for review on GitHub' : st && st.busy ? 'Once it has finished' : '';
-      if (s && document.activeElement !== pick) pick.value = s.model;
+      stop.hidden = !(st.stop && can);
     }
+    // Who's on it (an agent's id, '' if none), its pull request, whether that's ready for review, and whether it's
+    // working (it can be marked ready once it has finished).
+    function info(){ return { model: s && !idle() ? s.model : '', pr: s && s.pr ? s.pr : null, open: !!(s && s.pr && !over()), ready: !!(s && s.ready), busy: !!(s && !idle() && statusOf(s, msgs).busy) }; }
     // The turn it's working on (a finished one is a reply in the conversation). Only what changed is redrawn, so
     // what's unfolded stays.
     function drawList(){
@@ -134,32 +125,32 @@ var BoldBuild = (function(){
       error.hidden = true;
       return firebase.app().functions('europe-west2').httpsCallable('buildSession')(Object.assign({ project: o.project, card: o.card, action: action }, data || {}));
     }
-    go.addEventListener('click', function(){
-      if (busy) return;
-      var m = modelOf(pick.value);
-      BOLD.confirmAlways({ title: 'Build this with ' + m.name + '?', go: 'Build this', effects: [
+    // Assigning an agent (the card's Assignee row): none on it, it starts; another, it switches to it. Asked first.
+    // → true when done, false when not asked or cancelled, or what went wrong (the box may be hidden: the row says it).
+    function assign(id){
+      var m = modelOf(id), none = idle();
+      if (busy || m.off || (!none && s.model === m.id)) return Promise.resolve(false);
+      var ask = none ? BOLD.confirmAlways({ title: 'Assign ' + m.name + '?', go: 'Assign ' + m.name, effects: [
         'Give ' + m.name + ' the card and its conversation, which everyone who sees Conversations can read and write in',
         m.name + ' reads every reply there from now on, and answers whoever tags @' + m.name,
-        m.told, 'Put what it makes on GitHub as a draft pull request, which anyone in the world can read'] }).then(function(ok){
-        if (!ok) return;
+        m.told, 'Put what it makes on GitHub as a draft pull request, which anyone in the world can read'] })
+        : BOLD.confirmAlways({ title: 'Switch to ' + m.name + '?', go: 'Switch', effects: [m.told, 'Use it from the next message on'] });
+      return ask.then(function(ok){
+        if (!ok) return false;
         busy = true; draw();
-        return call('start', { model: m.id, effort: effort ? effort.value : 'medium' });
-      }).catch(fail).then(function(){ busy = false; draw(); });
-    });
+        return call(none ? 'start' : 'model', none ? { model: m.id, effort: effort ? effort.value : 'medium' } : { model: m.id }).then(function(){ return true; });
+      }).catch(function(err){ fail(err); return error.textContent; }).then(function(done){ busy = false; draw(); return done; });
+    }
     stop.addEventListener('click', function(){ stop.disabled = true; call('stop').catch(fail).then(function(){ stop.disabled = false; }); });
-    pick.addEventListener('change', function(){
-      if (idle()) return;
-      var m = modelOf(pick.value);
-      pick.blur();
-      BOLD.confirmAlways({ title: 'Switch to ' + m.name + '?', go: 'Switch', effects: [m.told, 'Use it from the next message on'] })
-        .then(function(ok){ if (ok) return call('model', { model: m.id }); }).catch(fail).then(draw);
-    });
     // How much it thinks: the card's, for everyone in its conversation, from its next step on.
     if (effort) effort.addEventListener('change', function(){ if (!idle()) call('effort', { effort: effort.value }).catch(fail).then(draw); });
-    ready.addEventListener('click', function(){
-      BOLD.confirmAlways({ title: 'Ready for review?', go: 'Ready for review', effects: ['Mark its pull request ready for review on GitHub, where everyone following the repository may hear of it'] })
-        .then(function(ok){ if (ok) return call('ready'); }).catch(fail);
-    });
+    // Ready for review (the card's Pull request row, project-work.js): its draft pull request, marked so on GitHub.
+    // → as assign.
+    function markReady(){
+      return BOLD.confirmAlways({ title: 'Ready for review?', go: 'Ready for review', effects: ['Mark its pull request ready for review on GitHub, where everyone following the repository may hear of it'] })
+        .then(function(ok){ if (ok) return call('ready').then(function(){ return true; }); return false; })
+        .catch(function(err){ fail(err); return error.textContent; });
+    }
     var unsubMsgs = null, round = 0;
     unsub.push(ref.onSnapshot(function(d){
       s = d.exists ? d.data() : null; loaded = true;
@@ -176,7 +167,7 @@ var BoldBuild = (function(){
     BOLD.onAccess(draw);
     timer = setInterval(draw, 20000);   // it may have gone quiet
     draw();
-    return { el: el, id: o.card, draw: draw, stop: function(){ unsub.forEach(function(u){ u(); }); if (unsubMsgs) unsubMsgs(); clearInterval(timer); } };
+    return { el: el, id: o.card, draw: draw, info: info, assign: assign, markReady: markReady, stop: function(){ unsub.forEach(function(u){ u(); }); if (unsubMsgs) unsubMsgs(); clearInterval(timer); } };
   }
-  return { create: create, partsHtml: partsHtml, _statusOf: statusOf, _messageHtml: messageHtml };
+  return { MODELS: MODELS, create: create, partsHtml: partsHtml, _statusOf: statusOf, _messageHtml: messageHtml };
 })();
