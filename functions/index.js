@@ -7837,7 +7837,7 @@ Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' &
 // can't be sent yet (no Google account or invite link) waits and is retried
 // hourly (retryWelcomeEmails), or from the page.
 
-const JOIN_ROLES = ['PhD student', 'Master student', 'Postdoc', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
+const JOIN_ROLES = ['PhD student', 'Master student', 'Postdoc', 'BOLD Fellow', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
 const JOIN_NO_END = ['PI', 'Adjunct', 'Alumni', 'Collaborator'];
 // BOLD's research pillars, as the Google Form had them; settings/joinForm replaces them.
 const JOIN_PILLARS = [

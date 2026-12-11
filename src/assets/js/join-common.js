@@ -4,7 +4,23 @@
 // are the defaults, as functions/index.js has them (JOIN_ROLES, JOIN_PILLARS).
 window.BoldJoin = (function(){
   var esc = BOLD.escapeHtml;
-  var ROLES = ['PhD student', 'Master student', 'Postdoc', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
+  var ROLES = ['PhD student', 'Master student', 'Postdoc', 'BOLD Fellow', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
+  // Order of sections on People › By role: these first, then the rest of settings/joinForm's
+  // roles (excluding Other and Alumni), then Other and Alumni last.
+  var PEOPLE_FIRST = ['PI', 'Adjunct', 'BOLD Fellow', 'Postdoc', 'PhD student', 'Master student'];
+  function roleOrder(roles){
+    var list = Array.isArray(roles) && roles.length ? roles : ROLES;
+    var out = PEOPLE_FIRST.slice();
+    list.forEach(function(r){
+      if (r && out.indexOf(r) === -1 && r !== 'Other' && r !== 'Alumni') out.push(r);
+    });
+    return out.concat(['Other', 'Alumni']);
+  }
+  function roleHeading(r){
+    if (r === 'PI') return 'PIs';
+    if (r === 'Staff' || r === 'Other' || r === 'Alumni') return r;
+    return /s$/i.test(r) ? r : r + 's';
+  }
   var PILLARS = [
     'Core Algorithmic Innovation Questioning the Foundations of the Field',
     'Human-Centric Learning and Discovery (incl. Human-AI Coordination, MARL, Co-Scientist)',
@@ -224,5 +240,5 @@ window.BoldJoin = (function(){
         row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : ''));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
 })();
