@@ -1,7 +1,7 @@
 (function(){
   const model = window.BoldCommitment;
-  function fields(value){
-    return '<fieldset class="member-commitment"><legend>My commitment</legend><div class="commitment-roles">' +
+  function fields(value, legend){
+    return '<fieldset class="member-commitment"><legend>' + BOLD.escapeHtml(legend || 'My commitment') + '</legend><div class="commitment-roles">' +
       model.roles.map(role => '<label><input type="checkbox" value="' + role + '"' +
         (value && value.roles.includes(role) ? ' checked' : '') + '> ' + role + '</label>').join('') +
       '</div><label>Total hours per week <input type="number" min="0" step="any" required value="' +
@@ -16,13 +16,13 @@
     return {value, error};
   }
   // The same fields open from the projects list, a project's page and invitations.
-  // `o`: { lead, go, cancel, required }: a line above the fields, the buttons' names, and no way out but filling it in.
+  // `o`: { lead, legend, go, cancel, required }: a line above the fields, the buttons' names, and no way out but filling it in.
   function prompt(title, initial, o = {}){
     return new Promise(resolve => {
       const dialog = document.createElement('dialog');
       dialog.className = 'commitment-dialog';
       dialog.setAttribute('aria-labelledby', 'commitment-heading');
-      dialog.innerHTML = '<form><h2 id="commitment-heading"></h2>' + (o.lead ? '<p>' + BOLD.escapeHtml(o.lead) + '</p>' : '') + fields(initial) +
+      dialog.innerHTML = '<form><h2 id="commitment-heading"></h2>' + (o.lead ? '<p>' + BOLD.escapeHtml(o.lead) + '</p>' : '') + fields(initial, o.legend) +
         '<p role="alert" hidden></p><div class="event-form-actions"><button type="submit" class="btn-box is-primary">' + (o.go || 'Continue') + '</button>' +
         (o.required ? '' : '<button type="button" class="btn-box">' + (o.cancel || 'Cancel') + '</button>') + '</div></form>';
       dialog.querySelector('h2').textContent = title;

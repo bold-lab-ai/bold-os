@@ -5747,8 +5747,11 @@ exports.projectWorkspace = onCall(
         if (!project.exists || projectIdOf(project.data(), id) !== pid)
           throw new HttpsError('not-found', 'Reload the project and try again.');
         const members = workspace.data()?.members || projectMembers(project.data(), []);
-        if (!members.includes(email)) throw new HttpsError('permission-denied', 'Only project members can set their own commitment.');
-        tx.set(wsRef.collection('commitments').doc(email), value);
+        // Someone else's, for whoever edits the project (the Team tab's pencils).
+        const whose = data.email ? lowerEmail(data.email) : email;
+        if (whose !== email && !(await canEditCard(email, project.data()))) throw new HttpsError('permission-denied', 'Only the project\u2019s submitter, authors, PIs and admins can change someone else\u2019s role.');
+        if (!members.map(lowerEmail).includes(whose)) throw new HttpsError('permission-denied', whose === email ? 'Only project members can set their own commitment.' : 'They\u2019re not on this project.');
+        tx.set(wsRef.collection('commitments').doc(whose), value);
       });
       return {ok: true};
     }

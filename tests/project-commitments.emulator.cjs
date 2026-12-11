@@ -40,6 +40,10 @@ async function client(method, who) {
   assert.equal(await client('GET',outsider),403);
   assert.equal(await client('DELETE',owner),403);
   await workspace('join',joiner,{commitment:{roles:['Leader'],hoursPerWeek:6}});
+  // Someone else's: an editor may, a member who isn't one may not, and only for a member.
+  await workspace('setCommitment',owner,{commitment:answer,email:joiner});
+  await assert.rejects(workspace('setCommitment',joiner,{commitment:answer,email:owner}),{code:'permission-denied'});
+  await assert.rejects(workspace('setCommitment',owner,{commitment:answer,email:'nobody@example.com'}),{code:'permission-denied'});
   await workspace('setCommitment',joiner,{commitment:{roles:['Advisor'],hoursPerWeek:1.25}});
   assert.equal((await own(joiner).get()).data().hoursPerWeek,1.25);
   assert.deepEqual((await own(owner).get()).data(),answer);

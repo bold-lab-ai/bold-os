@@ -46,7 +46,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var PRES_TYPES = [['research-talk', 'Research talk'], ['pitch', 'Pitch'], ['keynote', 'Keynote']];
   var OLD_KINDS = { group: 'Group meeting', pitch: 'Pitch Day', conference: 'Conference', invited: 'Invited talk', other: 'Other' };
   var events = null;   // the released events, loaded when a presentation is edited
-  var authorRows = [];     // in-progress rows while editing the authors, see authors.js
   // Northstars, moonshots and stepping stones (#248): the map (researchMap), for its Part of and Made of; the picker while editing.
   var R = window.BoldResearch, rmap = null, partPicker = null;
   BOLD.onUser(function(u){
@@ -228,10 +227,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // Edit (a pencil, bold.js pencilButton): `label`, what it edits, said on hovering.
   function editButton(what, label){
-    var off = !canEdit() ? NOT_EDITOR : what === 'authors' && authorsLocked() ? AUTHORS_LOCKED : '';
+    var off = !canEdit() ? NOT_EDITOR : '';
     if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
     // A row's action (detail-act): on the right of its row (project.css).
-    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, label ? 'the ' + String(label).replace(/<[^>]*>/g, '').toLowerCase() : what === 'authors' ? 'the team' : 'the ' + what));
+    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, label ? 'the ' + String(label).replace(/<[^>]*>/g, '').toLowerCase() : 'the ' + what));
   }
 
   // Its level, what it's part of and how, and what it's made of (#248, research-map.js); edited together.
@@ -739,17 +738,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
-    if (editing === 'authors') return '<dl class="detail-grid"><dt>Team</dt><dd><div id="authorsWrap"></div>' +
-      '<button class="btn-text" type="button" id="authorsAdd">+ Add someone</button>' +
-      '<div class="detail-hint">Everyone on the project, in author order — the last one is the PI. Whoever you take off it leaves its meeting, slides and notes.</div>' +
-      '<div class="field-error" id="detailEditError" hidden></div>' +
-      '<div class="stage-fields-actions"><button class="btn" type="button" id="authorsSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></dd></dl>';
     var list = team().map(function(a){ return { name: a.name, email: a.email, commitment: a.email ? commitments[a.email.toLowerCase()] : null }; });
+    teamShown = list;
     function names(people){
       return people.length ? '<ul class="team-list">' + people.map(function(p){
         var c = p.commitment;
         return '<li>' + esc(p.name || p.email || '?') + (p.email && isMe(p.email) ? ' <small>(you)</small>' : '') +
-          (c ? ' <span class="detail-muted">· ' + esc(String(c.hoursPerWeek)) + ' h/week' + (c.roles.length > 1 ? ' in total' : '') + '</span>' : '') + '</li>';
+          (c ? ' <span class="detail-muted">· ' + esc(String(c.hoursPerWeek)) + ' h/week' + (c.roles.length > 1 ? ' in total' : '') + '</span>' : '') + personButtons(p, list.indexOf(p)) + '</li>';
       }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
     }
     var rows;
@@ -759,14 +754,68 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var none = list.filter(function(p){ return !p.commitment; });
       if (none.length) rows += row('Others', names(none));
     }
-    var mine = me && me.email && commitments[me.email.toLowerCase()];
-    var off = !commitmentsLoaded ? 'Their roles haven’t loaded.' : !memberEmails().some(isMe) ? 'Only project members have a role.' : '';
-    var lockedOut = !canEdit() ? NOT_EDITOR : authorsLocked() ? AUTHORS_LOCKED : '';
     return (wsMsg ? '<p class="detail-hint">' + wsMsg + '</p>' : '') + '<dl class="detail-grid">' + rows + '</dl>' +
-      (editing === 'commitment' ? BoldCommitmentForm.fields(mine) + saveCancelHtml('commitmentSave') :
-        '<div class="team-tools"><button type="button" class="btn-text" id="editCommitment"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit my role</button>' +
-        '<button type="button" class="btn-text" data-edit="authors"' + (lockedOut ? ' disabled title="' + esc(lockedOut) + '"' : '') + '>Edit the team</button>' +
-        (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? BoldProjectInvite.html() : '') + '</div>');
+      (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? '<div class="team-tools">' + BoldProjectInvite.html() + '</div>' : '');
+  }
+  // Beside a name on the Team tab: the pencil, their role and hours (your own; anyone's, for its editors),
+  // and the x, off the project (yourself: leaving it). Greyed, with why, when it can't be used.
+  var teamShown = [];
+  function sameEmail(a, b){ return String(a || '').toLowerCase() === String(b || '').toLowerCase(); }
+  function isAuthorEntry(a, p){ return a && (p.email ? sameEmail(a.email, p.email) : !a.email && a.name === p.name); }
+  function personButtons(p, i){
+    var who = p.name || p.email || '?', mine = isMe(p.email), member = p.email && memberEmails().some(function(e){ return sameEmail(e, p.email); });
+    var noEdit = !mine && !canEdit() ? NOT_EDITOR : !member ? 'Only someone on BOLD.OS has a role' : !commitmentsLoaded ? 'Their roles haven\u2019t loaded' : '';
+    var leave = mine ? leaveState() : null;
+    var author = (card.authors || []).some(function(a){ return isAuthorEntry(a, p); });
+    var noDrop = mine ? (leave ? leave.why : 'You\u2019re on it through a linked project')
+      : !canEdit() ? NOT_EDITOR
+      : p.email && sameEmail(p.email, card.submittedBy && card.submittedBy.email) ? 'They registered it, so they stay on it'
+      : author && card.status && authorsLocked() ? AUTHORS_LOCKED
+      : !author && !((ws && ws.joined) || []).some(function(e){ return sameEmail(e, p.email); }) ? 'They\u2019re on it through a linked project' : '';
+    var say = mine ? 'Leave the project' : 'Take ' + who + ' off the project';
+    return ' <span class="team-acts">' + BOLD.pencilButton(' data-person-edit="' + i + '"', noEdit, mine ? 'your role' : who + '\u2019s role') +
+      '<button type="button" class="btn-text pencil-edit" data-person-drop="' + i + '" aria-label="' + esc(say) + '" title="' + esc(noDrop || say) + '"' + (noDrop ? ' disabled' : '') + '>' +
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></span>';
+  }
+  el('projectBody').addEventListener('click', function(e){
+    var b = e.target.closest('[data-person-edit],[data-person-drop]');
+    if (!b || b.disabled) return;
+    var drop = b.hasAttribute('data-person-drop'), p = teamShown[Number(b.getAttribute(drop ? 'data-person-drop' : 'data-person-edit'))];
+    if (p) (drop ? dropPerson : editPerson)(p);
+  });
+  async function editPerson(p){
+    var mine = isMe(p.email), email = p.email.toLowerCase();
+    var value = await BoldCommitmentForm.prompt(mine ? card.title : p.name || p.email, commitments[email], { go: 'Save', legend: mine ? '' : 'Their commitment' });
+    if (!value) return;
+    try { await callWorkspace(Object.assign({ action: 'setCommitment', commitment: value }, mine ? {} : { email: email })); wsMsg = ''; }
+    catch (err) { wsMsg = esc('Couldn\u2019t save the role: ' + ((err && err.message) || 'try again.')); }
+    if (card && !editing) render();
+  }
+  function dropPerson(p){
+    if (isMe(p.email)) return workspaceAction('leave');
+    var who = p.name || p.email;
+    BOLD.confirmAction({ title: 'Take ' + who + ' off the project?', go: 'Take off', effects: [
+      'Take ' + who + ' off its meeting on Google Calendar' + (ws && ws.meeting ? '' : ', if it has one'),
+      'Stop sharing its slides and notes with them'] }).then(async function(ok){
+      if (!ok) return;
+      try {
+        if ((card.authors || []).some(function(a){ return isAuthorEntry(a, p); })) {
+          var patch = { authors: card.authors.filter(function(a){ return !isAuthorEntry(a, p); }),
+            authorEmails: (card.authorEmails || []).filter(function(e){ return !sameEmail(e, p.email); }), updatedAt: Date.now() };
+          await projectRef().update(patch);
+          Object.assign(card, patch);
+          cachePut();
+          // The Projects page's cached list may still have the old value.
+          try { localStorage.removeItem(CACHE_KEY + me.email.toLowerCase()); } catch (e){}
+        }
+        if (((ws && ws.joined) || []).some(function(e){ return sameEmail(e, p.email); })) await callWorkspace({ action: 'drop', emails: [p.email.toLowerCase()] });
+        wsMsg = '';
+      } catch (err) {
+        console.error('[BOLD Lab] taking someone off the project failed', err);
+        wsMsg = esc('Couldn\u2019t take ' + who + ' off it: ' + ((err && err.message) || 'try again.'));
+      }
+      if (card && !editing) render();
+    });
   }
   // Manage ▾: marking it ongoing (or back to approved), completed (or reopened), and removing it; each
   // item greyed with its reason under it when it can't be used. The items keep their ids (startProject,
@@ -1369,47 +1418,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       btn.addEventListener('click', function(){
         if (!canEdit()) return;
         var what = btn.getAttribute('data-edit');
-        if (what === 'authors' && authorsLocked()) return;
         if (what === 'submit') loadVenues();
-        if (what !== 'authors') { editing = what; return render(); }
-        loadPeople().then(function(){
-          // Same rows as the board's Edit fields: a saved author with no match in the roster
-          // (someone outside the workspace) shows as a typed name + email.
-          // The whole team: its authors in order, whoever else is on it before the last (the PI).
-          var row = function(a){ return { name: (a && a.name) || '', email: (a && a.email) || '', isNew: !(a && a.email && personByEmail(a.email)) }; };
-          var authors = (card.authors || []).filter(Boolean), others = team().slice(authors.length).filter(function(a){ return a.email; });
-          authorRows = authors.map(row);
-          Array.prototype.splice.apply(authorRows, [Math.max(authorRows.length - 1, 0), 0].concat(others.map(row)));
-          if (!authorRows.length) authorRows = [{ name: '', email: '', isNew: false }];
-          editing = 'authors'; render();
-        });
+        editing = what; render();
       });
     });
-    if (el('editCommitment')) el('editCommitment').onclick = function(){
-      editing = 'commitment'; render();
-      el('projectBody').querySelector('.member-commitment input').focus();
-    };
     if (!editing) return;
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
-    if (editing === 'commitment') {
-      el('commitmentSave').onclick = async function(){
-        var result = BoldCommitmentForm.read(el('projectBody')), fail = failer();
-        if (result.error) return fail(result.error);
-        var save = this;
-        save.disabled = true;
-        try {
-          await callWorkspace({action: 'setCommitment', commitment: result.value});
-          if (save.isConnected) { editing = false; render(); el('editCommitment').focus(); }
-        } catch (err) { save.disabled = false; fail(err.message || 'Could not save your commitment.'); }
-      };
-    } else if (editing === 'authors') {
-      renderAuthorRows('authorsWrap', authorRows, null, false);
-      el('authorsAdd').addEventListener('click', function(){
-        authorRows.splice(Math.max(authorRows.length - 1, 0), 0, { name: '', email: '', isNew: false });
-        renderAuthorRows('authorsWrap', authorRows, null, false);
-      });
-      el('authorsSave').addEventListener('click', saveAuthors);
-    } else if (editing === 'abstract') {
+    if (editing === 'abstract') {
       wireAbstractPreview();
       el('abstractSave').addEventListener('click', saveAbstract);
     } else if (editing === 'part') {
@@ -1593,34 +1608,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       try { localStorage.setItem(CACHE_PREFIX + 'people', JSON.stringify({ people: fresh })); } catch (e){}
     }).catch(function(err){ console.error('[BOLD Lab] loading the roster failed', err); });
     return peoplePromise;
-  }
-
-  function saveAuthors(){
-    var fail = failer();
-    if (authorsLocked()) return fail(AUTHORS_LOCKED + '.');
-    var issue = authorRowsIssue(authorRows);
-    if (issue) return fail(issue);
-    var authors = authorsForSave(authorRows);
-    var keep = authorEmailsOf(authors).map(function(e){ return String(e).toLowerCase(); });
-    var sub = String(card.submittedBy && card.submittedBy.email || '').toLowerCase();
-    var off = team().filter(function(a){ var e = String(a.email || '').toLowerCase(); return e && e !== sub && keep.indexOf(e) < 0; });
-    var joinedOff = off.filter(function(a){ return ((ws && ws.joined) || []).some(function(e){ return String(e).toLowerCase() === String(a.email).toLowerCase(); }); })
-      .map(function(a){ return String(a.email).toLowerCase(); });
-    var go = function(){
-      saveField(el('authorsSave'), { authors: authors, authorEmails: authorEmailsOf(authors) }, fail).then(function(saved){
-        if (!saved || !joinedOff.length) return;
-        callWorkspace({ action: 'drop', emails: joinedOff }).catch(function(err){
-          console.error('[BOLD Lab] taking people off the project failed', err);
-          wsMsg = esc('Saved, but couldn\u2019t take ' + joinedOff.length + (joinedOff.length === 1 ? ' person' : ' people') + ' off it: ' + ((err && err.message) || 'try again.'));
-          render();
-        });
-      });
-    };
-    if (!off.length) return go();
-    var who = off.map(function(a){ return a.name || a.email; }).join(', ');
-    BOLD.confirmAction({ title: 'Take ' + who + ' off the project?', go: 'Save', effects: [
-      'Take ' + who + ' off its meeting on Google Calendar' + (ws && ws.meeting ? '' : ', if it has one'),
-      'Stop sharing its slides and notes with ' + (off.length === 1 ? 'them' : 'them all')] }).then(function(ok){ if (ok) go(); });
   }
 
   function saveSimple(){
