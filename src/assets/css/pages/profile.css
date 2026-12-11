@@ -152,6 +152,11 @@ fieldset.md-group:first-child{margin-top:0;}
 .back-link{font-family:var(--sans); font-size:13px; color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:18px;}
 .back-link:hover{color:var(--link);}
 #person .md-group:first-child{margin-top:24px;}
+/* A PI's or admin's pencil beside a detail row (person.js, BOLD.pencilButton); its editor
+   is just that field's input (the profile's form styles) with Save and Cancel. */
+#person .fact .fact-edit{margin-left:8px;}
+#person .ff-form{margin-top:6px;}
+#person .ff-form .jn-dates label{margin-bottom:0;}
 .pp-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;}
 a.btn-box{text-decoration:none; display:inline-block;}
 /* Studies: requests to join the meeting, from the Calendar */

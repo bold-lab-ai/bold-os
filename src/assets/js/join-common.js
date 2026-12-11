@@ -22,6 +22,14 @@ window.BoldJoin = (function(){
     return CATEGORIES.some(function(c){ return c[0] === m.category; }) ? m.category : 'pan';
   }
   function groupBadge(g){ return '<span class="type-badge pp-' + g + '">' + esc(categoryLabel(g)) + '</span>'; }
+  // The role choices on offer (the join form's, else the defaults), keeping a current role that
+  // has left the list (the person page's role pencil).
+  function roleOptions(current, roles){
+    roles = (roles && roles.length ? roles : ROLES).slice();
+    current = String(current || '');
+    if (current && roles.indexOf(current) === -1) roles.unshift(current);
+    return roles;
+  }
   // A group's whole section of the BOLDiquette's Who is BOLD (the part's Markdown, `body`):
   // what's under its heading up to the next heading, dedented, or '' if it has none. The
   // terms someone accepts to ask for that group (group-request.html).
@@ -224,5 +232,5 @@ window.BoldJoin = (function(){
         row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : ''));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, roleOptions: roleOptions, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
 })();
