@@ -444,7 +444,7 @@ window.BoldConversations = (function(){
       if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
       return (ag ? '<span class="bs-author">' + n + '</span> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
         // Changed after it was written (Edit): said, with when on hover.
-        (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '');
+        (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '') + (m.byAgent && BOLD.agents ? ' · ' + BOLD.agents.markHtml(m) : '');
     }
     // Edit: your own, written on the site (not one brought in from Slack or a comment thread).
     var editable = function(m){ return mine(m) && m.source === 'site'; };

@@ -31,7 +31,7 @@
   var userId = null, epoch = 0, canWrite = false, ready = false, talking = false, saving = false;
   // Two ways compared (functions/problem-trial.js): talking with Sofya ('chat') or the form ('form'), one per person,
   // either can switch. Each attempt sends only signals: started, switched, a turn, Sofya failing, saved.
-  var mode = 'chat', attempt = null, lastBold = null, SOFYA_WAIT = 45000;
+  var mode = 'chat', attempt = null, lastBold = null, SOFYA_WAIT = 180000;
   function trial(data){
     if (!attempt) return Promise.resolve(null);
     return call('problemTrial', Object.assign({ attempt: attempt }, data)).catch(function(err){ console.error('[BOLD Lab] problem trial', err); return null; });
@@ -223,9 +223,9 @@
       draft = shaped(r.draft);
       var now = !!r.ready || complete(draft), first = !done && now;
       done = done || now;
-      turns.push({ role: 'assistant', content: r.reply });
+      turns.push({ role: 'assistant', content: r.reply, actions: r.actions || [] });
       log.settle();
-      log.say(r.reply); drawNeeds();
+      log.say(r.reply, r.actions); drawNeeds();
       if (done) showReview(first);
       drafts.persist();
     }).catch(function(err){

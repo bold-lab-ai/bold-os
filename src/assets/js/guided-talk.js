@@ -8,21 +8,22 @@ window.BoldGuidedTalk = (function(){
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
-  function item(who, text, fresh){
-    return '<li class="ha-msg ha-' + who + (fresh ? ' is-new' : '') + '"><p class="ha-who">' + (who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(text) + '</div></li>';
+  function item(who, text, fresh, actions){
+    return '<li class="ha-msg ha-' + who + (fresh ? ' is-new' : '') + '"><p class="ha-who">' + (who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(text) + '</div>' + BOLD.agents.actionsHtml(actions) + '</li>';
   }
   function log(ol){
     function add(html){ ol.insertAdjacentHTML('beforeend', html); }
     return {
-      // The whole conversation: turns [{ role, content }].
-      draw: function(turns){ ol.innerHTML = turns.map(function(t){ return item(t.role === 'user' ? 'you' : 'bold', t.content); }).join(''); },
+      // The whole conversation: turns [{ role, content, actions? }].
+      draw: function(turns){ ol.innerHTML = turns.map(function(t){ return item(t.role === 'user' ? 'you' : 'bold', t.content, false, t.actions); }).join(''); },
       you: function(text){ add(item('you', text, true)); },
       note: function(text){ add(item('bold', text, true)); },
       thinking: function(){ add('<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>'); },
       settle: function(){ var p = ol.querySelector('.ha-pending'); if (p) p.remove(); },
       // Sofya's answer writes itself out, word by word, as on the home page.
-      say: function(full){
-        add(item('bold', '', true));
+      // actions: what it asks them to approve (agents.js <agent-action>).
+      say: function(full, actions){
+        add(item('bold', '', true, actions));
         var t = ol.lastElementChild.querySelector('.ha-text'), parts = full.split(/(\s+)/), n = 0;
         if (still) { t.innerHTML = md(full); return; }
         t.classList.add('is-streaming');

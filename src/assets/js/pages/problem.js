@@ -168,6 +168,7 @@
         '<textarea id="fieldInput" aria-label="What inspired it" maxlength="4000">' + esc(p.inspiration || '') + '</textarea>');
       html += editableRow('owner','Problem definer', d.owner ? (p.owner_id ? '<a href="person.html?id=' + encodeURIComponent(p.owner_id) + '">' + esc(d.owner) + '</a>' : esc(d.owner)) : missing(),
         '<select id="fieldInput" aria-label="Problem definer"></select>', rosterUnavailable());
+      if (p.byAgent) html += '<dt></dt><dd>' + BOLD.agents.markHtml(p) + '</dd>';
       [['significance','Why it matters'],['difficulties','What are the difficulties?'],['existing_solutions','Where is the frontier?']].forEach(function(f){
         html += editableRow(f[0],f[1],text(p[f[0]]),'<textarea id="fieldInput" aria-label="' + esc(f[1]) + '" maxlength="8000">' + esc(p[f[0]] || '') + '</textarea>');
       });

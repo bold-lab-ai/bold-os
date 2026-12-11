@@ -8,7 +8,7 @@
 // Cancel (#pitchSave, #editCancel), and their error; save(), cancel(). → { el, focus, done() once it's saved }.
 window.BoldPitchTalk = (function(){
   'use strict';
-  var SOFYA_WAIT = 60000;
+  var SOFYA_WAIT = 180000;
   // The first turn, when there's an abstract: asked by the page, so not shown as theirs.
   var START = 'Start from the project’s abstract.';
   var OPENING = 'Tell me about the project: what problem is it trying to solve, and why does it matter?';
@@ -85,12 +85,12 @@ window.BoldPitchTalk = (function(){
       log.thinking();
       talking = true; at.busy.hidden = true; draw();
       return firebase.app().functions('europe-west2').httpsCallable('projectInterview', { timeout: SOFYA_WAIT })({ turns: turns,
-        project: { title: o.title || '', abstract: o.abstract || '' }, draft: { pitch: read() } }).then(function(x){
+        project: { id: o.id, title: o.title || '', abstract: o.abstract || '' }, draft: { pitch: read() } }).then(function(x){
         var first = !done;
         fill(x.data.draft.pitch);
-        turns.push({ role: 'assistant', content: x.data.reply });
+        turns.push({ role: 'assistant', content: x.data.reply, actions: x.data.actions || [] });
         done = done || !P.issue(read(), true);
-        log.settle(); log.say(x.data.reply);
+        log.settle(); log.say(x.data.reply, x.data.actions);
         talking = false; draw();
         if (done && first && mine && root.isConnected) toReview(false);
         drafts.persist();

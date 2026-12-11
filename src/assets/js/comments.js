@@ -222,7 +222,7 @@ window.BoldComments = (function(){
     function when(ms){ return BoldHistory.when(ms); }
     // A comment's author edits its text in place (editing: its id; drafts['e:' + id]).
     function metaHtml(c){
-      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' : '');
+      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' : '') + (c.byAgent && BOLD.agents ? ' · ' + BOLD.agents.markHtml(c) : '');
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;

@@ -17,7 +17,7 @@
   var log = BoldGuidedTalk.log(el('pgLog')), chat = el('pgChatForm'), input = el('pgChatInput'), send = el('pgSend'), status = el('pgStatus');
   var review = el('pgReview'), form = el('projectForm');
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var SOFYA_WAIT = 60000;
+  var SOFYA_WAIT = 180000;
   var asked = /[?&]mode=form(&|$)/.test(location.search) ? 'form' : 'chat';
   var userId = null, epoch = 0, canWrite = false, talking = false, mode = asked, turns = [], done = false;
 
@@ -122,9 +122,9 @@
       if (generation !== epoch) return;
       var r = x.data, first = !done;
       F.fill(r.draft);
-      turns.push({ role: 'assistant', content: r.reply });
+      turns.push({ role: 'assistant', content: r.reply, actions: r.actions || [] });
       done = done || complete(F.read());
-      log.settle(); log.say(r.reply);
+      log.settle(); log.say(r.reply, r.actions);
       applyMode();
       if (done && first) toReview(false);
       drafts.persist();

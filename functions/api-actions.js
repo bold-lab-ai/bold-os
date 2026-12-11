@@ -69,7 +69,12 @@ module.exports = function(ctx){
       body = { fields: toFields(data) };
     } else if (op === 'delete') method = 'DELETE';
     const r = await doFetch(endpoint, { method, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    if (r.ok) { const j = method === 'DELETE' ? {} : await r.json(); return j.name ? j.name.split('/').pop() : docPath.split('/').pop(); }
+    if (r.ok) {
+      const j = method === 'DELETE' ? {} : await r.json(), made = j.name ? j.name.split('/').pop() : docPath.split('/').pop();
+      // What an agent's approved action wrote (agent-actions.js marks it).
+      if (who.wrote && (op === 'create' || op === 'update')) who.wrote.push(op === 'create' ? docPath + '/' + made : docPath);
+      return made;
+    }
     const j = await r.json().catch(() => ({}));
     const status = (j.error && j.error.status) || '';
     if (status === 'PERMISSION_DENIED') throw httpError(403, 'BOLD.OS’s rules don’t let you do that (as on the page).');

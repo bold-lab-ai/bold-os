@@ -87,7 +87,7 @@
       .map(function(a){ return { name: a.name, id: 'agent:' + a.id, agent: a }; });
   }
   function effectsOf(a){
-    return (a.external ? ['Send this thread, and what it’s about, to ' + a.maker] : ['Let ' + a.name + ' read this thread, and what you can see on BOLD.OS; its requests are logged for training'])
+    return (a.external ? ['Send this thread, and what it’s about, to ' + a.maker] : ['Let ' + a.name + ' read this thread, and what you can see on BOLD.OS; its requests are logged for training', 'Nothing else changes unless you approve it'])
       .concat(['Post its answer here, for everyone who reads the thread']);
   }
 

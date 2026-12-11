@@ -8,7 +8,7 @@ window.HTMLElement.prototype.focus=function(){};
 const calls=[];
 const ctx={document,window,console,setInterval,clearInterval,setTimeout,Event:window.Event,location:{hash:''},
   localStorage:{getItem(){return null},setItem(){},removeItem(){}},sessionStorage:{getItem(){return null},setItem(){},removeItem(){}},
-  matchMedia:()=>({matches:true}),BOLD:{ agents: { get: () => null, name: () => 'Sofya' },escapeHtml:String,can:()=>true,cannotReason:()=>'x',confirmAlways:async()=>({skip:{}}),getApp(){}},
+  matchMedia:()=>({matches:true}),BOLD:{ agents: { get: () => null, name: () => 'Sofya', actionsHtml: () => '' },escapeHtml:String,can:()=>true,cannotReason:()=>'x',confirmAlways:async()=>({skip:{}}),getApp(){}},
   firebase:{app:()=>({functions:()=>({httpsCallable:()=>async(d)=>{calls.push(d);return d.action==='card'?{data:{board:'B',title:'Bug: x',notes:'n',kind:'code'}}:{data:{conversation:'c1',text:'Where did it happen?'}}}})}),
     firestore:()=>({collection:()=>({doc:()=>({collection:()=>({add:async(v)=>{calls.push({added:v})}})})})})}};
 ctx.window.matchMedia=ctx.matchMedia;

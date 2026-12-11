@@ -66,6 +66,9 @@ function effortFor(level){
 // base, model, name, limit: another agent's OpenAI-compatible API in place of Sofya's (agent-tags.js): its address and
 // model, what it's called in errors, and what it calls the limit on an answer's length.
 module.exports = function({ key, post, base, model, name, limit }){
+  // For the local test copy only: where its answers come from (functions/.env.local).
+  const testBase = !base && !post && process.env.FUNCTIONS_EMULATOR === 'true' && process.env.AGENTS_TEST_BASE;
+  if (testBase) { base = testBase; post = (url, init) => fetch(url, init); }
   post = post || httpsPost;
   // One completion → { message, model, finish }. Throws on anything but an answer.
   async function complete(body, timeout){

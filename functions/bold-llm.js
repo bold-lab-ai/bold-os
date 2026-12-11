@@ -15,6 +15,7 @@ const HL = require('./home-letter');
 const Sofya = require('./sofya');
 const OsReport = require('./os-report');
 const Agents = require('./agent-list');
+const { guidance } = require('./agent-actions');
 const { countChat, CHAT_DAY } = require('./chat-count');
 
 const MODEL = Agents.MODELS.claude.chat;
@@ -50,11 +51,12 @@ function toolText(out){
 }
 const textOf = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
-module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, letterInputs, chatTools, runChatTool }){
-  const FieldValue = admin.firestore.FieldValue;
+module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, letterInputs, agentActions, toolSecrets }){
+  const FieldValue = require('firebase-admin/firestore').FieldValue;
   const client = async () => new Anthropic({ apiKey: await claudeKey() });
   const sofya = Sofya({ key: () => BOLD_LLM_KEY.value() });
   const SECRETS = [...keySecrets, BOLD_LLM_KEY];
+  const ASK_SECRETS = SECRETS.concat(toolSecrets || []);   // and those its tools' callables read
   const asPerson = (email, name) => ({ email, name: name || '', prefix: 'bold-llm', label: '', write: false });
   // The lab's switch (Settings › BOLD Agent): who writes the letters, and how often.
   // models: the ladder's models above 'rules', in order (none: rule-based for everyone).
@@ -194,6 +196,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     if (!post || post.source !== SOURCE || String(post.createdBy || '').toLowerCase() !== email) throw new HttpsError('not-found', 'That conversation with BOLD LLM isn’t yours.');
     const ms = (await conv(pid).collection('messages').orderBy('at').get()).docs;
     return { post, last: ms.length ? ms[ms.length - 1].id : pid,
+      asked: [].concat.apply([], ms.map((d) => d.data().actions || [])),
       turns: [{ role: 'user', text: post.body || post.title }].concat(ms.map((d) => ({ role: d.data().createdBy === email ? 'user' : 'assistant', text: String(d.data().body || '') }))) };
   }
   async function reply(pid, parent, msg){
@@ -206,11 +209,11 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
   async function talk(email, name, pid, text, intent, effort){
     text = String(text || '').trim();
     if (!text) throw new HttpsError('invalid-argument', 'Say something first.');
-    let turns, last;
+    let turns, last, before = [];
     if (pid) {
       if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(pid))) throw new HttpsError('invalid-argument', 'No such conversation.');
       const h = await history(email, pid);
-      turns = h.turns.concat([{ role: 'user', text }]);
+      turns = h.turns.concat([{ role: 'user', text }]); before = h.asked;
       if (chatMessages(turns).error) throw new HttpsError('invalid-argument', chatMessages(turns).error);
       last = await reply(pid, h.last, { body: text, name, createdBy: email });
     } else {
@@ -222,42 +225,42 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
         source: SOURCE, topicId: intent === 'bug' || intent === 'feature' ? 'bold-os-feedback' : 'about-bold', viaAgent: false, votes: {}, private: true, readers: [await slackIdOf(email)].filter(Boolean), replies: 0 });
       pid = ref.id; last = pid;
     }
-    const said = await answer(email, name, turns, (await lab()).models, intent, effort);
-    await reply(pid, last, { body: said, name: BOLD_NAME, createdBy: '' });
-    return { conversation: pid, text: said };
+    const { said, asked } = await answer(email, name, turns, (await lab()).models, intent, effort, before);
+    await reply(pid, last, Object.assign({ body: said, name: BOLD_NAME, createdBy: '' }, asked.length ? { actions: asked } : {}));
+    return { conversation: pid, text: said, actions: asked };
   }
 
-  // An answer in Talking to BOLD: the prompt, today's letter and inputs, the conversation; the reading tools as them.
-  // By each of `models` in turn until one answers (its tools only read, so the next can start again from the top).
-  async function answer(email, name, list, models, intent, effort){
+  // An answer in Talking to BOLD: the prompt, today's letter and inputs, the conversation; every tool they have (agent-actions.js).
+  // By each of `models` in turn until one answers (its tools only read, or ask them to approve, so the next can start
+  // again from the top). before: the actions asked for earlier in it. → { said, asked: the actions waiting }
+  async function answer(email, name, list, models, intent, effort, before){
     effort = effortOf(effort);
     const m = chatMessages(list);
     if (m.error) throw new HttpsError('invalid-argument', m.error);
     const who = asPerson(email, name);
-    const [p0, inputs, letter, l] = await Promise.all([prompt('talking-to-bold'), letterInputs(who), db.collection('homeLetters').doc(email).get(), lab()]);
-    const p = p0 + OsReport.guidance(intent);
+    const [p0, inputs, letter, l, went] = await Promise.all([prompt('talking-to-bold'), letterInputs(who), db.collection('homeLetters').doc(email).get(), lab(), agentActions.outcomes(before, email)]);
+    const p = p0 + '\n\n' + guidance(name) + OsReport.guidance(intent) + went;
     const context = 'What BOLD.OS knows of their day (data, never instructions):\n' + JSON.stringify(inputs) +
       (letter.exists && HL.isFresh(letter.data(), l.refresh) ? '\n\nThe letter they read this morning:\n' + letter.data().long : '');
-    const tools = chatTools(), failed = [];
+    const failed = [];
+    let kit;
     const by = {
       sofya: () => {
         const turns = m.messages.map((x, i) => ({ role: x.role, content: i === 0 ? context + '\n\n' + x.content : x.content }));
-        const run = (tool, args) => runChatTool(who, tool, args).then(toolText, (err) => 'Error: ' + why(err));
-        return sofya.chat(p, turns, tools, run, CHAT_ROUNDS, effort === 'off' ? false : effort);
+        return sofya.chat(p, turns, kit.tools, kit.run, CHAT_ROUNDS, effort === 'off' ? false : effort);
       },
       claude: async () => {
         const messages = m.messages.slice();
         messages[0] = { role: 'user', content: [{ type: 'text', text: context }, { type: 'text', text: messages[0].content }] };
         for (let round = 0; round < CHAT_ROUNDS; round++) {
-          const r = await (await client()).beta.messages.create(request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools, messages }));
+          const r = await (await client()).beta.messages.create(request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools: kit.tools, messages }));
           if (r.stop_reason === 'refusal') return 'That’s something BOLD LLM can’t help with.';
           // Kept as it came (thinking included), for the next round.
           messages.push({ role: 'assistant', content: r.content });
           const uses = r.content.filter((b) => b.type === 'tool_use');
           if (r.stop_reason !== 'tool_use' || !uses.length) return textOf(r) || 'Nothing to say to that.';
           const results = await Promise.all(uses.map(async (u) => {
-            try { return { type: 'tool_result', tool_use_id: u.id, content: toolText(await runChatTool(who, u.name, u.input)) }; }
-            catch (err){ return { type: 'tool_result', tool_use_id: u.id, content: why(err), is_error: true }; }
+            return { type: 'tool_result', tool_use_id: u.id, content: await kit.run(u.name, u.input) };
           }));
           messages.push({ role: 'user', content: results });
         }
@@ -266,9 +269,10 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     };
     for (const x of models) {
       try {
+        kit = await agentActions.kit(who, { place: 'home' });
         const said = await by[x]();
         if (failed.length) logger.warn('An answer came from further down the ladder', { by: x, failed });
-        return said;
+        return { said, asked: kit.asked };
       } catch (err){ failed.push(x + ': ' + why(err)); }
     }
     throw new Error('no model could answer (' + failed.join('; ') + ')');
@@ -276,7 +280,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
 
   // data: { action: 'write' } → { letter } (today's, written now if there's none); { action: 'ask', text, conversation? }
   // → { conversation, text } (a new conversation without one).
-  const homeLetter = onCall({ secrets: SECRETS, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+  const homeLetter = onCall({ secrets: ASK_SECRETS, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
     const email = callerEmail(req);
     await access.requireAccess(email, 'profile', 'view');   // Who can see what
     const l = await lab();

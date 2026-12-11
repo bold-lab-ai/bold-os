@@ -377,7 +377,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       facts += row('Submitted by', card.submittedBy && card.submittedBy.name
         ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
         : missing());
-      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) : missing());
+      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) + (card.byAgent ? '<br>' + BOLD.agents.markHtml(card) : '') : missing());
       facts += '</dl>';
       // The pitch talked through takes the column, with what it needs beside it in place of the facts.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';

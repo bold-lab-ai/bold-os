@@ -7,6 +7,7 @@
 const MAX_TURNS = 40, MAX_CHARS = 4000;
 const TEXT = { title: 180, significance: 8000, difficulties: 8000, existing_solutions: 8000, inspiration: 4000, collaborators: 8000 };
 const categories = require('./problem-category');
+const { openAITools, argsOf } = require('./sofya');
 
 // The draft's shape, as the model answers it (strict JSON schema).
 const SCHEMA = {
@@ -98,9 +99,11 @@ function complete(d){
   return !!(d.category && d.title && (d.category === 'open_question' ? d.inspiration : d.significance && d.difficulties && d.existing_solutions));
 }
 
+const LOOKUPS = 5;   // rounds of looking things up, at most, before it answers
 // One turn with Sofya, shared with project-interview.js: the prompt, the draft as it stands on the page (`current`)
-// and the conversation → { reply, draft } as she answered.
-async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxTokens){
+// and the conversation → { reply, draft } as she answered. kit (agent-actions.js), optional: the tools its person has,
+// to look things up first with, or to ask for something to be done.
+async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxTokens, kit){
   const so = current && typeof current === 'object' ? JSON.stringify(current).slice(0, 30000) : '';
   const messages = [{ role: 'system', content: prompt + (so ? '\n\nThe draft so far (keep it, unless what they say changes it):\n' + so : '') }].concat(turnsOf(turns));
   // JSON object mode, not a strict schema: under load (20 at once, 2026-11-23) the schema's guided decoding now and
@@ -108,14 +111,26 @@ async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxToken
   // in the prompt, and the answer is checked here; one retry if it still can't be read.
   const once = () => sofyaComplete({ max_tokens: maxTokens, messages, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } })
     .then((r) => jsonOf(said(r.message)));
-  const v = await once().catch(() => once());
+  const look = async () => {
+    const fns = openAITools(kit.tools);
+    for (let i = 0; i < LOOKUPS; i++) {
+      const m = (await sofyaComplete({ max_tokens: Math.max(maxTokens, 4000), messages, tools: fns, chat_template_kwargs: { enable_thinking: false } })).message;
+      const calls = (m.tool_calls || []).filter((c) => c && c.function && c.function.name);
+      // Answered: as asked, or else asked again for the JSON alone (below).
+      if (!calls.length) { try { const x = jsonOf(said(m)); return x && x.draft ? x : null; } catch (e){ return null; } }
+      messages.push({ role: 'assistant', content: m.content || '', tool_calls: calls });
+      for (const c of calls) messages.push({ role: 'tool', tool_call_id: c.id, content: await kit.run(c.function.name, argsOf(c)) });
+    }
+    return null;
+  };
+  const v = (kit && kit.tools.length ? await look().catch(() => null) : null) || await once().catch(() => once());
   return { draft: v && v.draft, reply: typeof (v && v.reply) === 'string' && v.reply.trim() ? v.reply.trim().slice(0, MAX_CHARS) : 'Tell me more about it.' };
 }
 
 // One turn: `turns` [{ role, content }], what the lab has (`lab`: { objectives, problems, projects }), Sofya's
 // `complete`, and the draft as it stands on the page (`current`) → { reply, ready, draft }.
-async function interview(turns, lab, sofyaComplete, said, jsonOf, current){
-  const v = await ask(systemPrompt(lab), turns, current, sofyaComplete, said, jsonOf, 1500);
+async function interview(turns, lab, sofyaComplete, said, jsonOf, current, kit){
+  const v = await ask(systemPrompt(lab) + (kit ? kit.more : ''), turns, current, sofyaComplete, said, jsonOf, 1500, kit);
   const known = { projects: new Set(lab.projects.map((p) => p.id)), problems: new Set(lab.problems.map((p) => p.id)),
     parents: new Set(lab.objectives.map((o) => o.id).concat(lab.problems.map((p) => p.id))) };
   const draft = cleanDraft(v.draft, known);

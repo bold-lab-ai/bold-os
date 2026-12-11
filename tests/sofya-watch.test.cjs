@@ -20,8 +20,8 @@ function setUp(docs, said, o = {}){
   let i = 0;
   const post = async (url, init) => { asked.push(JSON.parse(init.body)); const m = said[Math.min(i++, said.length - 1)]; return { ok: true, status: 200, json: async () => ({ choices: [{ message: typeof m === 'object' && m.tool ? { content: '', tool_calls: [{ id: 'c', function: { name: m.tool, arguments: JSON.stringify(m.args || {}) } }] } : { content: typeof m === 'string' ? m : JSON.stringify(m) } }] }) }; };
   const api = W({ db: fakeDb(docs), onDocumentWritten: (a, f) => f, logger: { error(){} }, SITE_URL: SITE, sofyaKey: () => 'k', secrets: [], post, now: () => t,
-    access: { levelOf: async (p) => (o.levels || {})[p] || 'everyone' }, chatTools: () => ['search', 'my_items', 'read_page'].map((name) => ({ name, input_schema: {} })),
-    runChatTool: async (who, name, args) => { ran.push([who.email, name]); return name === 'search' ? { results: [{ scope: 'guides', title: 'G', url: SITE + 'guide.html?guide=g' }, { scope: 'board', title: 'Secret paper', url: SITE + 'audit-board.html' }, { scope: 'comments', title: 'Secret comment', url: SITE + 'x' }] } : 'page'; } });
+    access: { levelOf: async (p) => (o.levels || {})[p] || 'everyone' }, readingTools: () => ['search', 'my_items', 'read_page', 'find_people'].map((name) => ({ name, input_schema: {}, pageOf: () => (name === 'find_people' ? 'people' : name) })),
+    runReading: async (who, name, args) => { ran.push([who.email, name]); return name === 'search' ? { results: [{ scope: 'guides', title: 'G', url: SITE + 'guide.html?guide=g' }, { scope: 'board', title: 'Secret paper', url: SITE + 'audit-board.html' }, { scope: 'comments', title: 'Secret comment', url: SITE + 'x' }] } : 'page'; } });
   return { docs, api: api._, asked, ran, later: (ms) => { t += ms; } };
 }
 const post = (more) => Object.assign({ title: 'GPUs', body: 'Where do I ask for GPU time?', name: 'Ann', createdBy: 'ann@x.com', source: 'site', private: false, at: 5 }, more);
@@ -39,7 +39,7 @@ test('a question: judged as it arrives; it would answer with the page it read; n
   assert.ok(!Object.keys(s.docs).some((k) => /messages/.test(k)));
 });
 test('it reads as nobody in particular, and no more than all of BOLD sees', async () => {
-  const s = await run(base(), [{ tool: 'search' }, { tool: 'my_items' }, { speak: false, why: 'No.' }]);
+  const s = await run(base(), [{ tool: 'search' }, { tool: 'my_items' }, { speak: false, why: 'No.' }], { levels: { people: 'internal' } });
   assert.deepEqual(s.ran, [['sofya@nobody.invalid', 'search']]);
   const got = s.asked[2].messages.filter((m) => m.role === 'tool').map((m) => m.content);
   assert.match(got[0], /guide=g/); assert.doesNotMatch(got[0], /Secret/); assert.match(got[1], /^Error/);

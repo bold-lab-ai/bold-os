@@ -10,20 +10,22 @@ function fakeDb(docs){
   let n = 0;
   const snap = (path) => ({ exists: path in docs, id: path.split('/').pop(), ref: doc(path), data: () => docs[path] });
   const put = (path, d) => { const x = docs[path] = Object.assign({}, docs[path]); Object.keys(d).forEach((k) => { const p = k.split('.'); if (p.length > 1) x[p[0]] = Object.assign({}, x[p[0]], { [p[1]]: d[k] }); else x[k] = d[k]; }); };
-  const doc = (path) => ({ path, get: async () => snap(path), update: async (d) => put(path, d), set: async (d) => put(path, d), collection: (c) => col(path + '/' + c) });
+  const doc = (path) => ({ path, id: path.split('/').pop(), get: async () => snap(path), update: async (d) => put(path, d), set: async (d) => put(path, d), collection: (c) => col(path + '/' + c) });
   const col = (path, wheres) => ({
-    doc: (id) => doc(path + '/' + id), add: async (d) => { docs[path + '/new' + (++n)] = d; },
+    doc: (id) => doc(path + '/' + (id || 'new' + (++n))), add: async (d) => { docs[path + '/new' + (++n)] = d; },
     where: (k, _, v) => col(path, (wheres || []).concat([[k, v]])),
     get: async () => ({ docs: Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.slice(path.length + 1).indexOf('/') < 0 && (wheres || []).every(([k, v]) => docs[p][k] === v)).map(snap) }),
   });
   return { docs, doc, collection: (c) => col(c), runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d) => r.set(d), update: (r, d) => r.update(d) }) };
 }
+const TOOLS = ['search', 'read_page', 'my_items', 'comments'].map((name) => ({ name, description: '', inputSchema: {}, write: name === 'comments', run: async (who) => ({ who: who.email, name, mail: 'x@y.com' }) }));
 function setUp(docs, o){
   const db = fakeDb(docs), asked = [];
   const post = async (url, init) => { const body = JSON.parse(init.body); asked.push({ url, body }); const m = (o && o.say && o.say(body)) || { content: 'Forty-two, @[Ann](U1).' }; return { ok: m.status === undefined, status: m.status || 200, json: async () => m.status ? { error: { message: 'no' } } : { choices: [{ message: m }] } }; };
   const api = require('../functions/agent-tags.js')({ db, post, onDocumentCreated: (a, f) => f, FieldValue: { serverTimestamp: () => 99 }, logger: { error(){} }, guideArea: () => 'guides',
     access: { levelOf: async (p) => ((o && o.levels) || {})[p] || 'everyone', can: async () => true }, claudeKey: async () => 'k', keyFor: async () => 'k', sofyaKey: () => 'k', secrets: [],
-    chatTools: () => ['search', 'read_page', 'my_items'].map((name) => ({ name, description: '', input_schema: {} })), runChatTool: async (who, name) => ({ who: who.email, name, mail: 'x@y.com' }) });
+    chatTools: () => ['search', 'read_page', 'my_items'].map((name) => ({ name, description: '', input_schema: {} })), runChatTool: async (who, name) => ({ who: who.email, name, mail: 'x@y.com' }),
+    agentActions: require('../functions/agent-actions.js')({ db, logger: { error(){} }, agentName: () => 'Sofya', api: { list: async () => TOOLS, named: async (who, name) => TOOLS.find((t) => t.name === name), describe: async () => ({}), log(){} } }) });
   return { db, asked, api };
 }
 const msg = (body, more) => Object.assign({ body, createdBy: 'ann@x.com', name: 'Ann', source: 'site', at: 5 }, more);
@@ -54,7 +56,7 @@ test('Sofya answers in the thread, reading as whoever tagged it; its answer tags
   assert.equal(s.reply.body, 'Forty-two, @Ann.');
   assert.equal(s.state.sofya.state, 'done');
   assert.match(s.asked[0].url, /llm\.bold-lab\.ai/);
-  assert.equal(s.asked[0].body.tools.length, 3);
+  assert.equal(s.asked[0].body.tools.length, 4);
   const tool = s.asked[1].body.messages.filter((m) => m.role === 'tool')[0].content;
   assert.match(tool, /ann\[?|email/); assert.doesNotMatch(tool, /x@y\.com/);
   assert.match(s.asked[0].body.messages[1].content, /Bo: Tea\nWhen\?\n\nAnn: @Sofya how\?/);
@@ -136,4 +138,13 @@ test('Sofya answers the first direct reply to its message, untagged; no other re
   // Another agent tagged in the reply: that one answers, alone.
   const gpt = await run(Object.assign(by('sofya'), { 'conversations/p/messages/m': msg('@[GPT](agent:gpt) you?', { parent: 's' }) }));
   assert.deepEqual(Object.keys(gpt.state), ['gpt']);
+});
+test('Sofya, tagged, asks to do something: it waits for whoever tagged it, under the answer', async () => {
+  let n = 0;
+  const s = await run(conv('@[Sofya](agent:sofya) comment on it'), { say: () => (n++ ? undefined : { content: '', tool_calls: [{ id: 'c', function: { name: 'comments', arguments: '{"action":"add","page":"g","text":"Hi"}' } }] }) });
+  assert.equal(s.reply.actions.length, 1);
+  const a = s.db.docs['agentActions/' + s.reply.actions[0]];
+  assert.deepEqual([a.for, a.status, a.title], ['ann@x.com', 'waiting', 'Add a comment']);
+  assert.match(s.asked[1].body.messages.filter((m) => m.role === 'tool')[0].content, /^Not done/);
+  assert.deepEqual(T.asks(msg('@[Sofya](agent:sofya) hi', { byAgent: { agent: 'sofya' } })), []);   // what it wrote never wakes it
 });

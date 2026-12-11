@@ -3,6 +3,9 @@
 // window.BOLD_AGENTS is the list (functions/agent-list.js, by way of base.njk); agents/{id}.ready says which have a key.
 // BOLD.agents: all() → [{ id, name, maker, external, ready }]; get(id); name(id);
 // onChange(fn): called when the list changes (and at once, if it's loaded).
+// actionsHtml(ids): what an agent asks its person to approve (functions/agent-actions.js), each an <agent-action>: exactly
+// what it would do, Approve and No; then how it went. Only its person sees it. markHtml(x): what an agent made with
+// someone's approval (x.byAgent) says so.
 // stateHtml(m): what the agents a message tags are doing (m.agents, functions/agent-tags.js): working, or why one couldn't answer.
 (function(){
   var BASE = window.BOLD_AGENTS || [], list = BASE.slice(), listeners = [], loaded = false, unsub = null;
@@ -19,10 +22,19 @@
     get: get,
     name: function(id){ var a = get(id); return a ? a.name : id; },
     onChange: function(fn){ listeners.push(fn); if (loaded) fn(); },
+    actionsHtml: function(ids){
+      return (Array.isArray(ids) ? ids : []).map(function(id){ return '<agent-action data-id="' + BOLD.escapeHtml(String(id)) + '"></agent-action>'; }).join('');
+    },
+    markHtml: function(x){
+      var by = x && x.byAgent;
+      if (!by) return '';
+      var name = BOLD.escapeHtml(by.name || 'an agent');
+      return '<span class="ag-mark" title="' + name + ' did this, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '">by ' + name + ' <span class="mention-ai">AI</span>, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '</span>';
+    },
     stateHtml: function(m){
-      var x = m && m.agents;
-      if (!x || typeof x !== 'object') return '';
-      return Object.keys(x).map(function(id){
+      var x = m && m.agents, asks = BOLD.agents.actionsHtml(m && m.actions);
+      if (!x || typeof x !== 'object') return asks;
+      return asks + Object.keys(x).map(function(id){
         var s = x[id] || {}, a = get(id);
         if (!a || s.state === 'done') return '';
         var busy = s.state === 'working' || s.state === 'starting';   // starting: its machine is (functions/build.js)
@@ -32,9 +44,56 @@
       }).join('');
     },
   };
+  // An action waiting for its person (agentActions/{id}, theirs alone to read), wherever it's shown; followed while it's there.
+  var WAITED = 6 * 60000;   // one under way longer than this didn't finish (agentAction runs 5 minutes at most)
+  function actionHtml(d){
+    var esc = BOLD.escapeHtml, a = get(d.agent), name = esc(a ? a.name : d.agent), late = d.status === 'running' && Date.now() - (d.decidedAt || 0) > WAITED;
+    var did = d.status === 'done' ? 'Done by ' + name + ', approved by you.' + (/^https?:\/\//.test(d.url || '') ? ' <a href="' + esc(d.url) + '">Open it</a>' : '')
+      : d.status === 'declined' ? 'Not done.' : late ? 'It didn’t finish: check whether it happened.' : d.status === 'running' ? 'Doing it…' : d.status === 'failed' ? 'It didn’t work: ' + esc(d.error || '') : '';
+    var what = '<dl class="ag-act-what">' + (d.details || []).map(function(x){ return '<dt>' + esc(x.label) + '</dt><dd>' + esc(x.value) + '</dd>'; }).join('') + '</dl>';
+    return '<div class="ag-act is-' + esc(late ? 'failed' : d.status) + '"><p class="ag-act-head"><span class="mention-ai">AI</span> ' + (d.status === 'waiting' ? name + ' asks to: ' : '') + '<strong>' + esc(d.title) + '</strong></p>' +
+      (d.status === 'waiting' ? what + (d.warn ? '<p class="ag-act-warn">' + esc(d.warn) + '</p>' : '') +
+        '<p class="ag-act-go"><button type="button" class="btn-box is-primary" data-go="1">Approve</button> <button type="button" class="btn-box" data-go="0">No</button></p>' +
+        '<p class="ag-act-note">It’s done as you, and marked as ' + name + '’s with your approval.</p>'
+        : '<details><summary>What it was</summary>' + what + '</details><p class="ag-act-done" role="status">' + did + '</p>') + '<p class="ag-act-err" role="alert" hidden></p></div>';
+  }
+  var live = [], last = {}, signedIn = null;   // last: each as last read, so a page redrawing itself doesn't blink
+  function follow(el){
+    var id = el.getAttribute('data-id');
+    if (el._off) { el._off(); el._off = null; }
+    el.innerHTML = signedIn && last[id] ? actionHtml(last[id]) : '';
+    if (!signedIn || !id) return;
+    el._off = firebase.firestore(BOLD.getApp()).collection('agentActions').doc(id).onSnapshot(function(s){
+      if (!s.exists) return;
+      last[id] = s.data(); el.innerHTML = actionHtml(last[id]);
+    }, function(){ el.dispatchEvent(new CustomEvent('agent-action-none', { bubbles: true })); });   // someone else's: nothing shows
+  }
+  if (window.customElements && !customElements.get('agent-action')) {
+    var AgentAction = function(){ return Reflect.construct(HTMLElement, [], AgentAction); };
+    AgentAction.prototype = Object.create(HTMLElement.prototype);
+    AgentAction.prototype.connectedCallback = function(){
+      var el = this;
+      live.push(el); follow(el);
+      if (!el._wired) { el._wired = true; el.addEventListener('click', function(e){
+        var b = e.target.closest('[data-go]');
+        if (!b) return;
+        var id = el.getAttribute('data-id'), both = el.querySelectorAll('[data-go]'), yes = b.getAttribute('data-go') === '1';
+        Array.prototype.forEach.call(both, function(x){ x.disabled = true; });
+        firebase.app().functions('europe-west2').httpsCallable('agentAction', { timeout: 300000 })({ id: id, yes: yes }).catch(function(err){
+          console.error('[BOLD Agents] deciding on an action failed', err);
+          var p = el.querySelector('.ag-act-err');
+          if (p) { p.textContent = (err && err.code !== 'functions/internal' && err.message) || 'That didn’t go through: try again.'; p.hidden = false; }
+          Array.prototype.forEach.call(el.querySelectorAll('[data-go]'), function(x){ x.disabled = false; });
+        });
+      }); }
+    };
+    AgentAction.prototype.disconnectedCallback = function(){ var el = this; live = live.filter(function(x){ return x !== el; }); if (el._off) { el._off(); el._off = null; } };
+    customElements.define('agent-action', AgentAction);
+  }
   if (!BOLD.onUser) return;
   BOLD.onUser(function(user){
     if (unsub) { unsub(); unsub = null; }
+    signedIn = user || null; last = {}; live.forEach(follow);
     if (!user) return;
     try {
       unsub = firebase.firestore(BOLD.getApp()).collection('agents').onSnapshot(function(snap){

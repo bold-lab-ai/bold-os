@@ -18,7 +18,8 @@ const T = require('./agent-tags');
 
 const ROUNDS = 8, TOOL_CHARS = 20000;
 const READER = { email: 'sofya@nobody.invalid', name: 'Sofya', prefix: 'sofya-watch', label: '', write: false };
-const TOOLS = ['search', 'list_projects', 'get_project', 'read_page'];
+// Every reading tool there is, where all of BOLD sees the page it reads; nothing that changes anything.
+const NOT = ['my_items'];
 // What its search may show, and the page all of BOLD must see for it ('': always).
 const FINDS = { boldiquette: 'boldiquette', guides: 'guides', skills: 'skills', projects: 'projects', conversations: 'conversations', problems: 'problem-bank', events: '' };
 const REASONS = ['question', 'overlap', 'mistake'];
@@ -40,7 +41,7 @@ or
 {"speak": true, "reason": "question" | "overlap" | "mistake", "why": "one sentence: why it's needed", "evidence": ["the address of each page it rests on, as your tools gave it"], "answer": "what you would post: two or three sentences of Markdown, linking the evidence"}`;
 
 const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);
-const person = (d) => !!(d && String(d.createdBy || '').trim() && d.source === 'site' && !d.viaAgent);
+const person = (d) => !!(d && String(d.createdBy || '').trim() && d.source === 'site' && !d.viaAgent && !d.byAgent);
 const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi, '[email]');
 
@@ -62,7 +63,7 @@ function verdict(x, read, site, own){
   if (!evidence.length) return quiet('It wanted to speak, but had read no page that backs it up. ' + why);
   return { speak: true, reason: x.reason, why, evidence, answer };
 }
-module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, secrets, chatTools, runChatTool, SITE_URL, post, now = () => Date.now() }){
+module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, secrets, readingTools, runReading, SITE_URL, post, now = () => Date.now() }){
   const col = () => db.collection('sofyaWatch');
   const on = async () => ((await db.doc('settings/sofyaWatch').get()).data() || {}).on === true;
   const labWide = async (page) => !page || ['everyone', 'pan'].indexOf(await access.levelOf(page, 'view')) >= 0;
@@ -122,10 +123,13 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
   async function ask(text, own){
     const sofya = Sofya({ key: sofyaKey, post });
     let read = '';
+    const tools = [];
+    for (const t of readingTools()) if (NOT.indexOf(t.name) < 0 && (t.name === 'read_page' || await labWide(t.pageOf({})))) tools.push(t);
     const run = async (name, args) => {
       try {
-        if (TOOLS.indexOf(name) < 0) throw new Error('No such tool.');
-        let out = await runChatTool(READER, name, args || {});
+        const t = tools.filter((x) => x.name === name)[0];
+        if (!t || !(await labWide(t.pageOf(args || {})))) throw new Error('No such tool, or not a page all of BOLD sees.');
+        let out = await runReading(READER, name, args || {});
         if (name === 'search' && out && Array.isArray(out.results)) {
           const ok = [];
           for (const x of out.results) if (x.scope in FINDS && await labWide(FINDS[x.scope])) ok.push(x);
@@ -136,7 +140,7 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
         return s;
       } catch (err){ return 'Error: ' + String((err && err.message) || err); }
     };
-    const said = await sofya.chat(PROMPT, [{ role: 'user', content: noEmails(text) }], chatTools().filter((t) => TOOLS.indexOf(t.name) >= 0), run, ROUNDS, 'low');
+    const said = await sofya.chat(PROMPT, [{ role: 'user', content: noEmails(text) }], tools, run, ROUNDS, 'low');
     return verdict(Sofya.jsonOf(said), read, SITE_URL, own);
   }
 

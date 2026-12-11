@@ -179,7 +179,7 @@
   }
   function conversationHtml(){
     var list = commits(), items = [];
-    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + '</p>' +
+    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + (b.byAgent ? ' · ' + BOLD.agents.markHtml(b) : '') + '</p>' +
       '<div class="pr-desc-body md-desc">' + (b.description ? md(b.description) : '<p class="pr-muted">No description.</p>') + '</div></article>');
     items.push('<ol class="pr-timeline">' + list.map(function(x){
       return '<li><span class="pr-dot" aria-hidden="true"></span><strong>' + who(x.by) + '</strong> committed <a href="#commits" data-tab="commits">' + esc(x.c.note || 'a change') + '</a> to ' + esc(pageName(x.page)) + ' · ' + esc(dayOf(x.at)) + '</li>';

@@ -85,6 +85,8 @@ function pageOf(on, guideArea){
     href: collection === 'handbook' ? 'boldiquette.html' : 'guide.html?guide=' + encodeURIComponent(slug) };
 }
 
+const via = require('./agent-via');   // what an agent wrote, with its person's approval, says so
+
 module.exports = function({ db, onCall, HttpsError, signedInEmail, access, FieldValue, SITE_URL, rank, guideArea, projectPageUrl }){
   const nameOf = async (email) => { const p = (await db.collection('people').where('email', '==', email).limit(1).get()).docs[0]; return String((p && p.data().name) || ''); };
   const by = (c) => ({ name: String((c.by && c.by.name) || (c.by && c.by.email) || 'Someone').slice(0, 200), createdBy: String((c.by && c.by.email) || '').toLowerCase() });
@@ -124,7 +126,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
       private: false, readers: [], votes: {}, replies: rest.length, commentReplies: rest.length, lastAt: lastReplyAt(rest), opened: !text,
       broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() }, by(first)));
     // In order, each answering the one before (a Slack thread's way: conversations-forum.js parentOf).
-    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? { said: true } : {}, by(r))));
+    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) { if (text) await addTo(ref, email, text); return { id: c.id, title: again.data().title, existed: true }; } throw e; }
     return { id: c.id, title, existed: false, replies: rest.length };
@@ -134,7 +136,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
   async function addTo(ref, email, text){
     const last = (await ref.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0];
     await ref.collection('messages').add({ parent: last ? last.id : ref.id, body: text, name: await nameOf(email) || email, createdBy: email,
-      at: FieldValue.serverTimestamp(), source: 'site', viaAgent: false, votes: {} });
+      at: FieldValue.serverTimestamp(), source: 'site', viaAgent: false, votes: {}, ...via.field() });
   }
 
   // A proposed change to the BOLDiquette or a guide: its discussion, as a conversation.
@@ -165,7 +167,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     batch.create(ref, Object.assign({ title, body: String(q.note || 'Proposes a change' + (what ? ' to “' + what + '”' : '') + ' on ' + pageTitle + '.'), at: q.at || Date.now(), source: 'comment', topicId: 'about-bold', from,
       private: false, readers: [], votes: {}, replies: old.length, commentReplies: old.length, lastAt: lastReplyAt(old), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() },
       by({ by: q.by || {} })));
-    old.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? { said: true } : {}, by(r))));
+    old.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) return { id: c.id, title: again.data().title, existed: true }; throw e; }
     return { id: c.id, title, existed: false };
@@ -220,7 +222,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     batch.create(ref, Object.assign({ title, body: first.text, at: first.at || Date.now(), source: 'comment', topicId: 'about-bold', from, private: false, readers: [], votes: {}, said: first.said === true,
       replies: rest.length, commentReplies: rest.length, lastAt: lastReplyAt(rest), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() },
       card.projectId ? { project: String(card.projectId), projectTitle: String(card.title || '').slice(0, 300) } : {}, by(first)));
-    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: r.text, at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? { said: true } : {}, by(r))));
+    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: r.text, at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) return { id: c.id, title: again.data().title, existed: true }; throw e; }
     return { id: c.id, title, existed: false };
@@ -269,7 +271,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
           private: false, readers: [], votes: {}, replies: replies.length, commentReplies: replies.length, lastAt: lastReplyAt(replies),
           broughtBy: { email, name }, broughtAt: FieldValue.serverTimestamp() }, by(root)));
         // In order, each answering the one before (conversations.js parentOf), as a Slack thread's.
-        replies.forEach((r, i) => tx.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? { said: true } : {}, by(r))));
+        replies.forEach((r, i) => tx.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
         tx.update(rootSnap.ref, { conversation: id, conversationAt: Date.now(), conversationBy: email });
       });
     } catch (e) { const again = await ref.get(); if (again.exists) return { id, title: again.data().title, existed: true }; throw e; }

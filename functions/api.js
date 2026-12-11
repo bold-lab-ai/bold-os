@@ -1005,7 +1005,40 @@ module.exports = function(deps){
     return { projects, people, you: me ? { interests: [me.interests || '', (me.pillars || []).join(', ')].filter(Boolean).join('; '), role: me.role || '',
       projects: titlesOf[who.email] || [] } : undefined };
   }
-  // The reading tools Talking to BOLD may use, as the person (each checks its page, as for their agent).
+  // Every tool someone has here, BOLD.OS's and the lab's (the pages they may see; the acting ones if who.write).
+  async function toolsAs(who){
+    const pages = Array.from(new Set(Object.values(TOOL_PAGE))), views = {};
+    await Promise.all(pages.map(async (pg) => { views[pg] = await access.can(who.email, pg, 'view'); }));
+    return toolsFor(who).filter((t) => !TOOL_PAGE[t.name] || views[TOOL_PAGE[t.name]]).concat(views.tools ? await added.toolList(who) : []);
+  }
+  // Names for the ids an action is given, so whoever approves it reads what it's on (agent-actions.js).
+  async function describe(a){
+    const out = {}, put = (k, v) => { if (v) out[k] = String(v); };
+    for (const k of ['project_id', 'id']) if (a[k]) put(k, await cardOf(a[k]).then((c) => c.data.title, () => ''));
+    if (a.card_id && a.project_id) put('card_id', ((await db.doc('projectWorkspaces/' + String(a.project_id) + '/work/' + String(a.card_id)).get()).data() || {}).title);
+    const change = a.proposal_id || a.branch;
+    if (change) put(a.proposal_id ? 'proposal_id' : 'branch', ((await db.collection('branches').doc(String(change)).get()).data() || {}).title);
+    if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);
+    return out;
+  }
+  // Sofya's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
+  const agentActions = require('./agent-actions')({ db, logger, agentName: (id) => (require('./agent-list').agent(id) || { name: id }).name, api: { list: toolsAs, named: toolNamed, describe, log } });
+  // Their decision on one: { id, yes } → { status, url, error }.
+  const agentAction = onCall({ secrets: deps.secrets, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+    const email = callerEmail(request), d = request.data || {};
+    if (d.yes === true) await access.requireAccess(email, 'profile', 'view');
+    try { return await agentActions.decide({ email, name: request.auth.token.name || '' }, d.id, d.yes === true); }
+    catch (err){ if (err.status) throw new HttpsError(err.status === 404 ? 'not-found' : 'failed-precondition', err.message); throw err; }
+  });
+
+  // BOLD.OS's own reading tools, each with the page it reads, for Sofya unasked (sofya-watch.js), who has no person.
+  const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
+  async function runReading(who, name, args){
+    if (!readingTools().some((t) => t.name === name)) throw httpError(404, 'No such tool.');
+    return (await toolNamed(who, name)).run(who, args || {});
+  }
+
+  // The reading tools the outside models get where they're tagged (agent-tags.js).
   const CHAT_TOOLS = ['search', 'list_projects', 'get_project', 'find_people', 'get_person', 'calendar', 'my_items', 'read_page', 'list_skills', 'get_skill'];
   function chatTools(){
     return TOOLS.filter((t) => CHAT_TOOLS.indexOf(t.name) >= 0).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
@@ -1087,16 +1120,18 @@ module.exports = function(deps){
       }
       case 'ping': return reply({});
       case 'tools/list': {
-        const views = {};
-        await Promise.all(Object.values(TOOL_PAGE).filter((v, i, a) => a.indexOf(v) === i).map(async (pg) => { views[pg] = await access.can(who.email, pg, 'view'); }));
-        views.tools = views.tools || await access.can(who.email, 'tools', 'view');
-        return reply({ tools: toolsFor(who).filter((t) => !TOOL_PAGE[t.name] || views[TOOL_PAGE[t.name]]).concat(views.tools ? await added.toolList(who) : []).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
+        // Sofya's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
+        return reply({ tools: (await toolsAs(who.prefix === 'sofya' ? Object.assign({}, who, { write: true }) : who)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.write && !t.setup, destructiveHint: !!t.destructive || (!!t.added && !!t.write), idempotentHint: !t.write && !t.setup, openWorldHint: !!t.write } })) });
       }
       case 'tools/call': {
         const tool = await toolNamed(who, p.name);
         if (!tool) return fail(-32602, 'Unknown tool: ' + p.name);
-        if (tool.write && !who.write) return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
+        if (who.prefix === 'sofya' && require('./agent-actions').acts(tool, p.arguments)) {
+          const k = await agentActions.kit(who, { place: 'chat' }), said = await k.run(p.name, p.arguments || {});
+          return reply({ content: [{ type: 'text', text: k.asked.length ? 'Not done: it waits for their approval. Give them this link, where they see exactly what it would do and approve it or not: ' + url('agent-action.html#id=' + k.asked[0]) : said }], isError: !k.asked.length });
+        }
+        if (tool.write && !who.write && who.prefix !== 'sofya') return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
         log(who, tool.name, p.arguments);
         try {
           const out = await tool.run(who, p.arguments || {});
@@ -1183,7 +1218,11 @@ module.exports = function(deps){
     // Reads are GETs with query parameters; acting is a POST with a JSON body.
     const post = tool.write || tool.setup;
     if (req.method !== (post ? 'POST' : 'GET')) return res.status(405).set('Allow', post ? 'POST' : 'GET').json({ error: (post ? 'POST' : 'GET') + ' /v1/' + tool.name + '.' });
-    if (tool.write && !who.write) return res.status(403).json({ error: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' });
+    if (who.prefix === 'sofya' && require('./agent-actions').acts(tool, req.body)) {
+      const k = await agentActions.kit(who, { place: 'chat' }), said = await k.run(tool.name, req.body || {});
+      return k.asked.length ? res.json({ waiting: true, approve: url('agent-action.html#id=' + k.asked[0]) }) : res.status(400).json({ error: said });
+    }
+    if (tool.write && !who.write && who.prefix !== 'sofya') return res.status(403).json({ error: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' });
     let args = {};
     if (post) args = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     else Object.keys(req.query).forEach((k) => {
@@ -1198,6 +1237,6 @@ module.exports = function(deps){
     }
   });
 
-  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
+  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
 };
 module.exports.agentRows = agentRows;

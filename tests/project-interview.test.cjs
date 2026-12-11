@@ -66,3 +66,17 @@ test('an existing project: only its pitch, from its abstract, which is data in t
   assert.equal((await I.writePitch(turns, {}, reply({reply: 'Done', draft: {pitch: PITCH}}), said, jsonOf)).ready, true);
   assert.equal((await I.writePitch(turns, null, reply({reply: 'Hm'}), said, jsonOf)).ready, false);
 });
+
+test('it looks things up first, then answers; not in JSON, it’s asked again for the JSON alone', async () => {
+  const sent = [], looked = [];
+  const answers = [{content: '', tool_calls: [{id: 'c', function: {name: 'get_project', arguments: '{"id":"p"}'}}]}, {content: 'Here it is.'}, {content: JSON.stringify({reply: 'Why?', draft: {pitch: PITCH}})}];
+  const complete = async (body) => { sent.push(JSON.parse(JSON.stringify(body))); return {message: answers.shift()}; };
+  const kit = {more: ' MORE', tools: [{name: 'get_project', description: '', input_schema: {}}], run: async (name, args) => { looked.push([name, args.id]); return 'A project'; }};
+  const x = await I.writePitch([{role: 'user', content: 'See p', actions: ['a']}], {id: 'p', title: 'T'}, complete, said, jsonOf, null, kit);
+  assert.equal(x.ready, true);
+  assert.deepEqual(looked, [['get_project', 'p']]);
+  assert.equal(sent.length, 3);
+  assert.ok(sent[0].tools && !sent[0].response_format && sent[2].response_format && !sent[2].tools);
+  assert.match(sent[0].messages[0].content, /"id":"p"[\s\S]* MORE/);
+  assert.equal(sent[2].messages.at(-1).content, 'A project');
+});
