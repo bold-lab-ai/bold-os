@@ -4,8 +4,8 @@
 // functions/build.js). It reads every reply there and answers those that tag it (@Sofya); its replies are the
 // conversation's own, drawn with their steps by partsHtml (conversations-forum.js). Assigning an agent on the card
 // (its Assignee row, project-work.js: assign) starts it; this is the box under the conversation while it's on it: what
-// it's doing (the turn it's working on, live), Stop and how much it thinks (effort.js); markReady, for the card's
-// Pull request row (Ready for review).
+// it's doing (the turn it's working on, live) and Stop; for the card's rows, setEffort (how much it thinks, effort.js:
+// Assignee) and markReady (Ready for review: Pull request).
 // BoldBuild.create({ ref: the card's document, project, card, prState, changed?: called when who's on it or its pull
 // request changes }) → { el, id, draw(), stop(), info(), assign(model) }.
 var BoldBuild = (function(){
@@ -57,13 +57,14 @@ var BoldBuild = (function(){
     var ref = o.ref.collection('build').doc('session');
     var el = document.createElement('div');
     el.className = 'detail-abstract bd';
-    el.innerHTML = '<h3 class="wk-talk-title bd-title"></h3>' +
+    el.innerHTML = '' +
       '<ol class="bd-list" hidden></ol><p class="bd-status detail-muted" role="status" hidden></p>' +
       '<p class="wk-error" role="alert" hidden></p>' +
-      '<div class="bd-actions"><button type="button" class="btn-box bd-stop" hidden>Stop</button>' +
-      (window.BoldEffort ? BoldEffort.html({ value: 'medium', aria: 'How much it thinks before each step' }) : '') + '</div>';
+      '<div class="bd-actions"><button type="button" class="btn-box bd-stop" hidden>Stop</button></div>';
     var q = function(x){ return el.querySelector(x); };
-    var title = q('.bd-title'), list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop'), effort = q('.effort-select');
+    var list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop');
+    // How much it thinks (the card's Assignee row, effort.js): the card's once it's on it; chosen before, for its start.
+    var wanted = 'medium';
     var s = null, loaded = false, msgs = [], unsub = [], busy = false, drawn = {}, timer = null, told = '';
     // Its pull request is merged or closed (the page knows, from the board): another can start.
     function over(){ var st = o.prState && s && s.pr ? o.prState(s.pr.number) : ''; return st === 'merged' || st === 'closed'; }
@@ -77,19 +78,13 @@ var BoldBuild = (function(){
       if (!loaded || none) { el.hidden = true; return; }
       el.hidden = false;
       var can = BOLD.can('projects', 'edit'), st = statusOf(s, msgs);
-      title.textContent = modelOf(s.model).name + ' is on it';
       status.textContent = st.text; status.classList.toggle('is-busy', st.busy);
       drawList();
-      if (effort) {
-        effort.disabled = !can;
-        effort.title = 'Used to plan and write; looking around the code never takes more than Low';
-        if (s.effort && document.activeElement !== effort) effort.value = s.effort;
-      }
       stop.hidden = !(st.stop && can);
     }
     // Who's on it (an agent's id, '' if none), its pull request, whether that's ready for review, and whether it's
     // working (it can be marked ready once it has finished).
-    function info(){ return { model: s && !idle() ? s.model : '', pr: s && s.pr ? s.pr : null, open: !!(s && s.pr && !over()), ready: !!(s && s.ready), busy: !!(s && !idle() && statusOf(s, msgs).busy) }; }
+    function info(){ return { model: s && !idle() ? s.model : '', pr: s && s.pr ? s.pr : null, open: !!(s && s.pr && !over()), ready: !!(s && s.ready), effort: s && !idle() && s.effort || wanted, busy: !!(s && !idle() && statusOf(s, msgs).busy) }; }
     // The turn it's working on (a finished one is a reply in the conversation). Only what changed is redrawn, so
     // what's unfolded stays.
     function drawList(){
@@ -133,12 +128,16 @@ var BoldBuild = (function(){
       return ask.then(function(ok){
         if (!ok) return false;
         busy = true; draw();
-        return call(none ? 'start' : 'model', none ? { model: m.id, effort: effort ? effort.value : 'medium' } : { model: m.id }).then(function(){ return true; });
+        return call(none ? 'start' : 'model', none ? { model: m.id, effort: wanted } : { model: m.id }).then(function(){ return true; });
       }).catch(function(err){ fail(err); return error.textContent; }).then(function(done){ busy = false; draw(); return done; });
     }
     stop.addEventListener('click', function(){ stop.disabled = true; call('stop').catch(fail).then(function(){ stop.disabled = false; }); });
-    // How much it thinks: the card's, for everyone in its conversation, from its next step on.
-    if (effort) effort.addEventListener('change', function(){ if (!idle()) call('effort', { effort: effort.value }).catch(fail).then(draw); });
+    // How much it thinks: the card's, for everyone in its conversation, from its next step on; before it's on it, for its start.
+    function setEffort(v){
+      wanted = v;
+      if (idle()) { draw(); return Promise.resolve(true); }
+      return call('effort', { effort: v }).then(function(){ return true; }).catch(function(err){ fail(err); return error.textContent; });
+    }
     // Ready for review (the card's Pull request row, project-work.js): its draft pull request, marked so on GitHub.
     // → as assign.
     function markReady(){
@@ -162,7 +161,7 @@ var BoldBuild = (function(){
     BOLD.onAccess(draw);
     timer = setInterval(draw, 20000);   // it may have gone quiet
     draw();
-    return { el: el, id: o.card, draw: draw, info: info, assign: assign, markReady: markReady, stop: function(){ unsub.forEach(function(u){ u(); }); if (unsubMsgs) unsubMsgs(); clearInterval(timer); } };
+    return { el: el, id: o.card, draw: draw, info: info, assign: assign, markReady: markReady, setEffort: setEffort, stop: function(){ unsub.forEach(function(u){ u(); }); if (unsubMsgs) unsubMsgs(); clearInterval(timer); } };
   }
   return { MODELS: MODELS, create: create, partsHtml: partsHtml, _statusOf: statusOf, _messageHtml: messageHtml };
 })();

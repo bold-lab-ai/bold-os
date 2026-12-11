@@ -866,7 +866,10 @@ var ProjectWork = (function(){
         ' <span class="wk-agent"><select class="wk-agent-pick" aria-label="Assign to an agent"' + (can ? '' : ' disabled title="' + esc(BOLD.cannotReason('projects', 'edit')) + '"') + '>' +
         '<option value=""' + (on ? ' disabled' : '') + '>' + (on ? 'An agent' : 'No agent') + '</option>' +
         BoldBuild.MODELS.map(function(m){ return '<option value="' + m.id + '"' + (m.id === on ? ' selected' : '') + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') +
-        '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>');
+        '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>' +
+        // How much it thinks: used to plan and write; looking around the code never takes more than Low.
+        (window.BoldEffort ? '<div class="wk-effort" title="Used to plan and write; looking around the code never takes more than Low">' +
+          BoldEffort.html({ value: build && build.id === c.id ? build.info().effort : 'medium', aria: 'How much the agent thinks before each step' }) + '</div>' : ''));
     }
     if (!roles.length && x.waiting && x.column !== 'done') rows += row('Waiting for', x.waiting === 'a reviewer' ? 'Nobody yet' : esc(x.waiting.charAt(0).toUpperCase() + x.waiting.slice(1)));
     if (x.source === 'github' && x.url) rows += row('On GitHub', ext(x.url, esc(refLabel(x))));
@@ -928,6 +931,11 @@ var ProjectWork = (function(){
       }
       buildSlot.replaceWith(build.el);
       build.draw();
+    }
+    var effortPick = el('.wk-effort .effort-select');
+    if (effortPick) {
+      effortPick.disabled = !BOLD.can('projects', 'edit');
+      effortPick.addEventListener('change', function(){ if (build) build.setEffort(effortPick.value).then(function(r){ if (typeof r === 'string') msg = r; draw(); }); });
     }
     var readyBtn = el('.wk-ready');
     if (readyBtn) readyBtn.addEventListener('click', function(){
