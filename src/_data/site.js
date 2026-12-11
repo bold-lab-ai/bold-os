@@ -39,18 +39,19 @@ export default {
     'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400' +
     '&family=Cabin:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap',
 
-  // Sidebar. `href` is the page a group's label opens; `links` are its sub-pages.
+  // Sidebar. `href` is the page a label opens; `links` are its sub-pages. The label of a group with
+  // sub-pages only opens and closes the group (bold.js, 2026-12-11), so its own page is one of them.
   // separatorAfter: a hairline under the group. `area`: its page in the BOLDiquette's
   // Who can see what (functions/access.js); shown only to whoever may view it.
   nav: [
     // Its sub-pages are BOLDiquette's sections (Firestore), filled in by bold.js.
-    { label: 'BOLDiquette', href: 'boldiquette.html', links: [], handbook: true, area: 'boldiquette' },
+    { label: 'BOLDiquette', href: 'boldiquette.html', links: [{ label: 'Overview', href: 'boldiquette.html', area: 'boldiquette' }], handbook: true, area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], separatorAfter: true, area: 'conversations' },
     // What's on: a section of their own (2026-12-11).
     { label: 'Calendar', href: 'calendar.html', links: [], area: 'calendar' },
     // Its sub-pages are the released events (Firestore), filled in by bold.js.
-    { label: 'Events', href: 'events.html', links: [], events: true, separatorAfter: true, area: 'events' },
+    { label: 'Events', href: 'events.html', links: [{ label: 'All events', href: 'events.html', area: 'events' }], events: true, separatorAfter: true, area: 'events' },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
@@ -73,6 +74,7 @@ export default {
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
     { label: 'Agents', href: 'agents.html', area: 'agents', links: [
+      { label: 'Overview', href: 'agents.html', area: 'agents' },
       // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
       { label: 'MCP server', href: 'tools.html', area: 'tools' },
       { label: 'Activity', href: 'agents.html#activity' },
@@ -81,10 +83,11 @@ export default {
       { label: 'BOLD LLM', href: 'guide.html?guide=bold-llm', area: 'guides' },
     ], separatorAfter: true },
     // Its sub-pages are the how-to guides (Firestore), filled in by bold.js.
-    { label: 'How to', href: 'guides.html', links: [], guides: true, area: 'guides' },
+    { label: 'How to', href: 'guides.html', links: [{ label: 'All guides', href: 'guides.html', area: 'guides' }], guides: true, area: 'guides' },
     // Its sub-pages are its cards (Firestore), filled in by bold.js after Get started, which stays
     // here for its own area (the sidebar shows it to whoever may read it, even without the Service desk).
     { label: 'Service desk', href: 'service-desk.html', area: 'service-desk', desk: true, links: [
+      { label: 'Overview', href: 'service-desk.html', area: 'service-desk' },
       { label: 'Get started at BOLD', href: 'get-started.html', area: 'get-started' },
     ] },
     // Hidden from the sidebar for now (2026-11-05: Conversations, its only experiment, has its own

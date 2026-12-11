@@ -209,7 +209,7 @@ footer{
 .nav-group-label:hover{color:var(--link);}
 .nav-group-label.active{color:var(--link);}
 /* The dash beside a group with sub-links. A group opens on its own pages and by clicking
-   the dash, never on hover: an open group (on its own page, or opened before)
+   its name or the dash, never on hover: an open group (on its own page, or opened before)
    closes and stays closed; a closed one opens and stays open. A strong dash
    marks a group that's open. */
 .nav-group-toggle{
@@ -242,7 +242,7 @@ footer{
 .nav-link.active{color:var(--link); font-weight:600;}
 /* Sub-links collapse to nothing by default (padding included, so a group's
    gap to the next doesn't depend on how many hidden links it has) and show in an
-   open group: on its own pages, or opened with its dash. Hidden, they're out of the Tab order too. */
+   open group: on its own pages, or opened with a click. Hidden, they're out of the Tab order too. */
 .nav-link.nav-sub{
   font-weight:400; font-size:12.5px; padding:0 0 0 12px; color:var(--muted);
   max-height:0; opacity:0; overflow:hidden; pointer-events:none; visibility:hidden;

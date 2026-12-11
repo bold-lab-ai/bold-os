@@ -1631,7 +1631,11 @@
         if (on) { a.classList.add('active'); anyActive = true; }
         group.appendChild(a);
       });
-      if (anyActive) label.classList.remove('active');
+      // On one of these, not on the group's own page (its first link, in site.js).
+      if (anyActive) {
+        label.classList.remove('active');
+        Array.prototype.forEach.call(group.querySelectorAll('.nav-sub.active:not([data-loaded])'), function(a){ a.classList.remove('active'); });
+      }
     }
     try { draw(JSON.parse(localStorage.getItem(cacheKey) || '[]')); } catch (e){}
     BOLD.onAccess(function(){
@@ -1709,8 +1713,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-sub[href^="guide.html?"]:not([data-loaded])'), function(a){
       if (a.getAttribute('href') !== page) return;
       a.classList.add('active');
-      var how = document.querySelector('[data-nav-guides] .nav-group-label');
-      if (how) how.classList.remove('active');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-nav-guides] .active'), function(how){ how.classList.remove('active'); });
     });
     firestoreNav('guides', 'boldNavGuides', 'guides', function(db){
       return db.collection('guides').get().then(function(snap){
@@ -1786,10 +1789,10 @@
     });
     if (backdrop) backdrop.addEventListener('click', closeNav);
     if (sidebar){
-      Array.prototype.slice.call(sidebar.querySelectorAll('.nav-link, .nav-group-label')).forEach(function(a){
+      Array.prototype.slice.call(sidebar.querySelectorAll('.nav-link')).forEach(function(a){
         a.addEventListener('click', closeNav);
       });
-      // A group's dash fixes it open or closed: an open group (on its own
+      // A group's name or its dash fixes it open or closed: an open group (on its own
       // page, or fixed open) closes; any other opens. Nothing opens on hover.
       // Remembered per group (by its page) across pages.
       var fixed = {};
@@ -1810,6 +1813,13 @@
           btn.title = open ? 'Close' : 'Open';
         }
         show(fixed[key]);
+        // A group with sub-pages opens and closes on its name too; one without (Calendar) goes to its page.
+        group.querySelector('.nav-group-label').addEventListener('click', function(e){
+          if (!group.querySelector('.nav-sub:not([hidden])')) { closeNav(); return; }
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          btn.click();
+        });
         btn.addEventListener('click', function(){
           var state = isOpen() ? 'closed' : 'open';
           show(state);
