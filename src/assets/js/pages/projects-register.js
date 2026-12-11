@@ -68,6 +68,9 @@
   // The board's own abstract field (counter, LaTeX preview) — see card-model.js.
   el('abstractField').innerHTML = abstractTextFieldHtml('', '');
   wireAbstractPreview();
+  // A stepping stone's pitch instead (pitch-field.js), every piece required.
+  el('pitchBoxes').innerHTML = BoldPitchField.html();
+  BoldPitchField.wire(el('pitchBoxes'));
 
   function showError(msg){ errorBox.textContent = msg; errorBox.hidden = false; }
 
@@ -145,15 +148,19 @@
     if (pan && !panCreate.ready()) return showError('Wait for linked projects to load.');
     var submitter = me.uid;
     var title = el('pfTitle').value.trim();
-    var abstractText = el('stageAbstractText').value.trim();
     var level = pan ? 'project' : levelNow(), project = level === 'project';
+    // A stepping stone's pitch, joined as its abstract (project-pitch.js); anything else, its abstract.
+    var pitch = project && !pan ? BoldPitch.normalize(BoldPitchField.read(el('pitchBoxes'))) : null;
+    var abstractText = pitch ? BoldPitch.text(pitch) : el('stageAbstractText').value.trim();
     // Only a stepping stone explores an open problem and has a verifier (#41).
     var problem = project ? el('pfProblem').value : '';
     if (project && (el('pfProblem').disabled || !problem)) { el('pfProblem').focus(); return showError('Choose an open problem for this project.'); }
     if (!title) return showError('Give the project a title.');
     var commitment = BoldCommitmentForm.read(form);
     if (commitment.error) return showError(commitment.error);
-    if (!abstractText) return showError('Add an abstract or pitch.');
+    var pitchIssue = pitch && BoldPitch.issue(pitch, true);
+    if (pitchIssue) { var gap = BoldPitch.PIECES.filter(function(x){ return !pitch[x.key] || pitch[x.key].length > BoldPitch.MAX_CHARS; })[0]; if (gap) el('pitch-' + gap.key).focus(); return showError(pitchIssue); }
+    if (!abstractText) return showError('Add an abstract.');
     if (level !== 'northstar' && !picker) return showError('Wait for what it can be part of to load.');
     // A stepping stone explores its open problem (#41) and is part of moonshots; a moonshot of northstars (#248).
     var links = R.normalizeLinks({ level: level, connection: el('pfConnection').value, parents: picker ? picker.read().parents : [], problems: project ? [problem] : [] });
@@ -209,14 +216,14 @@
       if (noMeeting) skip.meeting = true;
       if (!repo) skip.repo = true;
       if (!project) skip.docs = true;
-      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds, commitment.value);
+      register(title, abstractText, pitch, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds, commitment.value);
     });
   });
 
-  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment){
+  function register(title, abstractText, pitch, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment){
     submitBtn.disabled = true;
     var keywords = keywordField.get();
-    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment]);
+    var key = JSON.stringify([me.uid, title, abstractText, pitch, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment]);
     // Its channel is made (or linked) once it's approved (projectProposal), under this name.
     Promise.resolve(null).then(function(){
       // A project is a card (card-model.js) \u2014 the same one "+ Register paper" makes.
@@ -224,6 +231,7 @@
       var card = makeRegisteredCard({ name: me.displayName, email: me.email }, {
         title: title, abstractText: abstractText, keywords: keywords, slackChannel: ''
       });
+      if (pitch) card.pitch = pitch;
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = linkedIds; }
       if (problem) { card.openProblemId = problem; card.verificationPlan = plan; }
       card.setUpChannel = channel.name && !skip.channel ? '#' + channel.name : '';

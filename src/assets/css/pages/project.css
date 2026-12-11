@@ -459,3 +459,30 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .ack-project-label{font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);}
 .ack-note{margin:10px 0 0; font-size:13px; color:var(--muted);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
+/* Overview: what it is (a stepping stone's pitch, or its abstract) leads; its facts in a column beside it.
+   While a fact is edited, the facts take the width, under it. */
+.pj-overview{display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:0 40px; align-items:start; margin-top:26px;}
+.pj-overview.is-wide{grid-template-columns:minmax(0,1fr);}
+.pj-main{min-width:0;}
+.pj-main .detail-abstract{max-width:none;}
+.pj-pitch-piece{margin:0 0 26px;}
+.pj-pitch-h{display:flex; align-items:baseline; gap:10px; font-family:var(--sans); font-size:14px; font-weight:600; color:var(--ink); margin:0 0 6px; letter-spacing:0;}
+.pj-pitch-h .detail-act{margin-left:auto; font-weight:400;}
+.pj-pitch-piece .abstract-render{font-size:16.5px; line-height:1.6; white-space:pre-wrap; overflow-x:auto;}
+.pj-split-ask{font-family:var(--sans); font-size:13px; margin:-18px 0 28px;}
+.pj-split-ask.is-alone{margin:0 0 28px; font-size:14px;}
+.pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
+.pj-split #pitchBoxes{margin-bottom:10px;}
+/* the facts, stacked: each label over its value */
+.pj-side .detail-grid{grid-template-columns:minmax(0,1fr); margin:0 0 24px; padding:0; border-top:none; font-size:15px; line-height:1.5;}
+.pj-side .detail-grid dt{margin-top:14px;}
+.pj-side .detail-grid dt:first-child{margin-top:0;}
+.pj-side .detail-grid dd:has(.detail-act){padding-right:28px;}
+.pj-overview.is-wide .pj-side{order:-1;}
+.pj-overview.is-wide .pj-side .detail-grid{grid-template-columns:150px 1fr; font-size:16px; margin-bottom:32px;}
+.pj-overview.is-wide .pj-side .detail-grid dt{margin-top:0;}
+.pj-overview.is-wide .pj-side .detail-grid dd:has(.detail-act){padding-right:120px;}
+@media (max-width:860px){
+  .pj-overview{grid-template-columns:minmax(0,1fr);}
+  .pj-side{border-top:1px solid var(--line); padding-top:16px;}
+}

@@ -109,7 +109,12 @@ main .btn-text:hover{text-decoration-color:currentColor;}
 .pf-level .check-row{align-items:baseline; margin-bottom:4px; color:var(--ink); font-size:14px;}
 .pf-level .check-row .field-hint{margin:0;}
 #projectForm:not([data-level="project"]):not([data-level="pan"]) .pf-project{display:none;}
+/* a stepping stone has a pitch (pitch-field.js); a pan-project, moonshot or northstar an abstract */
+#projectForm:not([data-level="project"]) .pf-pitch, #projectForm[data-level="project"] #abstractField{display:none;}
 
 #panCreate fieldset{border:1px solid var(--line);padding:12px;margin:12px 0;}
 
 .verifier-mode-detail{margin-bottom:12px;}
+.pf-pitch{min-width:0; border:0; padding:0; margin-inline:0;}
+.pf-pitch legend{padding:0; font:600 14px var(--sans);}
+.pf-pitch > .field-hint{margin:4px 0 10px;}

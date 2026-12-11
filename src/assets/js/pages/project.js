@@ -244,7 +244,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       '<div id="partPicker" class="part-picker"></div>' +
       '<label class="detail-hint" for="partConnection">How it connects</label><textarea id="partConnection" maxlength="2000" rows="3">' + esc(card.connection || '') + '</textarea>';
     // Named by what's above it: a stepping stone's Moonshot, a moonshot's Northstar(s).
-    var up = R.parentLevel(level), partLabel = !up ? 'Part of' : ((card.parents || []).length > 1 ? R.PLURAL : R.NAMES)[up];
+    // A stepping stone linked only to problems in the Problem Bank: what it explores.
+    var up = R.parentLevel(level), nParents = (card.parents || []).length;
+    var partLabel = !up ? 'Part of' : !nParents && (card.problems || []).length ? 'Explores' : (nParents > 1 ? R.PLURAL : R.NAMES)[up];
     html += editableRow('part', partLabel, partOf, '', editor, 'partSave');
     if (editing !== 'part' && card.connection && level !== 'northstar') html += row('How it connects', esc(card.connection));
     var down = R.childLevel(level);
@@ -308,36 +310,72 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (focus) document.querySelector('.tab.active').focus();
   }
 
+  // What it is: a stepping stone's pitch (project-pitch.js), each piece under its heading and edited on its own;
+  // anything else, or a stepping stone from before the pitch, its abstract. A venue card's abstract is its
+  // paper's, so it shows under the pitch and the pitch doesn't replace it.
+  function pitched(){ return R.levelOf(card) === 'project' && card.projectKind !== 'pan'; }
+  function abstractHtml(label){
+    if (editing === 'abstract') return '<div class="detail-abstract">' + abstractTextFieldHtml(card.abstractText, '') +
+      '<div class="field-error" id="detailEditError" hidden></div>' +
+      '<div class="stage-fields-actions"><button class="btn" type="button" id="abstractSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></div>';
+    return '<div class="detail-abstract"><div class="detail-abstract-label">' + label + editButton('abstract', label) + '</div>' +
+      (card.abstractText ? '<div class="abstract-render">' + renderAbstractHtml(card.abstractText) + '</div>' : missing()) + '</div>';
+  }
+  function pitchHtml(){
+    if (!pitched()) return abstractHtml('Abstract');
+    var P = BoldPitch, has = P.has(card.pitch), pitch = P.normalize(card.pitch);
+    // From before the pitch: its abstract, and splitting it into the five (all at once, the abstract beside them).
+    if (!has && editing === 'pitch') {
+      return '<div class="pj-split"><h3 class="pj-pitch-h">Write the pitch</h3>' +
+        (card.abstractText ? '<div class="detail-abstract-label">The abstract it replaces</div><div class="abstract-render pj-old">' + renderAbstractHtml(card.abstractText) + '</div>' : '') +
+        '<div id="pitchBoxes">' + BoldPitchField.html() + '</div>' + saveCancelHtml('pitchSave') + '</div>';
+    }
+    if (!has) {
+      var off = canEdit() ? '' : NOT_EDITOR;
+      var ask = '<button class="btn-text" type="button" data-edit="pitch"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>' +
+        (card.abstractText ? 'Write it as a pitch' : 'Write the pitch') + '</button><span class="detail-muted">, in the five parts of the BOLDiquette\u2019s <a href="boldiquette.html#research-project-lifecycle">Write the pitch</a>.</span>';
+      return card.abstractText ? abstractHtml('Abstract') + '<p class="pj-split-ask">' + ask + '</p>'
+        : '<p class="pj-split-ask is-alone"><span class="detail-muted">No pitch yet.</span> ' + ask + '</p>';
+    }
+    var html = P.PIECES.map(function(x){
+      var key = 'pitch:' + x.key, v = pitch[x.key];
+      return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + esc(x.label) + (editing === key ? '' : editButton(key, x.label)) + '</h3>' +
+        (editing === key ? '<div id="pitchBoxes">' + BoldPitchField.pieceHtml(x.key, v, false) + '</div>' + saveCancelHtml('pitchSave')
+          : v ? '<div class="abstract-render">' + renderAbstractHtml(v) + '</div>' : '<span class="detail-muted">Not written yet</span>') + '</section>';
+    }).join('');
+    if (boardId) html += abstractHtml('Paper abstract');
+    return html;
+  }
+  function savePitch(){
+    var fail = failer(), merged = BoldPitch.normalize(Object.assign({}, card.pitch || {}, BoldPitchField.read(el('pitchBoxes'))));
+    var issue = BoldPitch.issue(merged, true);
+    if (issue) return fail(issue);
+    var patch = { pitch: merged };
+    // Its abstract is the pitch joined; at a venue, the abstract is the paper's and stays.
+    if (!boardId) patch.abstractText = BoldPitch.text(merged);
+    saveField(el('pitchSave'), patch, fail);
+  }
+
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
     // Who's on it, and who follows it.
     team: function(){ return teamHtml(); },
     // What the project is.
     overview: function(){
-      var html = '<dl class="detail-grid">' + researchRows();
+      // Its facts, in a column beside what it is (full width while one is edited, for its editor's room).
+      var facts = '<dl class="detail-grid pj-facts">' + researchRows();
       // Its open problem (#41), unless Part of already names it.
-      if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) html += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
-      html += proposalVerifierRows(card.verificationPlan);
-      html += channelRows() + repoRow();
-      html += simpleRow('compute');
-      html += row('Submitted by', card.submittedBy && card.submittedBy.name
+      if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) facts += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
+      facts += proposalVerifierRows(card.verificationPlan);
+      facts += channelRows() + repoRow();
+      facts += simpleRow('compute');
+      facts += row('Submitted by', card.submittedBy && card.submittedBy.name
         ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
         : missing());
-      html += row('Registered', card.createdAt ? formatDate(card.createdAt) : missing());
-      html += '</dl>';
-      if (editing === 'abstract') {
-        // Same editor as the registration form, with Save and Cancel.
-        html += '<div class="detail-abstract">' + abstractTextFieldHtml(card.abstractText, '') +
-          '<div class="field-error" id="detailEditError" hidden></div>' +
-          '<div class="stage-fields-actions"><button class="btn" type="button" id="abstractSave">Save</button><button class="btn" type="button" id="editCancel">Cancel</button></div></div>';
-      } else {
-        html += '<div class="detail-abstract"><div class="detail-abstract-label">Abstract' +
-          editButton('abstract') + '</div>' +
-          (card.abstractText
-            ? '<div class="abstract-render">' + renderAbstractHtml(card.abstractText) + '</div>'
-            : missing()) + '</div>';
-      }
-      return html;
+      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) : missing());
+      facts += '</dl>';
+      var wide = editing && !/^(pitch|abstract)/.test(editing);
+      return '<div class="pj-overview' + (wide ? ' is-wide' : '') + '"><div class="pj-main">' + pitchHtml() + '</div><aside class="pj-side" aria-label="Details">' + facts + '</aside></div>';
     },
     // The write-up and its submission: its venues, Overleaf and arXiv.
     paper: function(){
@@ -656,7 +694,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       title: card.title, abstractText: card.abstractText, keywords: card.keywords, slackChannel: card.slackChannel,
       computeEstimate: card.computeEstimate
     });
-    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'level', 'parents', 'problems', 'connection', 'fundingSources'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
+    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection', 'fundingSources'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
     el('submitSave').disabled = true;
     callWorkspace({ action: 'submit', venue: venue, card: next }).then(function(r){
       try { localStorage.removeItem(CACHE_KEY + me.email.toLowerCase()); } catch (e){}
@@ -1570,6 +1608,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (editing === 'abstract') {
       wireAbstractPreview();
       el('abstractSave').addEventListener('click', saveAbstract);
+    } else if (/^pitch/.test(editing)) {
+      BoldPitchField.wire(el('pitchBoxes'));
+      el('pitchSave').addEventListener('click', savePitch);
+      var first = el('pitchBoxes').querySelector('textarea'); if (first && editing !== 'pitch') first.focus();
     } else if (editing === 'part') {
       wirePart();
     } else if (editing === 'keywords') {

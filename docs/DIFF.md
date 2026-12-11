@@ -172,6 +172,16 @@ Every point where the site differs from BOLDiquette: the paper-submission toolin
 
 ---
 
+## 18. A stepping stone's pitch, in place of its abstract — DIVERGENCE
+
+**BOLDiquette (Research Project Lifecycle, Write the pitch):** six questions: area of research; problem and motivation; why should we solve it; why is it hard to solve; intuition and method; how do we verify it. Starting a project asks for an abstract.
+
+**Implementation** (2026-12-11): a stepping stone is registered with its pitch rather than an abstract: five parts, each required and with a length to aim for (problem and motivation, about 60 words; why should we solve it, 60; why is it hard, 80; intuition and method, 100; how do we verify it, 100). Area of research is its keywords. The pitch leads its page, each part edited on its own; its abstract is the parts joined, and its problem is its line on Projects and in #all-active-projects. A pan-project, moonshot or northstar keeps an abstract.
+
+**Proposed BOLDiquette change:** Starting a project asks for the pitch; Write the pitch drops Area of research (the keywords) and gives each part its length.
+
+---
+
 ## Reconciled — no longer a difference
 
 - **arXiv affiliation.** Guide now uses "BOLD, {University of Oxford / Imperial College / UCL}", matching BOLDiquette exactly (was Oxford-only). *Fixed 2026-09-10.*

@@ -106,10 +106,11 @@
       meta.appendChild(n);
     });
     main.appendChild(a); if (hw) main.appendChild(hw); main.appendChild(meta);
-    if (p.abstract) {
+    // A stepping stone's problem (its pitch), else its abstract.
+    if (p.summary || p.abstract) {
       var abs = document.createElement('p');
       abs.className = 'proj-abstract';
-      abs.textContent = p.abstract;
+      abs.textContent = p.summary || p.abstract;
       main.appendChild(abs);
     }
     if (p.keywords && p.keywords.length) {

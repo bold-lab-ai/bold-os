@@ -41,6 +41,7 @@ const accessLib = require('./access');
 const merge = require('./merge');
 const guideAnchors = require('./guide-anchors');
 const research = require('./research-map');
+const pitchModel = require('./project-pitch');
 const localTime = require('./local-time');
 const whiteboard = require('./whiteboard');
 const { setGlobalOptions } = require('firebase-functions/v2');
@@ -3739,6 +3740,8 @@ function allProjectsFromCards(boards, cards, unassigned, completedIds, startedId
     return {
       title: d.title || 'Untitled',
       abstract: d.abstractText || '',
+      // A stepping stone's pitch (project-pitch.js): its problem is its line on Projects.
+      summary: pitchModel.summary(d.pitch) || '',
       projectKind: d.projectKind || 'normal',
       openProblemId: d.openProblemId || '',
       slackChannel: d.slackChannel || '',
@@ -5275,7 +5278,7 @@ const ACTIVE_PROJECTS_CHANNEL = 'all-active-projects';
 // The announcement: pure, so it's testable on its own.
 function projectAnnouncement(card, url){
   const who = slackText((card.submittedBy && (card.submittedBy.name || card.submittedBy.email)) || 'Someone');
-  const abstract = String(card.abstractText || '').trim().replace(/\s+/g, ' ');
+  const abstract = String(pitchModel.summary(card.pitch) || card.abstractText || '').trim().replace(/\s+/g, ' ');
   const level = research.levelOf(card), kind = level === 'project' ? '' : ' (a new ' + research.NAMES[level].toLowerCase() + ')';
   const lines = ['🆕 ' + linkedTitle(slackText(card.title || 'Untitled project'), url) + kind + ' — registered by ' + who];
   if (abstract) lines.push('> ' + slackText(abstract.length > 400 ? abstract.slice(0, 400).replace(/\s+\S*$/, '') + '…' : abstract));
@@ -5427,7 +5430,7 @@ function normalizeGpuHours(v){
 async function proposalThread(id, card){
   const pid = 'cm-proposal-' + id, ref = db.collection('conversations').doc(pid);
   if ((await ref.get()).exists) return pid;
-  const prop = card.proposal || {}, by = card.submittedBy || {}, abstract = String(card.abstractText || '').trim();
+  const prop = card.proposal || {}, by = card.submittedBy || {}, abstract = pitchModel.has(card.pitch) ? pitchModel.markdown(card.pitch) : String(card.abstractText || '').trim();
   const post = { title: ('Proposal: ' + String(card.title || 'a project')).slice(0, 200),
     body: '**' + String(card.title || 'A project') + '**, asking for ' + proposalHours(prop) + '.' + (abstract ? '\n\n' + abstract : ''),
     name: String(by.name || by.email || 'Someone').slice(0, 200), createdBy: String(by.email || '').toLowerCase(), at: prop.at || card.createdAt || Date.now(),

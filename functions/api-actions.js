@@ -11,6 +11,7 @@
 const commitmentModel = require('./project-commitment');
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
+const pitchModel = require('./project-pitch');
 
 // The web app's public key (src/_data/site.js): it names the project, grants nothing.
 const WEB_API_KEY = 'AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY';
@@ -400,7 +401,14 @@ module.exports = function(ctx){
     const needsCommitment = ['register', 'join', 'set_commitment'].includes(a.action);
     const commitment = needsCommitment ? commitmentModel.required(a.commitment, (_, msg) => httpError(400, msg)) : null;
     if (a.action === 'register') {
-      const title = need(a.title, 'a title'), abstract = need(a.abstract, 'an abstract or pitch');
+      const title = need(a.title, 'a title');
+      // A stepping stone has a pitch (pitch_parts, project-pitch.js), every part written, its abstract the parts joined;
+      // a pan-project, moonshot or northstar an abstract.
+      const pitched = (a.level === undefined || a.level === 'project') && a.project_kind !== 'pan';
+      const pitchBad = pitched ? pitchModel.issue(a.pitch_parts, true) : '';
+      if (pitchBad) throw httpError(400, pitchBad + ' (pitch_parts: ' + pitchModel.KEYS.join(', ') + ')');
+      const pitchParts = pitched ? pitchModel.normalize(a.pitch_parts) : null;
+      const abstract = pitched ? pitchModel.text(pitchParts) : need(a.abstract, 'an abstract');
       // Proposed (#226): a PI or admin approves it, then its channel, meeting, slides and notes are made.
       // Within the standard compute allowance unless gpu_hours is given (more than it): see projectProposal.
       const more = a.gpu_hours !== undefined && a.gpu_hours !== null && a.gpu_hours !== '';
@@ -420,6 +428,7 @@ module.exports = function(ctx){
       // A stepping stone needs its channel; a northstar or moonshot may have one.
       const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
+      if (pitchParts) card.pitch = pitchParts;
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
@@ -440,6 +449,18 @@ module.exports = function(ctx){
         Object.keys(MAP).forEach((k) => { if (a[k] !== undefined) patch[MAP[k]] = String(a[k]).trim(); });
         Object.keys(LINKS).forEach((k) => { if (a[k] !== undefined) patch[LINKS[k]] = http(String(a[k]).trim()); });
         if (patch.title === '') throw httpError(400, 'The title can’t be blank.');
+        // A stepping stone's pitch, part by part; off a venue its abstract is the pitch joined (at a venue it's the paper's).
+        const isPitched = research.levelOf(c.data) === 'project' && c.data.projectKind !== 'pan';
+        if (a.pitch_parts !== undefined) {
+          if (!isPitched) throw httpError(400, 'Only a stepping stone has a pitch: change its abstract.');
+          const merged = pitchModel.normalize(Object.assign({}, c.data.pitch || {}, a.pitch_parts || {}));
+          const bad = pitchModel.issue(merged, true);
+          if (bad) throw httpError(400, bad);
+          patch.pitch = merged;
+          if (!c.boardId) patch.abstractText = pitchModel.text(merged);
+        } else if (patch.abstractText !== undefined && isPitched && !c.boardId && pitchModel.has(c.data.pitch)) {
+          throw httpError(400, 'A stepping stone’s abstract is its pitch: change pitch_parts.');
+        }
         if (a.keywords !== undefined) patch.keywords = (a.keywords || []).map(String);
         // Its level and what it's part of (#248): the whole set, checked as on the page.
         if (a.level !== undefined || a.parents !== undefined || a.problems !== undefined || a.connection !== undefined) {
@@ -480,7 +501,7 @@ module.exports = function(ctx){
         if (!b) throw httpError(404, 'No venue “' + v + '”. Venues: ' + boards.filter((x) => (x.status || 'approved') !== 'pending').map((x) => x.label).join(', '));
         const d = c.data;
         const next = makeRegisteredCard(user, { title: d.title, abstractText: d.abstractText, keywords: d.keywords, slackChannel: d.slackChannel, computeEstimate: d.computeEstimate });
-        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
+        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
         const r = await act(who, 'projectWorkspace', Object.assign({ action: 'submit', venue: b._id, card: next }, ws));
         return { ok: true, url: url('project.html#id=' + encodeURIComponent(r.cardId) + '&board=' + encodeURIComponent(r.boardId)) };
       }
@@ -880,7 +901,8 @@ module.exports = function(ctx){
       description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, follow or unfollow it (hear of its new conversations without joining it; following also invites you to its Slack channel if you could join it), update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
         verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'follow', 'unfollow', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
-        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
+        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str('A pan-project’s, moonshot’s or northstar’s (a stepping stone has pitch_parts).'),
+        pitch_parts: { type: 'object', description: 'register, update: a stepping stone’s pitch (BOLDiquette › Research Project Lifecycle › Write the pitch), every part required to register; update changes the parts given. Its abstract is the parts joined.', properties: Object.fromEntries(pitchModel.PIECES.map((x) => [x.key, str(x.label + ' (about ' + x.words + ' words, at most ' + pitchModel.MAX_CHARS + ' characters): ' + x.ask)])) }, keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
           properties: {roles: {type: 'array', minItems: 1, uniqueItems: true, items: ACTIONS(commitmentModel.roles)}, hoursPerWeek: {type: 'number', minimum: 0, description: 'Total across all selected roles.'}}},

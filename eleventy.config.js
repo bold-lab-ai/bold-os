@@ -16,6 +16,7 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'functions/gpu-model.js': 'assets/js/gpu-model.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/partnerships-model.js': 'assets/js/partnerships-model.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/research-map.js': 'assets/js/research-map.js' });
+  eleventyConfig.addPassthroughCopy({ 'functions/project-pitch.js': 'assets/js/project-pitch.js' });
   // A problem's category (method, benchmark, open_question): the server's and the pages'.
   eleventyConfig.addPassthroughCopy({ 'functions/problem-category.js': 'assets/js/problem-category.js' });
   // When the home letters are due, and which is current: the server's and the home page's (letter-due.js).

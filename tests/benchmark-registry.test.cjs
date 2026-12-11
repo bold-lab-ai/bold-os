@@ -335,7 +335,7 @@ test('a researcher can edit a problem with more than 100 incoming related links'
 const verificationSource = 'ak-'+'8'.repeat(24), researchQuestion = 'ak-'+'9'.repeat(24);
 function proposalRequest(plan) {
  const email='owner@example.invalid';
- return {action:'create_project_proposal',project_id:'card-new-test',commitment:{roles:['Leader'],hoursPerWeek:2.5},card:{submittedBy:{email},title:'Learning signals',abstractText:'Test the conditions for a reliable result.',openProblemId:researchQuestion, verificationPlan:plan,proposal:{status:'proposed',more:false,by:email},setUpSkipped:['repo','channel']}};
+ return {action:'create_project_proposal',project_id:'card-new-test',commitment:{roles:['Leader'],hoursPerWeek:2.5},card:{submittedBy:{email},title:'Learning signals',abstractText:'Test the conditions for a reliable result.',pitch:{problem:'P',why:'W',hard:'H',method:'M',verify:'V'},openProblemId:researchQuestion, verificationPlan:plan,proposal:{status:'proposed',more:false,by:email},setUpSkipped:['repo','channel']}};
 }
 function proposalFixtures(h) {
  h.data.set('problemBank/'+researchQuestion,{title:'Question',stage:'checked',archived:false});

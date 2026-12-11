@@ -8,7 +8,7 @@ headExtra: "<!-- KaTeX, for rendering LaTeX pasted into a card's Abstract field.
 css: "projects-register"
 styles: ["project-commitment", "keyword-browser", "pan-projects"]
 nav: "projects.html"
-scripts: ["project-commitment.js", "project-commitment-form.js", "card-model.js", "local-time.js", "project-fields.js", "project-verifiers.js", "research-map.js", "research-picker.js", "pan-projects.js", "pages/projects-register.js"]
+scripts: ["project-commitment.js", "project-commitment-form.js", "card-model.js", "local-time.js", "project-fields.js", "project-verifiers.js", "research-map.js", "project-pitch.js", "pitch-field.js", "research-picker.js", "pan-projects.js", "pages/projects-register.js"]
 permalink: "projects-register.html"
 ---
 <div class="hero">
@@ -62,6 +62,11 @@ permalink: "projects-register.html"
       <p id="pfBenchmarkHint" class="field-hint verifier-mode-detail" hidden></p>
     </fieldset>
     <div class="field" id="pfCommitment"></div>
+    <fieldset class="field pf-pitch" id="pitchField">
+      <legend>Pitch</legend>
+      <p class="field-hint">As in the BOLDiquette&rsquo;s <a href="boldiquette.html#research-project-lifecycle" target="_blank" rel="noopener">Write the pitch</a>.</p>
+      <div id="pitchBoxes"></div>
+    </fieldset>
     <div id="abstractField"></div>
     <div class="field" id="pfPartField">
       <label id="pfPartLabel">Moonshot</label>

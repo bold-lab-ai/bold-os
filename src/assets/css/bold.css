@@ -1335,3 +1335,7 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .ai-wave span{display:inline-block; animation:ai-wave 3.6s ease-in-out infinite;}
 @keyframes ai-wave{0%, 12%, 100%{color:var(--muted); text-shadow:none; transform:none;} 5%{color:var(--ink); text-shadow:.03em 0 0 currentColor, -.03em 0 0 currentColor; transform:translateY(-1px);}}
 @media (prefers-reduced-motion: reduce){ .ai-wave span{animation:none;} }
+/* A stepping stone's pitch, written (pitch-field.js): the length to aim for under each piece */
+.pitch-count{font-family:var(--sans); font-size:12.5px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums;}
+.pitch-count.over{color:var(--danger-text);}
+.pitch-piece + .pitch-piece{margin-top:14px;}
