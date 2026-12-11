@@ -368,3 +368,7 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-topic-create .bs-topic-save {grid-column:1/-1; justify-self:start;}
 .bs-topic-create[hidden], .bs-topic-nav[hidden] {display:none;}
 .bs-topic-menu [role=alert]:not([hidden]) {margin:8px 0 0; color:var(--ink); font-weight:600;}
+/* An agent's answer (build-session.js partsHtml): where a reply's text is, as big; how it got there folded above it. */
+.bs-node > .bs-line > .bd-reply{margin-inline-start:calc(var(--avatar) + var(--author-gap)); margin-top:2px;}
+.bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
+.bd-reply .bd-steps{margin:2px 0 4px;}
