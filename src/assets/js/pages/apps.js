@@ -1,10 +1,10 @@
 // apps.html: the apps the lab uses (apps/{id}: { title, url, text, group, updatedBy, updatedAt }), laid out as Projects: a tab
-// for each group. The Problem Bank's come first: its page, and its services' addresses from Settings › Problem Bank
+// for each group. Research's come first: the Arena and AutoKaggle, at their addresses in Settings › Problem Bank
 // (registry-links.js). Whoever sees the Service desk reads it; PIs and admins add, edit and remove apps (firestore.rules).
 (function(){
   var main = document.getElementById('apps');
   if (!main || !BOLD.getAuth()) return;
-  var esc = BOLD.escapeHtml, NO = 'Only PIs and admins change the apps.', BANK = 'Problem Bank', OTHER = 'Other';
+  var esc = BOLD.escapeHtml, NO = 'Only PIs and admins change the apps.', RESEARCH = 'Research', OTHER = 'Other';
   var list = document.getElementById('appList'), msg = document.getElementById('appMsg'), slot = document.getElementById('appNew'), tabs = document.getElementById('appTabs');
   var search = document.getElementById('appSearch'), add = main.querySelector('.app-add');
   var me = null, full = false, links = null, bank = null, form = null, unsub = null, seq = 0, tab = '', q = '';   // form: an app's id, 'new', or null; tab: a group, or '' for all
@@ -13,7 +13,7 @@
 
   function formHtml(x){
     x = x || {};
-    var groups = (links || []).map(function(l){ return l.group; }).filter(function(g, i, a){ return g && g !== BANK && a.indexOf(g) === i; }).concat(BANK);
+    var groups = (links || []).map(function(l){ return l.group; }).filter(function(g, i, a){ return g && g !== RESEARCH && a.indexOf(g) === i; }).concat(RESEARCH);
     return '<div class="event-form app-form" data-draft-scope="app:' + esc(x.id || 'new') + '"><p class="event-form-head">' + (x.id ? 'Edit ' + esc(x.title) : 'Add an app') + '</p>' +
       '<label>Name<input type="text" class="app-title" maxlength="80" value="' + esc(x.title || '') + '"></label>' +
       '<label>Address<input type="url" class="app-url" maxlength="1000" placeholder="https://…" value="' + esc(x.url || '') + '"></label>' +
@@ -24,21 +24,21 @@
   }
   function rowHtml(x){
     if (x.id && form === x.id) return '<li class="app-editing">' + formHtml(x) + '</li>';
-    var here = !x.id && /^[a-z-]+\.html$/.test(x.url), href = here ? x.url : safe(x.url), off = full ? '' : ' disabled title="' + esc(NO) + '"';
-    return '<li><div class="proj-main">' + (href ? '<a class="proj-title" href="' + esc(href) + '"' + (here ? '' : ' target="_blank" rel="noopener noreferrer"') + '>' + esc(x.title) + '</a>' : '<span class="proj-title">' + esc(x.title) + '</span>') +
-      (href ? '<span class="proj-meta">' + (here ? 'On BOLD.OS' : esc(new URL(href).hostname)) + '</span>' : '') +
+    var href = safe(x.url), off = full ? '' : ' disabled title="' + esc(NO) + '"';
+    return '<li><div class="proj-main">' + (href ? '<a class="proj-title" href="' + esc(href) + '"' + ' target="_blank" rel="noopener noreferrer"' + '>' + esc(x.title) + '</a>' : '<span class="proj-title">' + esc(x.title) + '</span>') +
+      (href ? '<span class="proj-meta">' + esc(new URL(href).hostname) + '</span>' : '') +
       (x.text ? '<p class="proj-abstract">' + esc(x.text) + '</p>' : '') + '</div>' +
       (x.id ? '<div class="event-controls"><button type="button" class="btn-text app-edit" data-id="' + esc(x.id) + '" aria-label="Edit ' + esc(x.title) + '"' + off + '>Edit</button>' +
         '<button type="button" class="btn-text danger app-remove" data-id="' + esc(x.id) + '" aria-label="Remove ' + esc(x.title) + '"' + off + '>Remove</button></div>' : '') + '</li>';
   }
-  var groupOf = function(x){ return x.id ? String(x.group || '').trim() || OTHER : BANK; };
+  var groupOf = function(x){ return x.id ? String(x.group || '').trim() || OTHER : RESEARCH; };
   function render(){
     add.disabled = !full || links === null; add.title = full ? '' : NO;
     msg.hidden = links !== null;
     if (links === null) { msg.innerHTML = 'Loading&hellip;'; list.innerHTML = tabs.innerHTML = slot.innerHTML = ''; return; }
-    var all = BOLDRegistryLinks.bankApps(bank).concat(links.filter(function(l){ return groupOf(l) === BANK; }), links.filter(function(l){ return groupOf(l) !== BANK; }));
+    var all = BOLDRegistryLinks.researchApps(bank).concat(links.filter(function(l){ return groupOf(l) === RESEARCH; }), links.filter(function(l){ return groupOf(l) !== RESEARCH; }));
     var groups = all.map(groupOf).filter(function(g, i, a){ return a.indexOf(g) === i; })
-      .sort(function(a, b){ return (b === BANK) - (a === BANK) || (a === OTHER) - (b === OTHER) || a.localeCompare(b); });
+      .sort(function(a, b){ return (b === RESEARCH) - (a === RESEARCH) || (a === OTHER) - (b === OTHER) || a.localeCompare(b); });
     if (groups.indexOf(tab) < 0) tab = '';
     var hit = all.filter(function(x){ return x.id && form === x.id || !q || (x.title + ' ' + (x.text || '') + ' ' + groupOf(x)).toLowerCase().indexOf(q) >= 0; });
     tabs.innerHTML = [''].concat(groups).map(function(g){
@@ -100,7 +100,7 @@
     var mine = ++seq;
     if (!user) return;
     render();
-    BOLDRegistryLinks.loadServiceUrls().then(function(x){ if (mine !== seq) return; bank = x; if (!form) render(); }, function(err){ console.error('[BOLD Lab] loading the Problem Bank’s services failed', err); });
+    BOLDRegistryLinks.loadServiceUrls().then(function(x){ if (mine !== seq) return; bank = x; if (!form) render(); }, function(err){ console.error('[BOLD Lab] loading the research apps’ addresses failed', err); });
     unsub = col().onSnapshot(function(snap){
       links = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }).sort(function(a, b){ return String(a.title).localeCompare(String(b.title)); });
       if (form && form !== 'new' && !links.some(function(l){ return l.id === form; })) form = null;

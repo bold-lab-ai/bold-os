@@ -16,6 +16,7 @@
   }
   // Defaults used until an administrator saves the service addresses in Settings › Problem Bank.
   var defaults = Object.freeze({
+    arenaUrl: 'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/arenas',
     autokaggleUrl: 'https://ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/',
     autokaggleLiteUrl: 'https://lite.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite'
   });
@@ -34,18 +35,18 @@
     var snap = await firebase.firestore(BOLD.getApp()).collection('settings').doc('problemBank').get();
     var saved = snap.exists ? snap.data() : {};
     return {
+      arenaUrl: saved.arenaUrl || defaults.arenaUrl,
       autokaggleUrl: saved.autokaggleUrl || defaults.autokaggleUrl,
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  // The Problem Bank's apps (apps.html and the sidebar's Apps): its page, and its services (their addresses: loadServiceUrls).
-  function bankApps(urls){
-    var b = urls || defaults, rows = [{ title: 'Problem Bank', url: 'problems.html', text: 'The lab’s open problems.' }];
-    if (BOLD.can('problem-bank', 'view')) [['AutoKaggle', b.autokaggleUrl], ['AutoKaggle Lite', b.autokaggleLiteUrl]].forEach(function(x){
-      var u = serviceUrl(x[1]);
-      if (u) rows.push({ title: x[0], url: u, text: 'A service of the Problem Bank.' });
-    });
-    return rows;
+  // The lab's research apps (apps.html and the sidebar's Apps): the Arena and AutoKaggle, at their addresses (loadServiceUrls).
+  function researchApps(urls){
+    if (!BOLD.can('problem-bank', 'view')) return [];
+    var b = urls || defaults;
+    return [['Arena', b.arenaUrl, 'The Open Intelligence Arena.'], ['AutoKaggle', b.autokaggleUrl, ''], ['AutoKaggle Lite', b.autokaggleLiteUrl, '']].map(function(x){
+      return { title: x[0], url: serviceUrl(x[1]), text: x[2] };
+    }).filter(function(x){ return x.url; });
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, bankApps:bankApps};
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, researchApps:researchApps};
 })(window);

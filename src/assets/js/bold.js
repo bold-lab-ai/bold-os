@@ -1628,8 +1628,7 @@
         // Only its organisers, PIs and admins see it until it's released.
         if (e.hidden) { a.classList.add('nav-hidden'); a.title = e.title + ' (hidden: not released yet)'; }
         if (e.external) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-        // An app on BOLD.OS (the Problem Bank) has its own place in the sidebar, marked there.
-        var on = key !== 'apps' && (e.href === page || e.href === page + location.search);
+        var on = e.href === page || e.href === page + location.search;
         if (on) { a.classList.add('active'); anyActive = true; }
         group.appendChild(a);
       });
@@ -1697,17 +1696,17 @@
     });
   }
 
-  // The apps (apps/{id}, pages/apps.js), in the page's order: the Problem Bank's, then the rest by title. One outside BOLD.OS opens in a new tab.
+  // The apps (apps/{id}, pages/apps.js), in the page's order: research's, then the rest by title. Each opens in a new tab.
   function appsNav(){
     firestoreNav('apps', 'boldNavApps', 'service-desk', function(db){
       return Promise.all([
         BOLDRegistryLinks.loadServiceUrls().catch(function(){ return null; }),
         db.collection('apps').get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(err){ console.error('[BOLD Lab] loading the apps for the sidebar failed', err); return []; }),
       ]).then(function(r){
-        var bank = function(x){ return String(x.group || '').trim() === 'Problem Bank'; };
+        var research = function(x){ return String(x.group || '').trim() === 'Research'; };
         var added = r[1].filter(function(x){ return x.title && /^https:\/\//.test(x.url || ''); })
-          .sort(function(a, b){ return bank(b) - bank(a) || a.title.localeCompare(b.title); });
-        return BOLDRegistryLinks.bankApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, external: /^https?:/.test(x.url) }; });
+          .sort(function(a, b){ return research(b) - research(a) || a.title.localeCompare(b.title); });
+        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, external: true }; });
       });
     });
   }
