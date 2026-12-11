@@ -9,3 +9,6 @@
 .commitment-dialog h2{margin:0 0 16px;}
 .commitment-dialog .event-form-actions{margin-top:16px;}
 .commitment-dialog [role=alert]{color:var(--danger-text);}
+.member-commitment > label[hidden]{display:none;}
+.member-commitment .commitment-roles .is-off{color:var(--muted);}
+.commitment-follower-hint{margin:0 0 10px; font-size:13px; color:var(--muted);}

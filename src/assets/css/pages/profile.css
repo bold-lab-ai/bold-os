@@ -303,3 +303,10 @@ a.btn-box{text-decoration:none; display:inline-block;}
 /* Code in the Agents tab's notes: as large as the text around it, not the browser's small monospace. */
 .api-addr{margin:12px 0 6px; font-size:14px; color:var(--ink-soft);}
 .api-addr code, .api-fresh .acct-note code, .api-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}
+
+/* A row edited in place, with a pencil on its right, as on a project's page (Your details, Studies). */
+.fact dd.md-dd{flex:1 1 auto; min-width:0; display:flex; align-items:flex-start; gap:16px;}
+.md-val{flex:1 1 auto; min-width:0;}
+.md-dd .pencil-edit{flex:none; margin-top:2px;}
+.md-none{color:var(--muted);}
+.md-dd .md-editor{flex:1 1 auto; min-width:0; padding:4px 0 12px; border:0; background:none;}

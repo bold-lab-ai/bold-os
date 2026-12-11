@@ -792,11 +792,39 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   });
   async function editPerson(p){
     var mine = isMe(p.email), email = p.email.toLowerCase();
-    var value = await BoldCommitmentForm.prompt(mine ? card.title : p.name || p.email, commitments[email], { go: 'Save', legend: mine ? '' : 'Their commitment' });
+    var value = await BoldCommitmentForm.prompt(mine ? card.title : p.name || p.email, commitments[email], { go: 'Save', legend: mine ? '' : 'Their commitment', follower: mine ? followerWhy() : undefined });
     if (!value) return;
+    if (value.follower) return becomeFollower();
     try { await callWorkspace(Object.assign({ action: 'setCommitment', commitment: value }, mine ? {} : { email: email })); wsMsg = ''; }
     catch (err) { wsMsg = esc('Couldn\u2019t save the role: ' + ((err && err.message) || 'try again.')); }
     if (card && !editing) render();
+  }
+  // Follower, among your own roles (2026-12-11): off its team, and following it instead. Why not, or ''.
+  function followerWhy(){
+    var leave = leaveState();
+    return !leave ? 'You\u2019re on it through a linked project' : leave.why || (BOLD.can('projects', 'list') ? '' : 'Your group only sees the projects it\u2019s on');
+  }
+  function becomeFollower(){
+    var leave = WS_CONFIRM.leave(), off = followerWhy();
+    if (off) { wsMsg = esc(off + '.'); render(); return; }
+    BOLD.confirmAlways({ title: 'Follow \u201c' + card.title + '\u201d instead?', go: 'Follow', effects: ['Take you off its team'].concat(leave.effects,
+      'Tell you of its new conversations, in your Inbox') }).then(async function(ok){
+      if (!ok || wsBusy) return;
+      wsBusy = true; wsMsg = ''; render();
+      var left = false;
+      try {
+        await callWorkspace({ action: 'leave' });
+        left = true;
+        var r = await callWorkspace({ action: 'follow', slack: false });
+        if (ws && r.data && r.data.followers) ws.followers = r.data.followers;
+        wsMsg = 'You follow it now, and are off its team.';
+      } catch (err) {
+        console.error('[BOLD Lab] following instead failed', err);
+        wsMsg = esc(left ? 'You left it, but following it didn\u2019t work: press Follow.' : BoldProjectJoin.leaveError(err, card.title));
+      }
+      wsBusy = false;
+      if (!editing) render();
+    });
   }
   function dropPerson(p){
     if (isMe(p.email)) return workspaceAction('leave');
@@ -934,9 +962,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       roleAsked = true;
       var key = 'boldRoleLater:' + wsKey + ':' + me.email.toLowerCase(), later = 0;
       try { later = Number(localStorage.getItem(key)) || 0; } catch (e){}
-      var value = await BoldCommitmentForm.prompt(card.title, null, { required: later >= 2, go: 'Save', cancel: 'Not now',
+      var value = await BoldCommitmentForm.prompt(card.title, null, { required: later >= 2, follower: followerWhy(), go: 'Save', cancel: 'Not now',
         lead: 'Add your role on this project and your hours a week' + (later >= 2 ? ' to continue.' : later === 1 ? '. You can put this off once more.' : '.') });
       if (!value) { try { localStorage.setItem(key, String(later + 1)); } catch (e){} return; }
+      if (value.follower) return becomeFollower();
       try { await callWorkspace({ action: 'setCommitment', commitment: value }); wsMsg = 'Your role is saved.'; }
       catch (err) { wsMsg = esc('Couldn\u2019t save your role: ' + ((err && err.message) || 'try again from the Team tab.')); }
       if (card && !editing) render();

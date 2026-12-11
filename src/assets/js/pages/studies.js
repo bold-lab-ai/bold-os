@@ -34,7 +34,7 @@
     // Studies go through the Calendar (studies callable): below its level, say so rather than offer a form that can't save.
     if (!mayUse()) { box.innerHTML = '<p class="proj-msg">Your studies (supervisors, meeting and channel) are ' + esc(BOLD.cannotReason('calendar', 'view').replace(/^For /, 'for ')) +
       (BOLD.myGroup() === 'pan' ? ' Your group isn\u2019t set yet: ask a PI or admin, or ask for one in <a href="#details">Your details</a>.</p>' : ' To use them, ask for another group in <a href="#details">Your details</a>.</p>'); return; }
-    box.innerHTML = (editing ? '' : asksHtml()) + (editing ? formHtml() : factsHtml());
+    box.innerHTML = (editing ? '' : asksHtml()) + (editing && !editing.row ? formHtml() : factsHtml());
   }
   function mayUse(){ return BOLD.isFullWrite() || BOLD.can('calendar', 'view'); }
   BOLD.onAccess(function(){ render(); });
@@ -52,7 +52,11 @@
 
   function factsHtml(){
     var s = studies || {}, m = member || {};
-    var row = function(k, v){ return '<div class="fact"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
+    // A row with a pencil (key) is edited in place: that part of the form, in the row.
+    var row = function(k, v, key, off){
+      if (key && editing && editing.row === key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd">' + formHtml() + '</dd></div>';
+      return '<div class="fact"><dt>' + k + '</dt><dd' + (key ? ' class="md-dd"><div class="md-val">' + v + '</div>' + BOLD.pencilButton(' data-edit="' + key + '"', busy ? 'Saving\u2026' : off, 'your ' + k.toLowerCase(), 'st-edit') : '>' + v) + '</dd></div>';
+    };
     var dates = m.startDate && m.endDate ? m.startDate + ' – ' + m.endDate : m.startDate ? 'From ' + m.startDate : m.endDate ? 'Until ' + m.endDate : '';
     var people = (s.people || []).map(function(p){ return esc(p.name) + (p.name !== p.email ? ' <span class="acct-handle">' + esc(p.email) + '</span>' : ''); }).join('<br>');
     var pause = s.meeting ? ' <button type="button" class="btn-text st-pause" data-action="' + (s.pausedAt ? 'resume' : 'pause') + '"' + (busy ? ' disabled' : '') + '>' + (s.pausedAt ? 'Resume' : 'Pause') + '</button>' : '';
@@ -67,20 +71,20 @@
       : '';
     return (studies ? '<dl class="facts">' +
         row('Degree', esc(s.degree || m.role || '')) + (dates ? row('Dates', esc(dates)) : '') +
-        row('Working title', esc(s.title || '') || '—') +
-        row('People involved', people || '—') + row('Meeting', meeting || 'None' + (s.error ? '<span class="st-error">' + esc(s.error) + ' <button type="button" class="btn-text st-retry"' + (busy ? ' disabled' : '') + '>Try again</button></span>' : '')) + row('Slack channel', channel || 'None') + '</dl>'
+        row('Working title', esc(s.title || '') || '—', 'title') +
+        row('People involved', people || '—', 'people') + row('Meeting', meeting || 'None' + (s.error ? '<span class="st-error">' + esc(s.error) + ' <button type="button" class="btn-text st-retry"' + (busy ? ' disabled' : '') + '>Try again</button></span>' : ''), 'meeting') + row('Slack channel', channel || 'None', 'channel', s.channelUrl ? 'It\u2019s made already' : '') + '</dl>'
       : '<p class="proj-msg">Add who supervises your studies, and a recurring meeting with them if you like.</p>') +
       (msg ? '<p class="proj-msg">' + esc(msg) + '</p>' : '') +
-      '<div class="event-controls"><button type="button" class="btn-text st-edit">' + (studies ? 'Edit your studies' : 'Add your studies') + '</button></div>';
+      (studies ? '' : '<div class="event-controls"><button type="button" class="btn-text st-edit">Add your studies</button></div>');
   }
 
   function formHtml(){
-    var e = editing;
+    var e = editing, on = function(k){ return !e.row || e.row === k; };
     var options = (roster || []).filter(function(p){ return p.email !== me.email && !e.people.some(function(x){ return x.email === p.email; }); })
       .map(function(p){ return '<option value="' + esc(p.email) + '">' + esc(p.name) + '</option>'; }).join('');
-    return '<div class="event-form join-form">' +
-      '<label>Working title<input type="text" class="st-title" maxlength="200" value="' + esc(e.title) + '" placeholder="Your thesis or project, as it stands"></label>' +
-      '<label>People involved in your studies, supervisors first: they’re added to the Slack channel and invited to the meeting, if any</label>' +
+    return '<div class="event-form join-form' + (e.row ? ' md-editor' : '') + '">' +
+      (on('title') ? '<label>Working title<input type="text" class="st-title" maxlength="200" value="' + esc(e.title) + '" placeholder="Your thesis or project, as it stands"></label>' : '') +
+      (on('people') ? '<label>People involved in your studies, supervisors first: they’re added to the Slack channel and invited to the meeting, if any</label>' +
       (e.people.length ? '<ul class="st-people">' + e.people.map(function(p, i){
         return '<li>' + esc(p.name) + '<span class="st-email">' + esc(p.email) + '</span><button type="button" class="btn-text danger st-remove" data-i="' + i + '">Remove</button></li>';
       }).join('') + '</ul>' : '') +
@@ -88,11 +92,11 @@
           '<input type="email" class="st-new-email" maxlength="200" placeholder="Email" aria-label="Email">' +
           '<button type="button" class="btn-text st-add-new">Add</button><button type="button" class="btn-text st-add-cancel">Cancel</button></div>'
         : '<div class="st-add"><select class="st-pick" aria-label="Add a person"><option value="">' + (roster ? 'Add a person…' : 'Loading…') + '</option>' + options +
-          '<option value="__new__">+ Someone not on Slack…</option></select></div>') +
-      '<label class="st-meeting-label st-meeting-toggle"><input type="checkbox" class="st-has-meeting"' + (e.meeting ? ' checked' : '') + '> A recurring meeting (London time): Google Calendar invites you and everyone above</label>' +
-      (e.meeting ? meetingEntryHtml(e.meeting) : '') +
+          '<option value="__new__">+ Someone not on Slack…</option></select></div>') : '') +
+      (on('meeting') ? '<label class="st-meeting-label st-meeting-toggle"><input type="checkbox" class="st-has-meeting"' + (e.meeting ? ' checked' : '') + '> A recurring meeting (London time): Google Calendar invites you and everyone above</label>' +
+      (e.meeting ? meetingEntryHtml(e.meeting) : '') : '') +
       // The channel is optional until it's made: none if they have one already, such as their project's.
-      (e.channelFixed ? '' : '<label class="st-meeting-label st-meeting-toggle"><input type="checkbox" class="st-has-channel"' + (e.hasChannel ? ' checked' : '') + '> A Slack channel with you and everyone above (untick it if you have one already, such as your project’s)</label>' +
+      (e.channelFixed || !on('channel') ? '' : '<label class="st-meeting-label st-meeting-toggle"><input type="checkbox" class="st-has-channel"' + (e.hasChannel ? ' checked' : '') + '> A Slack channel with you and everyone above (untick it if you have one already, such as your project’s)</label>' +
         (e.hasChannel ? '<label>Its name (private; ' + SUPERVISION_PREFIX + ' is added if missing)<input type="text" class="st-channel" maxlength="80" value="' + esc(e.channel) + '"></label>' +
         '<p class="field-hint st-channel-hint">' + esc(channelCheck.name === e.channel ? channelCheck.text : '') + '</p>' : '')) +
       '<p class="ev-error"' + (e.error ? '' : ' hidden') + '>' + esc(e.error || '') + '</p>' +
@@ -127,7 +131,8 @@
     keep();
     var e = editing;
     if (!e.people.length) { e.error = 'Add who supervises your studies.'; render(); return; }
-    var meeting = e.meeting ? readMeetingEntry() : null;
+    // Editing another row, the meeting stays as it is.
+    var meeting = e.meeting ? (document.getElementById('pmDay') ? readMeetingEntry() : e.meeting) : null;
     if (meeting && meeting.error) { e.error = meeting.error; render(); return; }
     var names = e.people.map(function(p){ return p.name; }).join(', ');
     var effects = [
@@ -158,9 +163,9 @@
     if (t.classList.contains('st-edit')) {
       var s = studies || {};
       msg = '';
-      editing = { title: s.title || '', people: (s.people || []).slice(), meeting: s.meeting || null, adding: false, error: '',
+      editing = { row: studies ? t.getAttribute('data-edit') : '', title: s.title || '', people: (s.people || []).slice(), meeting: s.meeting || null, adding: false, error: '',
         channelFixed: !!s.channelUrl, hasChannel: !studies || !!s.channel, channel: s.channel || channelFor((member && member.name) || me.name) };
-      loadRoster(); render(); if (!editing.channelFixed && editing.hasChannel) checkChannel(); return;
+      loadRoster(); render(); if (!editing.channelFixed && editing.hasChannel && (!editing.row || editing.row === 'channel')) checkChannel(); return;
     }
     if (t.classList.contains('st-decide')) {
       var id = t.getAttribute('data-id'), a = asks.filter(function(x){ return x.id === id; })[0], yes = !!t.getAttribute('data-accept');

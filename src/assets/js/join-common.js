@@ -149,6 +149,38 @@ window.BoldJoin = (function(){
       }).join('') + '</fieldset>');
   }
 
+  // One row of factsHtml edited in place (profile.html): the same field as in the whole form, the record's
+  // fields it sets, and which of problems() are about it.
+  var ROWS = {
+    pronouns: { at: '.jn-pronouns', sets: ['pronouns'] },
+    institution: { at: '.jn-institution', sets: ['institution'], bad: 'jn-institution' },
+    basedIn: { at: '.jn-based', sets: ['basedIn'] },
+    links: { at: '.jn-links', sets: ['links'] },
+    role: { at: '.jn-role', sets: ['role'], bad: 'jn-role' },
+    contact: { at: '.jn-contact-pick, .jn-contact', sets: ['contact', 'contactEmail', 'inviterEmail'], bad: 'jn-contact-pick' },
+    dates: { at: '.jn-dates', sets: ['startDate', 'endDate'], bad: 'jn-end' },
+    website: { at: '.jn-list', sets: ['listOnWebsite'] },
+    interests: { at: '.jn-interests', sets: ['interests'], bad: 'jn-interests' },
+    pillars: { at: '.jn-pillars', sets: ['pillars'] },
+    feedback: { at: '.jn-feedback', sets: ['feedback'] },
+    booking: { at: '.jn-booking', sets: ['bookingUrl'], bad: 'jn-booking' },
+  };
+  function rowHtml(key, v, opt, o){
+    var d = document.createElement('div');
+    d.innerHTML = fieldsHtml(v, opt, o);
+    var f = d.querySelector(ROWS[key].at);
+    return f.closest('.jn-pillars, .jn-feedback, .jn-dates, label').outerHTML + (key === 'links' && BOLD.linkNote ? BOLD.linkNote() : '');
+  }
+  // What a row's editor in el sets → { d, problem }; rec: the rest of the record, for the checks.
+  function readRow(key, el, rec){
+    var all = read(el), d = {}, r = ROWS[key];
+    r.sets.forEach(function(k){ if (all[k] !== undefined) d[k] = all[k]; });
+    var whole = Object.assign({}, rec, d);
+    delete whole.invitedBy;
+    var p = r.bad ? problems(whole).filter(function(x){ return x.field === r.bad; })[0] : null;
+    return { d: d, problem: p ? p.msg : '' };
+  }
+
   // What the fields in el say.
   function read(el){
     var v = function(c){ var f = el.querySelector(c); return f ? f.value.trim() : ''; };
@@ -216,29 +248,35 @@ window.BoldJoin = (function(){
 
   // The details as lists of facts, for reading, in the form's groups. o: { name, email }
   // to show first (the profile's own sign-in), else d's; group: the Group row's html;
-  // other: someone else's (person.html), for the headings.
+  // other: someone else's (person.html), for the headings; edit: your own, each row with a pencil (editing: the
+  // one being edited, editor: its html), as on a project's page.
   function factsHtml(d, o){
     o = o || {};
     var fb = FEEDBACK.filter(function(f){ return f[0] === d.feedback; })[0];
-    var row = function(k, v){ return v ? '<div class="fact"><dt>' + k + '</dt><dd>' + v + '</dd></div>' : ''; };
+    var row = function(k, v, key){
+      if (o.edit && key && o.editing === key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd">' + o.editor + '</dd></div>';
+      if (o.edit && key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd"><div class="md-val">' + (v || '<span class="md-none">Not set</span>') + '</div>' +
+        BOLD.pencilButton(' data-edit="' + key + '"', '', 'your ' + k.toLowerCase(), 'md-edit') + '</dd></div>';
+      return v ? '<div class="fact"><dt>' + k + '</dt><dd>' + v + '</dd></div>' : '';
+    };
     var group = function(title, rows){ return rows ? '<div class="md-group"><h3>' + title + '</h3><dl class="facts">' + rows + '</dl></div>' : ''; };
     var links = String(d.links || '').split(/[\s,;]+/).filter(Boolean).map(function(u){
       var href = /^https?:\/\//.test(u) ? u : 'https://' + u;
       return /^https?:\/\/[^\s<>"]+$/.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(u) + '</a>' : esc(u);
     }).join(' · ');
     return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', esc(o.email || d.email || '')) +
-        row('Pronouns', esc(d.pronouns || '')) + row('Institution', esc(d.institution || '')) +
-        row('Based in', esc(d.basedIn || '')) + row('Links', links)) +
-      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || '')) + row('Point of contact', esc(d.contact || '')) +
+        row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
+        row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
+      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || ''), 'contact') +
         // Since 2026-10-26 the point of contact is who invited them: one row, then.
         row('Invited by', d.invitedBy && d.invitedBy.name && !(d.contactEmail && d.contactEmail === d.invitedBy.email) ? esc(d.invitedBy.name) + ' <span class="acct-handle">' +
           ({ confirmed: 'confirmed', denied: 'says they didn’t' }[d.invitedBy.status] || 'not confirmed yet') + '</span>' : '') +
-        row('Dates', esc(d.startDate && d.endDate ? d.startDate + ' – ' + d.endDate : d.startDate ? 'From ' + d.startDate : d.endDate ? 'Until ' + d.endDate : '')) +
-        (d.role !== undefined ? row('On the website', d.listOnWebsite ? 'Yes' : 'No') : '')) +
-      group('Research', row('Interests', esc(d.interests || '')) + row('Pillars', (d.pillars || []).map(esc).join('<br>'))) +
-      group(o.other ? 'Working with them' : 'Working with you', row('Feedback', fb ? '<strong>' + fb[1] + '</strong>: ' + esc(fb[2]) : '') +
-        row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : ''));
+        row('Dates', esc(d.startDate && d.endDate ? d.startDate + ' – ' + d.endDate : d.startDate ? 'From ' + d.startDate : d.endDate ? 'Until ' + d.endDate : ''), 'dates') +
+        (d.role !== undefined || o.edit ? row('On the website', d.listOnWebsite ? 'Yes' : 'No', 'website') : '')) +
+      group('Research', row('Interests', esc(d.interests || ''), 'interests') + row('Pillars', (d.pillars || []).map(esc).join('<br>'), 'pillars')) +
+      group(o.other ? 'Working with them' : 'Working with you', row('Feedback', fb ? '<strong>' + fb[1] + '</strong>: ' + esc(fb[2]) : '', 'feedback') +
+        row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : '', 'booking'));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, rowHtml: rowHtml, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
 })();

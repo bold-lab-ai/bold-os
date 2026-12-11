@@ -10,6 +10,7 @@
   if (!box || !BOLD.getAuth()) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
+  // editing: the row being edited (join-common.js ROWS), 'all' for the whole form (no record yet), or false.
   var me = null, rec = undefined, opt = null, editing = false, unsub = null;
   var partnerships = null;
   // Their names; a person's own funding shows by its id until (or unless) they're read.
@@ -76,25 +77,35 @@
 
   function render(){
     if (!me || rec === undefined || !opt) return;
-    if (editing && !people) { box.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
-    if (editing) {
+    if ((editing === 'all' || editing === 'contact') && !people) { box.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
+    if (editing === 'all') {
       box.innerHTML = '<div class="event-form join-form">' + BoldJoin.fieldsHtml(rec || fromSlack(), opt, { people: people }) +
         '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save md-save">Save</button><button type="button" class="md-cancel">Cancel</button></div></div>';
-      var pick = box.querySelector('.jn-contact-pick');
-      shownContact = pick ? pick.value : '';
+      showContact();
       return;
     }
     var who = { name: me.name, email: me.email };
     var fund = fundingHtml(), fundingRow = fund ? '<dl class="facts" style="margin-top:0;border-top:none;">' + fund + '</dl>' : '';
-    box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml() }, who)) + fundingRow + '<div class="event-controls"><button type="button" class="btn-text md-edit">Edit your details</button></div>' :
+    var editor = editing ? '<div class="event-form join-form md-editor">' + BoldJoin.rowHtml(editing, rec, opt, { people: people }) +
+      '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save md-save">Save</button><button type="button" class="md-cancel">Cancel</button></div></div>' : '';
+    box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml(), edit: true, editing: editing, editor: editor }, who)) + fundingRow :
       BoldJoin.factsHtml({}, who) + fundingRow + '<p class="proj-msg">Add your role, institution, research interests and dates, so the lab knows who you are.</p>' +
       '<div class="event-controls"><button type="button" class="btn-text md-edit">Add your details</button></div>';
+    showContact();
+    var first = editing && box.querySelector('.md-editor input, .md-editor select');
+    if (first) first.focus({ preventScroll: true });
   }
+  function showContact(){ var pick = box.querySelector('.jn-contact-pick'); shownContact = pick ? pick.value : ''; }
 
+  // Enter in a row's box saves it.
+  box.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter' || !e.target.matches('.md-editor input:not([type=checkbox]):not([type=radio])')) return;
+    e.preventDefault(); box.querySelector('.md-save').click();
+  });
   box.addEventListener('click', function(e){
     var t = e.target.closest('button');
     if (!t || t.disabled) return;
-    if (t.classList.contains('md-edit')) { editing = true; loadPeople(); render(); return; }
+    if (t.classList.contains('md-edit')) { editing = t.getAttribute('data-edit') || 'all'; if (editing === 'all' || editing === 'contact') loadPeople(); render(); return; }
     if (t.classList.contains('md-g-withdraw')) {
       gBusy = true; gError = ''; render();
       callGroup({ action: 'withdraw', id: groupReq.id })
@@ -104,8 +115,8 @@
     }
     if (t.classList.contains('md-cancel')) { editing = false; render(); return; }
     if (!t.classList.contains('md-save')) return;
-    var d = BoldJoin.read(box), err = box.querySelector('.ev-error');
-    var p = BoldJoin.problem(d);
+    var err = box.querySelector('.ev-error'), one = editing !== 'all' && BoldJoin.readRow(editing, box, rec);
+    var d = one ? one.d : BoldJoin.read(box), p = one ? one.problem : BoldJoin.problem(d);
     if (p) { err.textContent = p; err.hidden = false; return; }
     // Their point of contact is who invited them: that goes through setMyInviter (they can't
     // write it, and it asks them to confirm). A typed one from before leaves it as it is.
@@ -138,11 +149,12 @@
     if (unsubReq) { unsubReq(); unsubReq = null; }
     if (!me) return;
     unsubReq = db.collection('groupRequests').where('email', '==', me.email).where('status', '==', 'open').onSnapshot(function(s){
-      groupReq = s.empty ? null : Object.assign({ id: s.docs[0].id }, s.docs[0].data()); render();
+      groupReq = s.empty ? null : Object.assign({ id: s.docs[0].id }, s.docs[0].data()); if (!editing) render();
     }, function(e){ console.error('[BOLD Profile] loading your group request failed', e); });
     unsub = db.collection('members').doc(me.email).onSnapshot(function(s){
       rec = s.exists ? s.data() : null;
-      render();
+      // Not over what's being typed: saving draws it.
+      if (!editing) render();
     }, function(e){ console.error('[BOLD Profile] loading your details failed', e); rec = null; render(); });
   });
 })();
