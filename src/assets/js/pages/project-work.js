@@ -918,7 +918,7 @@ var ProjectWork = (function(){
         endTalk();
         var cid = c.id;
         talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; },
-          placeholder: canBuild() ? 'Write to everyone on this card. Tag @Sofya to send Sofya a message.' : '' });
+          placeholder: canBuild() ? 'Write to everyone on this card. Tag @Sofya, or reply to Sofya, to ask Sofya something.' : '' });
         talk.id = cid;
       }
       talkSlot.replaceWith(talk.el);

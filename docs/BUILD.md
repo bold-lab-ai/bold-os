@@ -1,6 +1,6 @@
 # Build this
 
-A card on BOLD.OS's own board, built by an AI agent in the card's conversation. Anyone who can edit Projects and sees the project can press **Build this**, stop it, change its AI, and mark its pull request ready for review. From then on the agent reads every reply in the card's conversation, and answers those that tag it (`@Sofya`), so anyone who can write in Conversations takes part. It's told who wrote each reply from their sign-in, not from the name on it. A person reviews and merges it: the agent never does.
+A card on BOLD.OS's own board, built by an AI agent in the card's conversation. Anyone who can edit Projects and sees the project can press **Build this**, stop it, change its AI, and mark its pull request ready for review. From then on the agent reads every reply in the card's conversation, and answers those that tag it (`@Sofya`) or reply to one of its messages, so anyone who can write in Conversations takes part. It's told who wrote each reply from their sign-in, not from the name on it. A person reviews and merges it: the agent never does.
 
 ## How it works
 

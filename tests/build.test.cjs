@@ -33,6 +33,15 @@ test('how hard Sofya thinks: the card’s level, but lightly to look around', ()
   assert.deepEqual(S.effortFor('low'), { reasoning_effort: 'low' });
   assert.deepEqual(S.effortFor('off'), { chat_template_kwargs: { enable_thinking: false } });
 });
+test('a reply asks the agent when it tags it, or answers one of its messages', async () => {
+  const talk = { id: 'c', collection: () => ({ doc: (id) => ({ get: async () => ({ data: () => ({ a: { source: 'build' }, b: { agent: true }, p: { source: 'site' } })[id] }) }) }) };
+  assert.equal(await B.asks(talk, { body: '@Sofya go' }), true);
+  assert.equal(await B.asks(talk, { body: 'fine', parent: 'a' }), true);
+  assert.equal(await B.asks(talk, { body: 'fine', parent: 'b' }), true);
+  assert.equal(await B.asks(talk, { body: 'fine', parent: 'p' }), false);
+  assert.equal(await B.asks(talk, { body: 'fine', parent: 'c' }), false);
+  assert.equal(await B.asks(talk, { body: 'fine', parent: 'gone' }), false);
+});
 test('what may be committed', () => {
   const f = (path, text, mode) => [{ path, mode: mode || '100644', content: text === null ? null : b64(text) }];
   assert.equal(B.badFiles(f('functions/index.js', 'x')), '');

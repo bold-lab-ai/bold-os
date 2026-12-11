@@ -838,15 +838,18 @@ window.BoldConversations = (function(){
         var keep = threadEl.querySelector('.bs-replyform') || parkedForm;
         parkedForm = null;
         // The post, under its title: its first message, with where it came from. With no text of its own (a card
-        // with no description), only where it came from: Add a comment is right under the title.
+        // with no description), only where it came from.
         var first = Object.assign({}, p, { body: p.body && p.body.trim() !== p.title ? p.body : '' });
         var head = first.body ? '<ol class="bs-run bs-post-run">' + (function(h){ var i = h.lastIndexOf('</li>'); return h.slice(0, i) + origin(p) + h.slice(i); })(msgHtml(first, p.id)) + '</ol>' : origin(p);
         var top = kids(p.id);
         threadEl.innerHTML = (opts.thread ? '' : backLink()) +
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).
-          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + head + '<div class="bs-join"></div>' +
-          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '');
+          // With nothing of the post's own to show (a card with no description), a hairline where its foot would be.
+          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + (head || '<div class="bs-post-rule"></div>') +
+          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '') +
+          // Add a comment: after the last reply, where a conversation goes on.
+          '<div class="bs-join"></div>';
         BOLD.photo.mountMany(threadEl.querySelectorAll('.bs-avatar'));
         clampLong();
         drawTree(p);
