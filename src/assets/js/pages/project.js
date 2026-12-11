@@ -826,7 +826,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // it; Following (pressed) stops it. Any level: a northstar is followed too.
   function following(){ return !!(ws && (ws.followers || []).some(isMe)); }
   function followButton(){
-    if (memberEmails().some(isMe) || !ws) return '';
+    if (memberEmails().some(isMe) || !ws || !BOLD.can('projects', 'list')) return '';
     var on = following();
     return '<button class="btn-box' + (on ? ' is-on' : '') + '" type="button" data-ws="' + (on ? 'unfollow' : 'follow') + '" aria-pressed="' + on + '"' +
       (on ? ' title="Stop following it"' : ' title="Hear of its new conversations without joining it"') + (wsBusy ? ' disabled' : '') + '>' +
