@@ -39,19 +39,14 @@ var BoldBuild = (function(){
       return '<span' + (/^\+/.test(l) ? ' class="bd-add"' : /^-/.test(l) ? ' class="bd-del"' : '') + '>' + esc(l) + '</span>';
     }).join('\n') + '</pre></details>' : '<div>' + head + '</div>';
   }
-  // Pure: an agent's turn's text and steps; steps in a row of more than 4 fold into one line.
+  // Pure: an agent's turn: its answer (what it said after its last step), and how it got there (what it said along the
+  // way, and its steps) folded under one line, closed. Working, the latest of it shows under that line.
   function partsHtml(m){
-    var html = '', group = [];
-    var flush = function(last){
-      if (group.length > 4) {
-        var tail = last && m.state === 'working' ? group.splice(-2) : [];
-        html += '<details class="bd-steps"><summary>' + group.length + ' steps</summary>' + group.map(partHtml).join('') + '</details>' + tail.map(partHtml).join('');
-      } else html += group.map(partHtml).join('');
-      group = [];
-    };
-    (m.parts || []).forEach(function(p){ if (p.t === 'step') group.push(p); else { flush(); html += partHtml(p); } });
-    flush(true);
-    return html;
+    var parts = m.parts || [], last = parts.map(function(p){ return p.t; }).lastIndexOf('step');
+    var working = m.state === 'working', before = working ? parts.slice(0, -1) : parts.slice(0, last + 1), after = working ? parts.slice(-1) : parts.slice(last + 1);
+    var steps = before.filter(function(p){ return p.t === 'step'; }).length;
+    var html = before.length ? '<details class="bd-steps"><summary>How it got there' + (steps ? ' · ' + steps + (steps === 1 ? ' step' : ' steps') : '') + '</summary>' + before.map(partHtml).join('') + '</details>' : '';
+    return html + after.map(partHtml).join('');
   }
   // Pure: the turn it's working on.
   function messageHtml(m){
