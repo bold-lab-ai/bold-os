@@ -46,7 +46,10 @@ export default {
     // Its sub-pages are BOLDiquette's sections (Firestore), filled in by bold.js.
     { label: 'BOLDiquette', href: 'boldiquette.html', links: [], handbook: true, area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
-    { label: 'Conversations', href: 'conversations.html', links: [], area: 'conversations' },
+    { label: 'Conversations', href: 'conversations.html', links: [], separatorAfter: true, area: 'conversations' },
+    // What's on: a section of their own (2026-12-11).
+    // Its sub-pages are the released events (Firestore), filled in by bold.js.
+    { label: 'Events', href: 'events.html', links: [], events: true, area: 'events' },
     { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
@@ -69,8 +72,6 @@ export default {
       { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
-    // Its sub-pages are the released events (Firestore), filled in by bold.js.
-    { label: 'Events', href: 'events.html', links: [], events: true, area: 'events' },
     { label: 'Agents', href: 'agents.html', area: 'agents', links: [
       // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
       { label: 'MCP server', href: 'tools.html', area: 'tools' },

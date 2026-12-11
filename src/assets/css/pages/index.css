@@ -1,4 +1,5 @@
-html,body{height:100%;}
+html{height:100%;}
+body{min-height:100%;}   /* not height: the masthead sticks only within the body */
 body{
   margin:0;
   background:var(--paper);

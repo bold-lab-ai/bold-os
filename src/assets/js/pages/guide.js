@@ -286,7 +286,7 @@
       Array.prototype.forEach.call(body.querySelectorAll('.guide-part[id]'), function(sec){ if (!current && seen[sec.id]) current = sec.id; });
       if (!current) return;
       Array.prototype.forEach.call(links, function(a){ a.classList.toggle('is-current', a.getAttribute('href') === '#' + current); });
-    }, { rootMargin: '0px 0px -60% 0px' });
+    }, { rootMargin: '-70px 0px -60% 0px' });
     Array.prototype.forEach.call(body.querySelectorAll('.guide-part[id]'), function(sec){ contentsWatch.observe(sec); });
   }
 

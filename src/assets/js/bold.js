@@ -973,8 +973,17 @@
       // The open branches: for the one you're on, and the branch button's dot.
       if (!branchList && a && a.e) loadBranches();
     });
+    measureMasthead();
     alignSearch();
   };
+
+  // The masthead stays on screen: its height (two rows on a phone, none while hidden) as --mast-h, for
+  // what sticks or scrolls to under it (bold.css).
+  function measureMasthead(){
+    var mast = document.getElementById('masthead');
+    if (!mast || !window.ResizeObserver) return;
+    new ResizeObserver(function(){ document.documentElement.style.setProperty('--mast-h', mast.offsetHeight + 'px'); }).observe(mast);
+  }
 
   // The masthead's search starts where the page's content does (its first block's text, after
   // its padding), wherever the sidebar and the window put it; kept so as they change. Where
@@ -1781,9 +1790,8 @@
         a.addEventListener('click', closeNav);
       });
       // A group's dash fixes it open or closed: an open group (on its own
-      // page, or fixed open) closes; any other opens. A closed group still
-      // opens on hover. Remembered per group
-      // (by its page) across pages.
+      // page, or fixed open) closes; any other opens. Nothing opens on hover.
+      // Remembered per group (by its page) across pages.
       var fixed = {};
       try { fixed = JSON.parse(localStorage.getItem('boldNavGroups') || '{}') || {}; } catch (e){}
       Array.prototype.slice.call(sidebar.querySelectorAll('.nav-group')).forEach(function(group){
@@ -1799,15 +1807,12 @@
           var open = isOpen();
           btn.setAttribute('aria-expanded', open ? 'true' : 'false');
           btn.setAttribute('aria-label', (open ? 'Close ' : 'Open ') + label);
-          btn.title = open ? 'Close' : 'Keep open';
+          btn.title = open ? 'Close' : 'Open';
         }
         show(fixed[key]);
-        // Just closed: hidden even while hovered, until the mouse leaves.
-        group.addEventListener('mouseleave', function(){ group.classList.remove('is-hushed'); });
         btn.addEventListener('click', function(){
           var state = isOpen() ? 'closed' : 'open';
           show(state);
-          group.classList.toggle('is-hushed', state === 'closed');
           fixed[key] = state;
           try { localStorage.setItem('boldNavGroups', JSON.stringify(fixed)); } catch (e){}
         });

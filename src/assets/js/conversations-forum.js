@@ -1197,7 +1197,7 @@ window.BoldConversations = (function(){
       if (b.classList.contains('bs-more')) {
         unfolded[id] = !unfolded[id]; render();
         // Folding it again: back to the message, not left far below it.
-        if (!unfolded[id]) { var mel = document.getElementById('m-' + id); if (mel && mel.getBoundingClientRect().top < 0) mel.scrollIntoView({ block: 'start' }); }
+        if (!unfolded[id]) { var mel = document.getElementById('m-' + id); if (mel && mel.getBoundingClientRect().top < 70) mel.scrollIntoView({ block: 'start' }); }
         return;
       }
       if (b.classList.contains('bs-up')) {

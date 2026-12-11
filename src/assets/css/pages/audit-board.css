@@ -494,7 +494,7 @@ select.rv-input:invalid{border-color:var(--warn-line); background:color-mix(in s
   font-size:10.5px; font-weight:700; color:var(--muted);
   text-transform:uppercase; letter-spacing:0;
   padding:0 6px 6px; border-bottom:1px solid var(--line);
-  position:sticky; top:0; background:var(--paper);
+  position:sticky; top:var(--mast-h); background:var(--paper);
 }
 .cl-head span{text-align:center;}
 .cl-head span:nth-child(2){color:var(--teal);}
@@ -538,7 +538,7 @@ select.rv-input:invalid{border-color:var(--warn-line); background:color-mix(in s
 .modal-overlay{
   position:fixed; inset:0; background:color-mix(in srgb, var(--shade) 50%, transparent);
   display:flex; align-items:flex-start; justify-content:center;
-  padding:40px 20px; overflow-y:auto; z-index:50;
+  padding:40px 20px; overflow-y:auto; z-index:150;
 }
 .modal{
   background:var(--surface);

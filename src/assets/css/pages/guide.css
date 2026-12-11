@@ -25,7 +25,7 @@ section.block{max-width:var(--article-max); margin:48px 0 0;}
 .guide-main{min-width:0;}
 .guide-main > .guide-part:first-child{margin-top:28px;}
 .guide-contents{
-  position:sticky; top:24px; margin-top:32px; max-height:calc(100vh - 48px); overflow-y:auto;
+  position:sticky; top:calc(var(--mast-h) + 24px); margin-top:32px; max-height:calc(100vh - var(--mast-h) - 48px); overflow-y:auto;
   font-family:var(--sans); font-size:13px; line-height:1.4; border-left:1px solid var(--line); padding-left:14px;
 }
 .guide-contents ol{margin:0; padding:0; list-style:none;}
@@ -96,7 +96,7 @@ section.block{max-width:var(--article-max); margin:48px 0 0;}
 .gd-proposal-list{list-style:none; margin:0; padding:0;}
 .gd-proposal{border-top:1px solid var(--line); padding:12px 0 16px;}
 /* A link to one proposed change (#proposal-<id>: the board, Slack, the eye chip). */
-.gd-proposal:target{background:var(--wash); box-shadow:-12px 0 0 var(--wash), 12px 0 0 var(--wash); scroll-margin-top:80px;}
+.gd-proposal:target{background:var(--wash); box-shadow:-12px 0 0 var(--wash), 12px 0 0 var(--wash); scroll-margin-top:24px;}
 .gd-proposal:last-child{border-bottom:1px solid var(--line);}
 .gd-proposal-head{display:flex; flex-wrap:wrap; gap:4px 14px; margin:0; font-family:var(--sans); font-size:14px;}
 .gd-proposal-note{margin:6px 0 0; font-size:16px; color:var(--ink-soft);}
