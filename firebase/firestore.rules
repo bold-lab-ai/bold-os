@@ -291,10 +291,11 @@ service cloud.firestore {
     match /apiKeys/{scope} {
       allow read, write: if false;
     }
-    // Sofya's trial (functions/sofya-watch.js): what it would have said, the server's; PIs and admins read and mark it.
+    // Sofya's trial (functions/sofya-watch.js): what it would have said, the server's; whoever may edit Agents reads and marks
+    // it; PIs and admins switch it on and off (settings/sofyaWatch).
     match /sofyaWatch/{id} {
-      allow read: if hasFullWrite();
-      allow update: if hasFullWrite() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark', 'markedBy', 'markedByName', 'markedAt'])
+      allow read: if may('agents', 'edit');
+      allow update: if may('agents', 'edit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark', 'markedBy', 'markedByName', 'markedAt'])
         && request.resource.data.mark in ['', 'useful', 'not', 'right', 'missed'] && request.resource.data.markedBy == email().lower()
         && request.resource.data.markedByName is string && request.resource.data.markedByName.size() <= 200 && request.resource.data.markedAt is number;
       allow create, delete: if false;

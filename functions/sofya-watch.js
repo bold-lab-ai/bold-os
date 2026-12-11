@@ -1,7 +1,7 @@
 'use strict';
 
 // A trial (2026-12-11): Sofya reads what's new on BOLD.OS and decides whether it would have spoken, unasked. It posts
-// nothing: PIs and admins see what it would have said, where it would have said it (assets/js/sofya-watch.js) and all
+// nothing: whoever may edit Agents (BOLD-internal and above) sees what it would have said, where it would have said it (assets/js/sofya-watch.js) and all
 // together (experiment-sofya.html), and mark each. Off until a PI or admin starts it there (settings/sofyaWatch.on).
 // What it reads: new messages in open conversations and new projects, where all of BOLD sees them; never a private
 // conversation or Internal Review. Each is judged as it's written (its trigger), with what's around it then. It looks things up as someone BOLD knows nothing about (READER), so it can't see more than

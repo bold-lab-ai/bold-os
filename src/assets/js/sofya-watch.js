@@ -1,12 +1,14 @@
 "use strict";
-// The trial of Sofya speaking unasked (functions/sofya-watch.js): what it would have said, for PIs and admins only.
+// The trial of Sofya speaking unasked (functions/sofya-watch.js): what it would have said, for whoever may edit Agents
+// (Who can do what: BOLD-internal and above today).
 // BoldWatch.at(pid, mid): the line under that message (mid '': under the post), or ''; call again as onChange says.
 // BoldWatch.project(el, id): the line on a project's page. BoldWatch.item(r): one, on experiment-sofya.html.
 // Each is marked Useful or Not useful, in either place: one record (sofyaWatch/{id}), so the other follows.
 window.BoldWatch = (function(){
   var esc = BOLD.escapeHtml, listeners = [], watched = {}, byId = {}, open = {};
   var REASONS = { question: 'An unanswered question', overlap: 'An overlap', mistake: 'A mistake' };
-  function may(){ return !!(BOLD.isFullWrite && BOLD.isFullWrite()); }
+  function may(){ return !!(BOLD.can && BOLD.can('agents', 'edit')); }
+  function who(){ return BOLD.whoCan ? BOLD.whoCan('agents', 'edit') : ''; }
   function col(){ return firebase.firestore(BOLD.getApp()).collection('sofyaWatch'); }
   function name(){ return BOLD.agents ? BOLD.agents.name('sofya') : 'Sofya'; }
   function changed(){ listeners.forEach(function(fn){ fn(); }); }
@@ -32,7 +34,7 @@ window.BoldWatch = (function(){
       (r.answered ? '<p class="sw-note">' + esc(r.answered.name || 'Someone') + ' answered later.</p>' : '') + marksHtml(r);
   }
   function lineHtml(r, words){
-    return '<details class="sw-line" data-sw="' + esc(r.id) + '"' + (open[r.id] ? ' open' : '') + '><summary>' + esc(name()) + ' ' + words + ' <span class="sw-note">Only PIs and admins see this</span></summary>' + bodyHtml(r) + '</details>';
+    return '<details class="sw-line" data-sw="' + esc(r.id) + '"' + (open[r.id] ? ' open' : '') + '><summary>' + esc(name()) + ' ' + words + ' <span class="sw-note">Only ' + esc(who()) + ' see this</span></summary>' + bodyHtml(r) + '</details>';
   }
   document.addEventListener('toggle', function(e){ var id = e.target.getAttribute && e.target.getAttribute('data-sw'); if (id) open[id] = e.target.open; }, true);
   document.addEventListener('click', function(e){
@@ -47,7 +49,7 @@ window.BoldWatch = (function(){
   }, true);
   return {
     onChange: function(fn){ listeners.push(fn); },
-    may: may, col: col, keep: keep, bodyHtml: bodyHtml, name: name,
+    may: may, who: who, col: col, keep: keep, bodyHtml: bodyHtml, name: name,
     at: function(pid, mid){
       if (!may() || !pid) return '';
       watch('pid', pid);
