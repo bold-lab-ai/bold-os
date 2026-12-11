@@ -226,7 +226,7 @@ window.BoldComments = (function(){
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;
-      return '<textarea rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
+      return '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
         (editError ? '<p class="ev-error">' + esc(editError) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-e-save" data-id="' + esc(c.id) + '"' + (busy ? ' disabled' : '') + '>Save</button>' +
         '<button type="button" class="btn-text cm-e-cancel" data-id="' + esc(c.id) + '">Cancel</button></div>';
@@ -259,7 +259,7 @@ window.BoldComments = (function(){
         (c.conversation ? '<p class="cm-moved">This thread goes on in Conversations. <a href="conversations.html#post=' + encodeURIComponent(c.conversation) + '">Open the conversation</a></p>' +
           (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
         !canComment() ? cannotNote() + (id === 'new' ? '' : '<div class="cm-buttons">' + convoButton() + '</div>') + (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
-        '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
         (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-send"' + (busy ? ' disabled' : '') + '>' + (id === 'new' ? 'Comment' : 'Reply') + '</button>' +
           '<button type="button" class="btn-text cm-cancel">Cancel</button>' +
@@ -280,7 +280,7 @@ window.BoldComments = (function(){
             (mine(c) || opts.fullWrite() ? ' <button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button>' : '') + '</p>' +
             '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p></div>';
         }).join('') +
-        (boxOpen[key] ? '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        (boxOpen[key] ? '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
           (error && open === key ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
           '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-p-send" data-pid="' + esc(pid) + '"' + (busy ? ' disabled' : '') + '>Comment</button>' +
           '<button type="button" class="btn-text cm-p-cancel" data-pid="' + esc(pid) + '">Cancel</button></div>' :

@@ -30,7 +30,7 @@ window.BoldTalk = (function(){
       '<div class="bs-root wk-talk-ahead" hidden><div class="bs-meta"><p class="bs-readers bs-readers-static"></p></div>' +
       '<ol class="bs-run wk-talk-list" hidden></ol>' +
       // Its first message: Conversations' own reply box (conversations-forum.js replyForm).
-      '<form class="bs-replyform wk-talk-form" novalidate hidden><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="' + MAX + '" aria-label="Start the conversation"></textarea>' +
+      '<form class="bs-replyform wk-talk-form" novalidate hidden data-draft-scope="talk:' + esc(o.post || '') + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="' + MAX + '" aria-label="Start the conversation"></textarea>' +
       '<div class="field-error wk-talk-error" hidden></div>' +
       '<div class="event-form-actions"><button type="submit" class="ev-save">Post</button></div></form></div>' +
       '<p class="detail-muted wk-talk-off" hidden></p>';

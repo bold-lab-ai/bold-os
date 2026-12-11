@@ -46,7 +46,7 @@
   function formHtml(){
     var d = shownContent();
     var removing = form === 'delete';
-    return '<div class="event-form skill-form">' +
+    return '<div class="event-form skill-form" data-draft-scope="tool">' +
       (isNew ? '<label>Name<input type="text" class="tl-name" spellcheck="false" autocapitalize="off" placeholder="e.g. overdue_letters"></label><p class="event-form-hint">Lowercase letters, digits and _: how agents call it. It can’t be changed later.</p>' : '') +
       (removing ? '<p class="hero-note">Propose removing this tool: agents won’t have it any more.</p>' :
         '<label>Title<input type="text" class="tl-title" maxlength="120" value="' + esc(d.title || '') + '"></label>' +

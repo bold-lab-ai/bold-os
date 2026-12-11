@@ -171,7 +171,7 @@
     else if (isMe(m.id)) html += '<p class="cal-pop-note">Your supervision meeting. <a href="profile.html#studies">Edit it</a>.</p>';
     else if (m.mine) html += '<p class="cal-pop-note">You’re in this meeting.</p>';
     else if (asked[m.id]) html += '<p class="cal-pop-note">You asked to join. <button type="button" class="btn-text cal-withdraw"' + (busy[m.id] ? ' disabled' : '') + '>Withdraw</button></p>';
-    else html += '<label class="cal-pop-label">Ask ' + esc(m.first) + ' to add you to the people involved in their studies: their meeting and Slack channel' +
+    else html += '<label class="cal-pop-label" data-draft-scope="study-ask:' + esc(m.id) + '">Ask ' + esc(m.first) + ' to add you to the people involved in their studies: their meeting and Slack channel' +
         '<textarea class="cal-ask-note" rows="2" maxlength="1000" placeholder="A note (optional)"></textarea></label>' +
       '<div class="cal-pop-act"><button type="button" class="join-btn cal-ask"' + (busy[m.id] ? ' disabled' : '') + '>Ask to join</button></div>';
     if (msgs[keyOf(m)]) html += '<p class="join-msg cal-pop-msg" role="status">' + msgs[keyOf(m)] + '</p>';

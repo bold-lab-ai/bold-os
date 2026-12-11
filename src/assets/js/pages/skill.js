@@ -110,7 +110,7 @@
   }
 
   function fileRowHtml(f){
-    return '<div class="sk-file"><div class="sk-file-head"><input type="text" class="sk-path" value="' + esc(f.path || '') + '" placeholder="e.g. references/style.md" spellcheck="false">' +
+    return '<div class="sk-file" data-draft-scope="file:' + esc(f.path || 'new') + '"><div class="sk-file-head"><input type="text" class="sk-path" value="' + esc(f.path || '') + '" placeholder="e.g. references/style.md" spellcheck="false">' +
       '<button type="button" class="btn-text danger sk-remove">Remove</button></div>' +
       '<textarea class="sk-content mono no-tags" rows="8" spellcheck="false">' + esc(f.content || '') + '</textarea></div>';
   }
@@ -118,7 +118,7 @@
   function formHtml(){
     // An existing skill's form commits a change to it as the branch you're on shows it.
     return withShown(function(){
-    return '<div class="event-form skill-form">' +
+    return '<div class="event-form skill-form" data-draft-scope="skill">' +
       '<div class="sk-import"><span>Have the skill already?</span>' +
         '<label class="btn-text">Import a folder<input type="file" class="sk-import-folder" webkitdirectory hidden></label>' +
         '</div>' +

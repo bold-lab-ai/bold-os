@@ -174,7 +174,7 @@
     var mine = store ? store.get('first', q.id) : null;
     if (mine) dr = mine;
     var b = busy[q.id] ? ' disabled' : '';
-    return '<div class="event-form lt-dform" data-id="' + esc(q.id) + '">' +
+    return '<div class="event-form lt-dform" data-id="' + esc(q.id) + '" data-draft-scope="first-draft:' + esc(q.id) + '">' +
       '<p class="detail-muted">' + esc(first(q.requesterName)) + ' asked you to write a first draft for ' + esc(q.writerName) +
         '. Only ' + esc(first(q.writerName)) + ' and you read it; ' + esc(first(q.requesterName)) + ' sees only that it’s in.</p>' +
       '<label>The draft<textarea class="lt-dtext lt-grow no-tags" rows="12" maxlength="20000">' + esc(dr.text || '') + '</textarea></label>' +
@@ -258,7 +258,7 @@
     var who = q
       ? '<label>Referee<span class="spk-chosen">' + esc(q.writerName) + '</span></label>'
       : '<label>Referee</label><div class="lt-who"></div>';
-    return '<div class="event-form lt-form" data-id="' + esc(q ? q.id : '') + '">' + who +
+    return '<div class="event-form lt-form" data-id="' + esc(q ? q.id : '') + '" data-draft-scope="letter:' + esc(q ? q.id : 'new') + '">' + who +
       '<label>What it’s for<input type="text" class="lt-purpose" maxlength="300" value="' + esc(v.purpose || '') + '" placeholder="e.g. PhD applications, Fall 2027"></label>' +
       '<fieldset><legend>Where it goes</legend><div class="lt-rows">' +
         (rows || [null]).map(rowHtml).join('') + '</div>' +

@@ -34,7 +34,7 @@
         '<button type="button" class="in-cancel">Cancel</button></div></div>';
   }
   function askForm(o){
-    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '">' +
+    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '" data-draft-scope="intro-ask:' + esc(o.id) + '">' +
       '<label>What you’d like, and why<textarea class="in-why no-tags" rows="5" maxlength="2000" placeholder="Who you’d like to meet there, what about, and a line on you"></textarea></label>' +
       '<p class="edit-hint">Only ' + esc(o.by.name || 'they') + ' sees this, and gets a Slack message.</p>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions">' +

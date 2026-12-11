@@ -6,8 +6,10 @@
 //   and hash (project.html#id=… is one project's page), followed through pushState and
 //   replaceState as well as hashchange (the board and project cards change it in place). Each
 //   field by fieldKey: its data-draft-key, else its id with its tag and aria-label (one id,
-//   fieldInput, is every field edited on project.html and problem.html). A field with neither
-//   isn't kept: by its place on the page, one thread's reply box would be another's (PR #54).
+//   fieldInput, is every field edited on project.html and problem.html); inside a form marked
+//   data-draft-scope="<what it's for>" (one thread's reply, one card's editor), first that and its
+//   name there (nameIn). A field with none of these isn't kept: by its place on the page, one
+//   thread's reply box would be another's (PR #54).
 // - Text, numbers and dates in inputs and textareas; never selects (some save the moment they
 //   change), passwords, files, search boxes, checkboxes or radios, a field marked data-no-draft
 //   (or inside one), or one whose id or name says token or secret.
@@ -41,11 +43,44 @@ window.BoldDrafts = (function(){
     return true;
   }
 
+  // Within a form: the field's name, else its data-key, else its id, else its own class (not the shared
+  // ones), else its aria-label; else, if it's the form's only field without one, 'only'. Null if none
+  // tells it apart.
+  var SHARED = /^(md-field|no-tags|mono|lt-grow)$/;
+  function ownName(f){
+    var n = f.getAttribute('name') || '';
+    if (n) return 'n:' + n;
+    n = f.getAttribute('data-key') || '';
+    if (n) return 'd:' + n;
+    if (stableId(f.id)) return '#' + f.id;
+    n = String(f.getAttribute('class') || '').split(/\s+/).filter(function(c){ return c && !SHARED.test(c); })[0];
+    if (n) return 'c:' + n;
+    n = f.getAttribute('aria-label') || '';
+    return n ? 'a:' + n : '';
+  }
+  function nameIn(el, scope){
+    var n = ownName(el);
+    if (n) return n;
+    var nameless = Array.prototype.filter.call(scope.querySelectorAll('input, textarea'), function(f){
+      return eligible(f) && f.closest('[data-draft-scope]') === scope && !ownName(f);
+    });
+    return nameless.length === 1 && nameless[0] === el ? 'only' : null;
+  }
+
   function fieldKey(el){
     var k = el.getAttribute('data-draft-key');
     if (k) return 'k:' + k;
-    if (!stableId(el.id)) return null;
-    return '#' + el.id + '|' + el.tagName.toLowerCase() + '|' + (el.getAttribute('aria-label') || '');
+    // A form drawn for one record (a thread's reply, a card's editor, a request's changes) says which,
+    // data-draft-scope, and its fields are kept under it, ids included: a page can draw the same form,
+    // with the same ids, for one record after another.
+    var scope = el.closest && el.closest('[data-draft-scope]');
+    var sk = scope && scope.getAttribute('data-draft-scope');
+    if (sk) {
+      var n = nameIn(el, scope);
+      return n ? 's:' + sk + '|' + el.tagName.toLowerCase() + '|' + n : null;
+    }
+    if (stableId(el.id)) return '#' + el.id + '|' + el.tagName.toLowerCase() + '|' + (el.getAttribute('aria-label') || '');
+    return null;
   }
 
   function pageKey(loc){ return loc.pathname + loc.search + loc.hash; }

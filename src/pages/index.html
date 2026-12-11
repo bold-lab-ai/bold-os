@@ -32,13 +32,13 @@ permalink: "index.html"
     <ol class="ha-log" aria-live="polite"></ol>
     <!-- One click starts a talk: the first two always, the rest from their day (index.js starters). -->
     <ul class="ha-starters" aria-label="Start with"></ul>
-    <div class="ha-fold"><form class="ha-form" id="homeAskForm" novalidate>
+    <div class="ha-fold"><form class="ha-form" id="homeAskForm" novalidate data-draft-scope="home-ask">
       <textarea class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Sofya" placeholder="Ask Sofya anything about the lab…"></textarea>
       <div class="ha-actions"><span class="ha-effort"></span><button type="button" class="btn-text ha-new" hidden>New conversation</button><button type="submit" class="btn-box is-primary">Send</button></div>
     </form></div>
     <p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span class="ha-report-note">Sofya drafts the card; you check it first.</span></p>
     <!-- Once Sofya has a bug or a feature request: the card it drafted, checked and added to BOLD OS's board by them. -->
-    <form class="ha-card" hidden novalidate>
+    <form class="ha-card" hidden novalidate data-draft-scope="home-card">
       <p class="ha-card-head">For BOLD OS&rsquo;s board</p>
       <label>Title<input class="ha-card-title" maxlength="200" required></label>
       <label>Description<textarea class="ha-card-notes no-tags" rows="8" maxlength="20000"></textarea></label>

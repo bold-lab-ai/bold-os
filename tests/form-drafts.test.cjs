@@ -71,3 +71,24 @@ test('drafts are per page, query and hash, and kept 30 days', () => {
   assert.ok(!D.fresh({ t: now - 31 * 864e5, f: {} }, now));
   assert.ok(!D.fresh(null, now));
 });
+
+test('in a form drawn for one record (data-draft-scope), each field is kept under that record and its name there', () => {
+  const r1 = el('textarea', { class: 'md-field' }), r2 = el('textarea', { class: 'md-field' });
+  const title = el('input', { class: 'bs-w-title' }), text = el('textarea', { class: 'md-field no-tags' });
+  const named = el('input', { name: 'topic' }), fixedId = el('input', { id: 'jfName' }), fixedId2 = el('input', { id: 'jfName' });
+  const twoA = el('textarea'), twoB = el('textarea'), self = el('textarea', { 'data-draft-scope': 'comments', 'data-key': 'p:7' });
+  el('body', {}, [
+    el('form', { 'data-draft-scope': 'reply:m1' }, [r1]), el('form', { 'data-draft-scope': 'reply:m2' }, [r2]),
+    el('form', { 'data-draft-scope': 'new-post' }, [title, text]),
+    el('form', { 'data-draft-scope': 'rota:Edit:s1' }, [named]),
+    el('div', { 'data-draft-scope': 'jr-changes:a' }, [fixedId]), el('div', { 'data-draft-scope': 'jr-changes:b' }, [fixedId2]),
+    el('div', { 'data-draft-scope': 'x' }, [twoA, twoB]), self]);
+  assert.strictEqual(D.fieldKey(r1), 's:reply:m1|textarea|only');
+  assert.notStrictEqual(D.fieldKey(r1), D.fieldKey(r2), 'one thread’s reply is never another’s');
+  assert.strictEqual(D.fieldKey(title), 's:new-post|input|c:bs-w-title');
+  assert.strictEqual(D.fieldKey(text), 's:new-post|textarea|only', 'the shared classes name nothing');
+  assert.strictEqual(D.fieldKey(named), 's:rota:Edit:s1|input|n:topic');
+  assert.notStrictEqual(D.fieldKey(fixedId), D.fieldKey(fixedId2), 'the same ids drawn for two records: kept apart by the record');
+  assert.strictEqual(D.fieldKey(twoA), null, 'two nameless fields in one form: neither is kept');
+  assert.strictEqual(D.fieldKey(self), 's:comments|textarea|d:p:7', 'a box can be its own scope, named by its data-key');
+});

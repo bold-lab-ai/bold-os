@@ -307,7 +307,7 @@ var ProjectWork = (function(){
     (c && c.assigneeEmails || []).forEach(function(e){ if (people.indexOf(e) < 0) people.push(e); });
     var cur = c && c.assigneeEmails && c.assigneeEmails[0] || '';
     var options = remote.items.filter(function(x){ return x.column !== 'done' || x.kind === 'pr'; });
-    return '<form class="wk-editor" novalidate>' +
+    return '<form class="wk-editor" novalidate data-draft-scope="card-edit:' + esc(c ? c.id : 'new') + '">' +
       '<label>Title<input type="text" class="wk-f-title" maxlength="200" value="' + esc(c ? c.title : '') + '" required></label>' +
       '<label>Description<textarea class="wk-f-notes md-field" maxlength="' + MAX_NOTES + '" rows="3">' + esc(c ? c.notes || '' : '') + '</textarea></label>' +
       (c ? '<label>Column<select class="wk-f-col">' + COLUMNS.filter(function(k){ return k[0] !== 'review' || c.column === 'review'; }).map(function(k){

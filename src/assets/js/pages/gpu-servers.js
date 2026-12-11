@@ -247,8 +247,8 @@
   }
 
   function serverFormHtml(s){
-    var isEdit = !!s;
-    return '<div class="event-form gpu-form">' +
+    var isEdit = !!s, scope = ' data-draft-scope="gpu:' + esc(isEdit ? s.id || s.name || '' : 'new') + '"';
+    return '<div class="event-form gpu-form"' + scope + '>' +
       '<p class="event-form-head">' + (isEdit ? 'Edit GPU server' : 'Add GPU server') + '</p>' +
       '<div class="gpu-form-grid">' +
         '<label>Server name<input type="text" class="gf-name no-tags" maxlength="80" placeholder="e.g. BOLD H100 Node 01" value="' + esc(s ? s.name : '') + '"></label>' +

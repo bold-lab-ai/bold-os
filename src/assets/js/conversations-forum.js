@@ -26,7 +26,7 @@ window.BoldConversations = (function(){
     var el = document.createElement('section');
     el.className = 'ha-box bs-answer';
     el.innerHTML = '<button type="button" class="btn-box bs-comment-button" aria-expanded="false">' + esc(label) + '</button>' +
-      '<div class="ha-fold" hidden><form class="ha-form" novalidate><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="' + esc(o.placeholder || 'Your comment') + '" aria-label="' + esc(label) + '"></textarea>' +
+      '<div class="ha-fold" hidden><form class="ha-form" novalidate data-draft-scope="comment"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="' + esc(o.placeholder || 'Your comment') + '" aria-label="' + esc(label) + '"></textarea>' +
       '<div class="ha-actions"><span class="bs-answer-to"></span><button type="button" class="btn-text ha-close">Close</button><button type="submit" class="btn-box is-primary">' + esc(o.button || 'Reply') + '</button></div></form></div>';
     var line = el.querySelector('.bs-comment-button'), form = el.querySelector('form'), box = form.querySelector('textarea'), go = form.querySelector('button[type=submit]');
     function open(yes){
@@ -97,8 +97,8 @@ window.BoldConversations = (function(){
           '<select class="bs-filter" data-f="project" aria-label="Project"></select>' +
           '<select class="bs-filter" data-f="vis" aria-label="Who can read it"></select>' +
           '<button type="button" class="btn-text bs-filter-clear" hidden>Clear</button></div>') +
-        '<form class="event-form bs-import-form bs-write-form" hidden>' +
-          '<label>Title<input type="text" maxlength="200" required></label><div class="bs-topic-slot"></div>' +
+        '<form class="event-form bs-import-form bs-write-form" hidden data-draft-scope="new-post">' +
+          '<label>Title<input type="text" class="bs-w-title" maxlength="200" required></label><div class="bs-topic-slot"></div>' +
           '<label>Text (optional)<textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="6" maxlength="10000"></textarea></label>' +
           // Who can read it (newWho): open, only you, or you and the people chosen (the picker, pickHtml).
           '<fieldset class="bs-new-who"><legend>Who can read it</legend>' +
@@ -117,7 +117,7 @@ window.BoldConversations = (function(){
       '<section class="bs-agent" aria-label="Reason with your agent" hidden>' +
         '<div class="bs-agent-head"><h2>Reason with your agent</h2><button type="button" class="bs-close" aria-label="Close" title="Close">&times;</button></div>' +
         '<p class="bs-about" hidden></p><ol class="bs-log" aria-live="polite"></ol>' +
-        '<form class="bs-compose"><textarea rows="2" maxlength="4000" placeholder="What are you thinking about?" aria-label="Your message"></textarea>' +
+        '<form class="bs-compose" data-draft-scope="agent"><textarea rows="2" maxlength="4000" placeholder="What are you thinking about?" aria-label="Your message"></textarea>' +
           '<button type="submit" class="btn btn-primary">Send</button></form></section></div>';
   }
   function create(opts){
@@ -494,11 +494,11 @@ window.BoldConversations = (function(){
     // kept across redraws and Cmd+Enter saves it).
     function editForm(m, pid){
       var raw = pid === m.id ? (postOf(pid) || {}).body || '' : m.body || '';
-      return '<form class="bs-replyform bs-editform" data-edit="1" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" aria-label="Edit your message">' + esc(raw) + '</textarea>' +
+      return '<form class="bs-replyform bs-editform" data-edit="1" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '" data-draft-scope="edit:' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" aria-label="Edit your message">' + esc(raw) + '</textarea>' +
         '<div class="event-form-actions"><button type="submit" class="ev-save">Save</button><button type="button" class="bs-editcancel">Cancel</button></div></form>';
     }
     function replyForm(m, pid){
-      return (replying === m.id ? '<form class="bs-replyform" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" placeholder="Your reply" aria-label="Your reply"></textarea>' +
+      return (replying === m.id ? '<form class="bs-replyform" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '" data-draft-scope="reply:' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" placeholder="Your reply" aria-label="Your reply"></textarea>' +
           '<div class="event-form-actions"><button type="submit" class="ev-save">Reply</button><button type="button" class="bs-replycancel">Cancel</button></div></form>' : '');
     }
     // For the monitor (monitor.js): the conversation, or a reply in it, as viewed; never a private one.

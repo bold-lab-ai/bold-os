@@ -302,7 +302,7 @@
     d.className = 'confirm-dialog slack-msg';
     d.innerHTML = '<h2>' + esc(o.title || 'Message on Slack') + '</h2>' +
       (o.note ? '<p>' + esc(o.note) + '</p>' : '') +
-      '<label class="slack-msg-label">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
+      '<label class="slack-msg-label" data-draft-scope="slack-msg:' + esc(id || '') + '">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
       '<p class="slack-msg-hint">It opens your direct message with them in Slack: paste it there, change it as you like, and send it.</p>' +
       '<div class="confirm-actions"><button class="btn-box" type="button" data-no>Cancel</button>' +
       '<button class="btn-box is-primary" type="button" data-yes' + off + '>Copy and open Slack</button></div>';
@@ -1354,7 +1354,7 @@
           (waiting && !changed ? '<p class="ac-note">Waiting: ' + esc(sentence(waiting.lv)) + ' <a href="boldiquette.html#proposal-' + esc(waiting.id) + '">See it on the BOLDiquette</a>.</p>' : '');
         html += viewAsHtml();
         if (!can) html += (access.viewAs ? '' : '<p class="ac-note">' + esc(BOLD.cannotReason('boldiquette', 'edit')) + '</p>') + '<div class="ac-actions"><button type="button" class="btn-text ac-close">Close</button></div>';
-        else html += (changed ? '<label class="ac-why">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
+        else html += (changed ? '<label class="ac-why" data-draft-scope="ac-why:' + esc(area) + '">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
           '<p class="ev-error"' + (panel.error ? '' : ' hidden') + '>' + esc(panel.error || '') + '</p>' +
           '<div class="ac-actions"><button type="button" class="btn-text ac-close">' + (changed ? 'Cancel' : 'Close') + '</button>' +
           '<button type="button" class="btn-box is-primary ac-propose"' + (!changed || panel.busy ? ' disabled' : '') + (changed ? '' : ' title="Change a row first"') + '>Propose change</button></div>';
