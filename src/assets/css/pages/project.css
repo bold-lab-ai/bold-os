@@ -447,15 +447,9 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 
 
 /* ---------- auto-compiled paper acknowledgments ---------- */
-.ack-head{display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:10px;}
-.ack-toggles{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
-.ack-seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
-.ack-seg button{
-  font-family:var(--sans); font-size:12px; font-weight:600; padding:4px 9px; border:none; cursor:pointer;
-  background:var(--surface); color:var(--muted);
-}
-.ack-seg button + button{border-left:1px solid var(--line);}
-.ack-seg button[aria-pressed="true"]{background:var(--accent); color:var(--on-fill);}
+.ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap; margin-top:14px;}
+.ack-tabs .mdf-tabs{margin:0 0 6px;}
+.ack-names .mdf-tab{font-size:11px;}
 .ack-project-picks{
   display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:10px 0 14px;
   font-size:13.5px; color:var(--ink-soft);

@@ -2,7 +2,8 @@
 area: "partnerships"
 title: "Partnerships | BOLD Lab"
 description: "Active, in-discussion, and inactive partnerships, and what each contributes to BOLD."
-css: "partnerships"
+css: "projects"
+styles: ["pages/partnerships"]
 sdk: ["firestore"]
 scripts: ["partnerships-model.js", "pages/partnerships.js"]
 permalink: "partnerships.html"
@@ -20,7 +21,7 @@ nav: "partnerships.html"
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    <button type="button" class="btn btn-primary" id="ptNewBtn" disabled>+ Add partnership</button>
+    <button type="button" class="btn btn-primary proj-add" id="ptNewBtn" disabled>+ Add partnership</button>
   </div>
 
   <div id="ptForm"></div>
@@ -49,7 +50,7 @@ nav: "partnerships.html"
 
   <p class="proj-msg" id="ptMsg">Loading&hellip;</p>
   <div class="proj-views" id="ptViews" data-view="list" hidden>
-    <ul class="proj-list pt-list" id="ptList"></ul>
+    <ul class="proj-list tab-panel pt-list" id="ptList"></ul>
   </div>
 
 </main>

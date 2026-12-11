@@ -45,74 +45,59 @@
     return '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
   }
 
-  function fundingBarHtml(p){
+  // Who it's acknowledged for, as a meta line; for one that funds people, who signed up.
+  function fundingInfoHtml(p){
     if (!p.ack) return '';
     if (p.ack.scope === 'person') {
-      var signed = myLoaded && mySources.indexOf(p.id) !== -1;
       var people = membersBySource[p.id] || [];
-      var whoText = people.length
-        ? '<strong>Signed up (' + people.length + '):</strong> ' + people.map(esc).join(', ')
-        : 'Nobody has signed up yet';
-      var canToggle = !!(me && myLoaded && BOLD.can('profile', 'edit'));
-      var reason = canToggle ? '' : !myLoaded ? (myFailed ? 'Couldn’t load your profile: reload the page' : 'Loading…') : BOLD.cannotReason('profile', 'edit');
-      var isBusy = busyId === p.id;
-      var btnLabel = isBusy ? 'Saving…' : signed ? 'Signed up ✓' : 'I’m funded by this';
-      var err = signupError[p.id] ? '<p class="pt-signup-err">' + esc(signupError[p.id]) + '</p>' : '';
-      return '<div class="pt-funding-bar">' +
-        '<div class="pt-funding-info">' + whoText + err + '</div>' +
-        '<button type="button" class="pt-signup-btn' + (signed ? ' is-signed' : '') + '" data-signup="' + esc(p.id) + '"' +
-          (canToggle && !isBusy ? '' : ' disabled' + (reason ? ' title="' + esc(reason) + '"' : '')) +
-          ' aria-pressed="' + String(signed) + '">' + esc(btnLabel) + '</button>' +
-      '</div>';
+      return '<span class="proj-meta">' + (people.length ? 'Signed up (' + people.length + '): ' + people.map(esc).join(', ') : 'Nobody has signed up yet') + '</span>' +
+        (signupError[p.id] ? '<span class="proj-meta pt-signup-err">' + esc(signupError[p.id]) + '</span>' : '');
     }
-    if (p.ack.scope === 'project') {
-      return '<div class="pt-funding-bar"><div class="pt-funding-info">Papers that used it: tick it on the project’s Acknowledgments tab.</div></div>';
-    }
-    if (p.ack.scope === 'lab') {
-      return '<div class="pt-funding-bar"><div class="pt-funding-info">Acknowledged on every paper.</div></div>';
-    }
+    if (p.ack.scope === 'project') return '<span class="proj-meta">Papers that used it tick it on their project’s Acknowledgments tab.</span>';
+    if (p.ack.scope === 'lab') return '<span class="proj-meta">Acknowledged on every paper.</span>';
     return '';
+  }
+
+  // I'm funded by this: on the right, as Projects' Join the project.
+  function signupHtml(p){
+    if (!p.ack || p.ack.scope !== 'person') return '';
+    var signed = myLoaded && mySources.indexOf(p.id) !== -1;
+    var canToggle = !!(me && myLoaded && BOLD.can('profile', 'edit'));
+    var reason = canToggle ? '' : !myLoaded ? (myFailed ? 'Couldn’t load your profile: reload the page' : 'Loading…') : BOLD.cannotReason('profile', 'edit');
+    var isBusy = busyId === p.id;
+    return '<div class="join-wrap"><button type="button" class="join-btn pt-signup-btn' + (signed ? ' is-signed' : '') + '" data-signup="' + esc(p.id) + '"' +
+      (canToggle && !isBusy ? '' : ' disabled' + (reason ? ' title="' + esc(reason) + '"' : '')) +
+      ' aria-pressed="' + String(signed) + '">' + esc(isBusy ? 'Saving…' : signed ? 'Signed up ✓' : 'I’m funded by this') + '</button></div>';
   }
 
   function ackDetailsHtml(p){
     if (!p.ack || !p.ack.template) return '';
-    var sample = p.ack.scope === 'person'
-      ? M.fillAckTemplate(p.ack.template, ['AB'])
-      : p.ack.template;
-    return '<details class="pt-notes"><summary>Acknowledgment wording</summary><div class="pt-notes-body">' +
-      '<p class="pt-ack-quote">' + esc(sample) + '</p>' +
-      '<span class="pt-ack-scope">On: ' + esc(M.ackScopeLabel(p.ack.scope)) +
-        (p.ack.grantId ? ' · Grant ' + esc(p.ack.grantId) : '') + '</span>' +
-    '</div></details>';
+    var sample = p.ack.scope === 'person' ? M.fillAckTemplate(p.ack.template, ['AB']) : p.ack.template;
+    return '<details class="pt-notes"><summary>Acknowledgment</summary><div class="pt-notes-body">' + esc(sample) + '</div></details>';
   }
 
+  // A row as Projects' (projects.css): the name, what they contribute, then status, kind, grant and
+  // people as one grey line; notes and wording folded; the sign-up button on the right.
   function rowHtml(p){
     var st = M.normalizeStatus(p.status);
     var info = M.statusInfo(st);
     var typeLabel = M.contributionTypeLabel(p.contributionType);
     var nameHtml = p.url
-      ? '<a class="pt-name" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.name) + ' ↗</a>'
-      : '<span class="pt-name">' + esc(p.name) + '</span>';
-    var meta = [];
+      ? '<a class="proj-title" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.name) + ' ↗</a>'
+      : '<span class="proj-title">' + esc(p.name) + '</span>';
+    var meta = ['<span class="pt-status"><span class="tl-dot is-' + st + '" aria-hidden="true"></span>' + esc(info.label) + '</span>'];
+    if (typeLabel) meta.push(esc(typeLabel));
+    if (p.ack && p.ack.grantId) meta.push('Grant ' + esc(p.ack.grantId));
+    if (p.since) meta.push('Since ' + esc(formatSince(p.since)));
     if (p.owner) meta.push('BOLD lead: ' + esc(p.owner));
     if (p.contact) meta.push('Partner contact: ' + esc(p.contact));
-    if (p.since) meta.push('Since ' + esc(formatSince(p.since)));
-
-    return '<div class="pt-body">' +
-      '<div class="pt-row-head">' +
-        '<div class="pt-title-group">' + nameHtml + '</div>' +
-        '<div class="pt-badges">' +
-          (p.ack && p.ack.grantId ? '<span class="pt-grant-badge">' + esc(p.ack.grantId) + '</span>' : '') +
-          (typeLabel ? '<span class="pt-type-badge">' + esc(typeLabel) + '</span>' : '') +
-          '<span class="tl-badge is-' + st + '"><span class="tl-dot is-' + st + '" aria-hidden="true"></span>' + esc(info.label) + '</span>' +
-        '</div>' +
-      '</div>' +
-      '<p class="pt-contribution"><span class="pt-contribution-label">Contributing</span>' + esc(p.contribution || '') + '</p>' +
-      (meta.length ? '<div class="pt-meta">' + meta.map(function(m){ return '<span>' + m + '</span>'; }).join('') + '</div>' : '') +
-      (p.notes ? '<details class="pt-notes"><summary>Notes</summary><div class="pt-notes-body md-desc">' + renderNotes(p.notes) + '</div></details>' : '') +
-      ackDetailsHtml(p) +
-      fundingBarHtml(p) + controlsHtml(p) +
-    '</div>';
+    var folds = (p.notes ? '<details class="pt-notes"><summary>Notes</summary><div class="pt-notes-body md-desc">' + renderNotes(p.notes) + '</div></details>' : '') + ackDetailsHtml(p);
+    return '<div class="proj-main">' + nameHtml +
+      (p.contribution ? '<p class="proj-abstract">' + esc(p.contribution) + '</p>' : '') +
+      '<span class="proj-meta">' + meta.join(' · ') + '</span>' +
+      fundingInfoHtml(p) +
+      '<div class="pt-folds">' + folds + controlsHtml(p) + '</div>' +
+    '</div>' + signupHtml(p);
   }
 
   function controlsHtml(p){

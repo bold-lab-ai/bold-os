@@ -1491,13 +1491,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // An author whose profile couldn't be read is said to be, not counted as without funding.
     var unread = projectAuthorsList().filter(function(a){ return a && ackUnread.indexOf(String(a.email || '').trim().toLowerCase()) !== -1; })
       .map(function(a){ return a.name || 'an author'; });
-    var compiled = M.compileProjectAcks({
-      authors: projectAuthorsList(),
-      membersByEmail: ackMembers,
-      projectSources: selected,
-      partnerships: list,
-      nameStyle: ackNameStyle,
-    });
+    var compileAs = function(style){ return M.compileProjectAcks({ authors: projectAuthorsList(), membersByEmail: ackMembers, projectSources: selected, partnerships: list, nameStyle: style }); };
+    var compiled = compileAs(ackNameStyle);
+    // Initials | Full names only when it changes the wording (an author's own funding names them).
+    var namesMatter = compiled.text !== compileAs(ackNameStyle === 'full' ? 'initials' : 'full').text;
     var without = compiled.authorsWithoutFunding.filter(function(n){ return unread.indexOf(n) === -1; });
     var can = canEdit();
     var picksHtml = projectOpts.length ? '<div class="ack-project-picks">' +
@@ -1510,32 +1507,20 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
           (can && !ackSaving ? '' : ' disabled') + '> ' + esc(label) + '</label>';
       }).join('') +
     '</div>' : '';
-    var output = ackFormat === 'latex' ? compiled.latex : compiled.text;
+    var latex = ackFormat === 'latex';
+    var tab = function(attr, val, on, label){ return '<button type="button" class="mdf-tab' + (on ? ' is-current' : '') + '" ' + attr + '="' + val + '" role="tab" aria-selected="' + on + '">' + label + '</button>'; };
+    // Plain text | LaTeX: tabs on the box, as Write | Preview on a message; the references only with LaTeX.
     var boxHtml = compiled.hasAcks
-      ? BOLD.copyBoxHtml(output) + (compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
+      ? '<div class="ack-tabs"><div class="mdf-tabs" role="tablist" aria-label="Format">' + tab('data-ack-fmt', 'text', !latex, 'Plain text') + tab('data-ack-fmt', 'latex', latex, 'LaTeX') + '</div>' +
+          (namesMatter ? '<div class="mdf-tabs ack-names" role="tablist" aria-label="Authors named by">' + tab('data-ack-names', 'initials', ackNameStyle === 'initials', 'Initials') + tab('data-ack-names', 'full', ackNameStyle === 'full', 'Full names') + '</div>' : '') + '</div>' +
+        BOLD.copyBoxHtml(latex ? compiled.latex : compiled.text) +
+        (latex && compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
       : '<p class="ack-note">Nothing to acknowledge yet.</p>';
     var missingHtml = (unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '') +
       (without.length ? '<p class="ack-missing">No funding of their own added by: ' + without.map(esc).join(', ') +
         ' (<a href="partnerships.html">Partnerships</a>).</p>' : '');
     var errHtml = ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '';
-    return '<div class="detail-acks" id="projectAcks">' +
-      '<div class="ack-head">' +
-        '<div class="ack-toggles">' +
-          '<div class="ack-seg" role="group" aria-label="Author name format">' +
-            '<button type="button" data-ack-names="initials" aria-pressed="' + (ackNameStyle === 'initials') + '">Initials</button>' +
-            '<button type="button" data-ack-names="full" aria-pressed="' + (ackNameStyle === 'full') + '">Full names</button>' +
-          '</div>' +
-          '<div class="ack-seg" role="group" aria-label="Output format">' +
-            '<button type="button" data-ack-fmt="text" aria-pressed="' + (ackFormat === 'text') + '">Plain text</button>' +
-            '<button type="button" data-ack-fmt="latex" aria-pressed="' + (ackFormat === 'latex') + '">LaTeX</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      picksHtml +
-      errHtml +
-      boxHtml +
-      missingHtml +
-    '</div>';
+    return '<div class="detail-acks" id="projectAcks">' + picksHtml + errHtml + boxHtml + missingHtml + '</div>';
   }
   // One source added or taken off, whatever else changed meanwhile (the card is followed live).
   function toggleProjectFunding(id, on){
