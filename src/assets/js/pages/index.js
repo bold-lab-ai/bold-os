@@ -423,7 +423,8 @@
     var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
     var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
     // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
-    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.ha-effort-pick');
+    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much Sofya thinks before answering' });
+    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
     try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
     effortPick.addEventListener('change', function(){ try { localStorage.setItem(EFFORT, effortPick.value); } catch (e){} });
     var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -4,7 +4,7 @@
 // functions/build.js). It reads every reply there and answers those that tag it (@Sofya); its replies are the
 // conversation's own, drawn with their steps by partsHtml (conversations-forum.js). This is the box under it: start
 // it (whoever can edit the board), what it's doing (the turn it's working on, live), stop it, change its AI, and its
-// pull request. BoldBuild.create({ ref: the card's document, project, card, prState }) → { el, id, draw(), stop() }.
+// pull request, and how much it thinks (effort.js). BoldBuild.create({ ref: the card's document, project, card, prState }) → { el, id, draw(), stop() }.
 var BoldBuild = (function(){
   var esc = BOLD.escapeHtml;
   // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
@@ -65,9 +65,10 @@ var BoldBuild = (function(){
       '<p class="wk-error" role="alert" hidden></p>' +
       '<div class="bd-actions"><button type="button" class="btn-box is-primary bd-go">Build this</button><button type="button" class="btn-box bd-stop" hidden>Stop</button>' +
       '<label class="bd-model">with <select aria-label="Which AI">' + MODELS.map(function(m){ return '<option value="' + m.id + '"' + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') + '</select></label>' +
+      (window.BoldEffort ? BoldEffort.html({ value: 'medium', aria: 'How much it thinks before each step' }) : '') +
       '<button type="button" class="btn-box bd-ready" hidden>Ready for review</button></div>';
     var q = function(x){ return el.querySelector(x); };
-    var startEl = q('.bd-start'), linksEl = q('.bd-links'), list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), go = q('.bd-go'), stop = q('.bd-stop'), pick = q('select'), ready = q('.bd-ready');
+    var startEl = q('.bd-start'), linksEl = q('.bd-links'), list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), go = q('.bd-go'), stop = q('.bd-stop'), pick = q('.bd-model select'), effort = q('.effort-select'), ready = q('.bd-ready');
     var s = null, loaded = false, msgs = [], unsub = [], busy = false, drawn = {}, timer = null;
     // Its pull request is merged or closed (the page knows, from the board): another can start.
     function over(){ var st = o.prState && s && s.pr ? o.prState(s.pr.number) : ''; return st === 'merged' || st === 'closed'; }
@@ -91,6 +92,11 @@ var BoldBuild = (function(){
       go.disabled = !can || busy;
       go.title = can ? '' : BOLD.cannotReason('projects', 'edit');
       pick.disabled = !can;
+      if (effort) {
+        effort.disabled = !can;
+        effort.title = 'Used to plan and write; looking around the code never takes more than Low';
+        if (s && s.effort && document.activeElement !== effort) effort.value = s.effort;
+      }
       stop.hidden = !(st && st.stop && can);
       ready.hidden = !(s && s.pr && !over());
       ready.disabled = !can || !!s && (!!s.ready || !!(st && st.busy));
@@ -137,7 +143,7 @@ var BoldBuild = (function(){
         m.told, 'Put what it makes on GitHub as a draft pull request, which anyone in the world can read'] }).then(function(ok){
         if (!ok) return;
         busy = true; draw();
-        return call('start', { model: m.id });
+        return call('start', { model: m.id, effort: effort ? effort.value : 'medium' });
       }).catch(fail).then(function(){ busy = false; draw(); });
     });
     stop.addEventListener('click', function(){ stop.disabled = true; call('stop').catch(fail).then(function(){ stop.disabled = false; }); });
@@ -148,6 +154,8 @@ var BoldBuild = (function(){
       BOLD.confirmAlways({ title: 'Switch to ' + m.name + '?', go: 'Switch', effects: [m.told, 'Use it from the next message on'] })
         .then(function(ok){ if (ok) return call('model', { model: m.id }); }).catch(fail).then(draw);
     });
+    // How much it thinks: the card's, for everyone in its conversation, from its next step on.
+    if (effort) effort.addEventListener('change', function(){ if (!idle()) call('effort', { effort: effort.value }).catch(fail).then(draw); });
     ready.addEventListener('click', function(){
       BOLD.confirmAlways({ title: 'Ready for review?', go: 'Ready for review', effects: ['Mark its pull request ready for review on GitHub, where everyone following the repository may hear of it'] })
         .then(function(ok){ if (ok) return call('ready'); }).catch(fail);

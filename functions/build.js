@@ -2,7 +2,7 @@
 
 // Build sessions (docs/BUILD.md): a card on BOLD.OS's own board, built by an AI agent in the card's conversation
 // (conversations/cm-card-<project>-<card>, talk.js). It reads every reply there, and answers those that tag it (@Sofya).
-// - buildSession (callable): what people do: start, stop, model, ready.
+// - buildSession (callable): what people do: start, stop, model, effort (how much it thinks), ready.
 // - onBuildTalk (Firestore): a reply that tags it wakes it, if it's asleep.
 // - buildRunner (HTTP): what the agent's machine does (.github/workflows/build.yml, scripts/build/runner.mjs): asks for
 //   what people said, sends what the agent says and does, and its changes. They're committed here, as the BOLD.OS
@@ -87,19 +87,20 @@ function cleanTurn(t){
   return { parts, state: ['working', 'done', 'stopped', 'failed'].indexOf(t.state) < 0 ? 'working' : t.state };
 }
 
-// Pure: how hard Sofya thinks before its next step (reasoning_effort; its server's default is as hard as it likes, every
-// step), from what has just happened, as it's chosen before the step: someone has written (planning, deciding what
-// to do), xhigh; it has only looked at the code (reading, searching), low; it has changed files or run something
-// (writing code, its tests), medium. Its server takes low, medium and xhigh (its default) only.
+// Pure: how hard the agent thinks before its next step: the card's level (effort.js: off, low, medium (the default),
+// high), but no more than low when it has only looked at the code (reading, searching) and is choosing what next.
+// It's chosen before the step, from what has just happened.
 const LOOKS = ['read', 'grep', 'glob', 'list', 'todowrite', 'todoread'];
-function effortFor(body){
+const LEVELS = ['off', 'low', 'medium', 'high'];
+function effortFor(body, level){
+  level = LEVELS.indexOf(level) >= 0 ? level : 'medium';
   const all = Array.isArray(body && body.messages) ? body.messages : [];
-  if ((all[all.length - 1] || {}).role !== 'tool') return 'xhigh';
+  if (level === 'off' || (all[all.length - 1] || {}).role !== 'tool') return level;
   for (let i = all.length - 1; i >= 0; i--) if (all[i] && all[i].role === 'assistant') {
     const used = (all[i].tool_calls || []).map((c) => c && c.function && c.function.name);
-    return used.length && used.every((n) => LOOKS.indexOf(n) >= 0) ? 'low' : 'medium';
+    return used.length && used.every((n) => LOOKS.indexOf(n) >= 0) ? 'low' : level;
   }
-  return 'xhigh';
+  return level;
 }
 
 // Pure: the tokens a paid model says an answer used (the largest it gave of each kind: streams repeat them).
@@ -157,6 +158,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     const ref = sessionRef(pid, card), cardRef = ref.parent.parent, c = (await cardRef.get()).data();
     if (!c) throw new HttpsError('not-found', 'This card isn’t on the board any more.');
     const by = { email, name: await nameOf(email) };
+    const levelOf = () => LEVELS.indexOf(d.effort) >= 0 ? d.effort : 'medium';
     const modelOf = () => { const m = MODELS[d.model]; if (!m || m.off || !Object.prototype.hasOwnProperty.call(MODELS, d.model)) throw new HttpsError('invalid-argument', 'That model isn’t available.'); return d.model; };
     const s = (await ref.get()).data();
     // What was built is merged or closed: that chat's done, and another can start.
@@ -175,7 +177,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
         if ((fresh && fresh.at) !== (s && s.at)) throw new HttpsError('already-exists', 'It’s being built already.');
         if ((today.starts || 0) >= max.startsADay) throw new HttpsError('resource-exhausted', 'That’s today’s limit for the whole lab (' + max.startsADay + ' cards): try again tomorrow.');
         tx.set(dayRef(), { starts: (today.starts || 0) + 1 }, { merge: true });
-        tx.set(ref, { at: now, by, model, state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + card.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1, readAt: now, seen: [], kick: by.name });
+        tx.set(ref, { at: now, by, model, effort: levelOf(), state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + card.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1, readAt: now, seen: [], kick: by.name });
         if (c.column === 'todo') tx.update(cardRef, { column: 'doing', movedAt: now, updatedAt: now, updatedBy: email });
       });
       await wake(ref);
@@ -184,6 +186,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     if (!s) throw new HttpsError('failed-precondition', 'It isn’t being built: press Build this.');
     if (action === 'stop') await ref.update({ stop: true });
     else if (action === 'model') await ref.update({ model: modelOf() });
+    else if (action === 'effort') await ref.update({ effort: levelOf() });
     else if (action === 'ready'){
       if (!s.pr) throw new HttpsError('failed-precondition', 'It has no pull request yet.');
       const pr = await githubApp('GET', base + '/pulls/' + s.pr.number);
@@ -363,7 +366,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       res.status(err.status || 500).json({ error: { type: 'invalid_request_error', message: err.status ? err.message : 'It didn’t work.' } });
       return;
     }
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, m[1] === 'sofya' && !(req.body && req.body.reasoning_effort) ? { reasoning_effort: effortFor(req.body) } : {}))), key = keys[m[1]]();
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, m[1] === 'sofya' ? require('./sofya').effortFor(effortFor(req.body, run.s.effort)) : {}))), key = keys[m[1]]();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){
       headers['x-api-key'] = key;

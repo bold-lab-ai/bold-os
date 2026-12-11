@@ -6,7 +6,7 @@ public: true
 hiddenChrome: true
 noFooter: true
 sdk: ["functions"]
-scripts: ["join-common.js", "onboarding-common.js", "markdown.js", "mentions.js", "md-field.js", "letter-due.js", "pages/index.js"]
+scripts: ["join-common.js", "onboarding-common.js", "markdown.js", "mentions.js", "md-field.js", "effort.js", "letter-due.js", "pages/index.js"]
 permalink: "index.html"
 ---
 <script>/* The home: the letter for whoever's signed in (index.js), from the first paint on the last sign-in's hint. */ if (BOLD.authHint()) document.body.classList.add('is-home-feed');</script>
@@ -34,7 +34,7 @@ permalink: "index.html"
     <ul class="ha-starters" aria-label="Start with"></ul>
     <div class="ha-fold"><form class="ha-form" id="homeAskForm" novalidate>
       <textarea class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Sofya" placeholder="Ask Sofya anything about the lab…"></textarea>
-      <div class="ha-actions"><label class="ha-effort">Thinking <select class="ha-effort-pick" aria-label="How much Sofya thinks before answering"><option value="off">Off (fastest)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (slowest)</option></select></label><button type="button" class="btn-text ha-new" hidden>New conversation</button><button type="submit" class="btn-box is-primary">Send</button></div>
+      <div class="ha-actions"><span class="ha-effort"></span><button type="button" class="btn-text ha-new" hidden>New conversation</button><button type="submit" class="btn-box is-primary">Send</button></div>
     </form></div>
     <p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span class="ha-report-note">Sofya drafts the card; you check it first.</span></p>
     <!-- Once Sofya has a bug or a feature request: the card it drafted, checked and added to BOLD OS's board by them. -->

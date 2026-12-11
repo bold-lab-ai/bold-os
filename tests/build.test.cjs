@@ -18,13 +18,20 @@ test('only a reply that tags the agent asks it something; people’s tags read a
   for (const t of ['Sofya, can you', 'me@sofya.com', '@[Sofya Rossi](U123)', '@Sofyas', '']) assert.ok(!B.tagged(t), t);
   assert.equal(B.plain('ask @[Ana B](U1) and @[C](U2)'), 'ask @Ana B and @C');
 });
-test('how hard Sofya thinks: hard to plan, lightly to look around, in between to write and test', () => {
+test('how hard Sofya thinks: the card’s level, but lightly to look around', () => {
   const call = (...n) => ({ role: 'assistant', tool_calls: n.map((x) => ({ function: { name: x } })) });
-  assert.equal(B.effortFor({ messages: [{ role: 'system' }, { role: 'user', content: 'Build this.' }] }), 'xhigh');
-  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('read', 'grep'), { role: 'tool' }, { role: 'tool' }] }), 'low');
-  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('read', 'edit'), { role: 'tool' }] }), 'medium');
-  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('bash'), { role: 'tool' }] }), 'medium');
-  assert.equal(B.effortFor({}), 'xhigh');
+  const plan = { messages: [{ role: 'system' }, { role: 'user', content: 'Build this.' }] }, looked = { messages: [{ role: 'user' }, call('read', 'grep'), { role: 'tool' }, { role: 'tool' }] };
+  const wrote = { messages: [{ role: 'user' }, call('read', 'edit'), { role: 'tool' }] };
+  assert.equal(B.effortFor(plan), 'medium');
+  assert.equal(B.effortFor(plan, 'high'), 'high');
+  assert.equal(B.effortFor(looked, 'high'), 'low');
+  assert.equal(B.effortFor(wrote, 'high'), 'high');
+  assert.equal(B.effortFor(looked, 'off'), 'off');
+  assert.equal(B.effortFor({}, 'nonsense'), 'medium');
+  const S = require('../functions/sofya.js');
+  assert.deepEqual(S.effortFor('high'), { reasoning_effort: 'xhigh' });
+  assert.deepEqual(S.effortFor('low'), { reasoning_effort: 'low' });
+  assert.deepEqual(S.effortFor('off'), { chat_template_kwargs: { enable_thinking: false } });
 });
 test('what may be committed', () => {
   const f = (path, text, mode) => [{ path, mode: mode || '100644', content: text === null ? null : b64(text) }];
