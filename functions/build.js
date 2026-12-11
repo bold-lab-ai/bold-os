@@ -376,7 +376,11 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       res.status(err.status || 500).json({ error: { type: 'invalid_request_error', message: err.status ? err.message : 'It didn’t work.' } });
       return;
     }
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, m[1] === 'sofya' ? require('./sofya').effortFor(effortFor(req.body, run.s.effort)) : {}))), key = keys[m[1]]();
+    // Sofya: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
+    const level = m[1] === 'sofya' ? effortFor(req.body, run.s.effort) : '';
+    const extra = m[1] === 'sofya' ? Object.assign(require('./sofya').effortFor(level), req.body && req.body.stream ? { stream_options: Object.assign({}, req.body.stream_options, { include_usage: true }) } : {}) : {};
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, extra))), key = keys[m[1]]();
+    const t0 = Date.now();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){
       headers['x-api-key'] = key;
@@ -388,7 +392,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       const up = request({ host: model.host, path: m[2], method: 'POST', headers }, (ans) => {
         res.status(ans.statusCode);
         res.set('content-type', ans.headers['content-type'] || 'application/json');
-        ans.on('data', (x) => { if (model.paid) { seen = seen.length > 8000 ? seen.slice(0, 4000) + (seen.slice(4000) + x).slice(-4000) : seen + x; } res.write(x); });
+        ans.on('data', (x) => { seen = seen.length > 8000 ? seen.slice(0, 4000) + (seen.slice(4000) + x).slice(-4000) : seen + x; res.write(x); });
         ans.on('end', () => { res.end(); done(); });
         ans.on('error', () => { res.end(); done(); });
       });
@@ -400,6 +404,13 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       res.on('close', () => { up.destroy(); done(); });
       up.end(body);
     });
+    // What each Sofya step cost: the effort sent, how long, and its tokens (thinking among them), as its server says.
+    // No content: only numbers.
+    if (level) {
+      const num = (k) => { const all = seen.match(new RegExp('"' + k + '"\\s*:\\s*(\\d+)', 'g')) || []; return all.length ? Number(all[all.length - 1].replace(/\D+/g, '')) : null; };
+      logger.info('buildModel: a Sofya step', { run: run.id, effort: level, sent: JSON.parse(body.toString()).reasoning_effort || (level === 'off' ? 'off' : ''), ms: Date.now() - t0,
+        thinking: num('reasoning_tokens'), out: num('completion_tokens'), in: num('prompt_tokens') });
+    }
     if (model.paid){
       const n = tokensIn(seen);
       if (n) await db.runTransaction(async (tx) => { const t = (await tx.get(dayRef())).data() || {}; tx.set(dayRef(), { paid: (t.paid || 0) + n }, { merge: true }); });
