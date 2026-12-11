@@ -753,7 +753,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
     }
     var rows;
-    if (!commitmentsLoaded) rows = ROLE_GROUPS.map(function(g){ return row(g[1], '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load' : 'Loading\u2026') + '</span>'); }).join('') + row('Everyone on it', names(list));
+    if (!commitmentsLoaded) rows = ROLE_GROUPS.map(function(g){ return row(g[1], '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load' : 'Loading\u2026') + '</span>'); }).join('') + row('Others', names(list));
     else {
       rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('');
       var none = list.filter(function(p){ return !p.commitment; });
