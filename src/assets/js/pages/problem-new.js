@@ -25,7 +25,7 @@
     delete out.builds_benchmark; delete out.benchmark_known;
     return out;
   }
-  var log = el('pbLog'), form = el('pbChatForm'), input = el('pbChatInput'), send = el('pbSend'), status = el('pbStatus');
+  var log = BoldGuidedTalk.log(el('pbLog')), form = el('pbChatForm'), input = el('pbChatInput'), send = el('pbSend'), status = el('pbStatus');
   var review = el('pbReview'), save = el('pbReviewSave'), familyGraph = null, familySelection = null;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var userId = null, epoch = 0, canWrite = false, ready = false, talking = false, saving = false;
@@ -38,26 +38,17 @@
   }
   var turns = [], draft = Object.assign({}, EMPTY), done = false, me = null, projects = [], submission = null;
   // The conversation is kept as a draft only they see (problemDrafts/{id}, firestore.rules), saved after each answer
-  // and edit, to pick up later from Your drafts; deleted once the problem is saved. ?draft=<id> opens one.
-  var draftId = null, myEmail = '', drafts = [], persistTimer = null;
-  function store(){ return firebase.firestore().collection('problemDrafts'); }
+  // and edit, to pick up later from Your drafts; deleted once the problem is saved. ?draft=<id> opens one (guided-talk.js).
+  var drafts = BoldGuidedTalk.drafts({ collection: 'problemDrafts', box: el('pbDrafts'), list: el('pbDraftList'), fresh: el('pbNew'), note: el('pbSavedNote'),
+    row: function(){
+      if (turns.length < 2) return null;
+      var firstSaid = (turns.filter(function(t){ return t.role === 'user'; })[0] || {}).content || '';
+      return { turns: turns, draft: draft, done: done, title: draft.title || firstSaid, me: me };
+    },
+    extra: function(d){ return '<button type="button" class="btn-text" data-download="' + esc(d.id) + '" aria-label="Download saved draft">Download</button>'; },
+    open: function(d){ open(d); input.focus(); }, gone: function(){ start(); }, busy: function(){ return talking || saving; }, say: function(m){ status.textContent = m; } });
 
   function call(name, data){ return firebase.app().functions('europe-west2').httpsCallable(name, { timeout: 130000 })(data).then(function(r){ return r.data; }); }
-  function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
-  function item(who, text, fresh){
-    return '<li class="ha-msg ha-' + who + (fresh ? ' is-new' : '') + '"><p class="ha-who">' + (who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(text) + '</div></li>';
-  }
-  // Sofya's answer writes itself out, word by word, as on the home page.
-  function stream(full){
-    log.insertAdjacentHTML('beforeend', item('bold', '', true));
-    var t = log.lastElementChild.querySelector('.ha-text'), parts = full.split(/(\s+)/), n = 0;
-    if (still) { t.innerHTML = md(full); return; }
-    t.classList.add('is-streaming');
-    var tick = setInterval(function(){
-      n += 2; t.innerHTML = md(parts.slice(0, n).join(''));
-      if (n >= parts.length) { clearInterval(tick); t.classList.remove('is-streaming'); t.innerHTML = md(full); }
-    }, 35);
-  }
 
   // What it has so far, ticked; Save problem once Sofya says it's complete.
   function has(k){
@@ -115,8 +106,8 @@
       project_ids: BoldProblemProjects.selected(el('pbProjects'), stones()).map(function(p){ return p.id; }),
       parent_ids: family.parents.slice(), related_ids: family.related.slice() };
   }
-  review.addEventListener('input', function(){ draft = readReview(); drawNeeds(); persistSoon(); });
-  review.addEventListener('change', function(){ showCategory(); draft = readReview(); drawNeeds(); persistSoon(); });
+  review.addEventListener('input', function(){ draft = readReview(); drawNeeds(); drafts.soon(); });
+  review.addEventListener('change', function(){ showCategory(); draft = readReview(); drawNeeds(); drafts.soon(); });
   el('pbToReview').addEventListener('click', function(){ review.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); el('pbTitle').focus({ preventScroll: true }); });
   // The way they're on: the conversation with its checklist, or the fields alone.
   function applyMode(){
@@ -130,7 +121,7 @@
     if (form && review.hidden) showReview(false);
     if (!form && !done) review.hidden = true;
     el('pbBusy').hidden = true;
-    drawNeeds(); drawDrafts();
+    drawNeeds(); drafts.draw();
   }
   function switchTo(to, reason){
     if (to === mode || talking || saving) return;
@@ -165,62 +156,21 @@
     if (userId && attempt && turns.length > 1) begin(epoch);
     turns = [{ role: 'assistant', content: OPENING }];
     draft = Object.assign({}, EMPTY); done = false; submission = null; review.hidden = true; familySelection = null;
-    draftId = null; el('pbSavedNote').hidden = true; setAddress();
-    log.innerHTML = item('bold', OPENING);
+    drafts.set(null); log.draw(turns);
     if (mode === 'form') showReview(false);
     el('pbBusy').hidden = true;
-    drawNeeds(); controls(); drawDrafts();
+    drawNeeds(); controls();
   }
 
   /* ---------- drafts: kept, listed, picked up ---------- */
-  function setAddress(){
-    try { history.replaceState(null, '', draftId ? '?draft=' + encodeURIComponent(draftId) : location.pathname); } catch (e){}
-  }
-  function persist(){
-    clearTimeout(persistTimer);
-    if (!myEmail || turns.length < 2) return Promise.resolve();
-    var now = Date.now(), fresh = !draftId;
-    if (fresh) { draftId = store().doc().id; setAddress(); }
-    var firstSaid = (turns.filter(function(t){ return t.role === 'user'; })[0] || {}).content || '';
-    var row = { email: myEmail, turns: turns, draft: draft, done: done, title: (draft.title || firstSaid).slice(0, 200), me: me, updatedAt: now };
-    if (fresh) row.createdAt = now;
-    return store().doc(draftId).set(row, { merge: true }).then(function(){
-      el('pbSavedNote').hidden = false;
-      var known = drafts.filter(function(d){ return d.id === draftId; })[0];
-      if (known) Object.assign(known, row); else drafts.unshift(Object.assign({ id: draftId }, row));
-      drawDrafts();
-    }).catch(function(err){ console.error('[BOLD Lab] saving the problem draft failed', err); });
-  }
-  function persistSoon(){ clearTimeout(persistTimer); persistTimer = setTimeout(persist, 800); }
-  function ago(t){
-    var m = Math.round((Date.now() - t) / 60000);
-    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  }
-  function drawDrafts(){
-    drafts.sort(function(a, b){ return (b.updatedAt || 0) - (a.updatedAt || 0); });
-    el('pbDrafts').hidden = !drafts.length;
-    el('pbNew').hidden = !draftId;
-    el('pbDraftList').innerHTML = drafts.map(function(d){
-      return '<li' + (d.id === draftId ? ' class="is-current"' : '') + '><a href="?draft=' + encodeURIComponent(d.id) + '" data-open="' + esc(d.id) + '" title="' + esc(d.title || 'Untitled') + '">' +
-        esc(d.title || 'Untitled') + '</a><small>' + esc(ago(d.updatedAt || 0)) + '</small><button type="button" class="btn-text" data-download="' + esc(d.id) + '" aria-label="Download saved draft">Download</button><button type="button" class="btn-text" data-drop="' + esc(d.id) + '" aria-label="Delete this draft">\u00d7</button></li>';
-    }).join('');
-  }
-  function loadDrafts(generation){
-    return store().where('email', '==', myEmail).get({ source: 'server' }).then(function(snap){
-      if (generation !== epoch) return;
-      drafts = snap.docs.map(function(doc){ return Object.assign({ id: doc.id }, doc.data()); });
-      drawDrafts();
-    }).catch(function(err){ console.error('[BOLD Lab] loading problem drafts failed', err); });
-  }
   // Picking one up: the conversation as it was, what Sofya had gathered, and Check and edit if it was done.
   function open(d){
     if (!d || talking || saving) return;
     start();
     if (mode !== 'chat') switchTo('chat', 'choice');
-    draftId = d.id; turns = (d.turns || []).slice(); draft = shaped(d.draft); done = !!d.done || complete(draft); me = d.me || me;
-    log.innerHTML = turns.map(function(t){ return item(t.role === 'user' ? 'you' : 'bold', t.content); }).join('');
-    el('pbSavedNote').hidden = false; setAddress();
-    drawNeeds(); controls(); drawDrafts();
+    turns = (d.turns || []).slice(); draft = shaped(d.draft); done = !!d.done || complete(draft); me = d.me || me;
+    log.draw(turns); drafts.set(d.id);
+    drawNeeds(); controls();
     if (done) showReview(false);
   }
   // The Arenas' own address, if it was changed in Settings › Apps (the page has the usual one).
@@ -238,7 +188,7 @@
         await BoldDraftExport.download(selected, function(){
           var auth = BOLD.getAuth();
           return generation === epoch && auth && auth.currentUser;
-        }, function(id, options){ return store().doc(id).get(options); }, function(json){
+        }, function(id, options){ return drafts.store().doc(id).get(options); }, function(json){
           var file = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
           var link = document.createElement('a');
           link.href = file; link.download = 'bold-draft-' + selected + '.json';
@@ -251,16 +201,6 @@
       } finally { download.disabled = false; }
       return;
     }
-    var a = e.target.closest('[data-open]'), x = e.target.closest('[data-drop]');
-    if (a) { e.preventDefault(); open(drafts.filter(function(d){ return d.id === a.getAttribute('data-open'); })[0]); input.focus(); return; }
-    if (!x) return;
-    var id = x.getAttribute('data-drop'), d = drafts.filter(function(y){ return y.id === id; })[0];
-    var ok = await BOLD.confirmAction({ title: 'Delete this draft?', go: 'Delete', effects: ['Delete \u201c' + ((d && d.title) || 'Untitled') + '\u201d and its conversation with BOLD. This can\u2019t be undone.'] });
-    if (!ok) return;
-    store().doc(id).delete().then(function(){
-      drafts = drafts.filter(function(y){ return y.id !== id; });
-      if (id === draftId) start(); else drawDrafts();
-    }).catch(function(err){ status.textContent = 'Couldn\u2019t delete it: ' + ((err && err.message) || 'try again.'); });
   });
   el('pbNew').addEventListener('click', function(){ if (!talking && !saving) { start(); input.focus(); } });
 
@@ -271,9 +211,9 @@
     var generation = epoch;
     if (!review.hidden) draft = readReview();
     turns.push({ role: 'user', content: q });
-    log.insertAdjacentHTML('beforeend', item('you', q, true));
+    log.you(q);
     input.value = ''; input.dispatchEvent(new Event('input'));
-    log.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>');
+    log.thinking();
     talking = true; controls();
     el('pbBusy').hidden = true;
     firebase.app().functions('europe-west2').httpsCallable('problemInterview', { timeout: SOFYA_WAIT })({ turns: turns, draft: draft }).then(function(x){ return x.data; }).then(function(r){
@@ -284,17 +224,17 @@
       var now = !!r.ready || complete(draft), first = !done && now;
       done = done || now;
       turns.push({ role: 'assistant', content: r.reply });
-      var p = log.querySelector('.ha-pending'); if (p) p.remove();
-      stream(r.reply); drawNeeds();
+      log.settle();
+      log.say(r.reply); drawNeeds();
       if (done) showReview(first);
-      persist();
+      drafts.persist();
     }).catch(function(err){
       if (generation !== epoch) return;
       turns.pop();
-      var p = log.querySelector('.ha-pending'); if (p) p.remove();
+      log.settle();
       // Sofya failing or slow: the form, with what it has gathered so far, is one click away.
       var mine = err && (err.code === 'functions/invalid-argument');
-      if (mine) log.insertAdjacentHTML('beforeend', item('bold', err.message, true));
+      if (mine) log.note(err.message);
       else { el('pbBusy').hidden = false; trial({ event: 'sofya_error' }); }
       input.value = q;
     }).then(function(){
@@ -337,8 +277,7 @@
       // Let an open project proposal reload its choices. Keep the problem data out of browser storage.
       try { localStorage.setItem('boldOpenProblemsChanged', submission.id); } catch (ignored) {}
       // Saved: its draft goes.
-      clearTimeout(persistTimer);
-      if (draftId) await store().doc(draftId).delete().catch(function(){});
+      await drafts.done();
       location.assign('problem.html?problem=' + encodeURIComponent(result.problem_id));
     } catch (e){ if (generation === epoch) status.textContent = (e && e.message) || 'Could not save. Try again.'; }
     finally { if (generation === epoch) { saving = false; controls(); } }
@@ -348,12 +287,12 @@
   BOLD.onUser(function(user){
     var generation = ++epoch;
     userId = user && user.uid; ready = false; talking = false; saving = false; me = null; projects = []; attempt = null; mode = 'chat';
-    myEmail = user && user.email ? String(user.email).toLowerCase() : ''; drafts = [];
+    drafts.person(user && user.email ? String(user.email).toLowerCase() : '');
     var want = (location.search.match(/[?&]draft=([A-Za-z0-9]+)/) || [])[1];
     start();
     if (!user) { status.textContent = 'Sign in to add a problem.'; return; }
     status.textContent = 'Loading…';
-    var savedDrafts = loadDrafts(generation);
+    var savedDrafts = drafts.load();
     arenasLink();
     call('benchmarkRegistry', { action: 'projects' }).then(function(r){
       if (generation !== epoch) return;
@@ -362,7 +301,7 @@
       return call('benchmarkRegistry', { action: 'family' }).then(function(g){ if (generation === epoch) familyGraph = g; }).catch(function(){})
         .then(function(){ return Promise.all([begin(generation), savedDrafts]); }).then(function(){
         if (generation !== epoch || !want) return;
-        var d = drafts.filter(function(x){ return x.id === want; })[0];
+        var d = drafts.find(want);
         if (d) open(d); else status.textContent = 'That draft isn\u2019t there any more.';
       });
     }).catch(function(e){ if (generation === epoch) status.textContent = e.message; });

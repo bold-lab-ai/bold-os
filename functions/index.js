@@ -10408,6 +10408,28 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
   }
 });
 
+// Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
+// northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
+const projectInterview = require('./project-interview');
+exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120 }, async (request) => {
+  const email = callerEmail(request), d = request.data || {};
+  await access.requireAccess(email, 'projects', 'edit');
+  const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), db.collection('problemBank').get()]);
+  const lab = {
+    objectives: projectsSnap.docs.filter((x) => research.levelOf(x.data()) !== 'project' && (x.data().proposal || {}).status !== 'declined')
+      .map((x) => ({ id: x.id, title: String(x.data().title || 'Untitled'), kind: research.levelOf(x.data()) })),
+    problems: problemsSnap.docs.filter((x) => !x.data().archived && x.data().title).map((x) => ({ id: x.id, title: String(x.data().title) })),
+    keywords: keywordCounts(cardsSnap.docs.concat(projectsSnap.docs).map((x) => x.data())).slice(0, 80).map((k) => k.name)
+  };
+  try {
+    return await projectInterview.interview(d.turns, d.level, lab, sofyaForProblems.complete, require('./sofya').said, require('./sofya').jsonOf, d.draft);
+  } catch (err) {
+    if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
+    logger.warn('Project interview failed', { error: String(err.message).slice(0, 300) });
+    throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
+  }
+});
+
 exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
   slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,

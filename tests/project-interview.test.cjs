@@ -1,0 +1,53 @@
+// Proposing a project with Sofya (functions/project-interview.js): what she's asked for by level, the draft she may
+// return, and one turn against a stand-in.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const I = require('../functions/project-interview');
+const {said, jsonOf} = require('../functions/sofya');
+
+const PROBLEM = 'ak-' + 'a'.repeat(24);
+const PITCH = {problem: 'P', why: 'W', hard: 'H', method: 'M', verify: 'V'};
+const lab = {
+  objectives: [{id: 'ns', title: 'Human-Centric', kind: 'northstar'}, {id: 'ms', title: 'Co-scientist', kind: 'moonshot'}],
+  problems: [{id: PROBLEM, title: 'Runs diverge'}], keywords: ['rl', 'llms']
+};
+
+test('the prompt asks for what each level has, and lists only what it can link to', () => {
+  const stone = I.systemPrompt(lab, 'project');
+  for (const s of ['How do we verify it?', 'about 80 words', 'ms: Co-scientist', PROBLEM + ': Runs diverge', 'rl, llms', '"pitch":{"problem":""']) assert.ok(stone.includes(s), s);
+  assert.ok(!stone.includes('ns: Human-Centric') && !stone.includes('- abstract:'));
+  const moon = I.systemPrompt(lab, 'moonshot');
+  assert.ok(moon.includes('ns: Human-Centric') && moon.includes('- abstract:'));
+  assert.ok(!moon.includes('ms: Co-scientist') && !moon.includes(PROBLEM) && !moon.includes('"pitch"'));
+  const north = I.systemPrompt(lab, 'northstar');
+  assert.ok(!north.includes('parent_ids') && !north.includes('problem_id'));
+  assert.ok(I.systemPrompt(lab, 'pan').includes('problem_id') && !I.systemPrompt(lab, 'pan').includes('"pitch"'));
+});
+
+test('the draft keeps this level’s fields, within limits, and only ids it was given', () => {
+  const d = I.cleanDraft({title: ' T ', pitch: {...PITCH, hard: 'word '.repeat(400), extra: 'x'}, abstract: 'no', keywords: [' RL ', 'rl', 3, 'World  Models'],
+    problem_id: 'ak-made-up', parent_ids: ['ms', 'ns', 'made-up', 'ms'], connection: 'C'}, 'project', lab);
+  assert.equal(d.title, 'T');
+  assert.ok(d.pitch.hard.length <= 950 && d.pitch.hard.endsWith('word'));
+  assert.equal(d.pitch.extra, undefined);
+  assert.equal(d.abstract, '');
+  assert.deepEqual(d.keywords, ['rl', 'world models']);
+  assert.equal(d.problem_id, '');
+  assert.deepEqual(d.parent_ids, ['ms']);
+  const m = I.cleanDraft({title: 'T', pitch: PITCH, abstract: 'A', problem_id: PROBLEM, parent_ids: ['ms', 'ns']}, 'moonshot', lab);
+  assert.equal(m.pitch.problem, ''); assert.equal(m.abstract, 'A'); assert.equal(m.problem_id, ''); assert.deepEqual(m.parent_ids, ['ns']);
+  assert.equal(I.cleanDraft(null, 'nonsense', lab).level, 'project');
+});
+
+test('one turn carries the draft on the page; ready only once the title and the whole pitch are there', async () => {
+  let sent;
+  const reply = (v) => async (body) => { sent = body; return {message: {content: JSON.stringify(v)}}; };
+  const turns = [{role: 'assistant', content: 'Tell me'}, {role: 'user', content: 'Plan far'}];
+  const half = await I.interview(turns, 'project', lab, reply({reply: 'Why?', ready: true, draft: {title: 'T', pitch: {...PITCH, verify: ''}}}), said, jsonOf, {title: 'Mine'});
+  assert.match(sent.messages[0].content, /"title":"Mine"/);
+  assert.equal(half.ready, false);
+  const whole = await I.interview(turns, 'project', lab, reply({reply: 'Done', ready: false, draft: {title: 'T', pitch: PITCH, problem_id: PROBLEM}}), said, jsonOf);
+  assert.equal(whole.ready, true);
+  assert.equal(whole.draft.problem_id, PROBLEM);
+  await assert.rejects(I.interview([], 'project', lab, reply({}), said, jsonOf), /Start again/);
+});

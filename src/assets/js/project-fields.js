@@ -159,6 +159,7 @@ function wireKeywordField(initial, showError, clearError){
 
   return {
     get: function(){ return keywords; },
+    set: function(list){ keywords = (list || []).map(normalizeKeyword).filter(function(k, i, all){ return k && all.indexOf(k) === i; }).slice(0, KEYWORDS_MAX); renderKeywords(); },
     addTyped: function(){ if (kwInput.value.trim()) addKeyword(kwInput.value); } // typed but not yet added
   };
 }

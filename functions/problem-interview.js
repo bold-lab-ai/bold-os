@@ -98,23 +98,29 @@ function complete(d){
   return !!(d.category && d.title && (d.category === 'open_question' ? d.inspiration : d.significance && d.difficulties && d.existing_solutions));
 }
 
-// One turn: `turns` [{ role, content }], what the lab has (`lab`: { objectives, problems, projects }), Sofya's
-// `complete`, and the draft as it stands on the page (`current`) → { reply, ready, draft }.
-async function interview(turns, lab, sofyaComplete, said, jsonOf, current){
+// One turn with Sofya, shared with project-interview.js: the prompt, the draft as it stands on the page (`current`)
+// and the conversation → { reply, draft } as she answered.
+async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxTokens){
   const so = current && typeof current === 'object' ? JSON.stringify(current).slice(0, 30000) : '';
-  const messages = [{ role: 'system', content: systemPrompt(lab) + (so ? '\n\nThe draft so far (keep it, unless what they say changes it):\n' + so : '') }].concat(turnsOf(turns));
+  const messages = [{ role: 'system', content: prompt + (so ? '\n\nThe draft so far (keep it, unless what they say changes it):\n' + so : '') }].concat(turnsOf(turns));
   // JSON object mode, not a strict schema: under load (20 at once, 2026-11-23) the schema's guided decoding now and
   // then ran on to the token limit (4 of 40 turns, ~42 s each); object mode answered all 40, median 5 s. The shape is
   // in the prompt, and the answer is checked here; one retry if it still can't be read.
-  const ask = () => sofyaComplete({ max_tokens: 1500, messages, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } })
+  const once = () => sofyaComplete({ max_tokens: maxTokens, messages, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } })
     .then((r) => jsonOf(said(r.message)));
-  const v = await ask().catch(() => ask());
-  const known = { projects: new Set(lab.projects.map((p) => p.id)), problems: new Set(lab.problems.map((p) => p.id)),
-    parents: new Set(lab.objectives.map((o) => o.id).concat(lab.problems.map((p) => p.id))) };
-  const draft = cleanDraft(v && v.draft, known);
-  const reply = typeof (v && v.reply) === 'string' && v.reply.trim() ? v.reply.trim().slice(0, MAX_CHARS) : 'Tell me more about it.';
-  // Ready once what's needed is there, whatever the model's own `ready` says (it often drafts it all and forgets to say).
-  return { reply, draft, ready: complete(draft) };
+  const v = await once().catch(() => once());
+  return { draft: v && v.draft, reply: typeof (v && v.reply) === 'string' && v.reply.trim() ? v.reply.trim().slice(0, MAX_CHARS) : 'Tell me more about it.' };
 }
 
-module.exports = { interview, systemPrompt, turnsOf, cleanDraft, complete, SCHEMA, MAX_TURNS };
+// One turn: `turns` [{ role, content }], what the lab has (`lab`: { objectives, problems, projects }), Sofya's
+// `complete`, and the draft as it stands on the page (`current`) → { reply, ready, draft }.
+async function interview(turns, lab, sofyaComplete, said, jsonOf, current){
+  const v = await ask(systemPrompt(lab), turns, current, sofyaComplete, said, jsonOf, 1500);
+  const known = { projects: new Set(lab.projects.map((p) => p.id)), problems: new Set(lab.problems.map((p) => p.id)),
+    parents: new Set(lab.objectives.map((o) => o.id).concat(lab.problems.map((p) => p.id))) };
+  const draft = cleanDraft(v.draft, known);
+  // Ready once what's needed is there, whatever the model's own `ready` says (it often drafts it all and forgets to say).
+  return { reply: v.reply, draft, ready: complete(draft) };
+}
+
+module.exports = { interview, ask, systemPrompt, turnsOf, cleanDraft, complete, SCHEMA, MAX_TURNS };

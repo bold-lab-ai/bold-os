@@ -66,7 +66,8 @@ test('verification dropdown switches paths, stays visible and preserves deferral
   assert.equal(document.getElementById('pfVerifierReason').required,false);
   choose('deferred');assert.equal(form.read().plan.reason,'Waiting for data');
   choose('linked');assert.equal(document.getElementById('pfVerifierPicker').hidden,false);
-  assert.equal(mode.closest('[hidden]'),null);
+  // Within the form: the form itself waits while they talk to Sofya (projects-register-talk.js).
+  const hider=mode.closest('[hidden]');assert.ok(!hider||hider.id==='pgReview');
   assert.equal(document.getElementById('pfVerifierReason').value,'Waiting for data');
 });
 

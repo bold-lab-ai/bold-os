@@ -6,9 +6,9 @@ description: "Propose a new project to BOLD: a PI or admin approves it."
 sdk: ["firestore", "functions"]
 headExtra: "<!-- KaTeX, for rendering LaTeX pasted into a card's Abstract field.\n     docs/AGENTS.md-approved CDN exception, 2026-09-18, per Eduardo. Bump the\n     pinned version deliberately, not silently. -->\n<link rel=\"stylesheet\" href=\"https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.7/katex.min.css\">\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.18.7/katex.min.js\"></script>"
 css: "projects-register"
-styles: ["project-commitment", "keyword-browser", "pan-projects"]
+styles: ["project-commitment", "keyword-browser", "pan-projects", "guided-talk"]
 nav: "projects.html"
-scripts: ["project-commitment.js", "project-commitment-form.js", "card-model.js", "local-time.js", "project-fields.js", "project-verifiers.js", "research-map.js", "project-pitch.js", "pitch-field.js", "research-picker.js", "pan-projects.js", "pages/projects-register.js"]
+scripts: ["project-commitment.js", "project-commitment-form.js", "card-model.js", "local-time.js", "project-fields.js", "project-verifiers.js", "research-map.js", "project-pitch.js", "pitch-field.js", "research-picker.js", "pan-projects.js", "pages/projects-register.js", "markdown.js", "guided-talk.js", "pages/projects-register-talk.js"]
 permalink: "projects-register.html"
 ---
 <div class="hero">
@@ -18,7 +18,6 @@ permalink: "projects-register.html"
 </div>
 
 <main>
-  <form id="projectForm" novalidate>
     <fieldset class="field pf-level">
       <legend>It&rsquo;s a</legend>
       <label class="check-row"><input type="radio" name="pfLevel" value="project" checked> Stepping stone <span class="field-hint">a project</span></label>
@@ -26,6 +25,22 @@ permalink: "projects-register.html"
       <label class="check-row"><input type="radio" name="pfLevel" value="moonshot"> Moonshot <span class="field-hint">an ambitious result its stepping stones lead to</span></label>
       <label class="check-row"><input type="radio" name="pfLevel" value="northstar"> Northstar <span class="field-hint">a long-term goal its moonshots serve</span></label>
     </fieldset>
+  <!-- Talking it through with Sofya first (pages/projects-register-talk.js): what she gathers fills in the form below. -->
+  <div class="pb-talk" id="pgTalk">
+    <section class="ha-box is-open pb-talk-box" aria-label="Describe the project to Sofya">
+      <div id="pgChatPart">
+        <ol class="ha-log" id="pgLog" aria-live="polite"></ol>
+        <p class="pb-busy" id="pgBusy" role="alert" hidden>Sofya is busy right now. <button type="button" class="btn-text" id="pgBusyForm">Continue in the form</button>: what it has gathered comes with you.</p>
+        <div class="ha-fold"><form class="ha-form" id="pgChatForm" novalidate>
+          <textarea class="md-field no-tags" data-md-breaks="true" rows="2" maxlength="4000" id="pgChatInput" aria-label="Reply to Sofya" placeholder="Reply to Sofya&hellip;" disabled></textarea>
+          <div class="ha-actions"><button type="button" class="btn-text" id="pgRestart" hidden>Start again</button><button type="submit" class="btn-box is-primary" id="pgSend" disabled>Send</button></div>
+        </form></div>
+        <p class="ha-saved"><span id="pgSavedNote" hidden>Saved as a draft: only you see it. </span>Sofya logs conversations to improve it.</p>
+      </div>
+      <div class="pb-review" id="pgReview" hidden>
+        <h2 class="pb-review-head" id="pgReviewHead">Check and finish</h2>
+        <p class="field-hint" id="pgReviewHint">What Sofya gathered is filled in. Change anything, add the rest, or keep talking above.</p>
+  <form id="projectForm" novalidate>
     <div class="field">
       <label for="pfTitle">Title</label>
       <input type="text" id="pfTitle" maxlength="200" autocomplete="off">
@@ -111,4 +126,21 @@ permalink: "projects-register.html"
       <button class="btn btn-primary" type="submit" id="submitBtn">Propose</button>
     </div>
   </form>
+      </div>
+      <p class="pb-switch"><button type="button" class="btn-text" id="pgSwitch" hidden></button></p>
+    </section>
+    <aside class="pb-needs" aria-labelledby="pgNeedsTitle">
+      <div id="pgNeedsPart">
+        <h2 class="home-box-title" id="pgNeedsTitle">What it needs</h2>
+        <ul class="pb-checks" id="pgChecks"></ul>
+      </div>
+      <button type="button" class="btn-text" id="pgToReview" hidden>Check and finish &darr;</button>
+      <p class="pb-status" role="status" id="pgStatus"></p>
+      <section class="pb-drafts" id="pgDrafts" aria-labelledby="pgDraftsTitle" hidden>
+        <h2 class="home-box-title" id="pgDraftsTitle">Your drafts</h2>
+        <ul class="pb-draft-list" id="pgDraftList"></ul>
+        <button type="button" class="btn-text" id="pgNew" hidden>+ New project</button>
+      </section>
+    </aside>
+  </div>
 </main>

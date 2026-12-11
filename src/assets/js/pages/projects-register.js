@@ -16,6 +16,8 @@
     verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'), !!(option && option.dataset.category === 'open_question'));
   }
   el('pfProblem').addEventListener('change', syncProblem);
+  // What a draft chose (fill, below) before its list had loaded.
+  var wantProblem = '', wantParents = null;
   var problemGeneration = 0, returningFromBank = false;
   async function loadProblems(){
     var generation = ++problemGeneration, select = el('pfProblem'), status = el('pfProblemStatus');
@@ -29,7 +31,7 @@
     try {
       var result = await registry({action:'open_choices'});
       if (generation !== problemGeneration) return false;
-      var previous = select.value;
+      var previous = select.value || wantProblem;
       select.replaceChildren(new Option('Choose an open problem', ''));
       result.items.forEach(function(p){
         var option = new Option(p.title, p.id);
@@ -37,7 +39,7 @@
         if (p.category) option.dataset.category = p.category;
         select.add(option);
       });
-      select.value = previous;
+      select.value = previous; wantProblem = '';
       if (!select.value) select.selectedIndex = 0;
       syncProblem();
       select.disabled = !result.items.length;
@@ -61,7 +63,7 @@
     if (returningFromBank) { returningFromBank = false; loadProblems(); }
   });
   BOLD.onUser(function(user){
-    if (!me || !user || me.uid !== user.uid) { verifier.reset(!!user); lastProposal = null; el('pfProblem').value = ''; }
+    if (!me || !user || me.uid !== user.uid) { verifier.reset(!!user); lastProposal = null; el('pfProblem').value = ''; wantProblem = ''; }
     me = user; loadProblems();
   });
 
@@ -100,7 +102,7 @@
 
   /* ---------- its level and what it's part of (#248: research-map.js, research-picker.js) ---------- */
   var R = window.BoldResearch, map = null, picker = null;
-  var levelNow = function(){ var r = form.querySelector('input[name="pfLevel"]:checked'); return r ? r.value : 'project'; };
+  var levelNow = function(){ var r = document.querySelector('input[name="pfLevel"]:checked'); return r ? r.value : 'project'; };
   var HEADINGS = { project: 'Propose a new project', moonshot: 'Propose a new moonshot', northstar: 'Propose a new northstar', pan: 'Propose a new pan-project' };
   function showLevel(){
     var level = levelNow(), chosen = picker ? picker.read() : {}, researchLevel = level === 'pan' ? 'project' : level;
@@ -120,26 +122,58 @@
     el('pfPartHint').textContent = level === 'moonshot' ? 'One or more northstars.' : 'One or more moonshots. If it\u2019s exploratory, its open problem is enough.';
     if (map) picker = BoldResearchPicker.mount(el('pfPart'), map, researchLevel, researchLevel === 'project' ? chosen : { parents: [] }, null, { noProblems: true });
   }
-  form.querySelectorAll('input[name="pfLevel"]').forEach(function(r){ r.addEventListener('change', showLevel); });
+  document.querySelectorAll('input[name="pfLevel"]').forEach(function(r){ r.addEventListener('change', showLevel); });
   // #level=moonshot (Projects' + New…) chooses it; #part=<id> ticks what it's part of.
   var want = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1], partOf = (location.hash.match(/[#&]part=([A-Za-z0-9_-]+)/) || [])[1];
-  if (want) form.querySelector('input[name="pfLevel"][value="' + want + '"]').checked = true;
+  if (want) document.querySelector('input[name="pfLevel"][value="' + want + '"]').checked = true;
   showLevel();
   // The + menu's Moonshot or Northstar, from this page: only the address's hash changes.
   window.addEventListener('hashchange', function(){
     var l = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1] || 'project';
-    form.querySelector('input[name="pfLevel"][value="' + l + '"]').checked = true;
+    document.querySelector('input[name="pfLevel"][value="' + l + '"]').checked = true;
     showLevel();
   });
   BOLD.onUser(function(u){
     if (!u || map) return;
     BoldResearchPicker.load().then(function(m){
       map = m;
-      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: partOf ? [partOf] : [] }, null, { noProblems: true });
+      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: wantParents || (partOf ? [partOf] : []) }, null, { noProblems: true });
     }).catch(function(err){ console.error('[BOLD Lab] loading the map failed', err); el('pfPart').innerHTML = '<p class="field-hint">Couldn\u2019t load them: reload the page.</p>'; });
   });
   BOLD.onAccess(moreHint);
   moreHint();
+
+  // For talking it through with Sofya (projects-register-talk.js): the form as a draft (functions/project-interview.js's
+  // shape), filled in from one, and what to do once it's proposed (`proposed`).
+  var api = window.BoldProjectForm = {
+    level: levelNow,
+    setLevel: function(l){
+      var r = document.querySelector('input[name="pfLevel"][value="' + l + '"]');
+      if (r && !r.checked) { r.checked = true; showLevel(); }
+    },
+    read: function(){
+      var level = levelNow(), stone = level === 'project';
+      return { level: level, title: el('pfTitle').value.trim(),
+        pitch: BoldPitch.normalize(stone ? BoldPitchField.read(el('pitchBoxes')) : null), abstract: stone ? '' : el('stageAbstractText').value.trim(),
+        keywords: keywordField.get().slice(), problem_id: stone || level === 'pan' ? el('pfProblem').value || wantProblem : '',
+        parent_ids: level === 'northstar' ? [] : picker ? picker.read().parents : (wantParents || (partOf ? [partOf] : [])).slice(), connection: level === 'northstar' ? '' : el('pfConnection').value.trim() };
+    },
+    fill: function(d){
+      api.setLevel(d.level);
+      var set = function(box, v){ if (box.value.trim() !== (v || '')) { box.value = v || ''; box.dispatchEvent(new Event('input')); } };
+      set(el('pfTitle'), d.title); set(el('pfConnection'), d.connection); set(el('stageAbstractText'), d.abstract);
+      BoldPitch.KEYS.forEach(function(k){ set(el('pitch-' + k), (d.pitch || {})[k]); });
+      keywordField.set(d.keywords);
+      var select = el('pfProblem'), id = d.problem_id || '';
+      if (select.value !== id) {
+        wantProblem = id; select.value = id;
+        if (select.value === id) { wantProblem = ''; syncProblem(); } else select.value = '';
+      }
+      wantParents = (d.parent_ids || []).slice();
+      if (map && levelNow() !== 'northstar') picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: wantParents }, null, { noProblems: true });
+    },
+    partOf: function(){ return partOf ? [partOf] : []; }
+  };
 
   form.addEventListener('submit', function(e){
     e.preventDefault();
@@ -254,6 +288,8 @@
     }).then(function(id){
       // Drop the projects page's cached list so the new project shows at once.
       try { localStorage.removeItem('boldProjects:getAllProjects:' + me.email.toLowerCase()); } catch (err){}
+      return Promise.resolve(api.proposed && api.proposed()).then(function(){ return id; });
+    }).then(function(id){
       // Approved at once (BOLD-internal, the standard allowance): its own page, being set up; else the proposed ones.
       location.href = internal() && !more ? 'project.html#id=' + encodeURIComponent(id) : 'projects.html#proposed';
     }).catch(async function(err){

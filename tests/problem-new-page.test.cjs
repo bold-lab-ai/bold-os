@@ -60,6 +60,8 @@ async function setup(search = '', stored = {}, opts = {}){
   // The shared modules hang themselves on window; the page reads them as globals.
   ctx.BoldProblemProjects = ctx.BoldProblemProjects || window.BoldProblemProjects;
   ctx.BoldProblemFamily = ctx.BoldProblemFamily || window.BoldProblemFamily;
+  vm.runInContext(read('assets/js/guided-talk.js'), ctx);
+  ctx.BoldGuidedTalk = window.BoldGuidedTalk;
   vm.runInContext(read('assets/js/pages/problem-new.js'), ctx);
   onUser({uid: 'u1', email: 'Me@Example.com'});
   await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0));
