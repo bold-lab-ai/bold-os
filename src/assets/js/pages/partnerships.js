@@ -25,7 +25,6 @@
   var searchInput = el('ptSearch'), typeSelect = el('ptType'), mineBtn = el('ptMine'), clearBtn = el('ptClear');
   var addBtn = el('ptNewBtn'), formSlot = el('ptForm');
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
-  var summaryBtns = Array.prototype.slice.call(main.querySelectorAll('.tl-card'));
 
   function formatSince(s){
     if (!s) return '';
@@ -197,15 +196,6 @@
     }).then(function(){ saving = false; render(); });
   }
 
-  function updateSummary(sum){
-    el('sumActive').textContent = String(sum.active);
-    el('sumDiscussion').textContent = String(sum.discussion);
-    el('sumInactive').textContent = String(sum.inactive);
-    summaryBtns.forEach(function(b){
-      b.classList.toggle('is-selected', b.getAttribute('data-pick') === activeTab);
-    });
-  }
-
   // A form already open stays as it is, with what's typed in it.
   function render(){
     addBtn.disabled = !canEdit || !rows;
@@ -219,9 +209,6 @@
     var form = main.querySelector('.pt-form'), open = form && form.getAttribute('data-id') === editingId;
     if (open && editingId !== 'new') return;
     if (!open) formSlot.innerHTML = editingId === 'new' ? formHtml(null) : '';
-    var allSum = M.summarizePartnerships(rows);
-    updateSummary(allSum);
-
     mineBtn.setAttribute('aria-pressed', String(onlyMine));
     el('cntMine').textContent = mySources.filter(byId).length || '';
 
@@ -314,14 +301,6 @@
       if (!d) return;
       var next = tabs[(i + d + tabs.length) % tabs.length];
       next.click(); next.focus(); e.preventDefault();
-    });
-  });
-  summaryBtns.forEach(function(b){
-    b.addEventListener('click', function(){
-      var pick = b.getAttribute('data-pick');
-      var next = activeTab === pick ? 'all' : pick;
-      setTab(next);
-      history.replaceState(null, '', next === 'all' ? location.pathname : '#' + next);
     });
   });
 
