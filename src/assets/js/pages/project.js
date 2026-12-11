@@ -29,6 +29,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var slack = { name: '', url: '' };  // the channel's link in Slack, once looked up
   var venueLabel = '';                // the venue's name, once read (only for a project in a venue)
   var fullWrite = false;   // the viewer is a PI or admin (getMyAccess)
+  var pitchTalk = null;    // the pitch being written with Sofya (project-pitch-talk.js)
   var keywordField = null, channelField = null;   // project-fields.js
   // Its meeting, slides, notes, members and venues: projectWorkspaces/{project id},
   // kept by the server (projectWorkspace in functions/index.js), followed live. The
@@ -324,12 +325,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function pitchHtml(){
     if (!pitched()) return abstractHtml('Abstract');
     var P = BoldPitch, has = P.has(card.pitch), pitch = P.normalize(card.pitch);
-    // From before the pitch: its abstract, and splitting it into the five (all at once, the abstract beside them).
-    if (!has && editing === 'pitch') {
-      return '<div class="pj-split"><h3 class="pj-pitch-h">Write the pitch</h3>' +
-        (card.abstractText ? '<div class="detail-abstract-label">The abstract it replaces</div><div class="abstract-render pj-old">' + renderAbstractHtml(card.abstractText) + '</div>' : '') +
-        '<div id="pitchBoxes">' + BoldPitchField.html() + '</div>' + saveCancelHtml('pitchSave') + '</div>';
-    }
+    // From before the pitch: its abstract, and writing it as one, talked through with Sofya (project-pitch-talk.js).
+    if (!has && editing === 'pitch') return '<h3 class="pj-pitch-h">Write the pitch</h3><div class="pj-split" id="pitchTalk"></div>';
     if (!has) {
       var off = canEdit() ? '' : NOT_EDITOR;
       var ask = '<button class="btn-text" type="button" data-edit="pitch"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>' +
@@ -353,7 +350,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var patch = { pitch: merged };
     // Its abstract is the pitch joined; at a venue, the abstract is the paper's and stays.
     if (!boardId) patch.abstractText = BoldPitch.text(merged);
-    saveField(el('pitchSave'), patch, fail);
+    saveField(el('pitchSave'), patch, fail).then(function(ok){ if (ok && pitchTalk) { pitchTalk.done(); pitchTalk = null; } });
+  }
+  // The conversation the pitch is written in, kept across redraws.
+  function mountPitchTalk(){
+    if (!pitchTalk) pitchTalk = BoldPitchTalk.create({ id: wsKey || card.projectId || projectId, title: card.title || '', abstract: card.abstractText || '',
+      oldHtml: card.abstractText ? renderAbstractHtml(card.abstractText) : '', actionsHtml: saveCancelHtml('pitchSave'),
+      save: savePitch, cancel: function(){ editing = false; render(); } });
+    el('pitchTalk').appendChild(pitchTalk.el);
+    pitchTalk.focus();
   }
 
   // What each tab shows; a field that isn't filled in says so.
@@ -374,6 +379,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         : missing());
       facts += row('Registered', card.createdAt ? formatDate(card.createdAt) : missing());
       facts += '</dl>';
+      // The pitch talked through takes the column, with what it needs beside it in place of the facts.
+      if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
       var wide = editing && !/^(pitch|abstract)/.test(editing);
       return '<div class="pj-overview' + (wide ? ' is-wide' : ' side-cols') + '"><div class="pj-main">' + pitchHtml() + '</div><aside class="pj-side' + (wide ? '' : ' side-col') + '" aria-label="Details">' + facts + '</aside></div>';
     },
@@ -1604,6 +1611,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       });
     });
     if (!editing) return;
+    if (el('pitchTalk')) return mountPitchTalk();
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
     if (editing === 'abstract') {
       wireAbstractPreview();
@@ -1611,7 +1619,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     } else if (/^pitch/.test(editing)) {
       BoldPitchField.wire(el('pitchBoxes'));
       el('pitchSave').addEventListener('click', savePitch);
-      var first = el('pitchBoxes').querySelector('textarea'); if (first && editing !== 'pitch') first.focus();
+      el('pitchBoxes').querySelector('textarea').focus();
     } else if (editing === 'part') {
       wirePart();
     } else if (editing === 'keywords') {

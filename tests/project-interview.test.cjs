@@ -51,3 +51,18 @@ test('one turn carries the draft on the page; ready only once the title and the 
   assert.equal(whole.draft.problem_id, PROBLEM);
   await assert.rejects(I.interview([], 'project', lab, reply({}), said, jsonOf), /Start again/);
 });
+
+test('an existing project: only its pitch, from its abstract, which is data in the prompt', async () => {
+  const prompt = I.pitchPrompt({title: 'Trust', abstract: 'Planners "drift".'});
+  for (const s of ['Start from it', 'How do we verify it?', '{"title":"Trust","abstract":"Planners \\"drift\\"."}']) assert.ok(prompt.includes(s), s);
+  assert.ok(!prompt.includes('problem_id') && !prompt.includes('- keywords'));
+  assert.ok(I.pitchPrompt({title: 'Trust'}).includes('Start from what they describe'));
+  let sent;
+  const reply = (v) => async (body) => { sent = body; return {message: {content: JSON.stringify(v)}}; };
+  const turns = [{role: 'user', content: 'Start from the project’s abstract.'}];
+  const half = await I.writePitch(turns, {title: 'Trust', abstract: 'A'}, reply({reply: 'Why?', ready: true, draft: {title: 'New', pitch: {...PITCH, why: '', extra: 'x'}}}), said, jsonOf, {pitch: {problem: 'Mine'}});
+  assert.match(sent.messages[0].content, /"problem":"Mine"/);
+  assert.deepEqual(half, {reply: 'Why?', ready: false, draft: {pitch: {...PITCH, why: ''}}});
+  assert.equal((await I.writePitch(turns, {}, reply({reply: 'Done', draft: {pitch: PITCH}}), said, jsonOf)).ready, true);
+  assert.equal((await I.writePitch(turns, null, reply({reply: 'Hm'}), said, jsonOf)).ready, false);
+});

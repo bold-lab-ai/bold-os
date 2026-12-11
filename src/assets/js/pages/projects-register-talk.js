@@ -22,6 +22,7 @@
   var userId = null, epoch = 0, canWrite = false, talking = false, mode = asked, turns = [], done = false;
 
   var drafts = BoldGuidedTalk.drafts({ collection: 'projectDrafts', box: el('pgDrafts'), list: el('pgDraftList'), fresh: el('pgNew'), note: el('pgSavedNote'),
+    mine: function(d){ return !(d.draft && d.draft.project); },   // not a registered project's pitch (project-pitch-talk.js)
     row: function(){
       if (turns.length < 2) return null;
       var d = F.read();

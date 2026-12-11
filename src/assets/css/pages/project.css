@@ -479,6 +479,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split-ask.is-alone{margin:0 0 28px; font-size:14px;}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
+.pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
 /* the facts, as a card page's side notes: each label a small-caps title over its value, a hairline between */
 .pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; font-family:var(--sans); font-size:13px; line-height:1.45; max-width:none;}
 .pj-side .detail-grid dt{margin:0 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}

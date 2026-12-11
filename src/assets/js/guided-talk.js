@@ -1,5 +1,5 @@
 // Making something by talking it through with Sofya: the parts every such page shares (a problem: problem-new.js; a
-// project: projects-register-talk.js). Its styles: guided-talk.css.
+// project: projects-register-talk.js; a project's pitch: project-pitch-talk.js). Its styles: guided-talk.css.
 // - log(ol): the conversation, as the home page's (bold.css .ha-*).
 // - drafts(o): the conversations kept as drafts only their person sees, to pick up later (Your drafts).
 window.BoldGuidedTalk = (function(){
@@ -40,15 +40,18 @@ window.BoldGuidedTalk = (function(){
   }
   // `o`: collection, its name; box, list, fresh (+ New), note (Saved as a draft): its elements; row() what's kept now,
   // or null while there's nothing to keep; open(d) one is picked up; gone() the one open was deleted; busy(); say(message);
-  // extra(d), optional: more buttons on its line. ?draft=<id> is the open one's address.
+  // extra(d), optional: more buttons on its line; mine(d), optional: which of the collection's are this page's. ?draft=<id>
+  // is the open one's address. Without box and list, nothing is listed and the address stays: latest() is the last one.
   function drafts(o){
     var list = [], id = null, email = '', timer = null, era = 0;
     function store(){ return firebase.firestore().collection(o.collection); }
     function address(){
+      if (!o.list) return;
       try { history.replaceState(null, '', id ? '?draft=' + encodeURIComponent(id) : location.pathname + (location.hash || '')); } catch (e){}
     }
     function draw(){
       list.sort(function(a, b){ return (b.updatedAt || 0) - (a.updatedAt || 0); });
+      if (!o.list) return;
       o.box.hidden = !list.length;
       o.fresh.hidden = !id;
       o.list.innerHTML = list.map(function(d){
@@ -75,7 +78,7 @@ window.BoldGuidedTalk = (function(){
         draw();
       }).catch(function(err){ console.error('[BOLD Lab] saving the draft failed', err); });
     }
-    o.list.addEventListener('click', async function(e){
+    if (o.list) o.list.addEventListener('click', async function(e){
       var a = e.target.closest('[data-open]'), x = e.target.closest('[data-drop]');
       if (a) { e.preventDefault(); if (!o.busy()) o.open(find(a.getAttribute('data-open'))); return; }
       if (!x) return;
@@ -88,7 +91,7 @@ window.BoldGuidedTalk = (function(){
       }).catch(function(err){ o.say('Couldn’t delete it: ' + ((err && err.message) || 'try again.')); });
     });
     return {
-      store: store, draw: draw, find: find, persist: persist,
+      store: store, draw: draw, find: find, persist: persist, latest: function(){ return list[0] || null; },
       soon: function(){ clearTimeout(timer); timer = setTimeout(persist, 800); },
       // The one being written: none (a new one), or one picked up.
       set: function(x){ clearTimeout(timer); id = x || null; o.note.hidden = !id; address(); draw(); },
@@ -98,7 +101,7 @@ window.BoldGuidedTalk = (function(){
         var mine = era;
         return store().where('email', '==', email).get({ source: 'server' }).then(function(snap){
           if (mine !== era) return;
-          list = snap.docs.map(function(doc){ return Object.assign({ id: doc.id }, doc.data()); });
+          list = snap.docs.map(function(doc){ return Object.assign({ id: doc.id }, doc.data()); }).filter(function(d){ return !o.mine || o.mine(d); });
           draw();
         }).catch(function(err){ console.error('[BOLD Lab] loading drafts failed', err); });
       },
