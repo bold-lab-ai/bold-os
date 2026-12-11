@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>/* The Auto theme (bold.js mountTheme): light from sunrise to sunset in London, where the lab is, dark otherwise.
+   Inlined at the top of every page (base.njk, 404.njk) so it's decided before anything paints; tests/sun.test.cjs.
+   boldSun(t): that UTC day's { rise, set } in ms (the sunrise equation, to a minute or two).
+   boldSunDark(t): is it dark at t? boldSunNext(t): when the theme next changes. Plain ES5. */
+window.boldSun = function(t){
+  var r = Math.PI / 180, lat = 51.5074, lon = -0.1278, day = 864e5;
+  var n = Math.floor(t / day) - 10957;                 // days since 2000-01-01 (J2000, at noon)
+  var J = n - lon / 360;                                // mean solar noon
+  var M = (357.5291 + 0.98560028 * J) % 360;            // the sun's mean anomaly
+  var C = 1.9148 * Math.sin(M * r) + 0.02 * Math.sin(2 * M * r) + 0.0003 * Math.sin(3 * M * r);
+  var L = (M + C + 282.9372) % 360;                     // ecliptic longitude
+  var T = J + 0.0053 * Math.sin(M * r) - 0.0069 * Math.sin(2 * L * r);   // solar transit
+  var s = Math.sin(L * r) * Math.sin(23.4397 * r), c = Math.sqrt(1 - s * s);
+  var w = Math.acos((Math.sin(-0.833 * r) - Math.sin(lat * r) * s) / (Math.cos(lat * r) * c)) / r / 360;
+  var noon = (10957.5 + T) * day;
+  return { rise: noon - w * day, set: noon + w * day };
+};
+window.boldSunDark = function(t){ var s = window.boldSun(t); return t < s.rise || t >= s.set; };
+window.boldSunNext = function(t){ var s = window.boldSun(t); return t < s.rise ? s.rise : t < s.set ? s.set : window.boldSun(t + 864e5).rise; };
+</script>
+<script>/* The theme (bold.css, bold.js mountTheme): light, dark, auto (dark from sunset to sunrise, sun.js) or the lamp; set before anything paints. */ try { var t = localStorage.getItem('boldTheme'); if (t === 'auto') t = boldSunDark(Date.now()) ? 'dark' : 'light'; if (t === 'dark' || t === 'lamp') document.documentElement.setAttribute('data-theme', t); if (localStorage.getItem('boldMatrix') === '1') document.documentElement.classList.add('is-matrix'); } catch (e){}</script>
+<script>/* Apply the profile-picture preference before photos paint. */ try { if (localStorage.getItem('boldPhotoStyle') === 'original') document.documentElement.setAttribute('data-photo-style', 'original'); } catch (e){}</script>
+<title>Profile | BOLD Lab</title>
+<meta name="description" content="Your BOLD Lab profile.">
+<meta property="og:title" content="Profile | BOLD Lab">
+<meta property="og:description" content="Your BOLD Lab profile.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Cabin:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+<link rel="stylesheet" href="assets/css/bold.css?v=mxiwb0pc">
+<link rel="stylesheet" href="assets/css/pages/profile.css?v=mxiwb0pc">
+<script>window.BOLD_CONFIG = {"apiKey":"AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY","authDomain":"bold-lab-ai.github.io","projectId":"bold-d7ff2","storageBucket":"bold-d7ff2.firebasestorage.app","messagingSenderId":"555050367135","appId":"1:555050367135:web:d90f8d7bb93a755e9fcaaa","measurementId":"G-527H8R28KB"}; window.BOLD_SLACK_TEAM = "T0B7DUVFEM8"; window.BOLD_WEB_PUSH_KEY = ""; window.BOLD_FOUNDED = "";</script>
+<meta name="robots" content="noindex">
+<script>window.BOLD_PREVIEW = {"pr":68,"db":"pr-68","functions":[]};</script>
+<script src="assets/js/preview.js?v=mxiwb0pc"></script>
+<script src="assets/js/bold.js?v=mxiwb0pc"></script>
+
+<script src="assets/js/profile-photo.js?v=mxiwb0pc"></script>
+
+</head>
+<body>
+
+<div class="masthead" id="masthead">
+  <div class="masthead-left">
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar"><span>&laquo;</span></button>
+    <div class="masthead-brand">
+      <a class="wordmark" href="index.html"><strong>BOLD</strong><span>.</span>OS</a>
+      <div class="masthead-sub" hidden></div>
+    </div>
+  </div>
+  <div class="masthead-right"><div class="mast-search" data-search-box hidden></div><div class="mast-create" id="mastCreate" hidden></div><div class="mast-theme-box"><button class="mast-btn mast-theme" id="themeToggle" type="button" aria-label="Theme" aria-haspopup="true" aria-expanded="false" aria-controls="themeMenu"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button><ul class="mast-menu mast-theme-menu" id="themeMenu" role="menu" hidden></ul></div><div class="page-access" id="pageAccess" hidden></div><div class="mast-mine" id="mastMine" hidden></div><div class="mast-settings" id="mastSettings" hidden></div><div class="mast-bell" id="mastBell" hidden></div><span class="mast-sep" aria-hidden="true"></span><div id="authRegion"></div></div>
+</div>
+<script>BOLD.mountMasthead(); (function(){ var ms = document.querySelector('.mast-search'); if (ms && BOLD.authHint()) ms.hidden = false; })();</script>
+
+<div id="pageGate" hidden>
+  <div class="gate-box">
+    <h1>Sign in required</h1>
+    <p>This is an internal BOLD Lab page. Sign in with Slack to continue.</p>
+    <button class="auth-signin" id="gateSignInBtn" type="button">Sign in with Slack</button>
+    <p class="gate-alt">Not in the BOLD Slack yet?</p>
+    <a class="gate-signup-btn" href="join.html">Sign up here</a>
+  </div>
+</div>
+
+<div class="shell" id="shell" data-area="profile" hidden>
+<script>BOLD.mountShell();</script>
+<button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation"></button>
+<nav class="sidebar" id="sidebar" aria-label="Site navigation">
+  <div class="sidebar-inner">
+    <div class="sidebar-head">
+      <span class="sidebar-title">Menu</span>
+      <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Collapse navigation" title="Collapse">&laquo;</button>
+    </div>
+    <div class="nav-groups">
+      <div class="nav-group" data-area="boldiquette" data-nav-handbook>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="boldiquette.html">BOLDiquette</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close BOLDiquette"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="conversations">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="conversations.html">Conversations</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Conversations"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="projects" data-area-what="titles">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="projects.html">Research</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Research"></button>
+        </div>
+        <a class="nav-link nav-sub" href="problems.html" data-area="problem-bank">Problem Bank</a>
+        <a class="nav-link nav-sub" href="projects.html" data-area="projects" data-area-what="titles">Projects</a>
+        <a class="nav-link nav-sub" href="audit-board.html" data-area="ml-cycle">Internal review</a>
+        <a class="nav-link nav-sub" href="gpu-servers.html" data-area="gpu-servers">GPU servers</a>
+      </div>
+      <div class="nav-group" data-area="calendar">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="calendar.html">Calendar</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Calendar"></button>
+        </div>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="people">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="people.html">People</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close People"></button>
+        </div>
+        <a class="nav-link nav-sub" href="people.html">Members</a>
+        <a class="nav-link nav-sub" href="network.html">Network</a>
+        <a class="nav-link nav-sub" href="join-requests.html" data-area="requests">Requests</a>
+      </div>
+      <div class="nav-group" data-area="events" data-nav-events>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="events.html">Events</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Events"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="agents">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="agents.html">Agents</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Agents"></button>
+        </div>
+        <a class="nav-link nav-sub" href="tools.html" data-area="tools">MCP server</a>
+        <a class="nav-link nav-sub" href="agents.html#activity">Activity</a>
+        <a class="nav-link nav-sub" href="skills.html" data-area="skills">Skills</a>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="guides" data-nav-guides>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="guides.html">How to</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close How to"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="service-desk" data-nav-desk>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="service-desk.html">Service desk</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Service desk"></button>
+        </div>
+        <a class="nav-link nav-sub" href="get-started.html" data-area="get-started">Get started at BOLD</a>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="shell-main">
+
+<div class="hero">
+  <div class="profile-head">
+    <span class="member-photo profile-photo" id="profilePhoto" aria-label="Profile picture"></span>
+    <h1 id="profileName">Profile</h1>
+  </div>
+  <div class="photo-controls" id="photo">
+    <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden>
+    <button type="button" class="btn-text" id="replacePhoto" disabled title="Checking your access">Replace photo</button>
+    <button type="button" class="btn-text" id="removePhoto" disabled title="Checking your access">Remove photo</button>
+    <button type="button" class="btn-text" id="slackPhoto" disabled title="Checking your access">Use my Slack photo</button>
+    <span id="photoMessage" role="status"></span>
+  </div>
+  <div class="pf-progress" id="pfProgress" hidden></div>
+  <p class="pf-text pf-onboarding" id="pfOnboarding" hidden></p>
+</div>
+
+<main>
+
+  <nav class="guide-tabs profile-tabs" id="profileTabs" aria-label="Profile">
+    <a class="guide-tab" href="#details">Your details</a>
+    <a class="guide-tab" href="#studies" id="studiesTab" hidden>Studies</a>
+    <a class="guide-tab" href="#projects">Projects</a>
+    <a class="guide-tab" href="#connections">Connections</a>
+    <a class="guide-tab" href="#linked-accounts">Linked accounts</a>
+    <a class="guide-tab" href="#agents">Agents</a>
+    <a class="guide-tab" href="#settings">Settings</a>
+  </nav>
+
+  <section class="profile-panel" id="details">
+    <div id="memberDetails"><p class="proj-msg">Loading&hellip;</p></div>
+    <p class="profile-delete" id="profileDelete" hidden><button type="button" class="btn-text profile-delete-btn" id="profileDeleteBtn">Delete my profile</button></p>
+  </section>
+
+  <section class="profile-panel" id="studies" hidden>
+    <div id="studiesBody"><p class="proj-msg">Loading&hellip;</p></div>
+  </section>
+
+  <section class="profile-panel" id="projects" hidden>
+    <p class="proj-msg" id="projMsg">Loading&hellip;</p>
+    <div id="projGroups" hidden>
+      <div class="proj-group"><h3>Owner<span class="proj-count" id="cntOwner"></span></h3><ul class="proj-list" id="projOwner"></ul></div>
+      <div class="proj-group"><h3>Author<span class="proj-count" id="cntAuthor"></span></h3><ul class="proj-list" id="projAuthor"></ul></div>
+      <div class="proj-group"><h3>Member<span class="proj-count" id="cntMember"></span></h3><ul class="proj-list" id="projMember"></ul></div>
+      <div class="proj-group"><h3>Reviewer<span class="proj-count" id="cntReviewer"></span></h3><ul class="proj-list" id="projReviewer"></ul></div>
+    </div>
+  </section>
+
+  <section class="profile-panel" id="connections" hidden>
+    <p class="hero-note">Who you've interacted with on BOLD.OS, and how you came to BOLD. <a href="network.html">See everyone</a>.</p>
+    <div id="connectionsBody"></div>
+  </section>
+
+  <section class="profile-panel" id="linked-accounts" hidden>
+    <dl class="facts" id="accounts">
+      <div class="fact"><dt>Slack</dt><dd id="slackAccount">Signed in with Slack</dd></div>
+      <div class="fact"><dt>GitHub</dt><dd class="acct-row" id="githubBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
+      <div class="fact"><dt>Google</dt><dd class="acct-row" id="googleBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
+      <div class="fact"><dt>Calendars</dt><dd class="acct-row" id="busyBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
+      <div class="fact"><dt>Test account</dt><dd class="acct-row" id="testAccountBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
+    </dl>
+  </section>
+
+  <section class="profile-panel" id="agents" hidden>
+    <div id="agentsBody"><span class="proj-msg">Loading&hellip;</span></div>
+  </section>
+
+  <section class="profile-panel" id="settings" hidden>
+    <fieldset class="profile-photo-style" id="photoStyle" aria-describedby="photoStyleHint">
+      <legend>Profile pictures</legend>
+      <p class="event-form-hint" id="photoStyleHint">How everyone’s profile pictures appear to you in this browser.</p>
+      <label><input type="radio" name="photoStyle" value="greyscale" checked> Greyscale</label>
+      <label><input type="radio" name="photoStyle" value="original"> Original colours</label>
+    </fieldset>
+    <label class="confirm-setting" id="confirmSetting" hidden><input type="checkbox" id="confirmAsk"> Ask me before BOLD.OS does something outside it for me (Slack, Google Calendar and Drive, GitHub, email)</label>
+    <div class="nt-settings" id="notifySettings"><p class="proj-msg">Loading&hellip;</p></div>
+  </section>
+
+</main>
+<script type="application/json" id="notifyKinds">[{"section":"Needs you","act":true,"items":[{"id":"ask-project","label":"Invitations to projects, and asks to join mine","features":["project-invites"],"was":"proj-invites"},{"id":"asks","label":"Asks for letters, introductions, supervision meetings and reviews","features":["letters","introductions","supervision-requests","review-asked"]},{"id":"ask-join","label":"Requests to join BOLD from people I invited","features":["join-requests","inviter-confirm"],"was":"asks"},{"id":"conv-invites","label":"Invitations to conversations","features":["conversation-invites"]},{"id":"tags","label":"Someone tagging me","features":["tags"]},{"id":"card-assigned","label":"Being put on a board card","features":["card-assigned"],"was":"cards"},{"id":"review-do","label":"Internal Review: a paper to review, changes to make, reviews out","features":["irb-to-do","irb-author-cap","irb-reviews-out"],"was":"review"},{"id":"rota","label":"Group meeting slots offered to me, or asked to swap","features":["rota-offers","rota-swaps"]},{"id":"setup","label":"My projects and problems missing something","features":["project-setup","problem-verifier"],"was":"proj-people-mine"},{"id":"organise","label":"Event series I organise: one to release, or an edition due","features":["series-added","series-due"],"was":"events"},{"id":"first-week","label":"My first week in a new group","features":["group-trial"],"was":"group"}]},{"section":"Needs you, as a PI or admin","act":true,"pi":true,"items":[{"id":"pi-requests","label":"Requests to change group, and to let an agent act","features":["group-requests","agent-requests"]},{"id":"pi-proposals","label":"Proposed changes and projects to decide","features":["proposals","project-proposals"]},{"id":"pi-venues","label":"Venues proposed for Internal Review","features":["venue-proposed"]},{"id":"pi-link","label":"The Slack invite link expiring","features":["invite-link-reminder"]},{"id":"pi-baselines","label":"AutoAstra baselines waiting for compute","features":["baseline-requests"]}]},{"section":"What I asked for","items":[{"id":"answers","label":"Answers to my requests","features":["ask-answered","project-decided"],"was":"asks"},{"id":"proposal-decided","label":"Proposed changes accepted or declined, and commits to mine","features":["proposal-decided","proposal-commit"]}]},{"section":"Conversations and comments","items":[{"id":"conv-mine","label":"Replies to my messages","features":["conversation-reply-mine"]},{"id":"conv-in","label":"Other replies in conversations I’m in","features":["conversation-replies","conversation-moved"]},{"id":"conv-new","label":"New conversations","features":["conversation-new"],"osOnly":true},{"id":"card-comments","label":"Comments on cards I’m on or raised","features":["card-comments"]},{"id":"page-comments","label":"Comments on pages I wrote or replied on","features":["guide-comments","part-comment"]}]},{"section":"Projects, boards and pages","items":[{"id":"proj-people-mine","label":"People joining or leaving my projects","features":["project-joined-mine","project-left-mine"]},{"id":"cards","label":"Cards I’m on or raised: moved, done","features":["card-moved","card-done"]},{"id":"review","label":"Internal Review: my papers’ progress and comments","features":["irb-board"]},{"id":"page-proposals","label":"Proposed changes to what I wrote or made","features":["part-proposal","skill-proposal","tool-proposal"]}]},{"section":"Events and groups","items":[{"id":"events","label":"Event series I joined: new, moved or cancelled editions","features":["edition-new","edition-moved","edition-cancelled"]},{"id":"group","label":"My group: changes, and being ready for the next","features":["group-changed","group-ready"]}]},{"section":"As a PI or admin","pi":true,"items":[{"id":"pi-eligible","label":"Who meets the next group’s requirements","features":["group-eligible"],"was":"pi-requests"},{"id":"pi-concerns","label":"The reviewer’s concerns about a proposed change","features":["proposal-reviewer"],"was":"pi-proposals"},{"id":"pi-calls","label":"New calls for papers","features":["venue-calls"],"was":"pi-venues"}]}]</script>
+
+<footer>An operating system and research model for fundamental AI research in 2026 &middot; <a href="changelog.html">Changelog</a> &middot; <a href="used.html">Viewed and used</a> &middot; <a href="https://github.com/bold-lab-ai/bold-os" target="_blank" rel="noopener">View on GitHub</a></footer>
+
+</div>
+</div>
+
+<script src="assets/js/search-box.js?v=mxiwb0pc"></script>
+<script src="assets/js/eggs.js?v=mxiwb0pc"></script>
+<script src="assets/js/monitor-things.js?v=mxiwb0pc"></script><script src="assets/js/monitor.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/profile.js?v=mxiwb0pc"></script>
+<script src="assets/js/join-common.js?v=mxiwb0pc"></script>
+<script src="assets/js/markdown.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/member-details.js?v=mxiwb0pc"></script>
+<script src="assets/js/project-fields.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/studies.js?v=mxiwb0pc"></script>
+<script src="assets/js/onboarding-common.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/profile-progress.js?v=mxiwb0pc"></script>
+<script src="assets/js/connections.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/profile-api.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/profile-busy.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/profile-notify.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/test-account.js?v=mxiwb0pc"></script>
+<script src="assets/js/mentions.js?v=mxiwb0pc"></script><script src="assets/js/emoji.js?v=mxiwb0pc"></script>
+<script src="assets/js/md-field.js?v=mxiwb0pc"></script>
+
+</body>
+</html>

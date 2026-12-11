@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>/* The Auto theme (bold.js mountTheme): light from sunrise to sunset in London, where the lab is, dark otherwise.
+   Inlined at the top of every page (base.njk, 404.njk) so it's decided before anything paints; tests/sun.test.cjs.
+   boldSun(t): that UTC day's { rise, set } in ms (the sunrise equation, to a minute or two).
+   boldSunDark(t): is it dark at t? boldSunNext(t): when the theme next changes. Plain ES5. */
+window.boldSun = function(t){
+  var r = Math.PI / 180, lat = 51.5074, lon = -0.1278, day = 864e5;
+  var n = Math.floor(t / day) - 10957;                 // days since 2000-01-01 (J2000, at noon)
+  var J = n - lon / 360;                                // mean solar noon
+  var M = (357.5291 + 0.98560028 * J) % 360;            // the sun's mean anomaly
+  var C = 1.9148 * Math.sin(M * r) + 0.02 * Math.sin(2 * M * r) + 0.0003 * Math.sin(3 * M * r);
+  var L = (M + C + 282.9372) % 360;                     // ecliptic longitude
+  var T = J + 0.0053 * Math.sin(M * r) - 0.0069 * Math.sin(2 * L * r);   // solar transit
+  var s = Math.sin(L * r) * Math.sin(23.4397 * r), c = Math.sqrt(1 - s * s);
+  var w = Math.acos((Math.sin(-0.833 * r) - Math.sin(lat * r) * s) / (Math.cos(lat * r) * c)) / r / 360;
+  var noon = (10957.5 + T) * day;
+  return { rise: noon - w * day, set: noon + w * day };
+};
+window.boldSunDark = function(t){ var s = window.boldSun(t); return t < s.rise || t >= s.set; };
+window.boldSunNext = function(t){ var s = window.boldSun(t); return t < s.rise ? s.rise : t < s.set ? s.set : window.boldSun(t + 864e5).rise; };
+</script>
+<script>/* The theme (bold.css, bold.js mountTheme): light, dark, auto (dark from sunset to sunrise, sun.js) or the lamp; set before anything paints. */ try { var t = localStorage.getItem('boldTheme'); if (t === 'auto') t = boldSunDark(Date.now()) ? 'dark' : 'light'; if (t === 'dark' || t === 'lamp') document.documentElement.setAttribute('data-theme', t); if (localStorage.getItem('boldMatrix') === '1') document.documentElement.classList.add('is-matrix'); } catch (e){}</script>
+<script>/* Apply the profile-picture preference before photos paint. */ try { if (localStorage.getItem('boldPhotoStyle') === 'original') document.documentElement.setAttribute('data-photo-style', 'original'); } catch (e){}</script>
+<title>Differences from BOLDiquette | BOLD Lab</title>
+<meta name="description" content="Every point where the site differs from BOLDiquette, with the proposed change back.">
+<meta property="og:title" content="Differences from BOLDiquette | BOLD Lab">
+<meta property="og:description" content="Every point where the site differs from BOLDiquette, with the proposed change back.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Cabin:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+<link rel="stylesheet" href="assets/css/bold.css?v=mxiwb0pc">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/pages/diff.css?v=mxiwb0pc">
+<script>window.BOLD_CONFIG = {"apiKey":"AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY","authDomain":"bold-lab-ai.github.io","projectId":"bold-d7ff2","storageBucket":"bold-d7ff2.firebasestorage.app","messagingSenderId":"555050367135","appId":"1:555050367135:web:d90f8d7bb93a755e9fcaaa","measurementId":"G-527H8R28KB"}; window.BOLD_SLACK_TEAM = "T0B7DUVFEM8"; window.BOLD_WEB_PUSH_KEY = ""; window.BOLD_FOUNDED = "";</script>
+<meta name="robots" content="noindex">
+<script>window.BOLD_PREVIEW = {"pr":68,"db":"pr-68","functions":[]};</script>
+<script src="assets/js/preview.js?v=mxiwb0pc"></script>
+<script src="assets/js/bold.js?v=mxiwb0pc"></script>
+
+<script src="assets/js/profile-photo.js?v=mxiwb0pc"></script>
+
+</head>
+<body>
+
+<div class="masthead" id="masthead">
+  <div class="masthead-left">
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar"><span>&laquo;</span></button>
+    <div class="masthead-brand">
+      <a class="wordmark" href="index.html"><strong>BOLD</strong><span>.</span>OS</a>
+      <div class="masthead-sub" hidden></div>
+    </div>
+  </div>
+  <div class="masthead-right"><div class="mast-search" data-search-box hidden></div><div class="mast-create" id="mastCreate" hidden></div><div class="mast-theme-box"><button class="mast-btn mast-theme" id="themeToggle" type="button" aria-label="Theme" aria-haspopup="true" aria-expanded="false" aria-controls="themeMenu"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button><ul class="mast-menu mast-theme-menu" id="themeMenu" role="menu" hidden></ul></div><div class="page-access" id="pageAccess" hidden></div><div class="mast-mine" id="mastMine" hidden></div><div class="mast-settings" id="mastSettings" hidden></div><div class="mast-bell" id="mastBell" hidden></div><span class="mast-sep" aria-hidden="true"></span><div id="authRegion"></div></div>
+</div>
+<script>BOLD.mountMasthead(); (function(){ var ms = document.querySelector('.mast-search'); if (ms && BOLD.authHint()) ms.hidden = false; })();</script>
+
+<div id="pageGate" hidden>
+  <div class="gate-box">
+    <h1>Sign in required</h1>
+    <p>This is an internal BOLD Lab page. Sign in with Slack to continue.</p>
+    <button class="auth-signin" id="gateSignInBtn" type="button">Sign in with Slack</button>
+    <p class="gate-alt">Not in the BOLD Slack yet?</p>
+    <a class="gate-signup-btn" href="join.html">Sign up here</a>
+  </div>
+</div>
+
+<div class="shell" id="shell" data-area="ml-cycle" hidden>
+<script>BOLD.mountShell();</script>
+<button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation"></button>
+<nav class="sidebar" id="sidebar" aria-label="Site navigation">
+  <div class="sidebar-inner">
+    <div class="sidebar-head">
+      <span class="sidebar-title">Menu</span>
+      <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Collapse navigation" title="Collapse">&laquo;</button>
+    </div>
+    <div class="nav-groups">
+      <div class="nav-group" data-area="boldiquette" data-nav-handbook>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="boldiquette.html">BOLDiquette</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close BOLDiquette"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="conversations">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="conversations.html">Conversations</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Conversations"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="projects" data-area-what="titles">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="projects.html">Research</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Research"></button>
+        </div>
+        <a class="nav-link nav-sub" href="problems.html" data-area="problem-bank">Problem Bank</a>
+        <a class="nav-link nav-sub" href="projects.html" data-area="projects" data-area-what="titles">Projects</a>
+        <a class="nav-link nav-sub" href="audit-board.html" data-area="ml-cycle">Internal review</a>
+        <a class="nav-link nav-sub" href="gpu-servers.html" data-area="gpu-servers">GPU servers</a>
+      </div>
+      <div class="nav-group" data-area="calendar">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="calendar.html">Calendar</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Calendar"></button>
+        </div>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="people">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="people.html">People</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close People"></button>
+        </div>
+        <a class="nav-link nav-sub" href="people.html">Members</a>
+        <a class="nav-link nav-sub" href="network.html">Network</a>
+        <a class="nav-link nav-sub" href="join-requests.html" data-area="requests">Requests</a>
+      </div>
+      <div class="nav-group" data-area="events" data-nav-events>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="events.html">Events</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Events"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="agents">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="agents.html">Agents</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Agents"></button>
+        </div>
+        <a class="nav-link nav-sub" href="tools.html" data-area="tools">MCP server</a>
+        <a class="nav-link nav-sub" href="agents.html#activity">Activity</a>
+        <a class="nav-link nav-sub" href="skills.html" data-area="skills">Skills</a>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="guides" data-nav-guides>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="guides.html">How to</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close How to"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="service-desk" data-nav-desk>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="service-desk.html">Service desk</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Service desk"></button>
+        </div>
+        <a class="nav-link nav-sub" href="get-started.html" data-area="get-started">Get started at BOLD</a>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="shell-main">
+
+<div class="hero">
+  <h1>Differences from BOLDiquette</h1>
+  <p class="hero-note">Every point where the site differs from BOLDiquette: <a href="how-to-submit-a-paper.html">the guide</a> and <a href="audit-board.html">Internal Review</a> from &sect; ML Conference Cycle (1&ndash;10), and the <a href="guides.html">How to guides</a> from &sect; Research Project Lifecycle and the guides it links to (11&ndash;14). This is the list to work through when requesting changes to BOLDiquette.</p>
+  <p class="page-source">Provenance: <a href="https://docs.google.com/document/d/1xwgzA72U9oSt94E47H39-8vjV0QhxYCfSP_vkY91S5w/edit#heading=h.fw00d94v1wfp" target="_blank" rel="noopener">BOLDiquette &sect; ML Conference Cycle</a> (Pre-submission / Post-submission / Arxiv / Publicity / Rebuttal / On Acceptance / Pre-Conference) &middot; text read 2026-09-10; &sect; Research Project Lifecycle read 2026-10-10 &middot; also as plain <a href="https://github.com/bold-lab-ai/bold-os/blob/main/docs/DIFF.md" target="_blank" rel="noopener">DIFF.md</a></p>
+</div>
+
+<main>
+  <ul class="legend">
+    <li><span class="diff-badge diff-badge--new">New</span> Process or tooling BOLDiquette doesn&rsquo;t cover at all.</li>
+    <li><span class="diff-badge diff-badge--divergence">Divergence</span> Our pages currently say something different from BOLDiquette.</li>
+    <li><span class="diff-badge diff-badge--proposed">Proposed</span> A change we want made to BOLDiquette; until it lands, the implementation follows BOLDiquette.</li>
+  </ul>
+
+  <nav class="diff-jump" aria-label="Jump to a difference">
+    <a href="#diff-1">1</a><a href="#diff-2">2</a><a href="#diff-3">3</a><a href="#diff-4">4</a><a href="#diff-5">5</a><a href="#diff-6">6</a><a href="#diff-7">7</a><a href="#diff-8">8</a><a href="#diff-9">9</a><a href="#diff-10">10</a><a href="#diff-11">11</a><a href="#diff-12">12</a><a href="#diff-13">13</a><a href="#diff-14">14</a><a href="#diff-15">15</a><a href="#reconciled">Reconciled</a>
+  </nav>
+
+  <article class="diff-item" id="diff-1">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>1. Internal Review</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>Pre-submission says only <em>&ldquo;Submit a first full draft to the compulsory BOLD PI on your paper 10 days ahead of the final deadline.&rdquo;</em> No structured runway, no review, no roles, no checklist.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The pre-submission run is a fixed timeline, and the first full draft goes through a <strong>simulated full peer review</strong> (venues are all similar).</p>
+    <ul class="list">
+      <li><strong>8 wk before the deadline</strong> &mdash; register the paper (abstract, outline, author list, target venue, compute estimate) on Internal Review.</li>
+      <li><strong>6 wk</strong> &mdash; Pitch Day: every paper is pitched to the group.</li>
+      <li><strong>4 wk</strong> &mdash; first full draft &rarr; Internal Review, worked through by a <strong>junior</strong> and a <strong>senior</strong> reviewer from the pool.</li>
+      <li><strong>2 wk</strong> &mdash; final draft, every review comment incorporated.</li>
+      <li><strong>1 wk</strong> &mdash; the PI reads the final draft and approves it for submission. That is the PI&rsquo;s only involvement.</li>
+      <li>The <strong>reviewer pool</strong> = every paper&rsquo;s authors plus volunteers, with at least one senior.</li>
+      <li>12-item checklist (6 Format, 6 Science; each item folds together several related points to keep the tick count manageable), on every board card&rsquo;s detail page. A <strong>junior</strong> and a <strong>senior</strong> reviewer are assigned per submission on the board; each fills in the checklist. A paper can&rsquo;t be marked <strong>Approved</strong> until both passes are complete.</li>
+    </ul>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Add a new subsection between Pre-submission and Post-submission (drop-in prose in <em>proposed-boldiquette-addition.md</em>). Supersedes the old &ldquo;first draft to the PI 10 days ahead&rdquo; line.</p>
+  </article>
+
+  <article class="diff-item" id="diff-2">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>2. Internal Review</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>Nothing.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p><a href="audit-board.html">Internal Review</a>, one board per venue + year. Columns mirror the guide&rsquo;s 9 phases, named past tense for the checkpoint already met to be sitting there: Registered &rarr; Pitched &rarr; Drafted &rarr; Reviewed &rarr; PI Approved &rarr; Submitted &rarr; Posted &rarr; Reviews Out &rarr; Accepted &mdash; each column is an attestation of a real-world checkpoint being met, not a work-in-progress bucket. Within Drafted a card is colour- and badge-coded In review / Changes requested / Approved (derived from the checklist, plus a reviewer-settable flag); the outcomes Accepted / Rejected / Withdrawn are a separate badge, not to be confused with the Accepted column (the final draft actually reaching the venue&rsquo;s own decision). Per-card fields: compute estimate; post-submission &mdash; submission link (OpenReview or other), rebuttal deadline, rebuttal doc link, review notes. The venue carries the call for papers and submission-page links, the paper deadline, an optional explicit Pitch Day, and its own dates &mdash; reviews released and rebuttal deadline as standard fields, abstract / notification / camera-ready as optional &mdash; plus page limit and anonymity. From the paper deadline the board derives and clearly displays one chronological deadline list &mdash; register (&minus;8 wk), Pitch Day (explicit, or &minus;6 wk), first draft (&minus;4 wk), final draft (&minus;2 wk), PI approval (&minus;1 wk), then the venue&rsquo;s own dates &mdash; and exports the whole list as a downloadable .ics.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Covered by the same draft addition plus its &ldquo;Addition to Post-submission&rdquo; block.</p>
+    <div class="diff-callout"><strong>Known limitation</strong> (not a BOLDiquette question): status changes are a free-form dropdown, except the Approved gate (both checklist passes must be complete). Who may move a card / tick which pass is unenforced &mdash; a card on the BOLD OS project&rsquo;s Work tab.</div>
+  </article>
+
+  <article class="diff-item" id="diff-3">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>3. Where the project is logged</h2></div>
+    <p class="diff-label">BOLDiquette (Pre-submission)</p>
+    <blockquote>&ldquo;Add your project 4 weeks ahead of the deadline to the [project tracker] spreadsheet.&rdquo;</blockquote>
+    <p class="diff-label">Implementation (Phase 1)</p>
+    <p>Register the paper on the <a href="audit-board.html">Internal Review</a> 8 weeks ahead (title, abstract, authors, venue, compute estimate); the card starts in <em>Registered</em>.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Replace the project-tracker instruction with Internal Review, and move the timing from 4 to 8 weeks.</p>
+  </article>
+
+  <article class="diff-item" id="diff-4">
+    <div class="diff-head"><span class="diff-badge diff-badge--proposed">Proposed</span><h2>4. Pre-submission timeline</h2></div>
+    <p class="diff-item-note">Implementation is ahead of BOLDiquette.</p>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>Register 4 weeks ahead; first full draft to the PI 10 days ahead; clear your calendar for the 4 weeks before the deadline.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The real timeline (per Mattie, who ran this before) &mdash; <strong>8 wk</strong> abstract + outline + compute &rarr; registered &middot; <strong>6 wk</strong> Pitch Day &middot; <strong>4 wk</strong> first full draft &rarr; Internal Review &middot; <strong>2 wk</strong> final draft with all comments in &middot; <strong>1 wk</strong> PI approval &middot; <strong>0</strong> submit.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Replace the Pre-submission timing lines with this runway.</p>
+  </article>
+
+  <article class="diff-item" id="diff-5">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>5. Who reviews the draft</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>&ldquo;The compulsory BOLD PI on your paper&rdquo; reviews the first full draft.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The first full draft is reviewed by a <strong>junior</strong> and a <strong>senior</strong> reviewer from the pool (peers). The <strong>PI</strong> is involved only in the week-1 polish.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Fold into the new Internal Review subsection (<a href="#diff-1">&sect;1</a>).</p>
+  </article>
+
+  <article class="diff-item" id="diff-6">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>6. Compute estimate at registration</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>No mention of compute at the pre-submission stage.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>An estimate of the compute the paper will need is required at registration (8 weeks out) and stored on the board card.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Add &ldquo;a compute estimate&rdquo; to what&rsquo;s required at registration.</p>
+  </article>
+
+  <article class="diff-item" id="diff-7">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>7. Pitch Day</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>No pitch requirement.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>Every paper is pitched to the group at a fixed <strong>Pitch Day</strong>, at least 6 weeks before the deadline; a paper that hasn&rsquo;t been pitched doesn&rsquo;t go forward.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Add Pitch Day to Pre-submission.</p>
+  </article>
+
+  <article class="diff-item" id="diff-8">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>8. &ldquo;On Acceptance&rdquo; step dropped</h2></div>
+    <p class="diff-label">BOLDiquette (On Acceptance)</p>
+    <blockquote>&ldquo;Submit the form to add the paper to our website.&rdquo;</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The guide has no &ldquo;On Acceptance&rdquo; phase. Once BOLD OS is live the project (and its publications) already exist there, and an accepted publication is published to the website automatically &mdash; a card on the BOLD OS project&rsquo;s Work tab.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Replace the manual form step with &ldquo;BOLD OS publishes the accepted publication automatically&rdquo; once that exists; until then the manual step still applies and the guide is ahead of reality here.</p>
+  </article>
+
+  <article class="diff-item" id="diff-9">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>9. Presentation format</h2></div>
+    <p class="diff-label">BOLDiquette (Pre-Conference)</p>
+    <blockquote>&ldquo;Please use Google Slides for your presentation to facilitate collaboration.&rdquo;</blockquote>
+    <p class="diff-label">Implementation (Phase 9)</p>
+    <p>Slides can be Google Slides <strong>or</strong> an HTML deck &mdash; whatever is easiest to build (often with an agent) and share.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Loosen to &ldquo;a format co-authors can collaborate on and exchange easily (Google Slides, an HTML deck, &hellip;)&rdquo;.</p>
+  </article>
+
+  <article class="diff-item" id="diff-10">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>10. Pre-Conference networking</h2></div>
+    <p class="diff-label">BOLDiquette (Pre-Conference)</p>
+    <blockquote>Poster, practice talk, slides format, example posters, &ldquo;posters are not papers&rdquo;. No networking guidance.</blockquote>
+    <p class="diff-label">Implementation (Phase 9)</p>
+    <p>Adds two items &mdash; email people you want to meet at the conference at least <strong>3 weeks</strong> beforehand to set up a meeting; and attend as many of the conference&rsquo;s social events as you can (<strong>mandatory</strong>), since they&rsquo;re usually the best networking.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Add both to Pre-Conference, including the mandatory framing on social events.</p>
+  </article>
+
+  <article class="diff-item" id="diff-11">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>11. What a pitch contains</h2></div>
+    <p class="diff-label">BOLDiquette (Research Project Lifecycle, Collective Brainstorm)</p>
+    <blockquote>An &ldquo;XYZ format description of what we are planning to do and why&rdquo;, and a &ldquo;Proof-of Concept experiment that can validate the approach&rdquo;, with a hypothesis for what you expect to find.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The <a href="guide.html?guide=pitch-a-project">Pitch a project</a> guide (<em>Write the pitch</em>) asks for seven sections, in order: area of research; problem and motivation (X); why should we solve it (X); why is it hard to solve (Y); intuition and hypothesis (Z); draft of the method (Z); how do we verify it, i.e. the experiment plan, starting with the proof-of-concept experiment. The <a href="skill.html?skill=bold-pitch">Project pitch</a> skill builds slides with the same sections.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Replace the XYZ line with the seven sections, or with a link to the Pitch a project guide.</p>
+  </article>
+
+  <article class="diff-item" id="diff-12">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>12. Pitch slides with a Claude skill</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>&ldquo;Present in BOLD Group Meeting ASAP&rdquo;; nothing on how to make the slides (and Google Slides for presentations, see 9).</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The Pitch a project guide opens with <em>Make the slides</em>, pointing to the <a href="skill.html?skill=bold-pitch">Project pitch</a> skill, which builds an HTML deck with the Presenting skill&rsquo;s template.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Link the skill from &ldquo;Present in BOLD Group Meeting&rdquo;.</p>
+  </article>
+
+  <article class="diff-item" id="diff-13">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>13. Research Project Lifecycle reorganised</h2></div>
+    <p class="diff-label">BOLDiquette</p>
+    <blockquote>A &ldquo;Remember:&rdquo; list first (post in #all-active-projects, present at group meeting, proj-NAME channel, add a PI, meeting notes and master slides, provenance), then Think &rarr; Collective Brainstorm &rarr; Run the experiments &rarr; (Sometimes) Reflect &rarr; Open source EVERYTHING &rarr; (optionally) Start a company.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The Pitch a project guide has Think &rarr; Brainstorm together &rarr; Write the pitch &rarr; Start the project (the &ldquo;Remember:&rdquo; list) &rarr; Run the proof of concept &rarr; Reflect, sometimes. <em>Open source EVERYTHING</em> and <em>Start a company</em> are left out, as they come after the pitch. Wording is lightly edited throughout; Jakob&rsquo;s first-person &ldquo;I have commonly returned to projects and ideas after a long time to then see them succeed&rdquo; became &ldquo;Projects often succeed after a long break.&rdquo;</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>None needed if BOLDiquette links to the guide for these steps (see 14); otherwise reconcile the order.</p>
+  </article>
+
+  <article class="diff-item" id="diff-14">
+    <div class="diff-head"><span class="diff-badge diff-badge--new">New</span><h2>14. How to ML Paper and How to ML Rebuttal copied into the site</h2></div>
+    <p class="diff-label">BOLDiquette (ML Conference Cycle)</p>
+    <blockquote>Links out to the &ldquo;How to ML Paper&rdquo; and &ldquo;How to ML Rebuttal&rdquo; Google Docs.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>The <a href="guide.html?guide=write-a-paper">Write a paper</a> and <a href="guide.html?guide=write-a-rebuttal">Write a rebuttal</a> guides are copies of those docs, lightly edited, split into parts, crediting their authors (the rebuttal guide keeps its CC BY-NC licence). They are edited on the site, through proposed changes, and don&rsquo;t follow later edits to the Google Docs.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Point those links (and the Research Project Lifecycle steps) to the site&rsquo;s guides, so each text has one version.</p>
+  </article>
+
+  <article class="diff-item" id="diff-15">
+    <div class="diff-head"><span class="diff-badge diff-badge--divergence">Divergence</span><h2>15. Who changes the BOLDiquette</h2></div>
+    <p class="diff-label">BOLDiquette (Modification)</p>
+    <blockquote>Anyone suggests edits; BOLD-exec holds edit rights.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <p>Nobody edits it directly. Every change, a PI&rsquo;s or admin&rsquo;s included, is a proposed change, and a PI or admin other than whoever proposed it accepts or declines it.</p>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Say that every change, BOLD-exec&rsquo;s too, is accepted by a second member of BOLD-exec.</p>
+  </article>
+
+  <article class="diff-item" id="diff-16">
+    <div class="diff-head"><span class="diff-badge diff-badge--proposed">Proposed</span><h2>16. What each group asks, and when</h2></div>
+    <p class="diff-label">BOLDiquette (Who is BOLD)</p>
+    <blockquote>Each group&rsquo;s Requirements, in words: PAN-BOLD follows Collaboration Etiquette and Conflict of Interest; BOLD-associate contributes to research, operations or funding; BOLD-internal takes an active part in running BOLD and presents at the group meeting when it&rsquo;s their turn. No checks, no deadline.</blockquote>
+    <p class="diff-label">Implementation</p>
+    <ul class="list">
+      <li><strong>PAN-BOLD:</strong> their details on their profile; the BOLDiquette marked read.</li>
+      <li><strong>BOLD-associate:</strong> added to someone else&rsquo;s ongoing project by its owner. PAN-BOLD can&rsquo;t join or ask to join a project: they talk to the lead on Slack, who adds them.</li>
+      <li><strong>BOLD-internal:</strong> a project of their own; every event series required for BOLD-internal joined. Attending the group meeting in person isn&rsquo;t checked: BOLD.OS can&rsquo;t measure it.</li>
+      <li><strong>When:</strong> in their first week after joining the group, not before asking: a reminder on day 5; on day 7, if anything is left, they’re told it’s over; the PIs and admins see it on People and decide.</li>
+      <li><strong>Who moves them:</strong> PIs and admins only. When someone meets the next group&rsquo;s requirements, the PIs and admins are told on Slack; nobody is moved automatically.</li>
+    </ul>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>Write these as Who is BOLD&rsquo;s measurable Requirements, with the first week, once the BOLDiquette&rsquo;s own discussion of it is possible.</p>
+  </article>
+
+  <article class="diff-item" id="diff-17">
+    <div class="diff-head"><span class="diff-badge diff-badge--proposed">Proposed</span><h2>17. Everyone signed in sees everything; groups differ in what they can do</h2></div>
+    <p class="diff-label">BOLDiquette (Who can see what)</p>
+    <blockquote>Each page has a View and an Edit level; below a page&rsquo;s View, people don&rsquo;t see it (associates see project titles only, for example).</blockquote>
+    <p class="diff-label">Implementation</p>
+    <ul class="list">
+      <li><strong>Ready for the table headed Page | Edit</strong> (decided 2026-11-04): every page open to everyone signed in, each page&rsquo;s level saying only who can act on it. Until the table changes, the View column holds as written.</li>
+      <li><strong>Private whoever&rsquo;s group:</strong> letters, introductions, supervision requests, requests to join or change group (and their Network links). The Internal Review Board is open like the rest.</li>
+      <li><strong>Links:</strong> fields for outside links say that everyone signed in sees the link, and whoever added it decides who can open it. GitHub repositories, Slack channels and Drive files still follow projects and groups.</li>
+    </ul>
+    <p class="diff-label">Proposed BOLDiquette change</p>
+    <p>The part becomes Who can do what, with the table headed Page | Edit.</p>
+  </article>
+
+  <section class="diff-item" id="reconciled">
+    <h2>Reconciled &mdash; no longer a difference</h2>
+    <ul class="list">
+      <li><strong>arXiv affiliation.</strong> Guide now uses &ldquo;BOLD, {University of Oxford / Imperial College / UCL}&rdquo;, matching BOLDiquette exactly (was Oxford-only). Fixed 2026-09-10.</li>
+      <li><strong>Roger Grosse attribution.</strong> The guide credits &ldquo;Roger Grosse&rdquo; for the loose-ends practice; BOLDiquette has a typo, &ldquo;Rober Grosse&rdquo;. Editorial only &mdash; worth fixing in BOLDiquette when the section is next edited.</li>
+    </ul>
+  </section>
+</main>
+
+
+<footer>An operating system and research model for fundamental AI research in 2026 &middot; <a href="changelog.html">Changelog</a> &middot; <a href="used.html">Viewed and used</a> &middot; <a href="https://github.com/bold-lab-ai/bold-os" target="_blank" rel="noopener">View on GitHub</a></footer>
+
+</div>
+</div>
+
+<script src="assets/js/search-box.js?v=mxiwb0pc"></script>
+<script src="assets/js/eggs.js?v=mxiwb0pc"></script>
+<script src="assets/js/monitor-things.js?v=mxiwb0pc"></script><script src="assets/js/monitor.js?v=mxiwb0pc"></script>
+<script src="assets/js/mentions.js?v=mxiwb0pc"></script><script src="assets/js/emoji.js?v=mxiwb0pc"></script>
+<script src="assets/js/markdown.js?v=mxiwb0pc"></script>
+<script src="assets/js/md-field.js?v=mxiwb0pc"></script>
+
+</body>
+</html>

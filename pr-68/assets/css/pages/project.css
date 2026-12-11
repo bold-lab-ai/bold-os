@@ -1,0 +1,444 @@
+/* A project's page: the head, grid and abstract of a card's page on the board,
+   with the same rules as audit-board.css's "card detail" sections. Keep the two
+   in step. */
+:root{
+  --article-max:640px;
+}
+.detail{
+  max-width:var(--content-max); margin:0 auto; padding:40px var(--gutter) 88px;
+  font-family:var(--serif); font-size:18px; line-height:1.7; color:var(--ink-soft);
+}
+.detail-back{font-family:var(--sans); font-size:13.5px; color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:18px;}
+.detail-back:hover{color:var(--link);}
+.detail-msg{font-family:var(--sans); font-size:14px; color:var(--muted); margin:14px 0 0;}
+.detail-msg[hidden], #projectBody[hidden]{display:none;}
+.detail-muted{color:var(--muted);}
+.detail-pre{white-space:pre-wrap;}
+/* head: title, then one line of badges */
+.detail-head{display:flex; align-items:baseline; gap:10px 14px; flex-wrap:wrap;}
+.detail-head h2{
+  font-size:clamp(30px, 5vw, 44px); line-height:1.14; font-weight:800;
+  letter-spacing:-0.005em; max-width:var(--article-max); text-wrap:balance;
+}
+.detail-badges .btn-text + .btn-text{margin-left:14px;}
+.detail .btn-text.danger:hover:not(:disabled){color:var(--danger-text);}
+.detail .btn-box.danger:hover:not(:disabled){color:var(--danger-text); border-color:var(--danger-text);}
+.detail-venue{font-family:var(--sans); font-size:14px; color:var(--muted); margin:10px 0 0;}
+.detail-venue a{color:inherit;}
+.detail-badges{display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:0 0 100%; order:3; margin-top:2px;}
+.detail .badge{
+  font-family:var(--sans); font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em;
+  border:1px solid currentColor; padding:2px 7px; color:var(--neutral-text);
+}
+.detail .badge-stage{color:var(--link);}
+/* tabs (the Projects page's) */
+.tabs{display:flex; gap:28px; border-bottom:1px solid var(--line); margin-top:20px; overflow-x:auto;}
+.tab{
+  font-family:var(--sans); font-size:14px; font-weight:500; color:var(--muted);
+  background:none; border:none; border-bottom:2px solid transparent;
+  padding:10px 2px; margin-bottom:-1px; cursor:pointer; white-space:nowrap;
+}
+.tab:hover{color:var(--ink);}
+.tab.active{color:var(--ink); font-weight:600; border-bottom-color:var(--accent);}
+.tab-add{
+  font-family:var(--sans); font-size:14px; font-weight:500; color:var(--muted);
+  background:none; border:none; border-bottom:2px solid transparent;
+  padding:10px 2px; margin-bottom:-1px; cursor:pointer; white-space:nowrap;
+}
+.tab-add:hover:not(:disabled){color:var(--ink);}
+.tab-add:disabled{opacity:.5; cursor:default;}
+.tab-panel .detail-grid{border-top:none; padding-top:0;}
+/* venues (Paper tab) */
+.venue-list{list-style:none; margin:0 0 6px; padding:0;}
+.venue-list li{margin:0 0 2px;}
+#submitVenue{display:block; margin-top:6px;}
+#talkOther{margin-top:8px;}
+#talkOther[hidden]{display:none;}
+/* presentations */
+.talk-list{list-style:none; margin:8px 0 0; padding:0; max-width:var(--article-max);}
+.talk-list li{padding:12px 0; border-bottom:1px solid var(--line);}
+.talk-list li.is-target{background:var(--wash); box-shadow:-10px 0 0 var(--wash), 10px 0 0 var(--wash); border-left:3px solid var(--accent); padding-left:10px;}
+.talk-when{font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.talk-title{font-size:17px; line-height:1.45;}
+.talk-actions{display:flex; gap:14px; align-items:baseline; margin-top:4px; font-family:var(--sans); font-size:13.5px;}
+.talk-form{margin:10px 0 0;}
+/* grid */
+.detail-grid{
+  display:grid; grid-template-columns:150px 1fr; gap:0; margin:26px 0 32px; padding-top:18px;
+  border-top:1px solid var(--line); font-size:16px; line-height:1.55; max-width:var(--article-max);
+}
+.detail-grid dt{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.detail-grid dd{margin:0; word-break:break-word;}
+/* abstract */
+.detail-abstract{max-width:var(--article-max); margin:0 0 32px;}
+.detail-abstract-label{font-family:var(--sans); font-size:13px; color:var(--muted); margin-bottom:6px;}
+.detail-abstract .abstract-render{font-size:16px; line-height:1.55; white-space:pre-wrap; overflow-x:auto;}
+.abstract-render .katex-display{margin:0.5em 0; overflow-x:auto; overflow-y:hidden;}
+.abstract-render .katex{font-size:1em;}
+/* edit the abstract, in place: as the board's card page (audit-board.css) */
+.detail input, .detail textarea, .detail select, .detail button{font-family:var(--sans);}
+.detail .btn-text{
+  font-family:var(--sans); font-size:13.5px; color:var(--link); background:none; border:none; padding:0;
+  cursor:pointer; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;
+}
+.detail .btn-text:hover{text-decoration-color:currentColor;}
+.detail .btn-text:disabled{color:var(--muted); text-decoration:none; opacity:.6; cursor:default;}
+.detail-inline-edit{margin-left:10px;}
+.detail-head h2 .detail-inline-edit{font-size:14px; letter-spacing:0; vertical-align:middle;}
+.detail-title-edit{flex:0 0 100%;}
+.detail-title-edit input{width:100%; max-width:var(--article-max); font-family:var(--serif); font-size:28px; font-weight:800; color:var(--ink); padding:4px 8px;}
+.detail-abstract .field{margin-bottom:10px;}
+.field label{display:block; font-family:var(--sans); font-size:13px; color:var(--muted); margin-bottom:5px;}
+.detail-hint{font-family:var(--sans); font-size:12px; color:var(--muted); margin-top:4px;}
+/* author rows (authors.js), as on the board */
+.author-row{display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;}
+.detail-grid dd input{width:100%;}
+.detail-grid dd .kw-entry input{flex:1; width:auto;}
+/* keywords and Slack channel editors (project-fields.js), as on the register form */
+.field-hint{font-family:var(--sans); font-size:12px; color:var(--muted); margin-top:4px;}
+.field-hint b{font-weight:600; color:var(--ink-soft);}
+.channel-status{list-style:none; margin:8px 0 0; padding:0; font-family:var(--sans); font-size:12.5px; line-height:1.45;}
+.channel-status:empty{display:none;}
+.channel-status li{position:relative; padding-left:16px; margin-top:3px; color:var(--ink-soft);}
+.channel-status li::before{content:'\2022'; position:absolute; left:4px; color:var(--muted);}
+.channel-status li.ok::before{content:'\2713'; left:0; color:var(--green);}
+.channel-status li.new::before{content:'+'; left:2px; font-weight:700; color:var(--link);}
+.channel-status li.warn{color:var(--danger-text);}
+.channel-status li.pending{color:var(--muted);}
+.kw-entry{position:relative; display:flex; gap:8px;}
+/* the meeting (project-fields.js), as on the register form */
+.meeting-entry{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;}
+.detail-grid dd .meeting-entry select, .detail-grid dd .meeting-entry input{width:auto; min-width:0; flex:1 1 120px;}
+.kw-add{padding:8px 14px; font-size:16px; line-height:1;}
+.kw-suggest{
+  position:absolute; top:100%; left:0; right:0; z-index:5; margin:2px 0 0; padding:4px 0; list-style:none;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow);
+  max-height:220px; overflow-y:auto;
+}
+.kw-suggest[hidden]{display:none;}
+.kw-suggest li{display:flex; justify-content:space-between; gap:12px; padding:6px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
+.kw-suggest li.active, .kw-suggest li:hover{background:var(--wash);}
+.kw-suggest .n{color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums;}
+.kw-list{list-style:none; margin:8px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:6px;}
+.kw-list:empty{display:none;}
+.kw-chip{
+  display:inline-flex; align-items:center; gap:6px; font-family:var(--sans); font-size:13px; color:var(--ink);
+  background:var(--wash); border-radius:12px; padding:2px 6px 2px 10px;
+}
+.kw-chip button{border:none; background:none; padding:0 2px; font-size:15px; line-height:1; color:var(--muted); cursor:pointer;}
+.kw-chip button:hover{color:var(--danger-text);}
+.author-row .author-input{flex:1 1 160px; min-width:0;}
+.author-row .author-remove, .author-row .author-use-roster{flex:0 0 auto; white-space:nowrap;}
+.author-pi-tag{
+  flex:0 0 auto; width:24px; text-align:center;
+  font-size:10.5px; font-weight:700; letter-spacing:0; color:var(--plum);
+}
+.author-pi-tag--hidden{visibility:hidden;}
+.detail select, .detail-grid dd input{
+  font-family:var(--sans); font-size:14px; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;
+}
+.field textarea{
+  width:100%; min-height:64px; resize:vertical; font-family:var(--sans); font-size:14px; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;
+}
+.field-error{
+  font-family:var(--sans); font-size:12.5px; color:var(--danger-text);
+  background:var(--danger-bg); border:1px solid var(--danger-text);
+  border-radius:var(--radius); padding:8px 12px; margin-top:12px;
+}
+.field-error[hidden]{display:none;}
+.abstract-counter{font-family:var(--sans); font-size:12.5px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums;}
+.abstract-counter.over{color:var(--danger-text); font-weight:600;}
+.stage-fields-actions{display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap;}
+.detail .btn{
+  font-family:var(--sans); font-weight:600; font-size:14px; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:9px 16px; cursor:pointer; white-space:nowrap;
+}
+.detail .btn:hover:not(:disabled){border-color:var(--accent); color:var(--link);}
+.detail .btn:disabled{color:var(--muted); opacity:.5; cursor:default;}
+@media (max-width:560px){
+  .detail-grid{grid-template-columns:1fr; gap:2px 0;}
+  .detail-grid dd{margin-bottom:10px;}
+}
+
+/* The Work tab's board (pages/project-work.js): filters, then the shared board's
+   columns (board.css), scrolling sideways when they don't fit, as on the Internal Review Board. */
+.wk{font-family:var(--sans); font-size:14px; line-height:1.45; margin-top:6px;}
+.wk .board-search{margin-bottom:14px;}
+.wk-tools{display:flex; gap:12px; align-items:baseline; font-size:13px; margin-left:auto;}
+.wk-error{color:var(--warn-text); font-size:13px; margin:0 0 10px;}
+.wk-add{font-size:12.5px; margin-top:6px;}
+/* The Board tab: only the board is wider than the page, up to the Internal Review Board's
+   width (board.css's --board-max) or the room beside the sidebar, centred under the tabs;
+   the title and tabs above it stay where they are on every tab. */
+.shell-main{container-type:inline-size;}
+.wk{--wk-w:min(calc(var(--board-max) - 2 * var(--gutter)), calc(100cqw - 2 * var(--gutter)));
+  width:var(--wk-w); margin-left:calc((100% - var(--wk-w)) / 2);}
+.wk .board-scroll{padding-bottom:6px;}
+.wk .column-head .ch-hint a{color:inherit;}
+.wk-item.board-ghost{font-family:var(--sans); font-size:14px; line-height:1.45;}
+
+.wk-top{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; font-size:11.5px; color:var(--muted);}
+.wk-type{font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em;}
+.wk-type-code{color:var(--link);}
+.wk-type-content{color:var(--plum);}
+.wk-type-request{color:var(--warn-text);}
+.wk-type-other{color:var(--neutral-text);}
+.wk-ref a{color:inherit;}
+.wk-late{margin-left:auto; color:var(--warn-text); font-weight:600;}
+.wk-title{font-size:13.5px; line-height:1.35; font-weight:500; color:var(--ink); margin-top:2px;
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;}
+.wk-title a{color:inherit; text-decoration:none;}
+.wk-title a:hover{text-decoration:underline;}
+.wk-open{font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer;}
+.wk-open:hover{text-decoration:underline;}
+.wk-who-line{font-size:12.5px; color:var(--ink-soft); margin-top:3px; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;}
+.wk-who-line a{color:inherit;}
+.wk-who-line .is-me{color:var(--ink); font-weight:600;}
+/* What someone does on an item (From, Reviewer, Decides…), before their names. */
+.wk-tag{flex:none; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);
+  border:1px solid var(--line); border-radius:var(--radius); padding:0 4px; line-height:1.5;}
+.wk-actions{display:flex; gap:10px; align-items:center; margin-top:4px;}
+.wk-actions .wk-edit{flex:none; white-space:nowrap; font-size:12px;}
+.wk-editor{background:var(--surface); border:1px solid var(--accent); padding:10px; margin-bottom:8px; display:flex; flex-direction:column; gap:8px;}
+.wk-settings{margin-bottom:14px;}
+.wk-editor label{display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--ink-soft);}
+.wk-editor label.wk-check{flex-direction:row; align-items:center; gap:8px;}
+.wk-editor input[type=text], .wk-editor input[type=url], .wk-editor textarea, .wk-editor select{font:inherit; font-size:14px; width:100%; box-sizing:border-box;}
+.wk-f-links{display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--ink-soft);}
+.wk-f-linklist{list-style:none; margin:0; padding:0;}
+.wk-f-urlrow{display:flex; gap:8px;}
+.wk-milestone{color:var(--ink-soft); border:1px solid var(--line); padding:0 4px; line-height:1.5;}
+/* Each milestone's colour, in turn by the order they were added: white on the Calendar's
+   ochre, blue and green, as its own meetings (projects.css .week-block.is-mine). */
+.wk-milestone[class*="wk-mc-"]{color:var(--on-fill); background:var(--mc); border-color:var(--mc);}
+.wk-mc-0{--mc:var(--brown);} .wk-mc-1{--mc:var(--ink);} .wk-mc-2{--mc:var(--green);}
+.wk-late + .wk-milestone{margin-left:0;}
+/* Labels (several a card, e.g. Good first issue): small pills, on the board's cards and a card's page. */
+.wk-labels{display:inline-flex; flex-wrap:wrap; gap:4px; vertical-align:middle;}
+.wk-label{display:inline-flex; align-items:center; gap:2px; font-family:var(--sans); font-size:11px; line-height:1.6; padding:0 6px; border-radius:999px;
+  color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 40%, transparent); background:color-mix(in srgb, var(--accent) 8%, transparent);}
+.wk-label-x{border:0; background:none; color:inherit; cursor:pointer; padding:0 0 0 2px; font-size:12px; line-height:1;}
+.wk-label-add{display:inline-block; margin-left:6px; vertical-align:middle;}
+.detail-grid dd .wk-label-add input{font:inherit; font-family:var(--sans); font-size:13px; width:12em; padding:1px 6px; line-height:1.4;}
+/* A milestone's progress (Milestone filter), above the columns. */
+.wk-milestonebar-track{height:6px; border-radius:3px; background:var(--line); overflow:hidden;}
+.wk-milestonebar-track span{display:block; height:100%; background:var(--accent);}
+/* The Milestones view (&milestones): each milestone, its progress and cards. */
+.wk-ms .wk-ms-new{margin:4px 0 6px;}
+.wk-ms-item{border-top:1px solid var(--line); padding:16px 0 18px; display:flex; flex-direction:column; gap:6px; font-family:var(--sans); font-size:14px;}
+.wk-ms-head{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px;}
+.wk-ms-head h3{margin:0; font-size:18px; color:var(--ink);}
+.wk-ms-acts{margin-left:auto; display:flex; gap:12px; font-size:12.5px;}
+.wk-ms-sum{font-size:12.5px;}
+.wk-ms-cards, .wk-ms-free{list-style:none; margin:4px 0 0; padding:0; display:flex; flex-direction:column; gap:4px;}
+.wk-ms-cards li, .wk-ms-free label{display:flex; align-items:baseline; gap:8px; line-height:1.4;}
+.wk-ms-cards a{color:var(--ink); text-decoration:none; min-width:0;}
+.wk-ms-cards a:hover{text-decoration:underline;}
+.wk-ms-out{margin-left:auto; flex:none;}
+.wk-ms-col{flex:none; width:118px; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);}
+.wk-ms-free{max-height:320px; overflow:auto;}
+.wk-ms-free label{flex-direction:row; font-size:14px; color:var(--ink); cursor:pointer;}
+.wk-ms-pick input[type=search]{font:inherit; font-size:14px; width:100%; box-sizing:border-box;}
+.wk-ms-addcards{align-self:flex-start; margin-top:2px;}
+.wk-ms-form{margin:6px 0;}
+.wk-ms-dates{display:flex; flex-wrap:wrap; gap:8px 16px;}
+.wk-ms-dates input{font:inherit; font-size:14px;}
+@media (max-width:560px){ .wk-ms-col{width:auto;} .wk-ms-cards li, .wk-ms-free label{flex-wrap:wrap;} }
+
+/* A card's own page (Board tab, &card=…): laid out as the Overview tab (.detail-head,
+   .detail-badges, .detail-grid, .detail-abstract above), from the tab panel's left edge,
+   not the board's width (.wk.wk-paged). */
+.wk.wk-paged{width:auto; margin-left:0; margin-top:0;}
+/* As a conversation on Conversations' page (conversations.css): sans, its title as a thread's, as wide. */
+.wk-page{padding-top:26px; font-family:var(--sans); font-size:16px; line-height:1.55; color:var(--ink-soft);}
+.wk-page .detail-back{margin-bottom:14px;}
+.wk-page .detail-head h2.wk-page-title{font-family:var(--sans); font-size:20px; line-height:1.3; font-weight:600; color:var(--ink); max-width:none;}
+.wk-page .detail-head .wk-edit{font-size:13px; color:var(--muted);}
+.wk-page .detail-grid dd{font-size:14px;}
+.wk-page .wk-talk, .wk-page .detail-grid{max-width:none;}
+.wk-page .detail-badges{margin-top:6px;}
+.wk-page .wk-badge-code{color:var(--link);}
+.wk-page .wk-badge-content{color:var(--plum);}
+.wk-page .wk-badge-request{color:var(--warn-text);}
+.wk-page .detail-grid dd a{color:inherit;}
+.wk-p-milestone{font:inherit; font-family:var(--sans); font-size:14px; max-width:100%;}
+.wk-page .detail-grid .is-me{color:var(--ink); font-weight:600;}
+.wk-page .detail-abstract-label{display:flex; align-items:baseline;}
+.wk-page .detail-abstract-label .detail-inline-edit{font-size:13px;}
+.wk-page .wk-none{margin:0 0 6px;}
+.wk-page .wk-adopt{display:inline-block;}
+.wk-page-edit .wk-editor{margin:16px 0 0; font-family:var(--sans); font-size:14px;}
+.wk-desc{color:var(--ink); overflow-wrap:anywhere;}
+.wk-desc > :first-child{margin-top:0;}
+.wk-desc > :last-child{margin-bottom:0;}
+.wk-desc h1, .wk-desc h2, .wk-desc h3, .wk-desc h4{font-size:18px; font-weight:700; margin:18px 0 6px;}
+.wk-desc p, .wk-desc ul, .wk-desc ol{margin:0 0 10px;}
+.wk-desc pre{overflow-x:auto; font-size:13px;}
+.wk-desc-form{font-family:var(--sans); font-size:14px;}
+.wk-desc-form textarea{font-family:ui-monospace, Menlo, monospace; font-size:13px;}
+.wk-images{display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:14px; margin:4px 0 2px;}
+.wk-image{margin:0; display:flex; flex-direction:column; gap:4px;}
+.wk-image img{display:block; width:100%; height:140px; object-fit:cover; border:1px solid var(--line); background:var(--surface);}
+.wk-image figcaption{font-family:var(--sans); font-size:12px; color:var(--muted); display:flex; justify-content:space-between; gap:8px; overflow-wrap:anywhere;}
+.wk-image .btn-text{font-size:12px; flex:none;}
+.wk-upmsg{color:var(--ink-soft);}
+.wk-linked{margin:0; padding:0; list-style:none;}
+.wk-linked li + li{margin-top:2px;}
+/* Inviting someone to the project (project-invite.js, #148): under People, and the invited's banner. */
+.pj-inv{margin-top:6px;}
+.pj-inv-list{list-style:none; margin:4px 0; padding:0; font-family:var(--sans); font-size:14px;}
+.pj-inv-list li{padding:2px 0;}
+.pj-inv-form{max-width:420px; margin-top:6px; font-family:var(--sans); font-size:14px;}
+.pj-inv-form input{display:block; width:100%; box-sizing:border-box; margin-top:4px; font-family:var(--sans); font-size:14px; padding:7px 9px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+.pj-inv-banner{margin:0 0 16px; padding:12px 16px; border:1px solid var(--ink); border-radius:var(--radius); background:var(--surface); font-family:var(--sans); font-size:15px;}
+.pj-inv-banner p{margin:0;}
+.pj-inv-banner .event-form-actions{margin-top:10px;}
+
+/* What a project needs to be ongoing (pages/project.js setupPanelHtml, 2026-11-04). */
+.setup-panel{margin:14px 0 4px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); font-family:var(--sans);}
+.setup-panel.is-done{border-color:color-mix(in srgb, var(--accent) 40%, var(--line));}
+.setup-head{margin:0 0 6px; font-size:14px; font-weight:600; color:var(--ink);}
+.setup-list{list-style:none; margin:0; padding:0;}
+.setup-list li{display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; padding:4px 0; font-size:14px; color:var(--ink);}
+.setup-list li.is-done{color:var(--muted);}
+.setup-mark{width:1em; color:var(--muted);}
+.setup-list li.is-done .setup-mark{color:var(--accent);}
+/* A proposed project (#226): its budget, and Approve / Decline or Send it again. */
+/* A row's action (Edit, Invite someone: detail-act): on the right of its row, level with its first line, so a
+   page's actions line up in one column; the value keeps clear of it. The abstract's, at the end of its label. */
+.detail-grid dd:has(.detail-act){position:relative; padding-right:120px;}
+.detail-grid dd .detail-act{position:absolute; top:0; right:0; line-height:24.8px; font-family:var(--sans); font-size:13px; white-space:nowrap;}
+.detail-grid dd .detail-act .detail-inline-edit{margin-left:0;}
+/* A row whose value is wrapped (project.js, problem.js row: .detail-val): its actions beside it, as wide as they need
+   (two of them, "Invite someone or Edit", are wider than the 120px kept for one), never over it. */
+.detail-grid dd:has(> .detail-val){display:flex; align-items:flex-start; gap:16px; padding-right:0;}
+.detail-grid dd > .detail-val{flex:1 1 auto; min-width:0;}
+.detail-grid dd > .detail-val + .detail-act{position:static; flex:none;}
+.detail-abstract-label:has(.detail-act){display:flex; align-items:baseline;}
+.detail-abstract-label .detail-act{margin-left:auto;}
+.detail-abstract-label .detail-act .detail-inline-edit{margin-left:0;}
+
+/* They end where the page does (the tabs' line, the buttons above), not at the reading width; the abstract's
+   text keeps that width. Quiet until wanted: muted, darker on their row's hover or their own. */
+.detail-grid:has(.detail-act), .detail-abstract:has(.detail-act){max-width:none;}
+.detail-abstract .abstract-render, .detail-abstract > .detail-muted{max-width:var(--article-max);}
+.detail-grid dd .detail-act .btn-text, .detail-abstract-label .detail-act .btn-text{color:var(--muted);}
+.detail-grid dd:hover .detail-act .btn-text:not(:disabled), .detail-abstract:hover .detail-abstract-label .detail-act .btn-text:not(:disabled),
+.detail-act .btn-text:focus-visible{color:var(--link); text-decoration-color:var(--underline);}
+.detail-abstract-label:hover .detail-act .btn-text:not(:disabled){color:var(--link); text-decoration-color:var(--underline);}
+.detail-act .btn-text:not(:disabled):hover{color:var(--link); text-decoration-color:currentColor;}
+/* Invite someone alone (nothing listed, no form): no room of its own under the names. */
+.detail-grid dd .pj-inv:not(:has(.pj-inv-list, .pj-inv-form, .detail-hint)){margin-top:0;}
+/* The venues, a row like the others (no room of their own around the list). */
+.detail-grid .venue-list{margin:0;}
+/* Between a row's actions: "Set up or Edit", the "or" plain. */
+.detail-or{margin:0 6px; color:var(--muted); font-family:var(--sans); font-size:13px;}
+/* A proposed project: where it is, one line; its conversation below its details (project.js). */
+.proposal-status{margin:4px 0 18px; font-family:var(--sans); font-size:14px; color:var(--ink-soft);}
+.proposal-hours{display:inline-flex; align-items:center; gap:6px; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.proposal-hours input{width:90px; font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+.proposal-talk{margin-top:28px;}
+/* A card's badge row (project-work.js): type, number, column, milestone (a select dressed as a badge), its labels
+   and + Label, then who made it, on the right. */
+.wk-page .wk-badge-col{color:var(--ink);}
+.wk-page .wk-badge-pick{display:inline-flex; align-items:center; padding:0 2px 0 7px; cursor:pointer;}
+.wk-page .wk-badge-pick select{font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; background:transparent; border:0; padding:2px 2px; cursor:pointer; field-sizing:content; max-width:22em;}
+.wk-page .wk-labels-row .wk-label-add input{font-family:var(--sans); font-size:12px; width:11em; padding:1px 6px; line-height:1.4; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+.wk-page .wk-by{margin-left:auto; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.wk-page .wk-by a{color:var(--ink-soft);}
+.wk-page .detail-head + .wk-talk-slot, .wk-page .detail-head ~ .wk-talk{margin-top:28px;}
+/* Its labels, a row of their own under the badges; + is a label too (only that), to add one. */
+.wk-page .wk-labels-row{display:flex; flex:0 0 100%; order:4; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px;}
+.wk-page .wk-labels-row .wk-label-add{margin:0;}
+.wk-page .wk-label-open{cursor:pointer; font-weight:600; padding:0 8px;}
+.wk-page .wk-label-open:hover{background:color-mix(in srgb, var(--accent) 16%, transparent);}
+/* Its level and Part of (#248): the editor's picker (research-picker.js, styles in bold.css). */
+.part-picker{margin:8px 0;}
+#partConnection{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; margin-top:4px;}
+#partLevel{font-family:var(--sans); font-size:14px;}
+/* Its keywords, as pills under the title (2026-12-10). */
+.detail-keywords{flex:0 0 100%; order:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;}
+.detail-keywords .kw-pill{font-family:var(--sans); font-size:12.5px; line-height:1.6; padding:1px 10px; border-radius:999px; text-decoration:none;
+  color:var(--link); border:1px solid color-mix(in srgb, var(--link) 35%, transparent); background:color-mix(in srgb, var(--link) 7%, transparent);}
+.detail-keywords .kw-pill:hover{background:color-mix(in srgb, var(--link) 14%, transparent);}
+.detail-keywords .detail-muted{font-family:var(--sans); font-size:13px;}
+.detail-keywords .detail-inline-edit{margin-left:4px; font-size:13px;}
+.detail-keywords #keywordEntry, .detail-keywords .field-error, .detail-keywords .stage-fields-actions{flex:0 0 100%;}
+/* Its kind, a badge that opens its editor (pan-projects.js). */
+.detail-kind{display:inline-flex;}
+.detail-kind.is-editing{flex:0 0 100%; display:block; margin:6px 0;}
+.detail .badge-kind{background:none; cursor:pointer;}
+.detail .badge-kind:disabled{cursor:default;}
+/* Its team on one line, the rest behind +N more. */
+.team-line{display:flex; align-items:baseline; gap:8px; min-width:0;}
+.team-line .team-names{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.team-line.is-open{display:block;}
+.team-line.is-open .team-names{white-space:normal;}
+.team-line .team-toggle{flex:none; font-family:var(--sans); font-size:13px;}
+.team-line.is-open .team-toggle{margin-left:8px;}
+/* Its actions, on their own line under the badges: Join or Leave, then Manage ▾ (the + menu's look). */
+.detail-actions{flex:0 0 100%; order:4; display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:4px;}
+.detail-actions:empty{display:none;}
+/* Manage: underlined text with its arrow, at the line's right; its menu opens leftwards from there. */
+.detail-manage{position:relative; margin-left:auto;}
+.detail-manage .manage-link{font-family:var(--sans); font-size:14px;}
+.detail-manage .mast-menu{right:0; left:auto; width:260px;}
+.detail-manage .mast-menu button[disabled]{opacity:1;}
+.detail-manage .manage-why{display:block; margin-top:2px; font-size:12px; line-height:1.35; color:var(--muted); white-space:normal;}
+a.badge-stage{text-decoration:none;}
+a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
+/* Join and Manage at the right of the badges' line. */
+.detail-actions.is-inline{flex:0 1 auto; order:0; margin:0 0 0 auto;}
+.detail-actions.is-inline .detail-manage{margin-left:8px;}
+/* The badges' line above the title. */
+.detail-badges.is-top{order:0; margin:0;}
+
+/* Build this: a card's build session (build-session.js). */
+.bd-list{list-style:none; margin:10px 0; padding:0; display:flex; flex-direction:column; gap:14px;}
+.bd-who{font-size:12.5px; font-weight:600; color:var(--ink); margin-bottom:3px;}
+.bd-person{border-left:3px solid var(--link); padding-left:12px;}
+.bd-agent{border-left:3px solid var(--plum); padding-left:12px;}
+.bd-note{font-size:12.5px; color:var(--muted);}
+.bd-links{font-size:13.5px;}
+.bd-step{font-size:12.5px; color:var(--muted); overflow-wrap:anywhere;}
+.bd-step.is-failed{color:var(--warn-text);}
+.bd-step.is-running::after{content:" …";}
+.bd-steps > summary, .bd-more > summary{cursor:pointer; font-size:12.5px; color:var(--muted);}
+.bd-steps[open]{padding-left:10px;}
+.bd-more pre{font-size:11.5px; line-height:1.45; max-height:260px; overflow:auto; margin:4px 0 8px; padding:8px 10px; border:1px solid var(--line); border-radius:6px;}
+.bd-add{color:var(--green);}
+.bd-del{color:var(--warn-text);}
+.bd-form textarea{width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; resize:vertical;}
+.bd-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px;}
+.bd-model{font-size:13px; color:var(--muted);}
+.bd-reply .bd-steps, .bd-reply .bd-more{margin:4px 0;}
+
+/* A card open on the board (project-work.js): the card alone, the project's own head and tabs out of the way (the
+   page's back link names the project). Its Assignee: people, and an agent to assign (.wk-agent). */
+#projectBody:has(.wk-card-page) > .detail-head, #projectBody:has(.wk-card-page) > .tabs, #projectBody:has(.wk-card-page) > .detail-hint{display:none;}
+.wk-agent{display:inline-flex; align-items:center; gap:8px;}
+.wk-agent .wk-agent-pick{font:inherit; font-size:13px; color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:4px; padding:1px 4px;}
+.wk-agent-hint{font-size:12.5px;}
+/* A card's page in two columns (project-work.js): the home page's (bold.css .side-cols, as wide as it, index.css
+   #homeFeed): its conversation, and beside it what it is. */
+#detail:has(.wk-card-page){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
+#projectBody:has(.wk-card-page) > .setup-panel{display:none;}
+.wk-card-page .wk-main > .detail-head{margin-bottom:14px;}
+.wk-card-page .wk-page-title{overflow-wrap:anywhere;}
+.wk-side .detail-badges{flex-wrap:wrap; gap:6px; margin:0;}
+.wk-side .wk-labels-row{margin-top:8px;}
+.wk-side-value{color:var(--ink-soft); word-break:break-word;}
+.wk-side .wk-agent{flex-wrap:wrap; gap:4px 8px;}
+.wk-side .wk-linked{margin:0; padding-left:16px;}
+.wk-ready-line{margin:8px 0 0;}
+.wk-ready-line .btn-box{font-size:12.5px; padding:4px 10px;}
+.wk-effort{margin-top:8px;}
+/* Its agent at work (build-session.js): a reply on its way, in the conversation above its comment box. */
+.bd-pending{margin:8px 0 0; list-style:none;}
+.bd-pending .bd-status{margin:2px 0 0; font-size:14px; color:var(--muted);}
+.bd-pending .bd-live:empty{display:none;}
+.bd > .bd-actions{margin:4px 0 0 calc(12px + 32px + 8px);}
+.bd > .bd-actions:not(:has(:not([hidden]))){display:none;}

@@ -1,0 +1,14 @@
+.member-commitment{border:0; padding:0; margin:0; min-width:0; font:14px/1.5 var(--sans); color:var(--ink);}
+.member-commitment legend{font-weight:600; margin-bottom:6px; padding:0;}
+.member-commitment .commitment-roles{display:flex; gap:6px 16px; flex-wrap:wrap; margin-bottom:10px;}
+.member-commitment .commitment-roles label,.member-commitment > label{display:inline-flex; align-items:center; gap:5px;}
+.member-commitment .commitment-roles input[type=checkbox]{width:auto; padding:0; margin:0; accent-color:var(--accent);}
+.member-commitment > label input[type=number]{width:6em; font:inherit; padding:5px 8px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);}
+.commitment-dialog{max-width:min(28em,90vw); background:var(--surface); color:var(--ink); border:1px solid var(--line); padding:22px; border-radius:var(--radius);}
+.commitment-dialog::backdrop{background:color-mix(in srgb,var(--shade) 40%,transparent);}
+.commitment-dialog h2{margin:0 0 16px;}
+.commitment-dialog .event-form-actions{margin-top:16px;}
+.commitment-dialog [role=alert]{color:var(--danger-text);}
+.member-commitment > label[hidden]{display:none;}
+.member-commitment .commitment-roles .is-off{color:var(--muted);}
+.commitment-follower-hint{margin:0 0 10px; font-size:13px; color:var(--muted);}

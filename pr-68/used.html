@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>/* The Auto theme (bold.js mountTheme): light from sunrise to sunset in London, where the lab is, dark otherwise.
+   Inlined at the top of every page (base.njk, 404.njk) so it's decided before anything paints; tests/sun.test.cjs.
+   boldSun(t): that UTC day's { rise, set } in ms (the sunrise equation, to a minute or two).
+   boldSunDark(t): is it dark at t? boldSunNext(t): when the theme next changes. Plain ES5. */
+window.boldSun = function(t){
+  var r = Math.PI / 180, lat = 51.5074, lon = -0.1278, day = 864e5;
+  var n = Math.floor(t / day) - 10957;                 // days since 2000-01-01 (J2000, at noon)
+  var J = n - lon / 360;                                // mean solar noon
+  var M = (357.5291 + 0.98560028 * J) % 360;            // the sun's mean anomaly
+  var C = 1.9148 * Math.sin(M * r) + 0.02 * Math.sin(2 * M * r) + 0.0003 * Math.sin(3 * M * r);
+  var L = (M + C + 282.9372) % 360;                     // ecliptic longitude
+  var T = J + 0.0053 * Math.sin(M * r) - 0.0069 * Math.sin(2 * L * r);   // solar transit
+  var s = Math.sin(L * r) * Math.sin(23.4397 * r), c = Math.sqrt(1 - s * s);
+  var w = Math.acos((Math.sin(-0.833 * r) - Math.sin(lat * r) * s) / (Math.cos(lat * r) * c)) / r / 360;
+  var noon = (10957.5 + T) * day;
+  return { rise: noon - w * day, set: noon + w * day };
+};
+window.boldSunDark = function(t){ var s = window.boldSun(t); return t < s.rise || t >= s.set; };
+window.boldSunNext = function(t){ var s = window.boldSun(t); return t < s.rise ? s.rise : t < s.set ? s.set : window.boldSun(t + 864e5).rise; };
+</script>
+<script>/* The theme (bold.css, bold.js mountTheme): light, dark, auto (dark from sunset to sunrise, sun.js) or the lamp; set before anything paints. */ try { var t = localStorage.getItem('boldTheme'); if (t === 'auto') t = boldSunDark(Date.now()) ? 'dark' : 'light'; if (t === 'dark' || t === 'lamp') document.documentElement.setAttribute('data-theme', t); if (localStorage.getItem('boldMatrix') === '1') document.documentElement.classList.add('is-matrix'); } catch (e){}</script>
+<script>/* Apply the profile-picture preference before photos paint. */ try { if (localStorage.getItem('boldPhotoStyle') === 'original') document.documentElement.setAttribute('data-photo-style', 'original'); } catch (e){}</script>
+<title>Viewed and used | BOLD Lab</title>
+<meta name="description" content="How many people viewed and used each thing on BOLD.OS.">
+<meta property="og:title" content="Viewed and used | BOLD Lab">
+<meta property="og:description" content="How many people viewed and used each thing on BOLD.OS.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Cabin:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+<link rel="stylesheet" href="assets/css/bold.css?v=mxiwb0pc">
+<link rel="stylesheet" href="assets/css/pages/used.css?v=mxiwb0pc">
+<script>window.BOLD_CONFIG = {"apiKey":"AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY","authDomain":"bold-lab-ai.github.io","projectId":"bold-d7ff2","storageBucket":"bold-d7ff2.firebasestorage.app","messagingSenderId":"555050367135","appId":"1:555050367135:web:d90f8d7bb93a755e9fcaaa","measurementId":"G-527H8R28KB"}; window.BOLD_SLACK_TEAM = "T0B7DUVFEM8"; window.BOLD_WEB_PUSH_KEY = ""; window.BOLD_FOUNDED = "";</script>
+<meta name="robots" content="noindex">
+<script>window.BOLD_PREVIEW = {"pr":68,"db":"pr-68","functions":[]};</script>
+<script src="assets/js/preview.js?v=mxiwb0pc"></script>
+<script src="assets/js/bold.js?v=mxiwb0pc"></script>
+
+<script src="assets/js/profile-photo.js?v=mxiwb0pc"></script>
+
+</head>
+<body>
+
+<div class="masthead" id="masthead">
+  <div class="masthead-left">
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="sidebar"><span>&laquo;</span></button>
+    <div class="masthead-brand">
+      <a class="wordmark" href="index.html"><strong>BOLD</strong><span>.</span>OS</a>
+      <div class="masthead-sub" hidden></div>
+    </div>
+  </div>
+  <div class="masthead-right"><div class="mast-search" data-search-box hidden></div><div class="mast-create" id="mastCreate" hidden></div><div class="mast-theme-box"><button class="mast-btn mast-theme" id="themeToggle" type="button" aria-label="Theme" aria-haspopup="true" aria-expanded="false" aria-controls="themeMenu"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button><ul class="mast-menu mast-theme-menu" id="themeMenu" role="menu" hidden></ul></div><div class="page-access" id="pageAccess" hidden></div><div class="mast-mine" id="mastMine" hidden></div><div class="mast-settings" id="mastSettings" hidden></div><div class="mast-bell" id="mastBell" hidden></div><span class="mast-sep" aria-hidden="true"></span><div id="authRegion"></div></div>
+</div>
+<script>BOLD.mountMasthead(); (function(){ var ms = document.querySelector('.mast-search'); if (ms && BOLD.authHint()) ms.hidden = false; })();</script>
+
+<div id="pageGate" hidden>
+  <div class="gate-box">
+    <h1>Sign in required</h1>
+    <p>This is an internal BOLD Lab page. Sign in with Slack to continue.</p>
+    <button class="auth-signin" id="gateSignInBtn" type="button">Sign in with Slack</button>
+    <p class="gate-alt">Not in the BOLD Slack yet?</p>
+    <a class="gate-signup-btn" href="join.html">Sign up here</a>
+  </div>
+</div>
+
+<div class="shell" id="shell" hidden>
+<script>BOLD.mountShell();</script>
+<button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation"></button>
+<nav class="sidebar" id="sidebar" aria-label="Site navigation">
+  <div class="sidebar-inner">
+    <div class="sidebar-head">
+      <span class="sidebar-title">Menu</span>
+      <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Collapse navigation" title="Collapse">&laquo;</button>
+    </div>
+    <div class="nav-groups">
+      <div class="nav-group" data-area="boldiquette" data-nav-handbook>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="boldiquette.html">BOLDiquette</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close BOLDiquette"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="conversations">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="conversations.html">Conversations</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Conversations"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="projects" data-area-what="titles">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="projects.html">Research</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Research"></button>
+        </div>
+        <a class="nav-link nav-sub" href="problems.html" data-area="problem-bank">Problem Bank</a>
+        <a class="nav-link nav-sub" href="projects.html" data-area="projects" data-area-what="titles">Projects</a>
+        <a class="nav-link nav-sub" href="audit-board.html" data-area="ml-cycle">Internal review</a>
+        <a class="nav-link nav-sub" href="gpu-servers.html" data-area="gpu-servers">GPU servers</a>
+      </div>
+      <div class="nav-group" data-area="calendar">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="calendar.html">Calendar</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Calendar"></button>
+        </div>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="people">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="people.html">People</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close People"></button>
+        </div>
+        <a class="nav-link nav-sub" href="people.html">Members</a>
+        <a class="nav-link nav-sub" href="network.html">Network</a>
+        <a class="nav-link nav-sub" href="join-requests.html" data-area="requests">Requests</a>
+      </div>
+      <div class="nav-group" data-area="events" data-nav-events>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="events.html">Events</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Events"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="agents">
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="agents.html">Agents</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Agents"></button>
+        </div>
+        <a class="nav-link nav-sub" href="tools.html" data-area="tools">MCP server</a>
+        <a class="nav-link nav-sub" href="agents.html#activity">Activity</a>
+        <a class="nav-link nav-sub" href="skills.html" data-area="skills">Skills</a>
+      </div>
+      <hr class="nav-sep">
+      <div class="nav-group" data-area="guides" data-nav-guides>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="guides.html">How to</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close How to"></button>
+        </div>
+      </div>
+      <div class="nav-group" data-area="service-desk" data-nav-desk>
+        <div class="nav-group-head">
+          <a class="nav-group-label" href="service-desk.html">Service desk</a>
+          <button class="nav-group-toggle" type="button" aria-label="Open or close Service desk"></button>
+        </div>
+        <a class="nav-link nav-sub" href="get-started.html" data-area="get-started">Get started at BOLD</a>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="shell-main">
+
+<div class="hero">
+  <h1>Viewed and used</h1>
+  <p class="hero-note">How many people viewed and used each thing on BOLD.OS. Whoever made it isn’t counted.</p>
+</div>
+<main id="usedBody"><p class="proj-msg">Loading&hellip;</p></main>
+
+<footer>An operating system and research model for fundamental AI research in 2026 &middot; <a href="changelog.html">Changelog</a> &middot; <a href="used.html">Viewed and used</a> &middot; <a href="https://github.com/bold-lab-ai/bold-os" target="_blank" rel="noopener">View on GitHub</a></footer>
+
+</div>
+</div>
+
+<script src="assets/js/search-box.js?v=mxiwb0pc"></script>
+<script src="assets/js/eggs.js?v=mxiwb0pc"></script>
+<script src="assets/js/monitor-things.js?v=mxiwb0pc"></script><script src="assets/js/monitor.js?v=mxiwb0pc"></script>
+<script src="assets/js/pages/used.js?v=mxiwb0pc"></script>
+<script src="assets/js/mentions.js?v=mxiwb0pc"></script><script src="assets/js/emoji.js?v=mxiwb0pc"></script>
+<script src="assets/js/markdown.js?v=mxiwb0pc"></script>
+<script src="assets/js/md-field.js?v=mxiwb0pc"></script>
+
+</body>
+</html>
