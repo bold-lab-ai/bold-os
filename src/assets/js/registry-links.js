@@ -42,11 +42,19 @@
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  // The lab's research apps (the sidebar's Apps): the Open Intelligence Arenas, BOLD LLM's chat and AutoKaggle, at their addresses (loadServiceUrls).
+  // The apps built in, always in Apps: only their addresses change (settings/problemBank, Settings › Apps), as the
+  // Problem Bank's links use them. bank: only for whoever sees the Problem Bank.
+  var builtIn = [
+    { key: 'arenaUrl', title: 'Open Intelligence Arenas', text: 'Live benchmarks, open scientific specs, and their standings.', bank: true },
+    { key: 'llmUrl', title: 'BOLD LLM', text: 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.' },
+    { key: 'autokaggleUrl', title: 'AutoKaggle', bank: true },
+    { key: 'autokaggleLiteUrl', title: 'AutoKaggle Lite', bank: true },
+  ];
+  // Those this person sees, at their addresses (loadServiceUrls), for the sidebar's Apps.
   function researchApps(urls){
     var b = urls || defaults, bank = BOLD.can('problem-bank', 'view');
-    return [['Open Intelligence Arenas', b.arenaUrl, 'Live benchmarks, open scientific specs, and their standings.', bank], ['BOLD LLM', b.llmUrl, 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.', true], ['AutoKaggle', b.autokaggleUrl, '', bank], ['AutoKaggle Lite', b.autokaggleLiteUrl, '', bank]].filter(function(x){ return x[3]; }).map(function(x){
-      return { title: x[0], url: serviceUrl(x[1]), text: x[2] };
+    return builtIn.filter(function(x){ return bank || !x.bank; }).map(function(x){
+      return { title: x.title, url: serviceUrl(b[x.key]), text: x.text || '' };
     }).filter(function(x){ return x.url; });
   }
   // Where the Arenas import a problem's draft (problem-new.html), beside the address in Settings.
@@ -54,5 +62,5 @@
     var u = serviceUrl((urls || defaults).arenaUrl);
     return u ? new URL('my-drafts', u).href : '';
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, researchApps:researchApps, arenaDraftsUrl:arenaDraftsUrl};
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, builtIn:builtIn, researchApps:researchApps, arenaDraftsUrl:arenaDraftsUrl};
 })(window);

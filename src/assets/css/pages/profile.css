@@ -321,5 +321,5 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-do{flex:none; display:inline-flex; gap:12px;}
 .ak-form{margin-top:10px;}
 .ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
-#stApps > div > .event-form, #stKeys > div > .event-form{margin-top:16px;}
+#stKeys > div > .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}
