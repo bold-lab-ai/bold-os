@@ -26,12 +26,12 @@ test('how hard Sofya thinks: the card’s level, but lightly to look around', ()
   const call = (...n) => ({ role: 'assistant', tool_calls: n.map((x) => ({ function: { name: x } })) });
   const plan = { messages: [{ role: 'system' }, { role: 'user', content: 'Build this.' }] }, looked = { messages: [{ role: 'user' }, call('read', 'grep'), { role: 'tool' }, { role: 'tool' }] };
   const wrote = { messages: [{ role: 'user' }, call('read', 'edit'), { role: 'tool' }] };
-  assert.equal(B.effortFor(plan), 'medium');
+  assert.equal(B.effortFor(plan), 'low');
   assert.equal(B.effortFor(plan, 'high'), 'high');
   assert.equal(B.effortFor(looked, 'high'), 'low');
   assert.equal(B.effortFor(wrote, 'high'), 'high');
   assert.equal(B.effortFor(looked, 'off'), 'off');
-  assert.equal(B.effortFor({}, 'nonsense'), 'medium');
+  assert.equal(B.effortFor({}, 'nonsense'), 'low');
   const S = require('../functions/sofya.js');
   assert.deepEqual(S.effortFor('high'), { reasoning_effort: 'xhigh' });
   assert.deepEqual(S.effortFor('low'), { reasoning_effort: 'low' });
@@ -123,8 +123,8 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   docs[day].paid = 5e6;
   assert.equal((await hit(b.buildModel, { path: '/claude/v1/messages', headers: tok })).code, 400);
   assert.equal((await hit(b.buildModel, { path: '/sofya/v1/chat/completions', headers: tok })).code, 200);
-  // Sofya is told how hard to think: the card's level (medium by default), in its server's terms.
-  assert.equal(asked.body.reasoning_effort, 'medium');
+  // Sofya is told how hard to think: the card's level (low by default), in its server's terms.
+  assert.equal(asked.body.reasoning_effort, 'low');
   docs['s/1'].effort = 'high';
   await hit(b.buildModel, { path: '/sofya/v1/chat/completions', headers: tok, body: { stream: true, messages: [{ role: 'user', content: 'go' }] } });
   assert.equal(asked.body.reasoning_effort, 'xhigh');

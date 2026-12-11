@@ -92,13 +92,15 @@ function cleanTurn(t){
   return { parts, state: ['working', 'done', 'stopped', 'failed'].indexOf(t.state) < 0 ? 'working' : t.state };
 }
 
-// Pure: how hard the agent thinks before its next step: the card's level (effort.js: off, low, medium (the default),
+// Pure: how hard the agent thinks before its next step: the card's level (effort.js: off, low (the default), medium,
 // high), but no more than low when it has only looked at the code (reading, searching) and is choosing what next.
 // It's chosen before the step, from what has just happened.
 const LOOKS = ['read', 'grep', 'glob', 'list', 'todowrite', 'todoread'];
 const LEVELS = ['off', 'low', 'medium', 'high'];
+// Low by default (2026-12-11): Qwen3.8 thinks long even at medium (QwenLM/Qwen3.8#216); low is a hint, not a cap.
+const DEFAULT_LEVEL = 'low';
 function effortFor(body, level){
-  level = LEVELS.indexOf(level) >= 0 ? level : 'medium';
+  level = LEVELS.indexOf(level) >= 0 ? level : DEFAULT_LEVEL;
   const all = Array.isArray(body && body.messages) ? body.messages : [];
   if (level === 'off' || (all[all.length - 1] || {}).role !== 'tool') return level;
   for (let i = all.length - 1; i >= 0; i--) if (all[i] && all[i].role === 'assistant') {
@@ -163,7 +165,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     const ref = sessionRef(pid, card), cardRef = ref.parent.parent, c = (await cardRef.get()).data();
     if (!c) throw new HttpsError('not-found', 'This card isn’t on the board any more.');
     const by = { email, name: await nameOf(email) };
-    const levelOf = () => LEVELS.indexOf(d.effort) >= 0 ? d.effort : 'medium';
+    const levelOf = () => LEVELS.indexOf(d.effort) >= 0 ? d.effort : DEFAULT_LEVEL;
     const modelOf = () => { const m = MODELS[d.model]; if (!m || m.off || !Object.prototype.hasOwnProperty.call(MODELS, d.model)) throw new HttpsError('invalid-argument', 'That model isn’t available.'); return d.model; };
     const s = (await ref.get()).data();
     // What was built is merged or closed: that chat's done, and another can start.

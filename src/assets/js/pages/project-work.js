@@ -869,7 +869,7 @@ var ProjectWork = (function(){
         '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>' +
         // How much it thinks: used to plan and write; looking around the code never takes more than Low.
         (window.BoldEffort ? '<div class="wk-effort" title="Used to plan and write; looking around the code never takes more than Low">' +
-          BoldEffort.html({ value: build && build.id === c.id ? build.info().effort : 'medium', aria: 'How much the agent thinks before each step' }) + '</div>' : ''));
+          BoldEffort.html({ value: build && build.id === c.id ? build.info().effort : 'low', aria: 'How much the agent thinks before each step' }) + '</div>' : ''));
     }
     if (!roles.length && x.waiting && x.column !== 'done') rows += row('Waiting for', x.waiting === 'a reviewer' ? 'Nobody yet' : esc(x.waiting.charAt(0).toUpperCase() + x.waiting.slice(1)));
     if (x.source === 'github' && x.url) rows += row('On GitHub', ext(x.url, esc(refLabel(x))));

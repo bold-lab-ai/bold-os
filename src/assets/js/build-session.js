@@ -68,7 +68,7 @@ var BoldBuild = (function(){
     var live = q('.bd-live'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop'), nameEl = q('.bd-name'), avatar = q('.bs-avatar');
     var said = '', liveKey = '';
     // How much it thinks (the card's Assignee row, effort.js): the card's once it's on it; chosen before, for its start.
-    var wanted = 'medium';
+    var wanted = 'low';
     var s = null, loaded = false, msgs = [], unsub = [], busy = false, timer = null, told = '';
     // Its pull request is merged or closed (the page knows, from the board): another can start.
     function over(){ var st = o.prState && s && s.pr ? o.prState(s.pr.number) : ''; return st === 'merged' || st === 'closed'; }
