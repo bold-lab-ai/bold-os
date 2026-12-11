@@ -138,3 +138,31 @@ test('a build turn replies under the latest message it was handed that is still 
   assert.equal(B.replyParent([], have, 'c', 'post'), 'c');
   assert.equal(B.replyParent(undefined, new Set(), '', 'post'), 'post');
 });
+
+test('a message to a card’s agent shows it starting, then answering, then nothing', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  const w = { BOLD_AGENTS: [{ id: 'sofya', name: 'Sofya' }] };
+  const BOLD = { waveHtml: (t) => t, escapeHtml: (t) => t };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/assets/js/agents.js'), 'utf8'), { window: w, BOLD });
+  const at = (state, minutes) => BOLD.agents.stateHtml({ agents: { sofya: { state, at: Date.now() - minutes * 60000, build: true } } });
+  assert.match(at('starting', 1), /Sofya is starting…/);
+  assert.match(at('starting', 11), /couldn’t answer/);
+  assert.match(at('working', 60), /Sofya is answering…/);
+  assert.equal(at('done', 0), '');
+});
+
+test('onBuildTalk marks a message while the machine starts, not once it is up', async () => {
+  const run = async (session) => {
+    const marks = [];
+    const docs = { 'conversations/cm-card-p-c': { from: { on: 'card/p/c' } }, 'projectWorkspaces/p/work/c/build/session': session };
+    const doc = (p) => ({ path: p, get: async () => ({ exists: p in docs, data: () => docs[p] }), update: async (u) => { marks.push([p, u]); }, collection: (n) => ({ doc: (id) => doc(p + '/' + n + '/' + id) }) });
+    const db = { doc, runTransaction: async () => false };
+    const b = B({ db, onCall: (o, f) => f, onRequest: (o, f) => f, onDocumentCreated: (o, f) => f, logger: { warn(){}, error(){}, info(){} }, githubApp: async () => ({ state: 'open' }), secrets: [], keys: {}, GITHUB_ORG: 'x' });
+    await b.onBuildTalk({ params: { cid: 'cm-card-p-c', mid: 'm' }, data: { data: () => ({ source: 'site', body: 'Hi' }) } });
+    return marks.filter(([p]) => p === 'conversations/cm-card-p-c/messages/m').map(([, u]) => u['agents.sofya'].state);
+  };
+  const now = Date.now();
+  assert.deepEqual(await run({ model: 'sofya', state: 'asleep', seenAt: 0 }), ['starting']);
+  assert.deepEqual(await run({ model: 'sofya', state: 'starting', startedAt: now }), ['starting']);
+  assert.deepEqual(await run({ model: 'sofya', state: 'waiting', seenAt: now }), []);
+});

@@ -450,12 +450,16 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     const c = /^card\/([\w-]+)\/([\w-]+)$/.exec(String((((await db.doc('conversations/' + event.params.cid).get()).data() || {}).from || {}).on || ''));
     if (!c) return;
     const ref = sessionRef(c[1], c[2]), s = (await ref.get()).data();
-    if (!s || awake(s, Date.now())) return;
+    if (!s) return;
     // For another agent it tags (agent-tags.js), not this one.
     const asked = agentsTagged(d.body);
     if (asked.length && asked.indexOf(s.model) < 0) return;
+    // Its machine takes a while to start: the message says so meanwhile, until it's handed over (next).
+    const starting = () => MODELS[s.model] && markTalk(db.doc('conversations/' + event.params.cid), [event.params.mid], s.model, 'starting');
+    if (awake(s, Date.now())) { if (s.state === 'starting') await starting(); return; }
     try {
       if (s.pr && (await githubApp('GET', base + '/pulls/' + s.pr.number)).state !== 'open') return;
+      await starting();
       await wake(ref);
     } catch (err){
       logger.warn('onBuildTalk: waking it failed', { error: String(err && err.message || err) });
