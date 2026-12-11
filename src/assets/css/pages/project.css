@@ -421,7 +421,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
    #homeFeed): its conversation, and beside it what it is. */
 #detail:has(.wk-card-page){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
 #projectBody:has(.wk-card-page) > .setup-panel{display:none;}
-.wk-card-page .side-cols{margin-top:14px;}
+.wk-card-page .wk-main > .detail-head{margin-bottom:14px;}
+.wk-card-page .wk-page-title{overflow-wrap:anywhere;}
 .wk-side .detail-badges{flex-wrap:wrap; gap:6px; margin:0;}
 .wk-side .wk-labels-row{margin-top:8px;}
 .wk-side-value{color:var(--ink-soft); word-break:break-word;}

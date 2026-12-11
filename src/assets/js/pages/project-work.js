@@ -891,13 +891,13 @@ var ProjectWork = (function(){
     var colBadge = col ? '<span class="badge wk-badge-col"' + (x.since && x.column !== 'done' ? ' title="' + esc('In ' + col[1] + ' for ' + (n === 1 ? '1 day' : n + ' days')) + '"' : '') + '>' + esc(col[1]) + '</span>' : '';
     var badges = '<span class="badge wk-badge-' + t[0] + '">' + t[1] + '</span>' + (x.num ? '<span class="badge">#' + x.num + '</span>' : '') + colBadge + meta;
     // The card alone (wk-card-page): the project's own head is hidden (project.css); the page's back link names it.
-    // Its title across the top; then its conversation in the main column (and its editor, when open, and its agent's
+    // Its title, then its conversation, in the main column (and its editor, when open, and its agent's
     // box), and beside it what it is: its badges and labels, then each of its rows (the home page's side column: bold.css
     // .side-cols).
     var html = '<div class="wk-page wk-card-page">' +
+      '<div class="side-cols"><div class="wk-main">' +
       '<div class="detail-head"><h2 class="wk-page-title">' + esc(x.title) +
         (c ? ' ' + BOLD.titleEditButton('', ok ? '' : why, 'wk-edit') : '') + '</h2></div>' +
-      '<div class="side-cols"><div class="wk-main">' +
       (c ? '<div class="wk-page-edit"></div>' : '');
     // A card's description, and its images, are its conversation's first message (talk.js, 2026-11-07): no fields of
     // their own; images go in its messages. A GitHub item has none until it's described (that makes it a card).
