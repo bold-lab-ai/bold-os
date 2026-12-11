@@ -1,5 +1,5 @@
 // apps.html: the apps the lab uses (apps/{id}: { title, url, text, group, updatedBy, updatedAt }), laid out as Projects: a tab
-// for each group. Research's come first: the Open Intelligence Arenas and AutoKaggle, at their addresses in Settings › Problem Bank
+// for each group. Research's come first: the Open Intelligence Arenas, BOLD LLM and AutoKaggle, at their addresses in Settings › Apps
 // (registry-links.js). Whoever sees the Service desk reads it; PIs and admins add, edit and remove apps (firestore.rules).
 (function(){
   var main = document.getElementById('apps');

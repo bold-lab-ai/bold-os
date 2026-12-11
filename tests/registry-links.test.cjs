@@ -55,5 +55,5 @@ test('Apps lists the Open Intelligence Arenas first, and drafts go to its own My
   assert.ok(!apps.some(a => a.title === 'Problem Bank'));
   assert.match(links.arenaDraftsUrl(null), /\/bold\/my-drafts$/);
   assert.equal(links.arenaDraftsUrl({arenaUrl: 'https://arenas.example.org/bold/arenas'}), 'https://arenas.example.org/bold/my-drafts');
-  assert.equal(run(false).researchApps(null).length, 0);
+  assert.deepEqual([...run(false).researchApps(null)].map(a => a.title + ' ' + a.url), ['BOLD LLM https://chat.bold-lab.ai/']);
 });

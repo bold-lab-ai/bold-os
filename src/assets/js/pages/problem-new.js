@@ -223,7 +223,7 @@
     drawNeeds(); controls(); drawDrafts();
     if (done) showReview(false);
   }
-  // The Arenas' own address, if it was changed in Settings › Problem Bank (the page has the usual one).
+  // The Arenas' own address, if it was changed in Settings › Apps (the page has the usual one).
   function arenasLink(){
     if (!window.BOLDRegistryLinks) return;
     BOLDRegistryLinks.loadServiceUrls().then(function(urls){ var u = BOLDRegistryLinks.arenaDraftsUrl(urls); if (u) el('pbArenaDrafts').href = u; })

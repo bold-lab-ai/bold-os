@@ -46,8 +46,8 @@
   // are one form, saved from either.
   // Notifications (#notifications): the Web Push key desktop notifications use (settings/webPush).
   // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen.
-  // Problem Bank (#problem-bank): the Open Intelligence Arenas' and AutoKaggle's addresses, for Apps and the links to sessions (settings/problemBank, problems.html).
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Problem Bank'], ['bold-agent', 'BOLD Agent'], ['api-keys', 'API keys'], ['features', 'Features']];
+  // Apps (#problem-bank): the Open Intelligence Arenas', BOLD LLM's and AutoKaggle's addresses, for Apps and the links to sessions (settings/problemBank, problems.html).
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Apps'], ['bold-agent', 'BOLD Agent'], ['api-keys', 'API keys'], ['features', 'Features']];
   // API keys (#api-keys): the lab's keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
   var keysEl = null, keysTab = null;
   var AUTOKAGGLE = BOLDRegistryLinks.defaults;
@@ -195,9 +195,10 @@
       '<p class="proj-meta">The public key of the project’s Web Push certificate (Firebase console › Project settings › Cloud Messaging › Web Push certificates). Public: browsers hand it to their push service. Empty: Notifications doesn’t offer desktop notifications.</p>' +
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
-      '<section class="profile-panel" id="problem-bank"><div class="event-form join-form">' + group('Open Intelligence Arenas and AutoKaggle') +
-      '<p class="proj-meta">Service addresses for Apps and the Problem Bank.</p>' +
+      '<section class="profile-panel" id="problem-bank"><div class="event-form join-form">' + group('Addresses') +
+      '<p class="proj-meta">Where Apps and the Problem Bank’s links go.</p>' +
       '<label>Open Intelligence Arenas<input type="url" class="jr-arena" maxlength="300" spellcheck="false" value="' + esc(problemBank.arenaUrl || AUTOKAGGLE.arenaUrl) + '"></label>' +
+      '<label>BOLD LLM<input type="url" class="jr-llm" maxlength="300" spellcheck="false" value="' + esc(problemBank.llmUrl || AUTOKAGGLE.llmUrl) + '"></label>' +
       '<label>AutoKaggle<input type="url" class="jr-ak-full" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleUrl || AUTOKAGGLE.autokaggleUrl) + '"></label>' +
       '<label>AutoKaggle Lite<input type="url" class="jr-ak-lite" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleLiteUrl || AUTOKAGGLE.autokaggleLiteUrl) + '"></label></fieldset>' +
       save + '</div></section></div>' +
@@ -382,8 +383,8 @@
     var v = function(c){ return s.querySelector(c).value; };
     var url = v('.jr-invite').trim();
     if (url && !/^https:\/\/\S+$/.test(url)) return { error: 'The invite link starts with https://' };
-    var akFull = v('.jr-ak-full').trim(), akLite = v('.jr-ak-lite').trim(), arena = v('.jr-arena').trim();
-    if (![arena, akFull, akLite].every(function(x){ return /^https:\/\/[^\s"<>]{1,292}$/.test(x) && BOLDRegistryLinks.serviceUrl(x); })) return { error: 'Enter an HTTPS service address without a username or password.' };
+    var akFull = v('.jr-ak-full').trim(), akLite = v('.jr-ak-lite').trim(), arena = v('.jr-arena').trim(), llm = v('.jr-llm').trim();
+    if (![arena, llm, akFull, akLite].every(function(x){ return /^https:\/\/[^\s"<>]{1,292}$/.test(x) && BOLDRegistryLinks.serviceUrl(x); })) return { error: 'Enter an HTTPS service address without a username or password.' };
     var box = function(kind){ return s.querySelector('.st-chips[data-kind="' + kind + '"]'); };
     var roles = chipsOf(box('role')), pillars = chipsOf(box('pillar'));
     if (!roles.length) return { error: 'Give at least one role.' };
@@ -401,7 +402,7 @@
       form: { roles: roles, pillars: pillars },
       groups: { channels: channels, roleChannels: roleChannels },
       push: { publicKey: v('.jr-push-key').trim() },
-      problems: { arenaUrl: arena, autokaggleUrl: akFull, autokaggleLiteUrl: akLite }
+      problems: { arenaUrl: arena, llmUrl: llm, autokaggleUrl: akFull, autokaggleLiteUrl: akLite }
     };
   }
   // What the form showed when it was drawn: saving writes only what was changed since.

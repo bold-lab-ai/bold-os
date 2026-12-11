@@ -14,9 +14,10 @@
     }
     return result+escape(text.slice(start));
   }
-  // Defaults used until an administrator saves the service addresses in Settings › Problem Bank.
+  // Defaults used until an administrator saves the service addresses in Settings › Apps.
   var defaults = Object.freeze({
     arenaUrl: 'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/arenas',
+    llmUrl: 'https://chat.bold-lab.ai/',
     autokaggleUrl: 'https://ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/',
     autokaggleLiteUrl: 'https://lite.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite'
   });
@@ -36,15 +37,15 @@
     var saved = snap.exists ? snap.data() : {};
     return {
       arenaUrl: saved.arenaUrl || defaults.arenaUrl,
+      llmUrl: saved.llmUrl || defaults.llmUrl,
       autokaggleUrl: saved.autokaggleUrl || defaults.autokaggleUrl,
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  // The lab's research apps (apps.html and the sidebar's Apps): the Open Intelligence Arenas and AutoKaggle, at their addresses (loadServiceUrls).
+  // The lab's research apps (apps.html and the sidebar's Apps): the Open Intelligence Arenas, BOLD LLM's chat and AutoKaggle, at their addresses (loadServiceUrls).
   function researchApps(urls){
-    if (!BOLD.can('problem-bank', 'view')) return [];
-    var b = urls || defaults;
-    return [['Open Intelligence Arenas', b.arenaUrl, 'Live benchmarks, open scientific specs, and their standings.'], ['AutoKaggle', b.autokaggleUrl, ''], ['AutoKaggle Lite', b.autokaggleLiteUrl, '']].map(function(x){
+    var b = urls || defaults, bank = BOLD.can('problem-bank', 'view');
+    return [['Open Intelligence Arenas', b.arenaUrl, 'Live benchmarks, open scientific specs, and their standings.', bank], ['BOLD LLM', b.llmUrl, 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.', true], ['AutoKaggle', b.autokaggleUrl, '', bank], ['AutoKaggle Lite', b.autokaggleLiteUrl, '', bank]].filter(function(x){ return x[3]; }).map(function(x){
       return { title: x[0], url: serviceUrl(x[1]), text: x[2] };
     }).filter(function(x){ return x.url; });
   }
