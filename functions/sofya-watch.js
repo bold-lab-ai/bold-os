@@ -8,7 +8,8 @@
 // everyone can. It speaks only to answer a question nobody has, or to point out an overlap or a mistake, and only with a page it read behind it (checked here, not left to it).
 // sofyaWatch/{id}: { kind: 'message' | 'project', pid, mid ('' the post itself), project, title, name, by, excerpt, at,
 // state: 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, sample (a
-// silence shown, some a week), answered: { name, at } (a person answered after it would have), mark, markedBy… }.
+// silence shown, some a week), answered: { name, at } (a person answered after it would have), marks: { uid: { mark, name, at } }:
+// each person's vote, theirs alone (assets/js/sofya-watch.js) }.
 const Sofya = require('./sofya');
 const Agents = require('./agent-list');
 const T = require('./agent-tags');
@@ -74,7 +75,7 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
 
   // Judged now, once however often the trigger fires, and at most DAY_MAX a day (the rest are left out).
   async function lineUp(id, rec){
-    const made = await col().doc(id).create(Object.assign({ state: 'judging', mark: '' }, rec)).then(() => true, (err) => { if (err.code !== 6) throw err; return false; });
+    const made = await col().doc(id).create(Object.assign({ state: 'judging', marks: {} }, rec)).then(() => true, (err) => { if (err.code !== 6) throw err; return false; });
     if (!made) return;
     if ((await col().where('judgedAt', '>', now() - 24 * HOUR).get()).docs.filter((d) => d.data().why !== 'Someone else had already replied.').length >= DAY_MAX) return col().doc(id).delete();
     await judge(id, rec);

@@ -3,7 +3,9 @@
 // (Who can do what: BOLD-internal and above today).
 // BoldWatch.at(pid, mid): the line under that message (mid '': under the post), or ''; call again as onChange says.
 // BoldWatch.project(el, id): the line on a project's page. BoldWatch.item(r): one, on experiment-sofya.html.
-// Each is marked Useful or Not useful, in either place: one record (sofyaWatch/{id}), so the other follows.
+// Each person votes on each: Useful or Not useful (a silence: Right to stay quiet or Should have spoken), in either place,
+// on one record (sofyaWatch/{id}.marks, by their uid: { mark, name, at }), so the other follows. Its reward: the mean of its
+// votes, +1 for useful or right, -1 for not or missed (BoldWatch.reward).
 window.BoldWatch = (function(){
   var esc = BOLD.escapeHtml, listeners = [], watched = {}, byId = {}, open = {};
   var REASONS = { question: 'An unanswered question', overlap: 'An overlap', mistake: 'A mistake' };
@@ -19,11 +21,20 @@ window.BoldWatch = (function(){
     var w = watched[key] = { list: [] };
     col().where(field, '==', value).onSnapshot(function(snap){ w.list = keep(snap); changed(); }, function(err){ console.error('[BOLD Watch] loading failed', err); delete watched[key]; });
   }
+  var GOOD = { useful: 1, right: 1, not: -1, missed: -1 };
+  function votes(r){ var m = r.marks || {}; return Object.keys(m).map(function(k){ return m[k]; }).filter(function(v){ return v && GOOD[v.mark]; }); }
+  // A suggestion's reward: the mean of its votes, in [-1, 1]; null with none.
+  function reward(r){ var v = votes(r); return v.length ? v.reduce(function(s, x){ return s + GOOD[x.mark]; }, 0) / v.length : null; }
+  function signed(x){ return (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2); }
+  function mine(r){ var u = BOLD.getAuth() && BOLD.getAuth().currentUser, v = u && (r.marks || {})[u.uid]; return v ? v.mark : ''; }
   function marksHtml(r){
     var pair = r.state === 'spoke' ? [['useful', 'Useful'], ['not', 'Not useful']] : [['right', 'Right to stay quiet'], ['missed', 'Should have spoken']];
+    var v = votes(r), my = mine(r), x = reward(r);
     return '<p class="sw-marks">' + pair.map(function(p){
-      return '<button type="button" class="btn-box sw-mark' + (r.mark === p[0] ? ' is-primary' : '') + '" data-id="' + esc(r.id) + '" data-mark="' + p[0] + '" aria-pressed="' + (r.mark === p[0]) + '">' + p[1] + '</button>';
-    }).join('') + (r.mark && r.markedByName ? ' <span class="sw-note">' + esc(r.markedByName) + '</span>' : '') + '</p>';
+      var by = v.filter(function(y){ return y.mark === p[0]; });
+      return '<button type="button" class="btn-box sw-mark" data-id="' + esc(r.id) + '" data-mark="' + p[0] + '" aria-pressed="' + (my === p[0]) + '"' +
+        (by.length ? ' title="' + esc(by.map(function(y){ return y.name || 'Someone'; }).join(', ')) + '"' : '') + '>' + p[1] + (by.length ? ' · ' + by.length : '') + '</button>';
+    }).join('') + (x === null ? '' : ' <span class="sw-note">Reward ' + signed(x) + '</span>') + '</p>';
   }
   // What it would have said, why, what it rests on, and the marks.
   function bodyHtml(r){
@@ -43,13 +54,15 @@ window.BoldWatch = (function(){
     e.preventDefault(); e.stopPropagation();
     var r = byId[b.getAttribute('data-id')], mark = b.getAttribute('data-mark'), u = BOLD.getAuth().currentUser;
     if (!r || !u) return;
-    // The same again takes it back.
-    col().doc(r.id).update({ mark: r.mark === mark ? '' : mark, markedBy: String(u.email).toLowerCase(), markedByName: u.displayName || '', markedAt: Date.now() })
+    // Their own vote; the same again takes it back.
+    var change = {};
+    change['marks.' + u.uid] = mine(r) === mark ? firebase.firestore.FieldValue.delete() : { mark: mark, name: u.displayName || '', at: Date.now() };
+    col().doc(r.id).update(change)
       .catch(function(err){ console.error('[BOLD Watch] marking failed', err); window.alert('Couldn’t save that — try again.'); });
   }, true);
   return {
     onChange: function(fn){ listeners.push(fn); },
-    may: may, who: who, col: col, keep: keep, bodyHtml: bodyHtml, name: name,
+    may: may, who: who, col: col, votes: votes, reward: reward, signed: signed, mine: mine, keep: keep, bodyHtml: bodyHtml, name: name,
     at: function(pid, mid){
       if (!may() || !pid) return '';
       watch('pid', pid);

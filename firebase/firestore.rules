@@ -293,11 +293,16 @@ service cloud.firestore {
     }
     // Sofya's trial (functions/sofya-watch.js): what it would have said, the server's; whoever may edit Agents reads and marks
     // it; PIs and admins switch it on and off (settings/sofyaWatch).
+    function voteOk(v) {
+      return v is map && v.keys().hasOnly(['mark', 'name', 'at']) && v.mark in ['useful', 'not', 'right', 'missed']
+        && v.name is string && v.name.size() <= 200 && v.at is number;
+    }
     match /sofyaWatch/{id} {
       allow read: if may('agents', 'edit');
-      allow update: if may('agents', 'edit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark', 'markedBy', 'markedByName', 'markedAt'])
-        && request.resource.data.mark in ['', 'useful', 'not', 'right', 'missed'] && request.resource.data.markedBy == email().lower()
-        && request.resource.data.markedByName is string && request.resource.data.markedByName.size() <= 200 && request.resource.data.markedAt is number;
+      // Each person's vote, under their uid in marks: their own, set or taken back.
+      allow update: if may('agents', 'edit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marks'])
+        && request.resource.data.marks is map && request.resource.data.marks.diff(resource.data.get('marks', {})).affectedKeys().hasOnly([request.auth.uid])
+        && (!(request.auth.uid in request.resource.data.marks) || voteOk(request.resource.data.marks[request.auth.uid]));
       allow create, delete: if false;
     }
     match /settings/sofyaWatch {
