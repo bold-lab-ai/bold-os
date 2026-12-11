@@ -4,17 +4,16 @@
 // nothing: PIs and admins see what it would have said, where it would have said it (assets/js/sofya-watch.js) and all
 // together (experiment-sofya.html), and mark each. Off until a PI or admin starts it there (settings/sofyaWatch.on).
 // What it reads: new messages in open conversations and new projects, where all of BOLD sees them; never a private
-// conversation or Internal Review. It looks things up as someone BOLD knows nothing about (READER), so it can't see more than
-// everyone can. It speaks only to answer a question (QUESTION_WAIT later, if nobody has), or to point out an overlap or
-// a mistake, and only with a page it read behind it (checked here, not left to it).
-// sofyaWatch/{id}: { kind: 'message' | 'project', pid, mid ('' the post itself), project, title, name, by, excerpt, at, dueAt,
-// state: 'waiting' | 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, sample (a
+// conversation or Internal Review. Each is judged as it's written (its trigger), with what's around it then. It looks things up as someone BOLD knows nothing about (READER), so it can't see more than
+// everyone can. It speaks only to answer a question nobody has, or to point out an overlap or a mistake, and only with a page it read behind it (checked here, not left to it).
+// sofyaWatch/{id}: { kind: 'message' | 'project', pid, mid ('' the post itself), project, title, name, by, excerpt, at,
+// state: 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, sample (a
 // silence shown, some a week), answered: { name, at } (a person answered after it would have), mark, markedBy… }.
 const Sofya = require('./sofya');
 const Agents = require('./agent-list');
 const T = require('./agent-tags');
 
-const HOUR = 3600000, QUESTION_WAIT = 3 * HOUR, STALE = 48 * HOUR, DAY_MAX = 40, SWEEP = 6, SAMPLES = 10, ROUNDS = 8, TOOL_CHARS = 20000;
+const HOUR = 3600000, DAY_MAX = 40, SAMPLES = 10, ROUNDS = 8, TOOL_CHARS = 20000;
 const READER = { email: 'sofya@nobody.invalid', name: 'Sofya', prefix: 'sofya-watch', label: '', write: false };
 const TOOLS = ['search', 'list_projects', 'get_project', 'read_page'];
 // What its search may show, and the page all of BOLD must see for it ('': always).
@@ -66,16 +65,19 @@ function answeredSince(d, messages){
   return messages.some((m) => ms(m.at) > ms(d.at) && String(m.createdBy || '').toLowerCase() !== String(d.createdBy || '').toLowerCase());
 }
 
-module.exports = function({ db, onDocumentWritten, onSchedule, logger, access, sofyaKey, secrets, chatTools, runChatTool, SITE_URL, post, random = Math.random, now = () => Date.now() }){
+module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, secrets, chatTools, runChatTool, SITE_URL, post, random = Math.random, now = () => Date.now() }){
   const col = () => db.collection('sofyaWatch');
   const on = async () => ((await db.doc('settings/sofyaWatch').get()).data() || {}).on === true;
   const labWide = async (page) => !page || ['everyone', 'pan'].indexOf(await access.levelOf(page, 'view')) >= 0;
   const drop = async (field, value) => { for (const d of (await col().where(field, '==', value).get()).docs) await d.ref.delete(); };
   const idOf = (pid, mid) => 'm-' + pid + '-' + (mid || 'post');
 
+  // Judged now, once however often the trigger fires, and at most DAY_MAX a day (the rest are left out).
   async function lineUp(id, rec){
-    // Once, however often the trigger fires.
-    await col().doc(id).create(Object.assign({ state: 'waiting', mark: '' }, rec)).catch((err) => { if (err.code !== 6) throw err; });
+    const made = await col().doc(id).create(Object.assign({ state: 'judging', mark: '' }, rec)).then(() => true, (err) => { if (err.code !== 6) throw err; return false; });
+    if (!made) return;
+    if ((await col().where('judgedAt', '>', now() - 24 * HOUR).get()).docs.filter((d) => d.data().why !== 'Someone else had already replied.').length >= DAY_MAX) return col().doc(id).delete();
+    await judge(id, rec);
   }
 
   // A message or post: lined up when written; taken off the trial when removed.
@@ -91,7 +93,7 @@ module.exports = function({ db, onDocumentWritten, onSchedule, logger, access, s
     }
     if (!watches(after, p) || !(await labWide('conversations'))) return;
     await lineUp(idOf(pid, mid), { kind: 'message', pid, mid, project: '', title: cut(p.title, 200), name: String(after.name || ''), by: String(after.createdBy).toLowerCase(),
-      excerpt: cut(Agents.untag(noEmails(after.body || after.title)), 500), at: ms(after.at) || now(), dueAt: now() + QUESTION_WAIT });
+      excerpt: cut(Agents.untag(noEmails(after.body || after.title)), 500), at: ms(after.at) || now() });
   }
   // A conversation made private, or removed: nothing of it stays here.
   async function conversation(pid, before, after){
@@ -102,7 +104,7 @@ module.exports = function({ db, onDocumentWritten, onSchedule, logger, access, s
     if (!after) return drop('project', id);
     if (before || !(await on()) || after.registrationKind === 'past_paper' || !(await labWide('projects'))) return;
     await lineUp('j-' + id, { kind: 'project', pid: '', mid: '', project: id, title: cut(after.title, 200), name: String((after.submittedBy || {}).name || ''), by: String((after.submittedBy || {}).email || '').toLowerCase(),
-      excerpt: cut(noEmails(after.abstractText || after.abstract || ''), 500), at: now(), dueAt: now() });
+      excerpt: cut(noEmails(after.abstractText || after.abstract || ''), 500), at: now() });
   }
 
   // What's lined up, read now → { text, own }, or { quiet: why }, or null when it's gone or no longer open to all.
@@ -159,25 +161,12 @@ module.exports = function({ db, onDocumentWritten, onSchedule, logger, access, s
       await ref.update({ state: 'failed', judgedAt: now() });
     }
   }
-  async function sweep(){
-    if (!(await on())) return;
-    const t = now(), waiting = (await col().where('state', 'in', ['waiting', 'judging']).get()).docs;
-    let left = DAY_MAX - (await col().where('judgedAt', '>', t - 24 * HOUR).get()).docs.filter((d) => d.data().why !== 'Someone else had already replied.').length;
-    const due = waiting.filter((d) => d.data().dueAt <= t && (d.data().state === 'waiting' || t - (d.data().startedAt || 0) > HOUR)).sort((a, b) => a.data().dueAt - b.data().dueAt);
-    // Waiting since before it was last switched off, say: no longer worth it.
-    for (const d of due.filter((x) => t - x.data().dueAt > STALE)) await d.ref.delete();
-    for (const d of due.filter((x) => t - x.data().dueAt <= STALE).slice(0, SWEEP)) {
-      if (left-- <= 0) break;
-      await d.ref.update({ state: 'judging', startedAt: t });
-      await judge(d.id, d.data());
-    }
-  }
-
   const data = (e) => [e.data.before && e.data.before.exists ? e.data.before.data() : null, e.data.after && e.data.after.exists ? e.data.after.data() : null];
-  const onSofyaWatchMessage = onDocumentWritten('conversations/{pid}/messages/{mid}', (e) => message(e.params.pid, e.params.mid, ...data(e)));
-  const onSofyaWatchConversation = onDocumentWritten('conversations/{pid}', (e) => conversation(e.params.pid, ...data(e)));
-  const onSofyaWatchProject = onDocumentWritten('projects/{id}', (e) => project(e.params.id, ...data(e)));
-  const sofyaWatch = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Europe/London', secrets, timeoutSeconds: 800, memory: '512MiB', maxInstances: 1 }, sweep);
-  return { onSofyaWatchMessage, onSofyaWatchConversation, onSofyaWatchProject, sofyaWatch, _: { message, conversation, project, sweep } };
+  // A few at a time, so Sofya isn't flooded.
+  const opts = (document) => ({ document, secrets, timeoutSeconds: 300, memory: '512MiB', concurrency: 1, maxInstances: 3 });
+  const onSofyaWatchMessage = onDocumentWritten(opts('conversations/{pid}/messages/{mid}'), (e) => message(e.params.pid, e.params.mid, ...data(e)));
+  const onSofyaWatchConversation = onDocumentWritten(opts('conversations/{pid}'), (e) => conversation(e.params.pid, ...data(e)));
+  const onSofyaWatchProject = onDocumentWritten(opts('projects/{id}'), (e) => project(e.params.id, ...data(e)));
+  return { onSofyaWatchMessage, onSofyaWatchConversation, onSofyaWatchProject, _: { message, conversation, project } };
 };
 Object.assign(module.exports, { watches, verdict, answeredSince, MARKS });
