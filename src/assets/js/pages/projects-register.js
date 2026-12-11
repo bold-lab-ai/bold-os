@@ -194,7 +194,7 @@
       : 'Record the reason for deferral and the expected verifier onboarding time (' + plan.expectedOnboarding + ')';
     BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return linkedIds.length ? {text:later(t)} : {key:'channel',text:later(t)}; }), linkedIds.length ? [{text:later('Include members of the ' + linkedIds.length + (linkedIds.length === 1 ? ' linked project in' : ' linked projects in') + ' the private shared channel and project workspace, including its shared resources; keep membership in sync. They can read the channel’s history')}] : []).concat([
       { key: 'announce', text: later('Announce it in #all-active-projects on Slack') },
-      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingText(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
+      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
       project ? { key: 'docs', text: later('Make its slides and notes on Google Drive') } : null,
       repo && repo.template ? { key: 'repo', text: later('Make its GitHub repository in bold-lab-ai, from the ' + repo.template + ' template') }
         : repo && repo.name ? { key: 'repo', text: later('Link bold-lab-ai/' + repo.name.replace(/^.*\//, '') + ' and give the project\u2019s people with GitHub write access to it') } : null].filter(Boolean)) }).then(function(ok){

@@ -1,5 +1,5 @@
 // Each person's timezone is their Slack profile's (functions/local-time.js; people/{slackId}.tz, 2026-11-27):
-// a London meeting's time where they are, and the reminders that reach each person at 09:00 their own time.
+// a London meeting's time where they are.
 // Run: npm test
 const test = require('node:test');
 const assert = require('node:assert');
@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const L = require('../functions/local-time.js');
-const { slackTz, atLocalHour, letterRemindersNow, venueCallRecipients } = require('../functions/index.js')._internal;
+const { slackTz } = require('../functions/index.js')._internal;
 
 const at = (iso) => Date.parse(iso);
 const pick = (x) => ({ date: x.date, time: x.time });
@@ -77,68 +77,11 @@ test('and back to London: what a meeting dropped on the Calendar is saved as', (
   assert.deepStrictEqual(pick(L.toLondon('2026-11-02', '09:00', NY)), { date: '2026-11-02', time: '14:00' });
 });
 
-test('09:00 comes once a day in each timezone, a half-hour one included', () => {
-  for (const tz of [L.LONDON, NY, TOKYO, 'Asia/Kolkata', 'Pacific/Auckland', 'Asia/Kathmandu']) {
-    let n = 0;
-    for (let h = 0; h < 24; h++) if (L.isHour(tz, 9, at('2026-11-27T00:00:05Z') + h * 3600000)) n++;
-    assert.strictEqual(n, 1, tz);
-  }
-  // On the days the clocks change too.
-  for (const day of ['2026-03-29', '2026-10-25']) {
-    let n = 0;
-    for (let h = 0; h < 24; h++) if (L.isHour(L.LONDON, 9, L.instant(day, '00:00', L.LONDON) + h * 3600000)) n++;
-    assert.strictEqual(n, 1, day);
-  }
-  assert.strictEqual(L.isHour(NY, 9, at('2026-11-27T14:00:05Z')), true);
-  assert.strictEqual(L.isHour(NY, 9, at('2026-11-27T14:00:05Z'), 'FR'), true);
-  assert.strictEqual(L.isHour(NY, 9, at('2026-11-27T14:00:05Z'), 'MO'), false);
-});
-
 test('Slack’s timezone is kept only if it’s one this runtime knows', () => {
   assert.strictEqual(slackTz({ tz: NY }), NY);
   assert.strictEqual(slackTz({ tz: 'Nowhere/Else' }), '');
   assert.strictEqual(slackTz({}), '');
   assert.strictEqual(slackTz(null), '');
-});
-
-test('a reminder goes to whoever it’s 09:00 for where they are; London without a timezone', () => {
-  const zones = { 'ny@x.org': NY, 'tokyo@x.org': TOKYO };
-  const all = ['NY@x.org', 'tokyo@x.org', 'london@x.org', 'london@x.org', ''];
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-27T09:00:10Z')), ['london@x.org']);
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-27T14:00:10Z')), ['ny@x.org']);
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-27T00:00:10Z')), ['tokyo@x.org']);
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-27T11:00:10Z')), []);
-  // A weekly one: Monday 09:00 in Tokyo is still Sunday in London and New York.
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-30T00:00:10Z'), 'MO'), ['tokyo@x.org']);
-  assert.deepStrictEqual(atLocalHour(all, zones, 9, at('2026-11-29T09:00:10Z'), 'MO'), []);
-  // Over a day, everyone once.
-  const got = [];
-  for (let h = 0; h < 24; h++) got.push(...atLocalHour(all, zones, 9, at('2026-11-27T00:00:10Z') + h * 3600000));
-  assert.deepStrictEqual(got.sort(), ['london@x.org', 'ny@x.org', 'tokyo@x.org']);
-});
-
-test('a letter’s reminder at its writer’s 09:00, the days left counted from their own date', () => {
-  const requests = [
-    { id: 'a', writerEmail: 'Tokyo@x.org', recipients: [{ id: 'r', deadline: '2026-12-04' }] },
-    { id: 'b', writerEmail: 'london@x.org', recipients: [{ id: 'r', deadline: '2026-12-04' }] },
-  ];
-  const zones = { 'tokyo@x.org': TOKYO };
-  // 27 Nov 09:00 in Tokyo (still 00:00 in London): 7 days left there.
-  assert.deepStrictEqual(letterRemindersNow(requests, zones, at('2026-11-27T00:00:10Z')), [{ id: 'a', recipientId: 'r', days: 7, left: 7 }]);
-  assert.deepStrictEqual(letterRemindersNow(requests, zones, at('2026-11-27T09:00:10Z')), [{ id: 'b', recipientId: 'r', days: 7, left: 7 }]);
-  assert.deepStrictEqual(letterRemindersNow(requests, zones, at('2026-11-27T05:00:10Z')), []);
-  // One already sent isn't due again.
-  const sent = [{ id: 'b', writerEmail: 'london@x.org', recipients: [{ id: 'r', deadline: '2026-12-04', reminded: [7] }] }];
-  assert.deepStrictEqual(letterRemindersNow(sent, zones, at('2026-11-27T09:00:10Z')), []);
-});
-
-test('a call for papers found is passed on for a week, to whoever hasn’t had it', () => {
-  const now = at('2026-11-30T09:00:00Z'), call = { text: 'ICLR 2027 is on OpenReview.', notified: ['A@x.org'], foundAt: now - 3600000 };
-  assert.deepStrictEqual(venueCallRecipients(call, ['a@x.org', 'b@x.org'], now), ['b@x.org']);
-  assert.deepStrictEqual(venueCallRecipients(Object.assign({}, call, { foundAt: now - 9 * 86400000 }), ['b@x.org'], now), []);
-  // One from before went to everyone at once: no text, nobody more.
-  assert.deepStrictEqual(venueCallRecipients({ notified: ['a@x.org'] }, ['b@x.org'], now), []);
-  assert.deepStrictEqual(venueCallRecipients(undefined, ['b@x.org'], now), []);
 });
 
 // The pages' wording (project-fields.js), loaded as the page loads it.
@@ -165,4 +108,14 @@ test('in London, or before the timezone is known, it’s the text as entered', (
   // What a form asks to confirm stays London's.
   assert.strictEqual(fields(NY).meetingText(m), 'Mondays, 14:00–15:00');
   assert.strictEqual(fields(NY).meetingTextLocal(m, ' · London time'), 'Mondays, 09:00–10:00 your time (14:00 London)');
+});
+
+test('the meeting form and what it asks to confirm say London time to whoever isn’t on London’s clock', () => {
+  const m = { day: 'MO', time: '14:00', minutes: 60, every: 1 };
+  assert.strictEqual(fields(NY).meetingTextLondon(m), 'Mondays, 14:00–15:00, London time');
+  assert.strictEqual(fields(L.LONDON).meetingTextLondon(m), 'Mondays, 14:00–15:00');
+  assert.strictEqual(fields(undefined).meetingTextLondon(m), 'Mondays, 14:00–15:00');
+  const form = (tz) => { const c = fields(tz); c.BOLD.escapeHtml = String; c.BOLD.linkNote = () => ''; return c.meetingEntryHtml(m); };
+  assert.match(form(NY), /<span class="meeting-zone">London time<\/span>/);
+  assert.doesNotMatch(form(L.LONDON), /meeting-zone/);
 });

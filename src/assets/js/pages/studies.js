@@ -131,7 +131,7 @@
     if (meeting && meeting.error) { e.error = meeting.error; render(); return; }
     var names = e.people.map(function(p){ return p.name; }).join(', ');
     var effects = [
-      meeting ? 'Set the meeting on Google Calendar, ' + meetingText(meeting) + ', ' + meetVia(meeting) + ': Google emails ' + names + ' the invitation or the change'
+      meeting ? 'Set the meeting on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ': Google emails ' + names + ' the invitation or the change'
         : studies && studies.meeting ? 'Cancel the meeting on Google Calendar: Google emails ' + names + ' the cancellation' : '',
       e.channelFixed ? 'Add anyone new to its Slack channel' : !e.hasChannel ? '' : 'Make or use the Slack channel #' + (e.channel || '').replace(/^#/, '') + ' and add ' + names + ' to it'].filter(Boolean);
     // Nothing outside BOLD.OS (no meeting, no channel): nothing to confirm.

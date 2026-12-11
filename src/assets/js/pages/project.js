@@ -923,8 +923,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }
     BOLD.confirmAlways(remove ? { title: 'Remove the meeting?', go: 'Remove', effects: ['Cancel it on Google Calendar: Google tells its guests'] }
       : { title: ws && ws.meeting ? 'Change the meeting?' : 'Add a meeting?', go: 'Save', effects: [ws && ws.meeting
-        ? 'Change it on Google Calendar to ' + meetingText(meeting) + ': Google emails its guests the change'
-        : 'Make it on Google Calendar, ' + meetingText(meeting) + ', ' + meetVia(meeting) + ': Google emails the project\u2019s members the invitation'] }).then(function(ok){
+        ? 'Change it on Google Calendar to ' + meetingTextLondon(meeting) + ': Google emails its guests the change'
+        : 'Make it on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ': Google emails the project\u2019s members the invitation'] }).then(function(ok){
       if (ok) sendMeeting(meeting, fail);
     });
   }

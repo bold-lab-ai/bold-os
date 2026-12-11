@@ -274,7 +274,9 @@ function meetingEntryHtml(m){
   var opt = function(v, label, cur){ return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + label + '</option>'; };
   return '<div class="meeting-entry">' +
       '<select id="pmDay" aria-label="Day">' + MEETING_DAYS.map(function(d){ return opt(d[0], d[1] + 's', m.day); }).join('') + '</select>' +
-      '<input type="time" id="pmTime" step="900" aria-label="Time" value="' + BOLD.escapeHtml(m.time || '') + '">' +
+      '<input type="time" id="pmTime" step="900" aria-label="Time (London time)" value="' + BOLD.escapeHtml(m.time || '') + '">' +
+      // Whoever isn't on London's clock is told the day and time they choose are London's.
+      (meetingAway() ? '<span class="meeting-zone">London time</span>' : '') +
       '<select id="pmMinutes" aria-label="Length">' + MEETING_MINUTES.map(function(n){ return opt(n, n < 60 ? n + ' min' : (n / 60) + ' h', m.minutes); }).join('') + '</select>' +
       '<select id="pmEvery" aria-label="How often">' + [1, 2, 3, 4].map(function(n){ return opt(n, n === 1 ? 'Every week' : 'Every ' + n + ' weeks', m.every); }).join('') + '</select>' +
       '<label class="meeting-until">Until (optional) <input type="date" id="pmUntil" aria-label="Until (leave empty for no end)" value="' + BOLD.escapeHtml(m.until || '') + '"></label>' +
@@ -308,6 +310,15 @@ function meetingRepeats(m){
   var until = u ? ', until ' + Number(u[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][u[2] - 1] + ' ' + u[1] : '';
   return (m.every > 1 ? ', every ' + m.every + ' weeks' : '') + until;
 }
+// Whether the reader's clock (their Slack profile's timezone, BOLD.timeZone) reads another time than London's now.
+function meetingAway(){
+  var L = typeof BoldLocalTime !== 'undefined' ? BoldLocalTime : null;
+  if (!L || typeof BOLD === 'undefined' || !BOLD.timeZone || BOLD.timeZone() === L.LONDON) return false;
+  var now = Date.now();
+  return L.at(BOLD.timeZone(), now).time !== L.at(L.LONDON, now).time;
+}
+// What a form asks to confirm: meetingText, saying it's London's to whoever isn't on London's clock.
+function meetingTextLondon(m){ return meetingText(m) + (meetingAway() ? ', London time' : ''); }
 // The meeting where it's read, for whoever's Slack timezone isn't London's (BOLD.timeZone, local-time.js):
 // "Mondays, 09:00–10:00 your time (14:00 London), every 2 weeks", with London's day too when theirs is another.
 // Where the clocks read the same, meetingText's, followed by `note` (" · London time") if given.

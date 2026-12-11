@@ -1,6 +1,6 @@
 // Each person's own timezone, the one their Slack profile has (people/{slackId}.tz, an IANA name): one file for
-// the server (whether a reminder's hour has come where they are) and the pages (a London meeting's time where they
-// are; copied to assets/js/local-time.js by eleventy.config.js, as merge.js).
+// the server (which timezones are real) and the pages (a London meeting's time where they are; copied to
+// assets/js/local-time.js by eleventy.config.js, as merge.js).
 // Plain ES5, no dependencies: BoldLocalTime in a page, require('./local-time') here.
 (function(root, make){
   if (typeof module === 'object' && module.exports) module.exports = make();
@@ -44,12 +44,6 @@
     // Twice: the first guess can fall on the other side of a change of clocks.
     return wall - offset(tz, wall - offset(tz, wall));
   }
-  // Pure: is it `hour` o'clock (any minute of that hour) in `tz` at `ms`, on `day` ('MO'…) if one is given?
-  // What a reminder due at that hour checks, run every hour: true once a day (or week) for each timezone.
-  function isHour(tz, hour, ms, day){
-    var c = at(tz, ms);
-    return c.hour === hour && (!day || c.day === day);
-  }
   // Pure: a weekly meeting { day, time, minutes }, kept in London time, as it falls in `tz` → { day, time, end,
   // differs }: from its next date on or after `now`, since the two places' clocks don't always change together.
   // `differs` is false where the clock reads the same as London's (then day, time and end are London's).
@@ -69,5 +63,5 @@
   function fromLondon(date, time, tz){ return at(tz, instant(date, time, LONDON)); }
   // Pure: and back: a date and time in `tz` as London's (what a meeting dragged on the Calendar is saved as).
   function toLondon(date, time, tz){ return at(LONDON, instant(date, time, tz)); }
-  return { LONDON: LONDON, zone: zone, at: at, instant: instant, isHour: isHour, meetingIn: meetingIn, fromLondon: fromLondon, toLondon: toLondon };
+  return { LONDON: LONDON, zone: zone, at: at, instant: instant, meetingIn: meetingIn, fromLondon: fromLondon, toLondon: toLondon };
 });
