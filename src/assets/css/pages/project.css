@@ -472,9 +472,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-main .detail-abstract{max-width:none;}
 .pj-pitch-piece{margin:0 0 26px;}
 /* each part's title: the BOLDiquette's h6 (guide.css .guide-text h6), a small-caps label */
-.pj-pitch-h{display:flex; align-items:baseline; gap:10px; font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
-.pj-pitch-h .detail-act{letter-spacing:0; text-transform:none;}
-.pj-pitch-h .detail-act{margin-left:auto; font-weight:400;}
+.pj-pitch-h{display:flex; align-items:center; gap:6px; font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
+.pj-pitch-h .detail-act{letter-spacing:0; text-transform:none; font-weight:400;}
 .pj-pitch-piece .abstract-render{font-size:16.5px; line-height:1.6; white-space:pre-wrap; overflow-x:auto;}
 .pj-split-ask{font-family:var(--sans); font-size:13px; margin:-18px 0 28px;}
 .pj-split-ask.is-alone{margin:0 0 28px; font-size:14px;}
