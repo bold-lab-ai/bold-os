@@ -43,7 +43,7 @@
     at.classList.add('pan-controls');
     function show(){
       at.innerHTML=(s.links.length ? s.links.map(function(id){var p=choices.projects.find(function(p){return p.id===id;});return '<a href="project.html#id='+encodeURIComponent(id)+'">'+esc(p?p.title:'Unavailable project')+'</a>';}).join('<br>') : '<span class="detail-muted">Not set</span>')+
-        ' <span class="detail-act"><button type="button" class="btn-text detail-inline-edit" data-pan-edit aria-label="Edit linked projects"'+(s.canEdit?'':' disabled title="Only project editors can change linked projects."')+'>Edit</button></span>';
+        ' <span class="detail-act">'+BOLD.pencilButton(' data-pan-edit',s.canEdit?'':'Only project editors can change linked projects.','the linked projects')+'</span>';
       at.querySelector('[data-pan-edit]').onclick=edit;
     }
     function edit(){
@@ -84,7 +84,7 @@
           return;
         }
         at.innerHTML=esc(s.kind==='pan'?'Pan-project':'Normal project')+
-          ' <span class="detail-act"><button type="button" class="btn-text detail-inline-edit" data-pan-kind-edit aria-label="Edit project kind"'+(s.canEdit?'':' disabled title="Only project editors can convert this project."')+'>Edit</button></span>'+
+          ' <span class="detail-act">'+BOLD.pencilButton(' data-pan-kind-edit',s.canEdit?'':'Only project editors can convert this project.','the project’s kind')+'</span>'+
           (s.error?'<p class="field-error">'+esc(s.error)+'</p>':'');
         at.querySelector('[data-pan-kind-edit]').onclick=editKind;
       }

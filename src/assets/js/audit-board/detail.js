@@ -570,8 +570,7 @@
     // abstract at every stage), disabled for anyone who isn't an author.
     var canEditHere = canManageAuthorFields(card);
     var editBtn = function(what){
-      return ' <button class="btn-text detail-inline-edit" type="button" data-edit-inline="' + what + '"' +
-        (canEditHere ? '' : ' disabled title="Only the paper’s authors can do this"') + '>Edit</button>';
+      return ' ' + BOLD.pencilButton(' data-edit-inline="' + what + '"', canEditHere ? '' : 'Only the paper’s authors can do this', 'the ' + what);
     };
     if (atAbstract){
       // Overleaf, editable in place (own Save / Cancel).

@@ -21,7 +21,7 @@ async function page({configured, permitted, reason, confirm = true, handoff = to
     if (handoff instanceof Error) throw handoff;
     return {data:{handoff}};
   };
-  const BOLD = {getAuth:()=>true,escapeHtml:String,titleEditButton:(a,off)=>"<button class=\"btn-text detail-inline-edit title-edit\""+(a||"")+(off?" disabled":"")+">✎</button>",can:()=>true,confirmAction:async()=>confirm,
+  const BOLD = {getAuth:()=>true,escapeHtml:String,pencilButton:(a,off)=>"<button class=\"btn-text detail-inline-edit pencil-edit\""+(a||"")+(off?" disabled":"")+">✎</button>",titleEditButton:(a,off)=>"<button class=\"btn-text detail-inline-edit title-edit\""+(a||"")+(off?" disabled":"")+">✎</button>",can:()=>true,confirmAction:async()=>confirm,
     onUser:callback=>callback({uid:'test'}),onAccess:()=>{}};
   const urls = {autokaggleLiteUrl:'https://lite.example/lite'};
   vm.runInNewContext(script,{BOLD,document,location,URL,URLSearchParams,BoldProblemCategory:require('../functions/problem-category'),

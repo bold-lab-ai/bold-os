@@ -1306,7 +1306,11 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
   .side-col{position:static;}
 }
 
-/* The pencil beside a page's title (bold.js titleEditButton). */
-.title-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; margin-left:6px; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
-.title-edit:hover:not(:disabled), .title-edit:focus-visible{color:var(--link); background:var(--wash);}
-.title-edit svg{width:14px; height:14px;}
+/* Edit, as a pencil (bold.js pencilButton): beside a title (title-edit), on a row's right, after an abstract's label. */
+.pencil-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
+.pencil-edit:hover:not(:disabled), .pencil-edit:focus-visible{color:var(--link); background:var(--wash);}
+.pencil-edit svg{width:14px; height:14px;}
+.title-edit{margin-left:6px;}
+/* Beside another action ("Invite someone"), no "or": the pencil says what it is. */
+.detail-or:has(+ .pencil-edit), .pencil-edit + .detail-or{display:none;}
+.detail-act:has(.pencil-edit + .detail-or){display:inline-flex; align-items:center; gap:8px;}

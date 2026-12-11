@@ -216,7 +216,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function editableRow(key, label, valueHtml, ddAttrs, editorHtml, saveId){
     return editing === key
       ? row(label, editorHtml + saveCancelHtml(saveId))
-      : row(label, valueHtml + editButton(key), ddAttrs);
+      : row(label, valueHtml + editButton(key, label), ddAttrs);
   }
 
   function simpleRow(key){
@@ -225,12 +225,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       '<input type="' + f.type + '" id="fieldInput" value="' + esc(v || '') + '" placeholder="' + esc(f.placeholder) + '">', 'fieldSave');
   }
 
-  function editButton(what){
+  // Edit (a pencil, bold.js pencilButton): `label`, what it edits, said on hovering.
+  function editButton(what, label){
     var off = !canEdit() ? NOT_EDITOR : what === 'authors' && authorsLocked() ? AUTHORS_LOCKED : '';
     if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
     // A row's action (detail-act): on the right of its row (project.css).
-    return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' +
-      (off ? ' disabled title="' + off + '"' : '') + '>Edit</button>');
+    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, label ? 'the ' + String(label).replace(/<[^>]*>/g, '').toLowerCase() : what === 'authors' ? 'the team' : 'the ' + what));
   }
 
   // Its level, what it's part of and how, and what it's made of (#248, research-map.js); edited together.
@@ -379,7 +379,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       ? '<div id="keywordEntry">' + keywordEntryHtml() + '</div>' + saveCancelHtml('keywordsSave')
       : (card.keywords || []).map(function(k){ return '<a class="kw-pill" href="projects.html#keyword=' + encodeURIComponent(k) + '">' + esc(k) + '</a>'; }).join('') +
         (card.keywords && card.keywords.length ? '' : '<span class="detail-muted">No keywords</span>') +
-        '<button class="btn-text detail-inline-edit" type="button" data-edit="keywords"' + (canEdit() ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' + (card.keywords && card.keywords.length ? 'Edit' : 'Add keywords') + '</button>') + '</div>';
+        (card.keywords && card.keywords.length ? BOLD.pencilButton(' data-edit="keywords"', canEdit() ? '' : NOT_EDITOR, 'the keywords') :
+        '<button class="btn-text detail-inline-edit" type="button" data-edit="keywords"' + (canEdit() ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>Add keywords') + '</button>') + '</div>';
     // Above the title, a line of badges: its level first, then the rest, its actions at the right.
     var level = R.levelOf(card);
     var html = '<div class="detail-head"><div class="detail-badges is-top"><span class="level-badge lv-' + level + '">' + R.NAMES[level] + '</span>';

@@ -94,10 +94,10 @@
   function rosterUnavailable(){
     return BOLD.can('people','view') || BOLD.can('projects','list') ? '' : 'Choosing another definer needs People or Projects access (BOLDiquette › Who can do what).';
   }
-  function editButton(what, why){
+  function editButton(what, why, label){
     var off = !canEdit() ? NOT_EDITOR : (why || '');
     if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
-    return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit</button>');
+    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, 'the ' + String(label || what).replace(/<[^>]*>/g, '').toLowerCase()));
   }
   function saveCancelHtml(){
     return '<div class="field-error" id="detailEditError" hidden></div>' +
@@ -105,7 +105,7 @@
   }
   // A row with an Edit button; while it's being edited, its editor (with Save and Cancel) replaces the value.
   function editableRow(key, label, valueHtml, editorHtml, why){
-    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why));
+    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why, label));
   }
   function text(v){ return v ? BOLDRegistryLinks.formatText(String(v)) : missing(); }
   function external(href, label){ return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; }
