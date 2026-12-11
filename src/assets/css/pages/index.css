@@ -82,10 +82,7 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 .home-letter .hl-by .btn-text{font-size:13px;}
 /* While the letter is written: a wave of bold runs along the line (index.js writingHtml). Bold by a shadow, so the
    letters keep their width and the line doesn't shift. */
-.home-letter .hl-wave span{display:inline-block; animation:hl-wave 3.6s ease-in-out infinite;}
-@keyframes hl-wave{0%, 12%, 100%{color:var(--muted); text-shadow:none; transform:none;} 5%{color:var(--ink); text-shadow:.03em 0 0 currentColor, -.03em 0 0 currentColor; transform:translateY(-1px);}}
 .home-letter .hl-secs{color:var(--muted); font-variant-numeric:tabular-nums;}
-@media (prefers-reduced-motion: reduce){ .home-letter .hl-wave span{animation:none;} }
 .door{position:relative;}
 .door-link{color:var(--ink); text-decoration:underline; text-decoration-color:transparent; text-decoration-thickness:1px; text-underline-offset:3px; transition:color .15s ease, text-decoration-color .15s ease;}
 .door.is-strong .door-link{font-weight:600;}

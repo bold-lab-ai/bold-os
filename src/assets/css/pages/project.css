@@ -436,3 +436,9 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .wk-ready-line{margin:8px 0 0;}
 .wk-ready-line .btn-box{font-size:12.5px; padding:4px 10px;}
 .wk-effort{margin-top:8px;}
+/* Its agent at work (build-session.js): a reply on its way, in the conversation above its comment box. */
+.bd-pending{margin:8px 0 0; list-style:none;}
+.bd-pending .bd-status{margin:2px 0 0; font-size:14px; color:var(--muted);}
+.bd-pending .bd-live:empty{display:none;}
+.bd > .bd-actions{margin:4px 0 0 calc(12px + 32px + 8px);}
+.bd > .bd-actions:not(:has(:not([hidden]))){display:none;}

@@ -39,13 +39,13 @@ var BoldBuild = (function(){
       return '<span' + (/^\+/.test(l) ? ' class="bd-add"' : /^-/.test(l) ? ' class="bd-del"' : '') + '>' + esc(l) + '</span>';
     }).join('\n') + '</pre></details>' : '<div>' + head + '</div>';
   }
-  // Pure: an agent's turn: its answer (what it said after its last step), and how it got there (what it said along the
+  // Pure: an agent's turn: its answer (what it said after its last step), and its reasoning (what it said along the
   // way, and its steps) folded under one line, closed. Working, the latest of it shows under that line.
   function partsHtml(m){
     var parts = m.parts || [], last = parts.map(function(p){ return p.t; }).lastIndexOf('step');
     var working = m.state === 'working', before = working ? parts.slice(0, -1) : parts.slice(0, last + 1), after = working ? parts.slice(-1) : parts.slice(last + 1);
     var steps = before.filter(function(p){ return p.t === 'step'; }).length;
-    var html = before.length ? '<details class="bd-steps"><summary>How it got there' + (steps ? ' · ' + steps + (steps === 1 ? ' step' : ' steps') : '') + '</summary>' + before.map(partHtml).join('') + '</details>' : '';
+    var html = before.length ? '<details class="bd-steps"><summary>Reasoning' + (steps ? ' · ' + steps + (steps === 1 ? ' step' : ' steps') : '') + '</summary>' + before.map(partHtml).join('') + '</details>' : '';
     return html + after.map(partHtml).join('');
   }
   // Pure: the turn it's working on.
@@ -56,16 +56,20 @@ var BoldBuild = (function(){
   function create(o){
     var ref = o.ref.collection('build').doc('session');
     var el = document.createElement('div');
-    el.className = 'detail-abstract bd';
-    el.innerHTML = '' +
-      '<ol class="bd-list" hidden></ol><p class="bd-status detail-muted" role="status" hidden></p>' +
+    // While it works: a reply of its own on its way, as the conversation's (conversations-forum.js: its avatar and name),
+    // under the last message and above the comment box (talk.js above): what it's doing, and its words in a wave.
+    el.className = 'bd';
+    el.innerHTML = '<ol class="bs-run bs-top bd-pending"><li class="bs-node"><article class="bs-line"><div class="bs-line-head"><p class="bs-by">' +
+      '<span class="bs-author"><span class="bs-avatar member-photo" aria-hidden="true" data-id="" data-name="Sofya"></span><span class="bd-name">Sofya</span></span></p></div>' +
+      '<div class="bd-reply"><div class="bd-live"></div><p class="bd-status" role="status"></p></div></article></li></ol>' +
       '<p class="wk-error" role="alert" hidden></p>' +
       '<div class="bd-actions"><button type="button" class="btn-box bd-stop" hidden>Stop</button></div>';
     var q = function(x){ return el.querySelector(x); };
-    var list = q('.bd-list'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop');
+    var live = q('.bd-live'), status = q('.bd-status'), error = q('.wk-error'), stop = q('.bd-stop'), nameEl = q('.bd-name'), avatar = q('.bs-avatar');
+    var said = '', liveKey = '';
     // How much it thinks (the card's Assignee row, effort.js): the card's once it's on it; chosen before, for its start.
     var wanted = 'medium';
-    var s = null, loaded = false, msgs = [], unsub = [], busy = false, drawn = {}, timer = null, told = '';
+    var s = null, loaded = false, msgs = [], unsub = [], busy = false, timer = null, told = '';
     // Its pull request is merged or closed (the page knows, from the board): another can start.
     function over(){ var st = o.prState && s && s.pr ? o.prState(s.pr.number) : ''; return st === 'merged' || st === 'closed'; }
     function idle(){ return !s || (over() && !awake(s)); }
@@ -75,37 +79,33 @@ var BoldBuild = (function(){
       // Who's on it and its pull request, for the card's rows (project-work.js).
       var key = JSON.stringify(info());
       if (loaded && key !== told) { told = key; if (o.changed) setTimeout(o.changed, 0); }
-      if (!loaded || none) { el.hidden = true; return; }
+      var st = loaded && !none ? statusOf(s, msgs) : null;
+      // Shown while it's starting or working, or when it has failed (what went wrong); else its answers say it all.
+      if (!st || !(st.busy || s.state === 'failed')) { el.hidden = error.hidden; if (!el.hidden) q('.bd-pending').hidden = true; return; }
+      q('.bd-pending').hidden = false;
       el.hidden = false;
-      var can = BOLD.can('projects', 'edit'), st = statusOf(s, msgs);
-      status.textContent = st.text; status.classList.toggle('is-busy', st.busy);
+      var can = BOLD.can('projects', 'edit'), name = modelOf(s.model).name;
+      if (nameEl.textContent !== name || !avatar.textContent) { nameEl.textContent = name; avatar.setAttribute('data-name', name); avatar.textContent = name.slice(0, 2).toUpperCase(); mountAvatar(); }
+      // The wave, redrawn only when its words change (so it runs on).
+      if (said !== st.text + st.busy) { said = st.text + st.busy; status.innerHTML = st.busy ? BOLD.waveHtml(st.text) : BOLD.escapeHtml(st.text); }
       drawList();
       stop.hidden = !(st.stop && can);
     }
     // Who's on it (an agent's id, '' if none), its pull request, whether that's ready for review, and whether it's
     // working (it can be marked ready once it has finished).
     function info(){ return { model: s && !idle() ? s.model : '', pr: s && s.pr ? s.pr : null, open: !!(s && s.pr && !over()), ready: !!(s && s.ready), effort: s && !idle() && s.effort || wanted, busy: !!(s && !idle() && statusOf(s, msgs).busy) }; }
-    // The turn it's working on (a finished one is a reply in the conversation). Only what changed is redrawn, so
-    // what's unfolded stays.
+    // The turn it's working on (a finished one is a reply in the conversation): what it's said and done so far,
+    // redrawn only when it changes, what's unfolded kept.
     function drawList(){
-      var live = msgs.filter(function(m){ return m.role === 'agent' && m.state === 'working'; }), seen = {};
-      list.hidden = !live.length;
-      live.forEach(function(m){
-        seen[m.id] = true;
-        var key = JSON.stringify([m.parts, m.state]);
-        if (drawn[m.id] && drawn[m.id].key === key) return;
-        var t = document.createElement('ol');
-        t.innerHTML = messageHtml(m);
-        var li = t.firstChild, old = drawn[m.id] && drawn[m.id].li;
-        if (old) {
-          var open = Array.prototype.map.call(old.querySelectorAll('details'), function(d){ return d.open; });
-          Array.prototype.forEach.call(li.querySelectorAll('details'), function(d, n){ d.open = !!open[n]; });
-          old.replaceWith(li);
-        } else list.appendChild(li);
-        drawn[m.id] = { key: key, li: li };
-      });
-      Object.keys(drawn).forEach(function(id){ if (!seen[id]) { drawn[id].li.remove(); delete drawn[id]; } });
+      var m = msgs.filter(function(x){ return x.role === 'agent' && x.state === 'working'; }).slice(-1)[0];
+      var key = m ? JSON.stringify(m.parts) : '';
+      if (key === liveKey) return;
+      liveKey = key;
+      var open = Array.prototype.map.call(live.querySelectorAll('details'), function(d){ return d.open; });
+      live.innerHTML = m ? partsHtml(m) : '';
+      Array.prototype.forEach.call(live.querySelectorAll('details'), function(d, n){ d.open = !!open[n]; });
     }
+    function mountAvatar(){ if (BOLD.photo && BOLD.photo.mountMany) BOLD.photo.mountMany([avatar]); }
     function fail(err){
       console.error('[BOLD Lab] a build session failed', err);
       error.textContent = (err && err.code && err.code !== 'functions/internal' && err.message) || 'That didn’t work: try again.';

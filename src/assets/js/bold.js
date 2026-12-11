@@ -133,6 +133,12 @@
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   BOLD.ICON_PENCIL = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M11.6 1.6a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1L5.6 13.2l-3.5.9.9-3.5 8.6-9zM10.9 3.7l1.4 1.4 1.1-1.1-1.4-1.4-1.1 1.1z"/></svg>';
+  // An AI at work: its words, a wave running along them (bold.css .ai-wave), the same everywhere (the home page's
+  // letter being written, an agent working on a card). → the HTML, labelled with `text` for screen readers.
+  BOLD.waveHtml = function(text){
+    return '<span class="ai-wave" aria-label="' + BOLD.escapeHtml(text) + '">' + Array.from(String(text)).map(function(ch, i){
+      return '<span aria-hidden="true" style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : BOLD.escapeHtml(ch)) + '</span>'; }).join('') + '</span>';
+  };
   // Edit, as a pencil, the same everywhere a part of a page is edited in place (a title, a row, an abstract: projects,
   // problems, cards, Internal Review). `attrs`: the button's own (data-edit…); `off`: why it can't, if it can't (then
   // disabled, said on hovering); `what`: what it edits, said to screen readers and on hovering ("Edit the title").

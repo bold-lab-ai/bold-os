@@ -13,7 +13,7 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
@@ -855,6 +855,7 @@ window.BoldConversations = (function(){
         drawTree(p);
         if (linkedMsg) { setTimeout(function(){ showLinked(p.id); }, 0); }
         drawAnswer(p);
+        placeAbove();
         var fresh = threadEl.querySelector('.bs-replyform');
         if (keep && fresh && keep.getAttribute('data-id') === fresh.getAttribute('data-id') && keep.getAttribute('data-edit') === fresh.getAttribute('data-edit')) fresh.replaceWith(keep);
         else if (!fresh && keep && keep.getAttribute('data-pid') === p.id &&
@@ -1400,7 +1401,12 @@ window.BoldConversations = (function(){
     });
     render();
     // away(): it's been taken off the page (a project's other tab): its tree goes with it.
-    return { el: root, away: function(){ if (treeEl) treeEl.hidden = true; } };
+    // opts.above(): an element of the page's, kept just above the comment box (a card's agent at work, build-session.js).
+    function placeAbove(){
+      var a = opts.above && opts.above(), slot = threadEl && threadEl.querySelector('.bs-join');
+      if (a && slot && a.nextSibling !== slot) slot.parentNode.insertBefore(a, slot);
+    }
+    return { el: root, placeAbove: placeAbove, away: function(){ if (treeEl) treeEl.hidden = true; } };
   }
   return { create: create, replyBox: replyBox, eye: EYE };
 })();

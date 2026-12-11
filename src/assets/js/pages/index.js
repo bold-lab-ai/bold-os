@@ -255,9 +255,8 @@
     'Skimming Conversations', 'Following the deadlines', 'Weighing what matters', 'Finding the bold bits',
     'Asking the reviewers nicely', 'Sharpening the argument', 'Licking the envelope'];
   var writing = { since: 0, verb: '', next: 0, timer: null };
-  function waveHtml(text){
-    return Array.from(text).map(function(ch, i){ return '<span style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : esc(ch)) + '</span>'; }).join('');
-  }
+  // The wave (bold.js waveHtml): its letters, the line's own span keeping its place.
+  function waveHtml(text){ return BOLD.waveHtml(text).replace(/^<span class="ai-wave"[^>]*>|<\/span>$/g, ''); }
   function pickVerb(){
     var others = VERBS.filter(function(v){ return v !== writing.verb; });
     writing.verb = others[Math.floor(Math.random() * others.length)];
@@ -272,7 +271,7 @@
       if (Date.now() >= writing.next) { pickVerb(); line.querySelector('.hl-wave').innerHTML = waveHtml(writingWords()); line.querySelector('.hl-wave').setAttribute('aria-label', writingWords()); }
       line.querySelector('.hl-secs').textContent = Math.round((Date.now() - writing.since) / 1000) + 's';
     }, 1000);
-    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
+    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave ai-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
       '<span class="hl-secs">' + Math.round((Date.now() - writing.since) / 1000) + 's</span></p>';
   }
   // BOLD LLM's letter as Markdown, with who wrote it; or ''. One letter (`long`; a short one from before isn't shown).

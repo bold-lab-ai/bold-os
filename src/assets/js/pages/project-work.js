@@ -904,9 +904,8 @@ var ProjectWork = (function(){
     if (!c) html += '<div class="detail-abstract"><div class="detail-abstract-label">Description</div>' +
       '<p class="detail-muted wk-none">No description yet. Describing it makes it a card on the board, linked to it.</p>' +
       '<button class="btn-text wk-adopt" type="button"' + off + '>Add a description</button></div>';
-    // Its agent's box under the conversation, where it talks (build-session.js).
+    // Its agent at work shows in the conversation, as a reply on its way (build-session.js; talk.js above).
     if (c) html += '<div class="wk-talk-slot"></div>';
-    if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
     html += (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>' +
       '<aside class="side-col wk-side" aria-label="About this card"><section class="side-box"><div class="detail-badges">' + badges + '</div>' +
       (labelRow ? '<div class="wk-labels-row">' + labelRow + '</div>' : '') + '</section>' + rows + '</aside></div>';
@@ -918,20 +917,18 @@ var ProjectWork = (function(){
         endTalk();
         var cid = c.id;
         talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; },
+          above: function(){ return build && build.id === cid ? build.el : null; },
           placeholder: canBuild() ? 'Write to everyone on this card, and its agent once one is assigned: it reads every message. Agents do best with a solution, not only the problem: say what to change, and how.' : '' });
         talk.id = cid;
       }
       talkSlot.replaceWith(talk.el);
     }
-    var buildSlot = el('.wk-build-slot');
-    if (buildSlot) {
-      if (!build || build.id !== c.id) {
-        if (build) build.stop();
-        build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState, changed: function(){ if (!editing) draw(); } });
-      }
-      buildSlot.replaceWith(build.el);
-      build.draw();
+    // Its agent (build-session.js), after the conversation (which ends the last card's): the conversation keeps its reply on its way above its comment box.
+    if (c && canBuild() && (!build || build.id !== c.id)) {
+      if (build) build.stop();
+      build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState, changed: function(){ if (!editing) draw(); } });
     }
+    if (build && c && build.id === c.id) { build.draw(); if (talk && talk.placeAbove) talk.placeAbove(); }
     var effortPick = el('.wk-effort .effort-select');
     if (effortPick) {
       effortPick.disabled = !BOLD.can('projects', 'edit');
