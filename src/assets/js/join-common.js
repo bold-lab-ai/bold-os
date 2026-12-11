@@ -121,8 +121,8 @@ window.BoldJoin = (function(){
       // Your position (#260): not your group of Who is BOLD, which some roles' names sound like (Staff, PI).
       // The hint between the label and the box (a span: a label can't hold a <p>). join.html is for
       // people outside BOLD, who can't open the BOLDiquette yet: no links there.
-      '<label>Role at BOLD: your position, such as PhD student or postdoc' +
-      '<span class="event-form-hint">This is not your group in ' + (o.withIdentity ? 'Who is BOLD' : '<a href="boldiquette.html#who-is-bold">Who is BOLD</a>') +
+      '<label>How are you related to BOLD?' +
+      '<span class="event-form-hint">Your role in BOLD itself, not one you hold only elsewhere. This is not your group in ' + (o.withIdentity ? 'Who is BOLD' : '<a href="boldiquette.html#who-is-bold">Who is BOLD</a>') +
         ' (PAN-BOLD, BOLD-internal…), which decides what you can see and do: ' +
         (o.withIdentity ? 'everyone joins as PAN-BOLD, and asks for another group once in.' : '<a href="group-request.html">ask for another group</a>.') + '</span>' +
       '<select class="jn-role"><option value="">Choose…</option>' + opt.roles.map(function(r){
@@ -180,7 +180,7 @@ window.BoldJoin = (function(){
     if (d.name !== undefined && !d.name) add('jn-name', 'Give your full name.');
     if (d.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) add('jn-email', d.email ? 'Give a valid email address.' : 'Give your email address.');
     if (!d.institution) add('jn-institution', 'Give your home institution.');
-    if (!d.role) add('jn-role', 'Choose your role at BOLD.');
+    if (!d.role) add('jn-role', 'Choose how you’re related to BOLD.');
     if (d.invitedBy !== undefined && !d.invitedBy) add(inviter, d.inviterTyped ? 'Choose them from the list as you type.' : 'Choose your point of contact from the list.');
     if (!d.contact) add(inviter, 'Say who your BOLD point of contact is.');
     if (d.startDate && d.endDate && d.endDate < d.startDate) add('jn-end', 'The end date is before the start date.');

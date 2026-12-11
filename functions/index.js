@@ -7880,7 +7880,7 @@ function normalizeJoinRequest(d, roles, pillars){
   if (!out.name) return { error: 'Give your full name.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) return { error: 'Give a valid email address.' };
   if (!out.institution) return { error: 'Give your home institution.' };
-  if ((roles || JOIN_ROLES).indexOf(out.role) === -1) return { error: 'Choose your role at BOLD.' };
+  if ((roles || JOIN_ROLES).indexOf(out.role) === -1) return { error: 'Choose how you’re related to BOLD.' };
   if (!out.contact) return { error: 'Say who your BOLD point of contact is.' };
   if (!out.interests) return { error: 'Give your main research interests.' };
   const chosen = Array.isArray(d.pillars) ? d.pillars.map(String) : [];
