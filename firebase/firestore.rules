@@ -294,7 +294,7 @@ service cloud.firestore {
     // Sofya's trial (functions/sofya-watch.js): what it would have said, the server's; whoever may edit Agents reads and marks
     // it; PIs and admins switch it on and off (settings/sofyaWatch).
     function voteOk(v) {
-      return v is map && v.keys().hasOnly(['mark', 'name', 'at']) && v.mark in ['useful', 'not', 'right', 'missed']
+      return v is map && v.keys().hasOnly(['should', 'rating', 'name', 'at']) && v.should in ['yes', 'no'] && v.rating in ['', 'up', 'down']
         && v.name is string && v.name.size() <= 200 && v.at is number;
     }
     match /sofyaWatch/{id} {

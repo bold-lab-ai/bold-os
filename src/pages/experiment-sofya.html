@@ -5,21 +5,21 @@ description: "What Sofya would have said, unasked."
 sdk: ["firestore"]
 css: "profile"
 styles: ["conversations"]
-scripts: ["pages/experiment-sofya.js"]
+scripts: ["markdown.js", "sofya-watch.js", "pages/experiment-sofya.js"]
 permalink: "experiment-sofya.html"
 nav: "bold-llm.html"
 ---
 <div class="hero">
   <a class="back-link" href="bold-llm.html#experiments">← BOLD LLM</a>
   <h1>Unprompted Replies</h1>
-  <p class="hero-note">What Sofya would have said, had it been free to. It posts nothing: only <span id="swWho">BOLD-internal and above</span> see this.</p>
+  <p class="hero-note">Sofya decides, for each new post, whether to reply though nobody asked. It posts nothing. Say whether it should reply before you see what it decided. Only <span id="swWho">BOLD-internal and above</span> see this.</p>
 </div>
 
 <main>
   <div id="swTop"></div>
   <nav class="guide-tabs" id="swTabs" aria-label="Unprompted Replies">
-    <a class="guide-tab" href="#spoke">Would have answered</a>
-    <a class="guide-tab" href="#quiet">Stayed quiet</a>
+    <a class="guide-tab" href="#vote">To vote</a>
+    <a class="guide-tab" href="#all">All</a>
   </nav>
   <div id="swList"><p class="proj-msg">Loading&hellip;</p></div>
 </main>

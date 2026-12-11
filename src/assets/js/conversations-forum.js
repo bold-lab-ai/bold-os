@@ -225,8 +225,6 @@ window.BoldConversations = (function(){
       }, function(){});
     }
     if (window.BOLD.agents) BOLD.agents.onChange(function(){ if (posts) render(); });
-    // Not while a reply is being written: it's drawn with the next message.
-    if (window.BoldWatch) BoldWatch.onChange(function(){ var a = document.activeElement; if (posts && !(threadEl.contains(a) && a.matches('textarea'))) render(); });
     var readersOpen = {};   // { pid: true }: its Who can read it unfolded, kept across redraws
     var who = null;   // Change, open: { pid, private } (its people: picks.who)
     var starterOf = function(p){ return String(p.createdBy || (p.broughtBy || {}).email || '').toLowerCase(); };
@@ -529,7 +527,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + (window.BoldWatch ? BoldWatch.at(pid, m.id === pid ? '' : m.id) : '') + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){

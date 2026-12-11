@@ -34,8 +34,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // kept by the server (projectWorkspace in functions/index.js), followed live. The
   // project id is the card's projectId (a card submitted to another venue from here),
   // or the card's own id.
-  // Sofya's trial: what it would have said about it (sofya-watch.js).
-  if (window.BoldWatch) BoldWatch.project(document.getElementById('sofyaWatch'), new URLSearchParams(location.hash.slice(1)).get('id') || '');
   var ws = null, wsLoaded = false, wsUnsub = null, wsBusy = false, wsMsg = '', wsKey = '';
   var commitments = {}, commitmentsLoaded = false, commitmentsError = false, commitmentsUnsub = null;
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws

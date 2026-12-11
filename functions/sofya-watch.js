@@ -1,26 +1,27 @@
 'use strict';
 
-// A trial (2026-12-11): Sofya reads what's new on BOLD.OS and decides whether it would have spoken, unasked. It posts
-// nothing: whoever may edit Agents (BOLD-internal and above) sees what it would have said, where it would have said it (assets/js/sofya-watch.js) and all
-// together (experiment-sofya.html), and mark each. Off until a PI or admin starts it there (settings/sofyaWatch.on).
+// Unprompted Replies (2026-12-11): Sofya reads what's new on BOLD.OS and decides whether it would reply, though nobody asked.
+// It posts nothing. Every decision is kept and voted on (assets/js/sofya-watch.js, experiment-sofya.html) by whoever may
+// edit Agents (BOLD-internal and above): first blind, "Should Sofya reply here?", then, shown what it decided, its reply up
+// or down. Off until a PI or admin starts it there (settings/sofyaWatch.on).
 // What it reads: new messages in open conversations and new projects, where all of BOLD sees them; never a private
-// conversation or Internal Review. Each is judged as it's written (its trigger), with what's around it then. It looks things up as someone BOLD knows nothing about (READER), so it can't see more than
-// everyone can. It speaks only to answer a question nobody has, or to point out an overlap or a mistake, and only with a page it read behind it (checked here, not left to it).
+// conversation or Internal Review. Each is judged as it's written (its trigger), with what's around it then. It looks things
+// up as someone BOLD knows nothing about (READER), so it can't see more than everyone can. It speaks only to answer a
+// question nobody has, or to point out an overlap or a mistake, and only with a page it read behind it (checked here).
 // sofyaWatch/{id}: { kind: 'message' | 'project', pid, mid ('' the post itself), project, title, name, by, excerpt, at,
-// state: 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, sample (a
-// silence shown, some a week), answered: { name, at } (a person answered after it would have), marks: { uid: { mark, name, at } }:
-// each person's vote, theirs alone (assets/js/sofya-watch.js) }.
+// state: 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, answered: { name, at } (a
+// person replied later), marks: { uid: { should: 'yes' | 'no', rating: '' | 'up' | 'down', name, at } }: each person's
+// vote, theirs alone }.
 const Sofya = require('./sofya');
 const Agents = require('./agent-list');
 const T = require('./agent-tags');
 
-const HOUR = 3600000, DAY_MAX = 40, SAMPLES = 10, ROUNDS = 8, TOOL_CHARS = 20000;
+const ROUNDS = 8, TOOL_CHARS = 20000;
 const READER = { email: 'sofya@nobody.invalid', name: 'Sofya', prefix: 'sofya-watch', label: '', write: false };
 const TOOLS = ['search', 'list_projects', 'get_project', 'read_page'];
 // What its search may show, and the page all of BOLD must see for it ('': always).
 const FINDS = { boldiquette: 'boldiquette', guides: 'guides', skills: 'skills', projects: 'projects', conversations: 'conversations', problems: 'problem-bank', events: '' };
 const REASONS = ['question', 'overlap', 'mistake'];
-const MARKS = ['useful', 'not', 'right', 'missed'];
 
 const PROMPT = `You are Sofya, the AI of BOLD, a research lab. You read what people post on BOLD.OS, the lab's site. Nobody has asked you anything. Decide whether to speak.
 
@@ -61,24 +62,18 @@ function verdict(x, read, site, own){
   if (!evidence.length) return quiet('It wanted to speak, but had read no page that backs it up. ' + why);
   return { speak: true, reason: x.reason, why, evidence, answer };
 }
-// Pure: whether someone other than its author has replied in the thread since (people or agents).
-function answeredSince(d, messages){
-  return messages.some((m) => ms(m.at) > ms(d.at) && String(m.createdBy || '').toLowerCase() !== String(d.createdBy || '').toLowerCase());
-}
-
-module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, secrets, chatTools, runChatTool, SITE_URL, post, random = Math.random, now = () => Date.now() }){
+module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, secrets, chatTools, runChatTool, SITE_URL, post, now = () => Date.now() }){
   const col = () => db.collection('sofyaWatch');
   const on = async () => ((await db.doc('settings/sofyaWatch').get()).data() || {}).on === true;
   const labWide = async (page) => !page || ['everyone', 'pan'].indexOf(await access.levelOf(page, 'view')) >= 0;
   const drop = async (field, value) => { for (const d of (await col().where(field, '==', value).get()).docs) await d.ref.delete(); };
   const idOf = (pid, mid) => 'm-' + pid + '-' + (mid || 'post');
 
-  // Judged now, once however often the trigger fires, and at most DAY_MAX a day (the rest are left out).
+  // Judged now, once however often the trigger fires: every one, kept whatever Sofya decides (a failure too), as all are
+  // voted on.
   async function lineUp(id, rec){
     const made = await col().doc(id).create(Object.assign({ state: 'judging', marks: {} }, rec)).then(() => true, (err) => { if (err.code !== 6) throw err; return false; });
-    if (!made) return;
-    if ((await col().where('judgedAt', '>', now() - 24 * HOUR).get()).docs.filter((d) => d.data().why !== 'Someone else had already replied.').length >= DAY_MAX) return col().doc(id).delete();
-    await judge(id, rec);
+    if (made) await judge(id, rec);
   }
 
   // A message or post: lined up when written; taken off the trial when removed.
@@ -87,10 +82,10 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
     if (before || !(await on())) return;
     const p = mid ? (await db.collection('conversations').doc(pid).get()).data() : after;
     if (!p) return;
-    // A person answering where Sofya would have.
+    // A person answering later, whatever Sofya decided (a sign it needed an answer).
     if (mid && person(after)) for (const d of (await col().where('pid', '==', pid).get()).docs) {
       const r = d.data();
-      if (r.state === 'spoke' && !r.answered && r.by !== String(after.createdBy).toLowerCase()) await d.ref.update({ answered: { name: String(after.name || ''), at: now() } });
+      if (!r.answered && r.by !== String(after.createdBy).toLowerCase()) await d.ref.update({ answered: { name: String(after.name || ''), at: now() } });
     }
     if (!watches(after, p) || !(await labWide('conversations'))) return;
     await lineUp(idOf(pid, mid), { kind: 'message', pid, mid, project: '', title: cut(p.title, 200), name: String(after.name || ''), by: String(after.createdBy).toLowerCase(),
@@ -108,7 +103,7 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
       excerpt: cut(noEmails(after.abstractText || after.abstract || ''), 500), at: now() });
   }
 
-  // What's lined up, read now → { text, own }, or { quiet: why }, or null when it's gone or no longer open to all.
+  // What's lined up, read now → { text, own }, or null when it's gone or no longer open to all.
   async function reading(r){
     if (r.kind === 'project') {
       const p = (await db.collection('projects').doc(r.project).get()).data();
@@ -120,7 +115,6 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
     const all = (await ref.collection('messages').get()).docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((x, y) => ms(x.at) - ms(y.at));
     const d = r.mid ? all.filter((x) => x.id === r.mid)[0] : p;
     if (!d) return null;
-    if (answeredSince(d, all)) return { quiet: 'Someone else had already replied.' };
     const list = [{ name: p.name, text: String(p.title || '') + '\n' + String(p.body || '') }].concat(all.filter((x) => ms(x.at) <= ms(d.at)).map((x) => ({ name: x.name, text: x.body || '' })));
     return { own: '#post=' + encodeURIComponent(r.pid), text: 'A conversation' + (p.from && p.from.part ? ' on “' + p.from.part + '”' : '') + ', oldest first. Judge its last message, by ' + d.name + '.\n\n' + T.transcript(list) };
   }
@@ -150,13 +144,9 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
     const ref = col().doc(id);
     const got = await reading(r);
     if (!got) return ref.delete();
-    if (got.quiet) return ref.update({ state: 'quiet', why: got.quiet, judgedAt: now() });
     try {
       const v = await ask(got.text, got.own);
-      // Some of its silences are shown too: at most SAMPLES a week.
-      let sample = false;
-      if (!v.speak && random() < 0.5) sample = (await col().where('judgedAt', '>', now() - 7 * 24 * HOUR).get()).docs.filter((d) => d.data().sample).length < SAMPLES;
-      await ref.update({ state: v.speak ? 'spoke' : 'quiet', reason: v.reason, why: v.why, evidence: v.evidence, answer: v.answer, judgedAt: now(), sample });
+      await ref.update({ state: v.speak ? 'spoke' : 'quiet', reason: v.reason, why: v.why, evidence: v.evidence, answer: v.answer, judgedAt: now() });
     } catch (err){
       logger.error('sofya-watch: judging failed', { error: noEmails(String((err && err.message) || err)).slice(0, 300) });
       await ref.update({ state: 'failed', judgedAt: now() });
@@ -170,4 +160,4 @@ module.exports = function({ db, onDocumentWritten, logger, access, sofyaKey, sec
   const onSofyaWatchProject = onDocumentWritten(opts('projects/{id}'), (e) => project(e.params.id, ...data(e)));
   return { onSofyaWatchMessage, onSofyaWatchConversation, onSofyaWatchProject, _: { message, conversation, project } };
 };
-Object.assign(module.exports, { watches, verdict, answeredSince, MARKS });
+Object.assign(module.exports, { watches, verdict });

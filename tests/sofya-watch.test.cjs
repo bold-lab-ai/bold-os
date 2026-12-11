@@ -19,7 +19,7 @@ function setUp(docs, said, o = {}){
   let t = 1e9; const asked = [], ran = [];
   let i = 0;
   const post = async (url, init) => { asked.push(JSON.parse(init.body)); const m = said[Math.min(i++, said.length - 1)]; return { ok: true, status: 200, json: async () => ({ choices: [{ message: typeof m === 'object' && m.tool ? { content: '', tool_calls: [{ id: 'c', function: { name: m.tool, arguments: JSON.stringify(m.args || {}) } }] } : { content: typeof m === 'string' ? m : JSON.stringify(m) } }] }) }; };
-  const api = W({ db: fakeDb(docs), onDocumentWritten: (a, f) => f, logger: { error(){} }, SITE_URL: SITE, sofyaKey: () => 'k', secrets: [], post, random: () => 0, now: () => t,
+  const api = W({ db: fakeDb(docs), onDocumentWritten: (a, f) => f, logger: { error(){} }, SITE_URL: SITE, sofyaKey: () => 'k', secrets: [], post, now: () => t,
     access: { levelOf: async (p) => (o.levels || {})[p] || 'everyone' }, chatTools: () => ['search', 'my_items', 'read_page'].map((name) => ({ name, input_schema: {} })),
     runChatTool: async (who, name, args) => { ran.push([who.email, name]); return name === 'search' ? { results: [{ scope: 'guides', title: 'G', url: SITE + 'guide.html?guide=g' }, { scope: 'board', title: 'Secret paper', url: SITE + 'audit-board.html' }, { scope: 'comments', title: 'Secret comment', url: SITE + 'x' }] } : 'page'; } });
   return { docs, api: api._, asked, ran, later: (ms) => { t += ms; } };
@@ -44,7 +44,7 @@ test('it reads as nobody in particular, and no more than all of BOLD sees', asyn
   const got = s.asked[2].messages.filter((m) => m.role === 'tool').map((m) => m.content);
   assert.match(got[0], /guide=g/); assert.doesNotMatch(got[0], /Secret/); assert.match(got[1], /^Error/);
   assert.deepEqual(s.asked[0].tools.map((t) => t.function.name), ['search', 'read_page']);
-  assert.equal(rec(s).state, 'quiet'); assert.equal(rec(s).sample, true);
+  assert.equal(rec(s).state, 'quiet');
 });
 test('no page behind it, or no reason, or not JSON: quiet, or failed', async () => {
   assert.equal(rec(await run(base(), [yes])).state, 'quiet');   // it never read that page
@@ -52,10 +52,9 @@ test('no page behind it, or no reason, or not JSON: quiet, or failed', async () 
   assert.equal(rec(await run(base(), [{ tool: 'search' }, Object.assign({}, yes, { evidence: ['https://elsewhere.example/'] })])).state, 'quiet');
   assert.equal(rec(await run(base(), ['Hm, well.'])).state, 'failed');
 });
-test('someone replied already: quiet, without asking the model; their own follow-up doesn’t count', async () => {
-  const s = await run(base({ 'conversations/p/messages/a': { body: 'Ask Pat', createdBy: 'bo@x.com', at: 6 } }), [yes]);
-  assert.equal(rec(s).state, 'quiet'); assert.equal(s.asked.length, 0); assert.ok(!rec(s).sample);
-  assert.equal((await run(base({ 'conversations/p/messages/a': { body: 'Anyone?', createdBy: 'ann@x.com', at: 6 } }), [{ speak: false }])).asked.length, 1);
+test('a reply already there: Sofya still judges it, seeing it', async () => {
+  const s = await run(base({ 'conversations/p/messages/a': { body: 'Ask Pat', name: 'Bo', createdBy: 'bo@x.com', at: 4 } }), [{ speak: false, why: 'Answered.' }]);
+  assert.equal(rec(s).state, 'quiet'); assert.equal(s.asked.length, 1); assert.match(s.asked[0].messages[1].content, /Ask Pat/);
 });
 test('never lined up: off, private, Internal Review, an agent tagged, by an agent, or where not all of BOLD looks', async () => {
   const none = async (docs, o) => assert.equal(rec(await run(docs, [yes], o)), undefined);
@@ -80,9 +79,13 @@ test('a person answering later is noted; a project’s overlap is found at once'
   await p.api.project('w', null, p.docs['projects/w']);
   assert.equal(p.docs['sofyaWatch/j-w'].reason, 'overlap');
 });
-test('at most 40 a day: the rest are left out, unasked', async () => {
+test('no daily limit: the 41st of a day is judged too', async () => {
   const docs = base();
   for (let i = 0; i < 40; i++) docs['sofyaWatch/x' + i] = { judgedAt: 1e9 - 1000, state: 'quiet', why: 'No.' };
-  const s = await run(docs, [yes]);
-  assert.equal(rec(s), undefined); assert.equal(s.asked.length, 0);
+  assert.equal((await run(docs, [{ speak: false }])).asked.length, 1);
+});
+test('a person replying later is noted, whatever Sofya decided', async () => {
+  const s = await run(base(), [{ speak: false, why: 'No.' }]);
+  await s.api.message('p', 'm', null, { body: 'Ask Pat', name: 'Bo', createdBy: 'bo@x.com', source: 'site', at: 9 });
+  assert.equal(rec(s).answered.name, 'Bo');
 });
