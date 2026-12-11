@@ -7,6 +7,7 @@
 (function(){
   var BASE = window.BOLD_AGENTS || [], list = BASE.slice(), listeners = [], loaded = false, unsub = null;
   var STALE = 6 * 60000;   // answering takes at most 5 minutes (functions/agent-tags.js)
+  var BUILD_STALE = 5 * 3600000;   // a card's agent answering in its build (functions/build.js): a run lasts at most 5 hours
   function get(id){ return list.filter(function(a){ return a.id === id; })[0] || null; }
   // Pure, as functions/agent-list.js merge.
   function merge(saved){
@@ -23,7 +24,7 @@
       return Object.keys(x).map(function(id){
         var s = x[id] || {}, a = get(id);
         if (!a || s.state === 'done') return '';
-        var stuck = s.state === 'working' && Date.now() - (s.at || 0) > STALE;
+        var stuck = s.state === 'working' && Date.now() - (s.at || 0) > (s.build ? BUILD_STALE : STALE);
         return '<p class="ag-state' + (s.state === 'failed' || stuck ? ' is-failed' : '') + '" role="status">' +
           (s.state === 'working' && !stuck ? BOLD.waveHtml(a.name + ' is answering…') : BOLD.escapeHtml(s.error || a.name + ' couldn’t answer.')) + '</p>';
       }).join('');

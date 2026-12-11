@@ -39,6 +39,12 @@ function quiet(t){
 }
 // Pure: a reply's text for the agent: people's tags as @Name.
 const plain = (text) => String(text || '').replace(/@\[([^\]]+)\]\([^)]*\)/g, '@$1');
+// Pure: what a finished turn's reply answers: the latest message it was handed (pending, the ids, oldest first) that's
+// still there (have: the conversation's ids), or else the conversation's latest (last), or the post itself.
+function replyParent(pending, have, last, post){
+  for (let i = (pending || []).length - 1; i >= 0; i--) if (have.has(pending[i])) return pending[i];
+  return last || post;
+}
 const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -126,6 +132,11 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
   const sessionRef = (pid, card) => db.doc('projectWorkspaces/' + pid + '/work/' + card + '/build/session');
   // The card's conversation (talk.js BoldCardTalk), of a session's.
   const talkOf = (ref) => { const p = ref.path.split('/'); return db.doc('conversations/cm-card-' + p[1] + '-' + p[3]); };
+  // The messages handed to the agent show it's answering them (agents.<model>, as a tag does: agent-tags.js, agents.js
+  // stateHtml; build: true, as a turn takes longer), until its turn's reply is posted (2026-12-11: a message said while
+  // it was working showed nothing until the turn ended). The session's `pending`: their ids.
+  const markTalk = (talk, ids, model, state, error) => Promise.all((ids || []).map((id) => talk.collection('messages').doc(id)
+    .update({ ['agents.' + model]: Object.assign({ state, at: Date.now(), build: true }, error ? { error } : {}) }).catch(() => {})));
   const names = {};
   const nameFor = async (m) => { const e = String(m.createdBy || '').toLowerCase(); if (!e) return m.name || 'Someone'; if (!(e in names)) names[e] = (await nameOf(e)) || m.name || 'Someone'; return names[e]; };
   const day = () => new Date().toISOString().slice(0, 10);
@@ -262,8 +273,9 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
           messages.push({ name: await nameFor(m), text: plain(m.body), tagged: true });
         }
         const readAt = got.reduce((n, d) => Math.max(n, ms(d.data().at)), s.readAt || 0);
+        if (got.length && MODELS[s.model]) await markTalk(talkOf(ref), got.map((d) => d.id), s.model, 'working');
         await ref.update({ state: b.busy || messages.some((m) => m.tagged) ? 'working' : 'waiting', seenAt: Date.now(), stop: false, kick: '', readAt,
-          seen: (s.seen || []).concat(got.map((d) => d.id)).slice(-100) });
+          seen: (s.seen || []).concat(got.map((d) => d.id)).slice(-100), pending: (s.pending || []).concat(got.map((d) => d.id)).slice(-50) });
         return { messages, model: s.model, stop };
       }
       await sleep(1000);
@@ -277,17 +289,24 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     await ref.collection('messages').doc(b.id).set(Object.assign({}, t, { role: 'agent', model, at, round: s.round }));
     // Finished: a reply in the card's conversation, answering its latest message, told to its people (slack-thread.js
     // onConversationMessage) once, now.
-    if (t.state !== 'working' && !quiet(t)){
-      const talk = talkOf(ref), reply = talk.collection('messages').doc(b.id);
-      if (!(await reply.get()).exists){
-        const last = (await talk.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0];
+    if (t.state !== 'working'){
+      const talk = talkOf(ref), reply = talk.collection('messages').doc(b.id), pending = ((await ref.get()).data() || {}).pending || [];
+      if (!quiet(t) && !(await reply.get()).exists){
+        // Under the latest message it was handed, which it answers.
+        const all = (await talk.collection('messages').get()).docs.filter((d) => d.id !== b.id).sort((x, y) => ms(x.data().at) - ms(y.data().at));
+        const parent = replyParent(pending, new Set(all.map((d) => d.id)), all.length ? all[all.length - 1].id : '', talk.id);
         // Its text: what it said after its last step (its answer), not what it said along the way (with the steps, on the card).
         const lastStep = t.parts.map((p) => p.t).lastIndexOf('step');
         const said = (from) => t.parts.slice(from).filter((p) => p.t === 'text').map((p) => p.text.trim()).filter(Boolean).join('\n\n');
         const text = said(lastStep + 1) || said(0);
         const steps = t.parts.filter((p) => p.t === 'step').length;
-        await reply.set({ parent: last ? last.id : talk.id, body: (text || (t.state === 'stopped' ? 'Stopped.' : 'Done.') + (steps ? ' (' + steps + ' steps)' : '')).slice(0, 20000),
+        await reply.set({ parent, body: (text || (t.state === 'stopped' ? 'Stopped.' : 'Done.') + (steps ? ' (' + steps + ' steps)' : '')).slice(0, 20000),
           name: MODELS[model].name, createdBy: '', at: FieldValue.serverTimestamp(), source: 'build', viaAgent: false, votes: {}, parts: t.parts, state: t.state, model });
+      }
+      // Answered (or nothing was needed of it: "—").
+      if (pending.length){
+        await markTalk(talk, pending, model, 'done');
+        await ref.update({ pending: FieldValue.arrayRemove(...pending) });
       }
     }
     await ref.update({ seenAt: Date.now() });
@@ -344,7 +363,8 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
   }
 
   async function failed({ ref, s }, b){
-    await ref.update({ state: 'failed', error: String(b.error || 'It stopped.').slice(0, 500) });
+    await markTalk(talkOf(ref), s.pending, s.model, 'failed', (MODELS[s.model] ? MODELS[s.model].name : 'It') + ' stopped: write again to start it.');
+    await ref.update({ state: 'failed', error: String(b.error || 'It stopped.').slice(0, 500), pending: [] });
     logger.error('build: a run failed', { run: s.run, error: String(b.error || '').slice(0, 500) });
     return {};
   }
@@ -440,9 +460,10 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     } catch (err){
       logger.warn('onBuildTalk: waking it failed', { error: String(err && err.message || err) });
       await ref.update({ state: 'failed', error: String(err && err.message || 'It couldn’t start: tag it again.').slice(0, 300) }).catch(() => {});
+      if (MODELS[s.model]) await markTalk(db.doc('conversations/' + event.params.cid), [event.params.mid], s.model, 'failed', MODELS[s.model].name + ' couldn’t start: write again.');
     }
   });
 
   return { buildSession, buildRunner, buildModel, onBuildTalk };
 };
-Object.assign(module.exports, { MODELS, effortFor, quiet, plain, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });
+Object.assign(module.exports, { MODELS, effortFor, quiet, plain, replyParent, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });

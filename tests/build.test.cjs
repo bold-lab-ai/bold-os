@@ -130,3 +130,11 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   assert.equal(asked.body.reasoning_effort, 'xhigh');
   assert.deepEqual(asked.body.stream_options, { include_usage: true });
 });
+
+test('a build turn replies under the latest message it was handed that is still there', () => {
+  const have = new Set(['a', 'b', 'c']);
+  assert.equal(B.replyParent(['a', 'b'], have, 'c', 'post'), 'b');
+  assert.equal(B.replyParent(['a', 'gone'], have, 'c', 'post'), 'a');
+  assert.equal(B.replyParent([], have, 'c', 'post'), 'c');
+  assert.equal(B.replyParent(undefined, new Set(), '', 'post'), 'post');
+});
