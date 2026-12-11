@@ -9,7 +9,7 @@
   if (!root || !BOLD.getAuth() || !window.BoldJoin) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var members = null, unsub = null, staff = false, me = null, picking = '', slackIds = {};
+  var members = null, unsub = null, staff = false, me = null, picking = '', rolePicking = '', roleOptions = null, slackIds = {};
   // PIs and admins: each person's onboarding (Get started) as a bar (BoldHealth.steps), { email: html }.
   var onboarding = {};
 
@@ -31,11 +31,19 @@
           return '<button type="button" class="type-badge pp-' + c[0] + ' pp-choose' + (c[0] === cat ? ' is-current' : '') + '" data-email="' + esc(m.email) + '" data-cat="' + c[0] + '">' + esc(c[1]) + '</button>';
         }).join('') + '</span>'
       : '<button type="button" class="type-badge pp-' + cat + ' pp-open" data-email="' + esc(m.email) + '" title="Change ' + esc(m.name || m.email) + '’s group">' + esc(BoldJoin.categoryLabel(cat)) + '</button>';
+    // Their role at BOLD (their position, not their group): only PIs and admins get the button
+    // to fix it (their write, firestore.rules); the page for everyone else is unchanged.
+    var role = String(m.role || '');
+    var roleTag = staff ? (rolePicking === m.email ? '<span class="pp-choices">' + BoldJoin.roleOptions(role, roleOptions).map(function(r){
+        return '<button type="button" class="type-badge pp-role pp-role-choose' + (r === role ? ' is-current' : '') + '" data-email="' + esc(m.email) + '" data-role="' + esc(r) + '">' + esc(r) + '</button>';
+      }).join('') + '</span>'
+      : '<button type="button" class="type-badge pp-role pp-role-open" data-email="' + esc(m.email) + '" title="Change ' + esc(m.name || m.email) + '’s role">' + esc(role || 'Role') + '</button>') : '';
+    var badges = staff ? '<span class="pp-badges">' + tag + roleTag + '</span>' : tag;
     var sid = slackIds[String(m.email || '').toLowerCase()];
     var name = sid ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(sid) + '">' + esc(m.name || m.email) + '</a>' : '<span class="proj-title">' + esc(m.name || m.email) + '</span>';
     var photo = '<span class="member-photo" data-id="' + esc(sid || '') + '" data-name="' + esc(m.name || m.email) + '">' + esc(BOLD.photo.initials(m.name || m.email)) + '</span>';
     // pp-head: the name line; pp-meta, pp-interests, pp-links: the lines under it (the grid's cards show the first two).
-    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + tag + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
+    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + badges + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
       (meta ? '<span class="proj-meta pp-meta" title="' + esc([m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · ')) + '">' + meta + '</span>' : '') +
       (m.interests ? '<span class="proj-meta pp-interests" title="' + esc(m.interests) + '">' + esc(m.interests) + '</span>' : '') +
       (l ? '<span class="proj-meta pp-links">' + l + '</span>' : '') +
@@ -113,10 +121,25 @@
   setLayout(savedLayout);
   root.addEventListener('click', function(e){
     var open = e.target.closest('.pp-open'), pick = e.target.closest('.pp-choose');
-    if (open) { picking = open.getAttribute('data-email'); render(); return; }
+    var roleOpen = e.target.closest('.pp-role-open'), rolePick = e.target.closest('.pp-role-choose');
+    if (open) { picking = open.getAttribute('data-email'); rolePicking = ''; render(); return; }
+    if (roleOpen) { rolePicking = roleOpen.getAttribute('data-email'); picking = ''; render(); return; }
+    if (rolePick) {
+      var roleEmail = rolePick.getAttribute('data-email'), roleValue = rolePick.getAttribute('data-role');
+      rolePicking = '';
+      var rm = members.filter(function(x){ return x.email === roleEmail; })[0];
+      if (rm && String(rm.role || '') === roleValue) { render(); return; }
+      // A plain edit on the site that tells nobody: no asking (firestore.rules lets only PIs
+      // and admins write it).
+      if (rm) rm.role = roleValue;
+      render();
+      db.collection('members').doc(roleEmail).update({ role: roleValue, roleBy: me, roleAt: Date.now() })
+        .catch(function(err){ console.error('[BOLD People] setting the role failed', err); });
+      return;
+    }
     if (!pick) return;
     var email = pick.getAttribute('data-email'), cat = pick.getAttribute('data-cat');
-    picking = '';
+    picking = ''; rolePicking = '';
     var m = members.filter(function(x){ return x.email === email; })[0];
     if (m && BoldJoin.groupOf(m) === cat) { render(); return; }
     // Crossing BOLD-internal changes their GitHub write access (functions/index.js, #214): ask first.
@@ -138,6 +161,8 @@
     members = null;
     if (!user) return;
     me = user.email; staff = false;
+    // The roles on offer, the join form's (settings/joinForm), for the role button.
+    BoldJoin.options(db, function(o){ roleOptions = o.roles; render(); });
     // Each person's page is person.html?id=<their Slack id> (the people roster).
     db.collection('people').get().then(function(ps){
       ps.docs.forEach(function(d){ var e = String(d.data().email || '').toLowerCase(); if (e) slackIds[e] = d.id; });

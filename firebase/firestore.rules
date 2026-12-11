@@ -186,8 +186,9 @@ service cloud.firestore {
       allow read: if isSignedIn() && (email().lower() == memberEmail || may('people', 'view') || may('projects', 'view'));
       allow create, update: if may('profile', 'edit') && email().lower() == memberEmail
         && request.resource.data.email == memberEmail
-        && request.resource.data.keys().hasOnly(['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'requestId', 'approvedBy', 'approvedAt', 'category', 'categoryBy', 'categoryAt', 'categoryVia', 'invitedBy', 'test', 'testOf'])
-        // categoryVia (an accepted group request), test and testOf (a test account) are the server's: kept, never set here.
+        && request.resource.data.keys().hasOnly(['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'requestId', 'approvedBy', 'approvedAt', 'category', 'categoryBy', 'categoryAt', 'categoryVia', 'invitedBy', 'roleBy', 'roleAt', 'test', 'testOf'])
+        // categoryVia (an accepted group request), test and testOf (a test account), and roleBy and
+        // roleAt (a PI's or admin's role fix on the People page), are kept, never set here.
         && (resource == null
           ? !('approvedBy' in request.resource.data) && !('requestId' in request.resource.data) && !('approvedAt' in request.resource.data) && !('category' in request.resource.data) && !('invitedBy' in request.resource.data)
             && !('categoryVia' in request.resource.data) && !('test' in request.resource.data) && !('testOf' in request.resource.data)
@@ -205,6 +206,14 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'categoryBy', 'categoryAt'])
         && request.resource.data.category in ['exec', 'internal', 'associate', 'staff', 'pan']
         && request.resource.data.categoryBy == email();
+      // Their role (position) at BOLD: set by PIs and admins on the People page. The member
+      // edits their own role through the profile rule above; the choices are the join form's
+      // (settings/joinForm), so the rule checks a non-empty string, not a fixed list.
+      allow update: if hasFullWrite()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'roleBy', 'roleAt'])
+        && request.resource.data.role is string
+        && request.resource.data.role.size() > 0 && request.resource.data.role.size() <= 120
+        && request.resource.data.roleBy == email();
       allow delete: if false;
     }
     // Recommendation letters (letters.html; functions/index.js "Service desk"):
