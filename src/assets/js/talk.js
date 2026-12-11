@@ -48,7 +48,7 @@ window.BoldTalk = (function(){
       if (exists) {
         // The thread: Conversations' forum, that one conversation (the page shows what it's about: no title).
         if (!forum && window.BoldConversations) {
-          forum = BoldConversations.create({ note: false, title: false, thread: o.post, placeholder: o.placeholder, above: o.above, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
+          forum = BoldConversations.create({ note: false, title: false, thread: o.post, placeholder: o.placeholder, above: o.above, toEnd: o.toEnd, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
           forumEl.appendChild(forum.el);
         }
         aheadEl.hidden = true; offEl.hidden = true;
@@ -141,7 +141,7 @@ window.BoldTalk = (function(){
 // o.placeholder: what its comment box says before anything is written (a card agents can build: how to ask them).
 window.BoldCardTalk = { create: function(ref, o){
   var pid = ref.parent.parent.id;
-  return BoldTalk.create({ post: 'cm-card-' + pid + '-' + ref.id, on: 'card/' + pid + '/' + ref.id, project: { id: pid }, heading: true, placeholder: o && o.placeholder, above: o && o.above,
+  return BoldTalk.create({ post: 'cm-card-' + pid + '-' + ref.id, on: 'card/' + pid + '/' + ref.id, project: { id: pid }, heading: true, placeholder: o && o.placeholder, above: o && o.above, toEnd: true,
     old: function(){ return ref.collection('comments'); },
     oldItems: function(){ var c = (o && o.card && o.card()) || {}, t = BoldTalk.descriptionOf(c); return t ? [{ text: t, by: c.by, at: c.at }] : []; },
     open: true, effects: ['Start it in Conversations, about this project', 'Tell the project’s people, on their Notifications page'] });
