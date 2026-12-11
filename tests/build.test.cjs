@@ -13,6 +13,19 @@ test('awake: starting, or heard from lately', () => {
   assert.equal(B.awake({ state: 'waiting', seenAt: now - 120000 }, now), false);
   assert.equal(B.awake({ state: 'asleep', seenAt: now }, now), false);
 });
+test('only a reply that tags the agent asks it something; people’s tags read as names', () => {
+  for (const t of ['@Sofya can you', 'hi @sofya.', '(@Claude)', '@GPT']) assert.ok(B.tagged(t), t);
+  for (const t of ['Sofya, can you', 'me@sofya.com', '@[Sofya Rossi](U123)', '@Sofyas', '']) assert.ok(!B.tagged(t), t);
+  assert.equal(B.plain('ask @[Ana B](U1) and @[C](U2)'), 'ask @Ana B and @C');
+});
+test('how hard Sofya thinks: hard to plan, lightly to look around, in between to write and test', () => {
+  const call = (...n) => ({ role: 'assistant', tool_calls: n.map((x) => ({ function: { name: x } })) });
+  assert.equal(B.effortFor({ messages: [{ role: 'system' }, { role: 'user', content: 'Build this.' }] }), 'xhigh');
+  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('read', 'grep'), { role: 'tool' }, { role: 'tool' }] }), 'low');
+  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('read', 'edit'), { role: 'tool' }] }), 'medium');
+  assert.equal(B.effortFor({ messages: [{ role: 'user' }, call('bash'), { role: 'tool' }] }), 'medium');
+  assert.equal(B.effortFor({}), 'xhigh');
+});
 test('what may be committed', () => {
   const f = (path, text, mode) => [{ path, mode: mode || '100644', content: text === null ? null : b64(text) }];
   assert.equal(B.badFiles(f('functions/index.js', 'x')), '');
@@ -54,7 +67,7 @@ function fakeDb(docs){
 }
 function make(docs, more){
   const pass = (o, fn) => fn;
-  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, HttpsError: Error, logger: { error(){}, warn(){} }, keys: { sofya: () => 'KEY', claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
+  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){} }, keys: { sofya: () => 'KEY', claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
 }
 async function hit(fn, o){
   const res = { code: 200, headersSent: false, status(c){ this.code = c; return this; }, json(x){ this.body = x; return this; }, set(){}, on(){}, write(x){ this.out = (this.out || '') + x; }, end(){} };

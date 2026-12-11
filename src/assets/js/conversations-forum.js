@@ -502,6 +502,7 @@ window.BoldConversations = (function(){
       return ' data-monitor="conversation:' + esc(pid) + (m.id === pid ? '' : '#msg=' + esc(m.id)) + '"';
     }
     // A message: who wrote it, its vote and buttons, its text, and its reply box when open.
+    // An AI agent's reply on a card being built (functions/build.js): its text and steps (build-session.js), where it's loaded.
     function msgHtml(m, pid, branches){
       var reply = m.id !== pid, folded = reply && Array.isArray(folds[m.id]), summary = '';
       var toggle = reply ? '<button type="button" class="bs-open" data-fold data-id="' + esc(m.id) + '" aria-expanded="' + !folded +
@@ -517,7 +518,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : m.source === 'build' && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){

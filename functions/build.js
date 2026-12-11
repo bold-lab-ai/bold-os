@@ -1,13 +1,16 @@
 'use strict';
 
-// Build sessions (docs/BUILD.md): a card on BOLD.OS's own board, built by an AI agent in a chat on the card's page.
-// - buildSession (callable): what people do: start, say, stop, model, ready.
+// Build sessions (docs/BUILD.md): a card on BOLD.OS's own board, built by an AI agent in the card's conversation
+// (conversations/cm-card-<project>-<card>, talk.js). It reads every reply there, and answers those that tag it (@Sofya).
+// - buildSession (callable): what people do: start, stop, model, ready.
+// - onBuildTalk (Firestore): a reply that tags it wakes it, if it's asleep.
 // - buildRunner (HTTP): what the agent's machine does (.github/workflows/build.yml, scripts/build/runner.mjs): asks for
 //   what people said, sends what the agent says and does, and its changes. They're committed here, as the BOLD.OS
 //   GitHub App, so the machine can't write to GitHub.
 // - buildModel (HTTP): the models, for the agent's machine: the keys are added here, so it never has them.
-// A session: projectWorkspaces/{pid}/work/{card}/build/session, its chat in its messages/; people read it
-// (firestore.rules) and only this writes it. A machine's run: buildRuns/{id}, which nobody reads: its one-time start
+// A session: projectWorkspaces/{pid}/work/{card}/build/session, the turn it's working on in its messages/ (shown live
+// on the card; each, once finished, is a reply in the conversation); people read it (firestore.rules) and only this
+// writes it. readAt: the conversation's replies it has read up to. A machine's run: buildRuns/{id}, which nobody reads: its one-time start
 // code, swapped for a token that works for that session alone, while it's that session's run.
 const crypto = require('node:crypto');
 const https = require('node:https');
@@ -23,7 +26,14 @@ const MODELS = {
 // settings/build changes these.
 const LIMITS = { startsADay: 10, runsADay: 60, paidTokensADay: 4000000 };
 const ALIVE = 90000, STARTING = 8 * 60000, NONCE = 20 * 60000, RUN = 6 * 3600000, WAIT = 20000;
-const MAX_TEXT = 10000, MAX_FILES = 150, MAX_BYTES = 6000000, MAX_TURN = 700000;
+const MAX_FILES = 150, MAX_BYTES = 6000000, MAX_TURN = 700000;
+
+// Pure: whether a reply asks the agent something: it tags it (@Sofya, @Claude, @GPT; not a person's tag, @[Name](id)).
+const TAG = /(^|[^\w@[\]])@(sofya|claude|gpt)\b/i;
+function tagged(text){ return TAG.test(String(text || '')); }
+// Pure: a reply's text for the agent: people's tags as @Name.
+const plain = (text) => String(text || '').replace(/@\[([^\]]+)\]\([^)]*\)/g, '@$1');
+const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => !!a && !!b && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -77,6 +87,21 @@ function cleanTurn(t){
   return { parts, state: ['working', 'done', 'stopped', 'failed'].indexOf(t.state) < 0 ? 'working' : t.state };
 }
 
+// Pure: how hard Sofya thinks before its next step (reasoning_effort; its server's default is as hard as it likes, every
+// step), from what has just happened, as it's chosen before the step: someone has written (planning, deciding what
+// to do), xhigh; it has only looked at the code (reading, searching), low; it has changed files or run something
+// (writing code, its tests), medium. Its server takes low, medium and xhigh (its default) only.
+const LOOKS = ['read', 'grep', 'glob', 'list', 'todowrite', 'todoread'];
+function effortFor(body){
+  const all = Array.isArray(body && body.messages) ? body.messages : [];
+  if ((all[all.length - 1] || {}).role !== 'tool') return 'xhigh';
+  for (let i = all.length - 1; i >= 0; i--) if (all[i] && all[i].role === 'assistant') {
+    const used = (all[i].tool_calls || []).map((c) => c && c.function && c.function.name);
+    return used.length && used.every((n) => LOOKS.indexOf(n) >= 0) ? 'low' : 'medium';
+  }
+  return 'xhigh';
+}
+
 // Pure: the tokens a paid model says an answer used (the largest it gave of each kind: streams repeat them).
 function tokensIn(text){
   const most = {}, re = /"(input_tokens|output_tokens|cache_creation_input_tokens)"\s*:\s*(\d+)/g;
@@ -85,20 +110,20 @@ function tokensIn(text){
   return Object.values(most).reduce((a, b) => a + b, 0);
 }
 
-module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, keys, secrets, projectPageUrl, nameOf, request, sleep }){
+module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, keys, secrets, projectPageUrl, nameOf, request, sleep }){
   request = request || https.request;
   sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const base = '/repos/' + GITHUB_ORG + '/' + REPO;
   const sessionRef = (pid, card) => db.doc('projectWorkspaces/' + pid + '/work/' + card + '/build/session');
+  // The card's conversation (talk.js BoldCardTalk), of a session's.
+  const talkOf = (ref) => { const p = ref.path.split('/'); return db.doc('conversations/cm-card-' + p[1] + '-' + p[3]); };
+  const names = {};
+  const nameFor = async (m) => { const e = String(m.createdBy || '').toLowerCase(); if (!e) return m.name || 'Someone'; if (!(e in names)) names[e] = (await nameOf(e)) || m.name || 'Someone'; return names[e]; };
   const day = () => new Date().toISOString().slice(0, 10);
   const limits = async () => Object.assign({}, LIMITS, (await db.doc('settings/build').get()).data() || {});
   const dayRef = () => db.doc('buildDays/' + day());
 
   // ---- People ----
-
-  async function say(ref, m){
-    await ref.collection('messages').add(Object.assign({ at: Date.now() }, m));
-  }
 
   // Wakes a session that has no machine: GitHub starts one.
   async function wake(ref){
@@ -132,8 +157,6 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
     const ref = sessionRef(pid, card), cardRef = ref.parent.parent, c = (await cardRef.get()).data();
     if (!c) throw new HttpsError('not-found', 'This card isn’t on the board any more.');
     const by = { email, name: await nameOf(email) };
-    const text = String(d.text || '').trim();
-    if (text.length > MAX_TEXT) throw new HttpsError('invalid-argument', 'That’s too long: at most ' + MAX_TEXT + ' characters.');
     const modelOf = () => { const m = MODELS[d.model]; if (!m || m.off || !Object.prototype.hasOwnProperty.call(MODELS, d.model)) throw new HttpsError('invalid-argument', 'That model isn’t available.'); return d.model; };
     const s = (await ref.get()).data();
     // What was built is merged or closed: that chat's done, and another can start.
@@ -146,25 +169,20 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
     if (action === 'start'){
       const model = modelOf(), now = Date.now(), max = await limits();
       if (s && !(await over())) throw new HttpsError('already-exists', 'It’s being built already.');
+      if (!(await talkOf(ref).get()).exists) throw new HttpsError('failed-precondition', 'This card has no conversation yet: it starts when someone who can write in Conversations opens the card.');
       await db.runTransaction(async (tx) => {
         const [fresh, today] = [(await tx.get(ref)).data(), (await tx.get(dayRef())).data() || {}];
         if ((fresh && fresh.at) !== (s && s.at)) throw new HttpsError('already-exists', 'It’s being built already.');
         if ((today.starts || 0) >= max.startsADay) throw new HttpsError('resource-exhausted', 'That’s today’s limit for the whole lab (' + max.startsADay + ' cards): try again tomorrow.');
         tx.set(dayRef(), { starts: (today.starts || 0) + 1 }, { merge: true });
-        tx.set(ref, { at: now, by, model, state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + card.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1 });
+        tx.set(ref, { at: now, by, model, state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + card.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1, readAt: now, seen: [], kick: by.name });
         if (c.column === 'todo') tx.update(cardRef, { column: 'doing', movedAt: now, updatedAt: now, updatedBy: email });
       });
-      await say(ref, { role: 'person', kind: 'start', by, text, taken: false, round: ((s && s.round) || 0) + 1 });
       await wake(ref);
       return {};
     }
     if (!s) throw new HttpsError('failed-precondition', 'It isn’t being built: press Build this.');
-    if (action === 'say'){
-      if (!text) throw new HttpsError('invalid-argument', 'Say something first.');
-      if (!awake(s, Date.now()) && await over()) throw new HttpsError('failed-precondition', 'Its pull request was merged or closed: press Build this to start again.');
-      await say(ref, { role: 'person', by, text, taken: false, round: s.round });
-      await wake(ref);
-    } else if (action === 'stop') await ref.update({ stop: true });
+    if (action === 'stop') await ref.update({ stop: true });
     else if (action === 'model') await ref.update({ model: modelOf() });
     else if (action === 'ready'){
       if (!s.pr) throw new HttpsError('failed-precondition', 'It has no pull request yet.');
@@ -175,7 +193,6 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
         if (r && r.errors){ logger.error('buildSession: ready failed', { error: r.errors[0] && r.errors[0].message }); throw new HttpsError('unavailable', 'GitHub said no: open the pull request and press Ready for review there.'); }
       }
       await ref.update({ ready: true });
-      await say(ref, { role: 'note', by, text: 'Marked ready for review.', round: s.round });
     } else throw new HttpsError('invalid-argument', 'What to do?');
     return {};
   });
@@ -205,26 +222,33 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
     });
     const ref = db.doc(path), s = (await ref.get()).data(), c = (await ref.parent.parent.get()).data() || {};
     if (!s || s.run !== id) throw no(410, 'Another run took over.');
-    const said = (await ref.collection('messages').orderBy('at').get()).docs.map((x) => x.data()).filter((m) => m.round === s.round && m.taken !== false);
-    const history = said.map((m) => m.role === 'person' ? m.by.name + ': ' + (m.text || '(Build this.)')
-      : m.role === 'agent' ? 'You: ' + (m.parts || []).filter((p) => p.t === 'text').map((p) => p.text).join('\n') : '').filter(Boolean).join('\n\n').slice(-60000);
+    // What was said in the card's conversation before it was (last) read: the agent's own replies as its.
+    const said = (await talkOf(ref).collection('messages').get()).docs.map((x) => x.data()).filter((m) => ms(m.at) <= (s.readAt || 0)).sort((a, b) => ms(a.at) - ms(b.at));
+    const lines = [];
+    for (const m of said) lines.push(m.source === 'build' ? 'You: ' + String(m.body || '') : (await nameFor(m)) + ': ' + plain(m.body));
+    const history = lines.join('\n\n').slice(-60000);
     await ref.update({ state: 'working', seenAt: Date.now() });
     return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '' };
   }
 
-  // What people have said since, waiting up to WAIT for something. `busy`: the agent's working.
+  // The conversation's replies since it last read it ({ name, text, tagged }; its own left out), waiting up to WAIT
+  // for one. `busy`: the agent's working. A reply's time is the server's, when it was saved: those of the last minute
+  // are looked at again, and the ones already read (seen) left out.
+  async function fresh(ref, s){
+    const snap = await talkOf(ref).collection('messages').where('at', '>', new Date((s.readAt || 0) - 60000)).get(), seen = new Set(s.seen || []);
+    return snap.docs.filter((d) => !seen.has(d.id) && d.data().source !== 'build').sort((a, b) => ms(a.data().at) - ms(b.data().at));
+  }
   async function next({ ref }, b){
     const until = Date.now() + WAIT;
     for (;;) {
-      const s = (await ref.get()).data() || {};
-      const fresh = await ref.collection('messages').where('taken', '==', false).get();
-      const stop = !!s.stop;
-      if (fresh.size || stop || Date.now() >= until){
-        const batch = db.batch(), busy = b.busy || fresh.size;
-        fresh.docs.forEach((d) => batch.update(d.ref, { taken: true }));
-        batch.update(ref, { state: busy ? 'working' : 'waiting', seenAt: Date.now(), stop: false });
-        await batch.commit();
-        return { messages: fresh.docs.map((d) => d.data()).sort((x, y) => x.at - y.at).map((m) => ({ name: m.by.name, text: m.text || '', start: m.kind === 'start' })), model: s.model, stop };
+      const s = (await ref.get()).data() || {}, got = await fresh(ref, s), stop = !!s.stop;
+      if (got.length || s.kick || stop || Date.now() >= until){
+        const messages = s.kick ? [{ name: s.kick, text: 'Build this.', tagged: true }] : [];
+        for (const d of got) { const m = d.data(); messages.push({ name: await nameFor(m), text: plain(m.body), tagged: tagged(m.body) }); }
+        const readAt = got.reduce((n, d) => Math.max(n, ms(d.data().at)), s.readAt || 0);
+        await ref.update({ state: b.busy || messages.some((m) => m.tagged) ? 'working' : 'waiting', seenAt: Date.now(), stop: false, kick: '', readAt,
+          seen: (s.seen || []).concat(got.map((d) => d.id)).slice(-100) });
+        return { messages, model: s.model, stop };
       }
       await sleep(1000);
     }
@@ -233,7 +257,23 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
   async function turn({ ref, s }, b){
     if (!/^[\w-]{4,60}$/.test(String(b.id || ''))) throw no(400, 'Which turn?');
     const t = cleanTurn(b), at = Number(b.at) || Date.now();
-    await ref.collection('messages').doc(b.id).set(Object.assign(t, { role: 'agent', model: Object.keys(MODELS).indexOf(b.model) >= 0 ? b.model : s.model, at, round: s.round }));
+    const model = Object.keys(MODELS).indexOf(b.model) >= 0 ? b.model : s.model;
+    await ref.collection('messages').doc(b.id).set(Object.assign({}, t, { role: 'agent', model, at, round: s.round }));
+    // Finished: a reply in the card's conversation, answering its latest message, told to its people (slack-thread.js
+    // onConversationMessage) once, now.
+    if (t.state !== 'working'){
+      const talk = talkOf(ref), reply = talk.collection('messages').doc(b.id);
+      if (!(await reply.get()).exists){
+        const last = (await talk.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0];
+        // Its text: what it said after its last step (its answer), not what it said along the way (with the steps, on the card).
+        const lastStep = t.parts.map((p) => p.t).lastIndexOf('step');
+        const said = (from) => t.parts.slice(from).filter((p) => p.t === 'text').map((p) => p.text.trim()).filter(Boolean).join('\n\n');
+        const text = said(lastStep + 1) || said(0);
+        const steps = t.parts.filter((p) => p.t === 'step').length;
+        await reply.set({ parent: last ? last.id : talk.id, body: (text || (t.state === 'stopped' ? 'Stopped.' : 'Done.') + (steps ? ' (' + steps + ' steps)' : '')).slice(0, 20000),
+          name: MODELS[model].name, createdBy: '', at: FieldValue.serverTimestamp(), source: 'build', viaAgent: false, votes: {}, parts: t.parts, state: t.state, model });
+      }
+    }
     await ref.update({ seenAt: Date.now() });
     return {};
   }
@@ -260,7 +300,7 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
       });
     } catch (err){ if (err.status === 422) throw no(409, 'Somebody else changed the branch on GitHub.'); throw err; }
     const body = prBody(b.body, name, url);
-    let pr = s.pr;
+    let pr = s.pr, note = '';
     if (!pr){
       const r = await githubApp('POST', base + '/pulls', { title, head: s.branch, base: 'main', body, draft: true });
       pr = { number: r.number, url: r.html_url };
@@ -268,20 +308,20 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
       // On the card too, so the board shows them as one.
       const links = c.links || [];
       if (links.length < 10) await ref.parent.parent.update({ links: links.concat([{ type: 'pr', ref: (GITHUB_ORG + '/' + REPO + '#' + r.number).toLowerCase(), url: r.html_url, label: ('#' + r.number + ': ' + title).slice(0, 200) }]) });
-      await say(ref, { role: 'note', text: 'Opened pull request [#' + pr.number + '](' + pr.url + ').', round: s.round });
+      note = 'Opened pull request [#' + pr.number + '](' + pr.url + '), with a [preview](https://' + GITHUB_ORG + '.github.io/' + REPO + '/pr-' + pr.number + '/) in a few minutes.';
     } else {
       if (b.body) await githubApp('PATCH', base + '/pulls/' + pr.number, { body });
       await ref.update({ commit: commit.sha, seenAt: Date.now() });
-      await say(ref, { role: 'note', text: 'Updated pull request [#' + pr.number + '](' + pr.url + ').', round: s.round });
+      note = 'Updated pull request [#' + pr.number + '](' + pr.url + ').';
     }
-    return { base: commit.sha, pr: pr.number };
+    return { base: commit.sha, pr: pr.number, note };
   }
 
   // Nobody's said anything for a while: the machine stops, unless somebody just did.
   async function doze({ ref }){
     return db.runTransaction(async (tx) => {
-      const fresh = await tx.get(ref.collection('messages').where('taken', '==', false).limit(1));
-      if (!fresh.empty) return { stay: true };
+      const s = (await tx.get(ref)).data() || {};
+      if (s.kick || (await fresh(ref, s)).some((d) => tagged(d.data().body))) return { stay: true };
       tx.update(ref, { state: 'asleep', seenAt: Date.now() });
       return {};
     });
@@ -323,7 +363,7 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
       res.status(err.status || 500).json({ error: { type: 'invalid_request_error', message: err.status ? err.message : 'It didn’t work.' } });
       return;
     }
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }))), key = keys[m[1]]();
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, m[1] === 'sofya' && !(req.body && req.body.reasoning_effort) ? { reasoning_effort: effortFor(req.body) } : {}))), key = keys[m[1]]();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){
       headers['x-api-key'] = key;
@@ -353,6 +393,26 @@ module.exports = function({ db, onCall, onRequest, HttpsError, logger, callerEma
     }
   });
 
-  return { buildSession, buildRunner, buildModel };
+  // ---- The conversation ----
+
+  // A reply in a card's conversation that tags the agent wakes it, if it's being built and asleep (an awake one
+  // reads it itself). Not once its pull request is merged or closed: Build this starts it again.
+  const onBuildTalk = onDocumentCreated({ document: 'conversations/{cid}/messages/{mid}', secrets: [GITHUB_APP] }, async (event) => {
+    const d = event.data && event.data.data();
+    if (!/^cm-card-/.test(event.params.cid) || !d || d.source !== 'site' || !tagged(d.body)) return;
+    const c = /^card\/([\w-]+)\/([\w-]+)$/.exec(String((((await db.doc('conversations/' + event.params.cid).get()).data() || {}).from || {}).on || ''));
+    if (!c) return;
+    const ref = sessionRef(c[1], c[2]), s = (await ref.get()).data();
+    if (!s || awake(s, Date.now())) return;
+    try {
+      if (s.pr && (await githubApp('GET', base + '/pulls/' + s.pr.number)).state !== 'open') return;
+      await wake(ref);
+    } catch (err){
+      logger.warn('onBuildTalk: waking it failed', { error: String(err && err.message || err) });
+      await ref.update({ state: 'failed', error: String(err && err.message || 'It couldn’t start: tag it again.').slice(0, 300) }).catch(() => {});
+    }
+  });
+
+  return { buildSession, buildRunner, buildModel, onBuildTalk };
 };
-Object.assign(module.exports, { MODELS, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });
+Object.assign(module.exports, { MODELS, effortFor, tagged, plain, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });

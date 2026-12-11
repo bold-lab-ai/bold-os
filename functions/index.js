@@ -10228,12 +10228,13 @@ exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
-// Build sessions: a card on BOLD.OS's board built by an AI agent, in a chat on its page (functions/build.js, docs/BUILD.md).
-const build = require('./build')({ db, onCall, onRequest, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
+// Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
+const build = require('./build')({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
   keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => ANTHROPIC_API_KEY.value() }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
+exports.onBuildTalk = build.onBuildTalk;
 
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Sofya, thinking off. What it may link to is read as the person, through the

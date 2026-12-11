@@ -410,3 +410,4 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .bd-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px;}
 .bd-model{font-size:13px; color:var(--muted);}
 .bd-ready{margin-left:auto;}
+.bd-reply .bd-steps, .bd-reply .bd-more{margin:4px 0;}

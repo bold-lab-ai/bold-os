@@ -858,9 +858,9 @@ var ProjectWork = (function(){
     if (!c) html += '<div class="detail-abstract"><div class="detail-abstract-label">Description</div>' +
       '<p class="detail-muted wk-none">No description yet. Describing it makes it a card on the board, linked to it.</p>' +
       '<button class="btn-text wk-adopt" type="button"' + off + '>Add a description</button></div>';
-    if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
+    // Build this under the conversation, where its agent talks (build-session.js).
     if (c) html += '<div class="wk-talk-slot"></div>';
-    var typing = build && build.el.contains(document.activeElement) ? document.activeElement : null;
+    if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
     root.innerHTML = html + (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>';
 
     var talkSlot = el('.wk-talk-slot');
@@ -881,7 +881,6 @@ var ProjectWork = (function(){
       }
       buildSlot.replaceWith(build.el);
       build.draw();
-      if (typing) typing.focus({ preventScroll: true });
     }
     var editSlot = el('.wk-page-edit');
     if (editSlot && editing === c.id) {
