@@ -262,7 +262,7 @@
     writing.verb = others[Math.floor(Math.random() * others.length)];
     writing.next = Date.now() + 5000 + Math.random() * 4000;
   }
-  function writingWords(){ return ({ sofya: 'Sofya', claude: 'Claude' }[state.letterFirst] || 'BOLD LLM') + ' is writing today’s letter · ' + writing.verb + '…'; }
+  function writingWords(){ return (BOLD.agents.get(state.letterFirst) && BOLD.agents.name(state.letterFirst) || 'BOLD LLM') + ' is writing today’s letter · ' + writing.verb + '…'; }
   function writingHtml(){
     if (!writing.since) { writing.since = Date.now(); pickVerb(); }
     if (!writing.timer) writing.timer = setInterval(function(){
@@ -279,7 +279,7 @@
     var l = state.llmLetter;
     if (state.letterChoice !== 'bold' || !BoldLetterDue.isFresh(l, state.letterRefresh) || !window.BoldMarkdown || !l.long) return '';
     return '<div class="hl-agent-text">' + BoldMarkdown.render(String(l.long)) + '</div>' +
-      '<p class="hl-by">Written by ' + ({ sofya: 'Sofya', claude: 'Claude' }[l.writer] || 'BOLD LLM') + '</p>';
+      '<p class="hl-by">Written by ' + (BOLD.agents.get(l.writer) && BOLD.agents.name(l.writer) || 'BOLD LLM') + '</p>';
   }
 
   // ---- Beside the letter: the lab and them (each part only when it has something) ----
@@ -422,14 +422,14 @@
     var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
     var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
     // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
-    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much Sofya thinks before answering' });
+    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much ' + BOLD.agents.name('sofya') + ' thinks before answering' });
     var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
     try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
     effortPick.addEventListener('change', function(){ try { localStorage.setItem(EFFORT, effortPick.value); } catch (e){} });
     var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
     function item(m, isNew){
-      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : 'Sofya') + '</p><div class="ha-text md-desc">' + md(m.text) + '</div></li>';
+      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(m.text) + '</div></li>';
     }
     function save(){ try { sessionStorage.setItem(LOG, JSON.stringify(log.slice(-40))); sessionStorage.setItem(INTENT, intent); } catch (e){} }
     // BOLD LLM's answer (homeLetter 'ask'), or what went wrong. The talk is kept as a private conversation of theirs
@@ -465,7 +465,7 @@
     // Without BOLD LLM on for them (the #ask preview): that it isn't, and a way to what they asked meanwhile.
     function placeholder(q){
       var words = q.replace(/[#*_`>\[\]()?!.,;:]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ');
-      return 'Sofya isn’t on: PIs and admins turn it on in Settings › BOLD Agent.' +
+      return BOLD.agents.name('sofya') + ' isn’t on: PIs and admins turn it on in Settings › BOLD Agent.' +
         (words ? '\n\nMeanwhile, [search BOLD.OS for “' + words + '”](search.html?q=' + encodeURIComponent(words) + ').' : '');
     }
     function fn(){ return firebase.app().functions('europe-west2').httpsCallable('homeLetter', { timeout: 300000 }); }
@@ -501,7 +501,7 @@
       list.insertAdjacentHTML('beforeend', item({ who: 'you', text: q }, true));
       drawAround();
       // While it thinks: a quiet line, replaced by the answer as it writes itself out.
-      list.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">Sofya</p><div class="ha-text"><p>Thinking…</p></div></li>');
+      list.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>');
       send.disabled = true;
       answer(q).then(function(a){
         var p = list.querySelector('.ha-pending');

@@ -5,11 +5,12 @@
 window.BoldApiKeys = (function(){
   var esc = BOLD.escapeHtml;
   var PROVIDERS = [
-    ['claude', 'Claude', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
-    ['gpt', 'GPT', 'https://platform.openai.com/api-keys', 'sk-…'],
-    ['gemini', 'Gemini', 'https://aistudio.google.com/apikey', 'AIza…'],
+    ['claude', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
+    ['gpt', 'https://platform.openai.com/api-keys', 'sk-…'],
+    ['gemini', 'https://aistudio.google.com/apikey', 'AIza…'],
   ];
-  function name(p){ return PROVIDERS.filter(function(x){ return x[0] === p; })[0][1]; }
+  // Named as BOLD's agents are (agents.js).
+  function name(p){ return BOLD.agents ? BOLD.agents.name(p) : p; }
   function day(ms){ return new Date(ms || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
 
   // Pure: the keys, from the list (data), what's open (state: { open: a provider, busy, error, note }) and who's who.
@@ -22,14 +23,14 @@ window.BoldApiKeys = (function(){
       (st.note ? '<p class="ak-note" role="status">' + esc(st.note) + '</p>' : '') +
       '<ul class="ak-keys">' + PROVIDERS.map(function(p){
         var k = data.keys[p[0]], use = data.uses[p[0]];
-        return '<li class="ak-key" data-key-of="' + p[0] + '"><div class="ak-line"><strong>' + p[1] + '</strong><span class="ak-state">' +
+        return '<li class="ak-key" data-key-of="' + p[0] + '"><div class="ak-line"><strong>' + esc(name(p[0])) + '</strong><span class="ak-state">' +
           (k ? '<code>••••' + esc(k.last4) + '</code> <span class="proj-meta">' + esc(nameOf(k.by)) + ', ' + esc(day(k.at)) + '</span>' : '<span class="proj-meta">No key</span>') +
           (use ? '<span class="proj-meta">' + esc(use) + '</span>' : '') + '</span>' +
-          '<span class="ak-do"><button type="button" class="btn-text ak-open" data-open="' + p[0] + '" aria-label="' + (k ? 'Replace' : 'Add') + ' the ' + p[1] + ' key"' +
+          '<span class="ak-do"><button type="button" class="btn-text ak-open" data-open="' + p[0] + '" aria-label="' + (k ? 'Replace' : 'Add') + ' the ' + esc(name(p[0])) + ' key"' +
             (data.ready ? off : ' disabled title="The server isn’t set up to keep keys yet"') + '>' + (k ? 'Replace' : 'Add') + '</button>' +
-          (k ? '<button type="button" class="btn-text danger ak-remove" data-provider="' + p[0] + '" aria-label="Remove the ' + p[1] + ' key"' + off + '>Remove</button>' : '') + '</span></div>' +
-          (st.open === p[0] ? '<div class="ak-form" data-no-draft><label>' + p[1] + ' API key (<a href="' + p[2] + '" target="_blank" rel="noopener">make one</a>)' +
-            '<input type="password" class="ak-secret" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + p[3] + '"></label>' + error +
+          (k ? '<button type="button" class="btn-text danger ak-remove" data-provider="' + p[0] + '" aria-label="Remove the ' + esc(name(p[0])) + ' key"' + off + '>Remove</button>' : '') + '</span></div>' +
+          (st.open === p[0] ? '<div class="ak-form" data-no-draft><label>' + esc(name(p[0])) + ' API key (<a href="' + p[1] + '" target="_blank" rel="noopener">make one</a>)' +
+            '<input type="password" class="ak-secret" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + p[2] + '"></label>' + error +
             '<div class="event-form-actions"><button type="button" class="ev-save ak-save"' + off + '>' + (st.busy ? 'Saving…' : 'Save') + '</button><button type="button" class="ak-cancel"' + off + '>Cancel</button></div></div>' : '') + '</li>';
       }).join('') + '</ul>' + (st.open ? '' : error) + '</fieldset></div>';
   }

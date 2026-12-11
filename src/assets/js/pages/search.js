@@ -19,7 +19,7 @@
 
   // Markdown and tags as plain text.
   function plain(t){
-    return String(t || '').replace(/@\[([^\]]+)\]\(U[A-Z0-9]+\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    return String(t || '').replace(/@\[([^\]]+)\]\((?:U[A-Z0-9]+|agent:[a-z]+)\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[`*_>#]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function item(title, where, text, href){ return { title: plain(title) || 'Untitled', where: where, text: plain(text), href: href }; }

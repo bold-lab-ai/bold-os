@@ -291,6 +291,24 @@ service cloud.firestore {
     match /apiKeys/{scope} {
       allow read, write: if false;
     }
+    // BOLD's AI agents (functions/agent-list.js): what PIs and admins changed about each, on its page (agent.html).
+    // ready, whether it has a key, is the server's (functions/agent-tags.js).
+    match /agents/{id} {
+      function okAgent(d) {
+        return d.keys().hasOnly(['name', 'about', 'model', 'off', 'photo', 'ready', 'updatedBy', 'updatedAt'])
+          && d.get('name', '') is string && d.get('name', '').size() <= 40
+          && d.get('about', '') is string && d.get('about', '').size() <= 1000
+          && d.get('model', '') is string && d.get('model', '').size() <= 100
+          && d.get('off', false) is bool
+          && d.get('photo', '') is string && d.get('photo', '').size() <= 120000
+          && d.get('photo', '').matches('^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$')
+          && d.updatedBy == email().lower() && d.updatedAt is number;
+      }
+      allow read: if isSignedIn();
+      allow create: if hasFullWrite() && id in ['sofya', 'claude', 'gpt', 'gemini'] && okAgent(request.resource.data) && !('ready' in request.resource.data);
+      allow update: if hasFullWrite() && okAgent(request.resource.data) && !('ready' in request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if false;
+    }
     // The apps the lab uses (the sidebar's Apps): read by whoever sees the Service desk,
     // added, edited and removed by PIs and admins (Settings › Apps).
     match /apps/{id} {

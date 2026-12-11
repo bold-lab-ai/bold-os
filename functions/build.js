@@ -17,12 +17,13 @@ const crypto = require('node:crypto');
 const https = require('node:https');
 
 const REPO = 'bold-os';
+const { agent: agentOf, tagged: agentsTagged } = require('./agent-list');
 const MODELS = {
-  sofya: { name: 'Sofya', model: 'Qwen/Qwen3.8-27B-FP8', host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
+  sofya: { name: agentOf('sofya').name, model: agentOf('sofya').build, host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
   // Not yet: needs a working key for Feature building in Settings › API keys (then take `off` out here and in build-session.js).
-  claude: { name: 'Claude', model: 'claude-opus-5-5', host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
+  claude: { name: agentOf('claude').name, model: agentOf('claude').build, host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
   // Not yet: needs its key (Settings › API keys) and its model.
-  gpt: { name: 'GPT', model: '', host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
+  gpt: { name: agentOf('gpt').name, model: agentOf('gpt').build, host: 'api.openai.com', paths: ['/v1/responses'], paid: true, off: true },
 };
 // settings/build changes these.
 const LIMITS = { startsADay: 10, runsADay: 60, paidTokensADay: 4000000 };
@@ -430,6 +431,9 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     if (!c) return;
     const ref = sessionRef(c[1], c[2]), s = (await ref.get()).data();
     if (!s || awake(s, Date.now())) return;
+    // For another agent it tags (agent-tags.js), not this one.
+    const asked = agentsTagged(d.body);
+    if (asked.length && asked.indexOf(s.model) < 0) return;
     try {
       if (s.pr && (await githubApp('GET', base + '/pulls/' + s.pr.number)).state !== 'open') return;
       await wake(ref);

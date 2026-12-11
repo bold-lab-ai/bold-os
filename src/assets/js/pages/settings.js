@@ -54,13 +54,13 @@
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
   // tried in turn until one writes it; the rule-based letter always does, so whatever is below it is never reached.
   var WRITERS = {
-    sofya: ['Sofya', 'BOLD’s own LLM (llm.bold-lab.ai, Qwen). Every request to it is logged for training.'],
-    claude: ['Claude', 'Anthropic’s Claude (Sonnet 5.5). What it reads is sent to Anthropic, and the lab pays for it.'],
+    sofya: null, claude: null,   // BOLD's agents (agents.js)
     rules: ['Rule-based', 'Each home page puts its letter together as it opens, from what’s waiting, the meetings and the lab. Nothing is sent anywhere; Talking to BOLD is off. It always works.'],
   };
+  function writer(w){ var a = BOLD.agents.get(w); return WRITERS[w] || [a.name, a.about + (a.off ? ' It’s off, so it’s skipped.' : '')]; }
   function ladderOf(x){
     x = x || {};
-    var l = Array.isArray(x.ladder) ? x.ladder.filter(function(w, i, a){ return WRITERS[w] && a.indexOf(w) === i; }) : [];
+    var l = Array.isArray(x.ladder) ? x.ladder.filter(function(w, i, a){ return w in WRITERS && a.indexOf(w) === i; }) : [];
     if (!l.length) l = x.writer !== 'claude' ? ['rules'] : x.model === 'sofya' ? ['sofya', 'claude', 'rules'] : ['claude', 'rules'];
     ['sofya', 'claude', 'rules'].forEach(function(w){ if (l.indexOf(w) < 0) l.push(w); });
     return l;
@@ -80,17 +80,17 @@
       '<p class="proj-meta">The letter that opens everyone’s home page, and who answers Talking to BOLD: the first that can, from the top. The rule-based letter always can, so what’s below it is never used.</p>' +
       '<ol class="st-ladder">' + ladder.map(function(w, i){
         var off = letterBusy ? ' disabled' : '';
-        return '<li class="st-rung' + (i > at ? ' is-unused' : '') + '"><span class="st-rung-n">' + (i + 1) + '</span><span class="st-rung-text"><strong>' + esc(WRITERS[w][0]) + '</strong>: ' + esc(WRITERS[w][1]) +
+        return '<li class="st-rung' + (i > at ? ' is-unused' : '') + '"><span class="st-rung-n">' + (i + 1) + '</span><span class="st-rung-text"><strong>' + esc(writer(w)[0]) + '</strong>: ' + esc(writer(w)[1]) +
           (i > at ? ' <em>Not used: below the rule-based letter.</em>' : '') + '</span>' +
-          '<span class="st-rung-move"><button type="button" class="icon-btn st-ladder-move" data-w="' + w + '" data-by="-1" aria-label="Move ' + esc(WRITERS[w][0]) + ' up" title="Move up"' + (i === 0 ? ' disabled' : off) + '>' + BOLD.ICON_UP + '</button>' +
-          '<button type="button" class="icon-btn st-ladder-move" data-w="' + w + '" data-by="1" aria-label="Move ' + esc(WRITERS[w][0]) + ' down" title="Move down"' + (i === ladder.length - 1 ? ' disabled' : off) + '>' + BOLD.ICON_DOWN + '</button></span></li>';
+          '<span class="st-rung-move"><button type="button" class="icon-btn st-ladder-move" data-w="' + w + '" data-by="-1" aria-label="Move ' + esc(writer(w)[0]) + ' up" title="Move up"' + (i === 0 ? ' disabled' : off) + '>' + BOLD.ICON_UP + '</button>' +
+          '<button type="button" class="icon-btn st-ladder-move" data-w="' + w + '" data-by="1" aria-label="Move ' + esc(writer(w)[0]) + ' down" title="Move down"' + (i === ladder.length - 1 ? ' disabled' : off) + '>' + BOLD.ICON_DOWN + '</button></span></li>';
       }).join('') + '</ol>' +
       (letterError ? '<p class="st-error">' + esc(letterError) + '</p>' : '') +
       '</fieldset><fieldset class="md-group"><legend>How often they’re written</legend>' +
       '<p class="proj-meta">Each letter covers what changed since that person’s last one (London time). Someone opening their page with no letter from the last day gets one written then.</p>' +
       REFRESHES.map(function(r){
         return '<label class="jn-check"><input type="radio" name="st-refresh" value="' + r[0] + '"' + (every === r[0] ? ' checked' : '') + (letterBusy || !on ? ' disabled' : '') +
-          (!on ? ' title="Only while Claude or Sofya writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
+          (!on ? ' title="Only while an agent writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
       }).join('') +
       (letterLab.updatedBy ? '<p class="proj-meta">Set by ' + esc(letterLab.updatedBy) + ', ' + esc(new Date(letterLab.updatedAt || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) + '.</p>' : '') +
       '</fieldset></div>';
@@ -111,7 +111,7 @@
     if (i < 0 || j < 0 || j >= l.length) return;
     l.splice(i, 1); l.splice(j, 0, w);
     var models = modelsOf(l), before = modelsOf(ladderOf(was));
-    var name = { sofya: 'Sofya (logged for training)', claude: 'Anthropic (Claude)' };
+    var name = { sofya: BOLD.agents.name('sofya') + ' (logged for training)', claude: 'Anthropic (' + BOLD.agents.name('claude') + ')' };
     var sameUse = JSON.stringify(models) === JSON.stringify(before);
     var go = function(){
       letterBusy = true; letterError = ''; letterLab = Object.assign({}, was, { ladder: l }); drawLetter();
@@ -124,7 +124,7 @@
     BOLD.confirmAction({ always: true, go: 'Change it', title: models.length ? 'Change who writes the home letters?' : 'Go back to rule-based letters?',
       effects: models.length ? ['For everyone on BOLD.OS in the last 30 days, at the hours below and when they talk to BOLD: send what they can see of their day to ' +
           models.map(function(m, k){ return (k ? 'if that fails, ' : '') + name[m]; }).join(', then '), 'If none can, their page shows the rule-based letter']
-        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: 'Sofya', claude: 'Anthropic' }[m]; }).join(' or ')] })
+        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: BOLD.agents.name('sofya'), claude: 'Anthropic' }[m]; }).join(' or ')] })
       .then(function(ok){ if (ok) go(); else drawLetter(); });
   }
   document.addEventListener('click', function(e){

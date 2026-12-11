@@ -14,12 +14,13 @@ const Anthropic = require('@anthropic-ai/sdk');
 const HL = require('./home-letter');
 const Sofya = require('./sofya');
 const OsReport = require('./os-report');
+const Agents = require('./agent-list');
+const { countChat, CHAT_DAY } = require('./chat-count');
 
-const MODEL = 'claude-sonnet-5-5';
 const EFFORT = 'medium';
 const LETTER_SCHEMA = { type: 'object', properties: { long: { type: 'string' } }, required: ['long'], additionalProperties: false };
-// Talking to BOLD: messages a person a day, turns kept, characters a message, tool rounds an answer.
-const CHAT_DAY = 60, CHAT_TURNS = 20, CHAT_CHARS = 4000, CHAT_ROUNDS = 8;
+// Talking to BOLD: turns kept, characters a message, tool rounds an answer.
+const CHAT_TURNS = 20, CHAT_CHARS = 4000, CHAT_ROUNDS = 8;
 // How much Sofya thinks before answering in Talking to BOLD, as they choose it under the box: off (the default), or that
 // much (Sofya's reasoning_effort; Claude's effort, low when off).
 const EFFORTS = ['off', 'low', 'medium', 'high'];
@@ -56,7 +57,9 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
   const asPerson = (email, name) => ({ email, name: name || '', prefix: 'bold-llm', label: '', write: false });
   // The lab's switch (Settings › BOLD Agent): who writes the letters, and how often.
   // models: the ladder's models above 'rules', in order (none: rule-based for everyone).
-  async function lab(){ const d = await db.collection('settings').doc('homeLetter').get(); const x = d.exists ? d.data() : {}; return { refresh: x.refresh || 'daily', models: HL.modelsOf(HL.ladderOf(x)), thinking: x.sofyaThinking === true ? (x.sofyaEffort || true) : false }; }
+  async function lab(){ const d = await db.collection('settings').doc('homeLetter').get(); const x = d.exists ? d.data() : {};
+    const all = await Agents.load(db), off = all.filter((a) => a.off).map((a) => a.id);   // turned off on its page (agent.html)
+    return { refresh: x.refresh || 'daily', models: HL.modelsOf(HL.ladderOf(x)).filter((m) => off.indexOf(m) < 0), agents: all, thinking: x.sofyaThinking === true ? (x.sofyaEffort || true) : false }; }
   const why = (err) => String((err && err.message) || err);
   async function prompt(skill){
     const d = await db.collection('skills').doc(skill).get();
@@ -67,7 +70,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
   }
   // The prompt first and cached: the same for everyone, all day.
   const system = (text) => [{ type: 'text', text, cache_control: { type: 'ephemeral' } }];
-  const request = (o) => Object.assign({ model: MODEL, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, o);
+  const request = async (o) => Object.assign({ model: (await Agents.load(db)).filter((a) => a.id === 'claude')[0].model, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, o);
 
   // A letter by one model → { long, model } (checked), or throws.
   const LETTER_BY = {
@@ -88,7 +91,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
       return Object.assign(c.letter, { model: s.model });
     },
     claude: async (p, user) => {
-      const r = await (await client()).beta.messages.create(request({
+      const r = await (await client()).beta.messages.create(await request({
         output_config: { effort: EFFORT, format: { type: 'json_schema', schema: LETTER_SCHEMA } }, system: system(p), messages: [{ role: 'user', content: user }],
       }));
       if (r.stop_reason === 'refusal') throw new Error('Claude declined to write it');
@@ -180,7 +183,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
   // reader them (their Slack id), source 'bold-llm' (the triggers tell nobody: onConversationCreated's readers but
   // whoever started it, onConversationMessage skips it); their first message the post, the rest replies, each
   // after the one before; BOLD LLM's answers by "BOLD LLM". The conversation so far is read from there.
-  const SOURCE = 'bold-llm', BOLD_NAME = 'Sofya';
+  const SOURCE = 'bold-llm', BOLD_NAME = Agents.agent('sofya').name;
   const conv = (pid) => db.collection('conversations').doc(pid);
   async function slackIdOf(email){
     const p = (await db.collection('people').where('email', '==', email).limit(1).get()).docs[0];
@@ -247,7 +250,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
         const messages = m.messages.slice();
         messages[0] = { role: 'user', content: [{ type: 'text', text: context }, { type: 'text', text: messages[0].content }] };
         for (let round = 0; round < CHAT_ROUNDS; round++) {
-          const r = await (await client()).beta.messages.create(request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools, messages }));
+          const r = await (await client()).beta.messages.create(await request({ output_config: { effort: effort === 'off' ? 'low' : effort }, system: system(p), tools, messages }));
           if (r.stop_reason === 'refusal') return 'That’s something BOLD LLM can’t help with.';
           // Kept as it came (thinking included), for the next round.
           messages.push({ role: 'assistant', content: r.content });
@@ -310,13 +313,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     }
     if (d.action !== 'ask') throw new HttpsError('invalid-argument', 'Unknown action.');
     // At most CHAT_DAY messages a person a day.
-    const today = HL.londonNow().date, ref = db.collection('chatCounts').doc(email);
-    await db.runTransaction(async (tx) => {
-      const c = (await tx.get(ref)).data() || {};
-      const n = c.day === today ? (c.n || 0) : 0;
-      if (n >= CHAT_DAY) throw new HttpsError('resource-exhausted', 'That’s ' + CHAT_DAY + ' messages today: BOLD LLM talks again tomorrow.');
-      tx.set(ref, { day: today, n: n + 1, at: Date.now() });
-    });
+    if (!(await countChat(db, email))) throw new HttpsError('resource-exhausted', 'That’s ' + CHAT_DAY + ' messages today: BOLD LLM talks again tomorrow.');
     try { return await talk(email, name, d.conversation, d.text, OsReport.intentOf(d.intent), effortOf(d.effort)); }
     catch (err){
       if (err instanceof HttpsError) throw err;
@@ -369,7 +366,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
 
   return { writeHomeLetters, homeLetter, onLetterJob, onVisit, _internal: { chatMessages, toolText } };
 };
-module.exports.MODEL = MODEL;
+module.exports.MODEL = Agents.agent('claude').model;
 module.exports.chatMessages = chatMessages;
 module.exports.toolText = toolText;
 module.exports.effortOf = effortOf;

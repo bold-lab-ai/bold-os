@@ -281,7 +281,7 @@ module.exports = function(deps){
   };
 
   const url = (href) => SITE_URL + href;
-  const plain = (t) => String(t || '').replace(/@\[([^\]]+)\]\(U[A-Z0-9]+\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const plain = (t) => String(t || '').replace(require('./agent-list').ANY_TAG, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[`*_>#]+/g, ' ').replace(/\s+/g, ' ').trim();
   const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
   const words = (q) => fold(q).split(/\s+/).filter(Boolean);

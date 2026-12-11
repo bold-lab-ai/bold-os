@@ -222,7 +222,7 @@ window.BoldComments = (function(){
     function when(ms){ return BoldHistory.when(ms); }
     // A comment's author edits its text in place (editing: its id; drafts['e:' + id]).
     function metaHtml(c){
-      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + esc(when(c.at)) + (c.editedAt ? ' · edited' : '');
+      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' : '');
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;
@@ -236,7 +236,7 @@ window.BoldComments = (function(){
       if (editing === c.id) return '<div class="cm-comment"><p class="cm-meta">' + metaHtml(c) + '</p>' + editBoxHtml(c) + '</div>';
       var can = mine(c) || opts.fullWrite();
       return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) + '</p>' +
-        '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' +
+        '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' + (BOLD.agents ? BOLD.agents.stateHtml(c) : '') +
         (can ? '<p class="cm-actions">' + editButton(c) +
           '<button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button></p>' : '') + '</div>';
     }
@@ -278,7 +278,7 @@ window.BoldComments = (function(){
           return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) +
             (mine(c) ? ' ' + editButton(c) : '') +
             (mine(c) || opts.fullWrite() ? ' <button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button>' : '') + '</p>' +
-            '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p></div>';
+            '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' + (BOLD.agents ? BOLD.agents.stateHtml(c) : '') + '</div>';
         }).join('') +
         (boxOpen[key] ? '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
           (error && open === key ? '<p class="ev-error">' + esc(error) + '</p>' : '') +

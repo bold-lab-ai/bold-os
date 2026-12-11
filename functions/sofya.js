@@ -63,19 +63,21 @@ function effortFor(level){
   return {};
 }
 
-module.exports = function({ key, post }){
+// base, model, name, limit: another agent's OpenAI-compatible API in place of Sofya's (agent-tags.js): its address and
+// model, what it's called in errors, and what it calls the limit on an answer's length.
+module.exports = function({ key, post, base, model, name, limit }){
   post = post || httpsPost;
   // One completion → { message, model, finish }. Throws on anything but an answer.
   async function complete(body, timeout){
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout || CHAT_TIMEOUT);
     try {
-      const r = await post(BASE + '/chat/completions', { method: 'POST', signal: ctl.signal,
-        headers: { Authorization: 'Bearer ' + key(), 'Content-Type': 'application/json' },
+      const r = await post((base || BASE) + '/chat/completions', { method: 'POST', signal: ctl.signal,
+        headers: { Authorization: 'Bearer ' + (await key()), 'Content-Type': 'application/json' },
         // Qwen thinks first (its default); what it says is read without its thinking (said).
-        body: JSON.stringify(Object.assign({ model: MODEL }, body)) });
+        body: JSON.stringify(Object.assign({ model: model || MODEL }, body)) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.choices || !j.choices[0]) throw new Error('Sofya answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
-      return { message: j.choices[0].message || {}, model: j.model || MODEL, finish: j.choices[0].finish_reason || '', usage: j.usage || null };
+      if (!r.ok || !j.choices || !j.choices[0]) throw new Error((name || 'Sofya') + ' answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
+      return { message: j.choices[0].message || {}, model: j.model || model || MODEL, finish: j.choices[0].finish_reason || '', usage: j.usage || null };
     } finally { clearTimeout(timer); }
   }
   // A letter: the prompt, the inputs → { value: { short, long }, model, steps: [{ ms, usage }] }. How it's asked (`mode`,
@@ -102,7 +104,7 @@ module.exports = function({ key, post }){
     const messages = [{ role: 'system', content: system }].concat(turns);
     const fns = openAITools(tools);
     for (let i = 0; i < rounds; i++) {
-      const r = await complete(Object.assign({ max_tokens: 8000, messages, tools: fns.length ? fns : undefined }, how));
+      const r = await complete(Object.assign({ [limit || 'max_tokens']: 8000, messages, tools: fns.length ? fns : undefined }, how));
       const calls = (r.message.tool_calls || []).filter((c) => c && c.function && c.function.name);
       if (!calls.length) return said(r.message) || 'Nothing to say to that.';
       messages.push({ role: 'assistant', content: r.message.content || '', tool_calls: calls });

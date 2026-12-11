@@ -45,7 +45,7 @@
   function call(name, data){ return firebase.app().functions('europe-west2').httpsCallable(name, { timeout: 130000 })(data).then(function(r){ return r.data; }); }
   function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
   function item(who, text, fresh){
-    return '<li class="ha-msg ha-' + who + (fresh ? ' is-new' : '') + '"><p class="ha-who">' + (who === 'you' ? 'You' : 'Sofya') + '</p><div class="ha-text md-desc">' + md(text) + '</div></li>';
+    return '<li class="ha-msg ha-' + who + (fresh ? ' is-new' : '') + '"><p class="ha-who">' + (who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(text) + '</div></li>';
   }
   // Sofya's answer writes itself out, word by word, as on the home page.
   function stream(full){
@@ -125,7 +125,7 @@
     document.querySelector('.pb-talk').classList.toggle('is-form', form);
     el('pbReviewHead').textContent = form ? 'Describe the problem' : 'Check and edit';
     el('pbReviewHint').textContent = form ? 'Fill in each field; the optional ones can wait.' : 'What Sofya gathered from the conversation. Change anything, or keep talking to Sofya above.';
-    el('pbSwitch').textContent = form ? 'Talk it through with Sofya instead' : 'Fill in the form instead';
+    el('pbSwitch').textContent = form ? 'Talk it through with ' + BOLD.agents.name('sofya') + ' instead' : 'Fill in the form instead';
     el('pbSwitch').hidden = !userId;
     if (form && review.hidden) showReview(false);
     if (!form && !done) review.hidden = true;
@@ -273,7 +273,7 @@
     turns.push({ role: 'user', content: q });
     log.insertAdjacentHTML('beforeend', item('you', q, true));
     input.value = ''; input.dispatchEvent(new Event('input'));
-    log.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">Sofya</p><div class="ha-text"><p>Thinking…</p></div></li>');
+    log.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>');
     talking = true; controls();
     el('pbBusy').hidden = true;
     firebase.app().functions('europe-west2').httpsCallable('problemInterview', { timeout: SOFYA_WAIT })({ turns: turns, draft: draft }).then(function(x){ return x.data; }).then(function(r){

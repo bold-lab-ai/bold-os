@@ -224,6 +224,7 @@ window.BoldConversations = (function(){
         render(); drawPicks();
       }, function(){});
     }
+    if (window.BOLD.agents) BOLD.agents.onChange(function(){ if (posts) render(); });
     var readersOpen = {};   // { pid: true }: its Who can read it unfolded, kept across redraws
     var who = null;   // Change, open: { pid, private } (its people: picks.who)
     var starterOf = function(p){ return String(p.createdBy || (p.broughtBy || {}).email || '').toLowerCase(); };
@@ -436,10 +437,12 @@ window.BoldConversations = (function(){
     // foot of its post (origin), not here.
     // The author: their profile (person.html), found by their email, or, for a Slack reply, by their name.
     function by(m, avatar){
+      // An AI agent's (agents.js): its own page.
+      var ag = !m.createdBy && window.BOLD.agents && BOLD.agents.get(typeof m.agent === 'string' ? m.agent : m.source === 'build' ? m.model : m.source === 'bold-llm' ? 'sofya' : '');
       var id = idByEmail[String(m.createdBy || '').toLowerCase()] || (!m.createdBy && m.source === 'slack' && idOf[m.name]) || '';
-      var n = esc(m.name || 'someone') + (m.viaAgent ? '’s agent' : '');
-      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(m.name || 'Someone') + '"></span>' + n;
-      return (id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
+      var n = ag ? esc(ag.name) : esc(m.name || 'someone') + (m.viaAgent ? '’s agent' : '');
+      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(ag ? 'agent:' + ag.id : id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
+      return (ag ? '<a class="bs-author" href="agent.html?id=' + ag.id + '">' + n + '</a> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
         // Changed after it was written (Edit): said, with when on hover.
         (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '');
     }
@@ -524,7 +527,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){
@@ -842,6 +845,7 @@ window.BoldConversations = (function(){
         var first = Object.assign({}, p, { body: p.body && p.body.trim() !== p.title ? p.body : '' });
         var head = first.body ? '<ol class="bs-run bs-post-run">' + (function(h){ var i = h.lastIndexOf('</li>'); return h.slice(0, i) + origin(p) + h.slice(i); })(msgHtml(first, p.id)) + '</ol>' : origin(p);
         var top = kids(p.id);
+        threadEl.classList.toggle('is-review', (p.from || {}).kind === 'review');   // which agents can be tagged (mentions.js)
         threadEl.innerHTML = (opts.thread ? '' : backLink()) +
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).

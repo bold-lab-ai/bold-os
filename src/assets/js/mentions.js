@@ -4,7 +4,9 @@
 // bold.js shows as @Name, linking to their Slack profile. Loaded on every signed-in
 // page (base.njk). Whoever is tagged gets a Slack DM (functions/index.js, "Tagging
 // people"), so picking someone asks first (BOLD.confirmAction; "Don't ask me again"
-// skips it). One list for the whole page, on whichever box is being typed in.
+// skips it). Where a thread can answer (a conversation's boxes, a comment's), BOLD's AI
+// agents too (agents.js), first: one picked writes @[Name](agent:<id>), and answers
+// there (functions/agent-tags.js). One list for the whole page, on whichever box is being typed in.
 (function(){
   var people = null, loading = null;
   var box = null, list = [], at = 0, field = null, start = -1;
@@ -34,7 +36,7 @@
     var t = typing(ta);
     if (!t) { close(); return; }
     if (!people) { var l = load(); if (l) l.then(function(){ if (document.activeElement === ta) show(ta); }); return; }
-    list = people.filter(function(p){
+    list = agentsFor(ta).concat(people).filter(function(p){
       var n = p.name.toLowerCase();
       return !t.query || n.indexOf(t.query) === 0 || n.split(' ').some(function(w){ return w.indexOf(t.query) === 0; });
     }).slice(0, 8);
@@ -50,7 +52,7 @@
       document.body.appendChild(box);
     }
     box.innerHTML = list.map(function(p, i){
-      return '<li role="option" data-i="' + i + '"' + (i === at ? ' class="is-active" aria-selected="true"' : '') + '>@' + BOLD.escapeHtml(p.name) + '</li>';
+      return '<li role="option" data-i="' + i + '"' + (i === at ? ' class="is-active" aria-selected="true"' : '') + '>@' + BOLD.escapeHtml(p.name) + (p.agent ? ' <span class="mention-ai">AI</span>' : '') + '</li>';
     }).join('');
     var c = caret(ta);
     box.style.top = (c.top + window.scrollY + 4) + 'px';
@@ -76,11 +78,26 @@
   }
   window.BoldCaret = caret;
 
+  // The agents who can answer in this box: in a thread's (not an edit, nor Reason with your agent); in Internal
+  // Review, only BOLD's own.
+  function agentsFor(ta){
+    if (!BOLD.agents || !ta.closest('.bs-root, .wk-talk, .cm-card, .cm-discussion') || ta.closest('.bs-editform, .bs-compose') || /^e:/.test(ta.getAttribute('data-key') || '')) return [];
+    var review = !!ta.closest('.ir-talk, .is-review');
+    return BOLD.agents.all().filter(function(a){ return a.ready && !a.off && !(review && a.external); })
+      .map(function(a){ return { name: a.name, id: 'agent:' + a.id, agent: a }; });
+  }
+  function effectsOf(a){
+    return (a.external ? ['Send this thread, and what it’s about, to ' + a.maker] : ['Let ' + a.name + ' read this thread, and what you can see on BOLD.OS; its requests are logged for training'])
+      .concat(['Post its answer here, for everyone who reads the thread']);
+  }
+
   function pick(i){
     var p = list[i], ta = field, from = start, to = ta && ta.selectionStart;
     if (!p || !ta) return;
     close();
-    BOLD.confirmAction({ title: 'Tag ' + p.name + '?', go: 'Tag them', effects: ['Send ' + p.name + ' a Slack message about it when you save'] }).then(function(ok){
+    // An agent outside BOLD: asked every time, as the thread leaves the lab.
+    (p.agent ? BOLD[p.agent.external ? 'confirmAlways' : 'confirmAction']({ title: 'Ask ' + p.name + '?', go: 'Tag ' + p.name, effects: effectsOf(p.agent) })
+      : BOLD.confirmAction({ title: 'Tag ' + p.name + '?', go: 'Tag them', effects: ['Send ' + p.name + ' a Slack message about it when you save'] })).then(function(ok){
       ta.focus();
       if (!ok) { ta.setSelectionRange(to, to); return; }
       var tag = '@[' + p.name + '](' + p.id + ') ';

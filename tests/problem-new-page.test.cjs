@@ -50,7 +50,7 @@ async function setup(search = '', stored = {}, opts = {}){
     matchMedia: () => ({matches: true}),
     firebase: {app: () => ({functions: () => ({httpsCallable: callable})}), firestore},
     BoldMarkdown: {render: (t) => '<p>' + t + '</p>'},
-    BOLD: {escapeHtml: String, can: () => true, cannotReason: () => '', onAccess: (f) => f(), onUser: (f) => { onUser = f; },
+    BOLD: { agents: { get: () => null, name: () => 'Sofya' },escapeHtml: String, can: () => true, cannotReason: () => '', onAccess: (f) => f(), onUser: (f) => { onUser = f; },
       confirmAction: async () => ({skip: {}})}};
   ctx.window.matchMedia = ctx.matchMedia;
   vm.createContext(ctx);

@@ -1,0 +1,113 @@
+'use strict';
+// BOLD's AI agents (functions/agent-list.js) and tagging one (functions/agent-tags.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('../functions/agent-list.js');
+const T = require('../functions/agent-tags.js');
+
+// A small Firestore: documents by path, enough for agent-tags.
+function fakeDb(docs){
+  let n = 0;
+  const snap = (path) => ({ exists: path in docs, id: path.split('/').pop(), ref: doc(path), data: () => docs[path] });
+  const put = (path, d) => { const x = docs[path] = Object.assign({}, docs[path]); Object.keys(d).forEach((k) => { const p = k.split('.'); if (p.length > 1) x[p[0]] = Object.assign({}, x[p[0]], { [p[1]]: d[k] }); else x[k] = d[k]; }); };
+  const doc = (path) => ({ path, get: async () => snap(path), update: async (d) => put(path, d), set: async (d) => put(path, d), collection: (c) => col(path + '/' + c) });
+  const col = (path, wheres) => ({
+    doc: (id) => doc(path + '/' + id), add: async (d) => { docs[path + '/new' + (++n)] = d; },
+    where: (k, _, v) => col(path, (wheres || []).concat([[k, v]])),
+    get: async () => ({ docs: Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.slice(path.length + 1).indexOf('/') < 0 && (wheres || []).every(([k, v]) => docs[p][k] === v)).map(snap) }),
+  });
+  return { docs, doc, collection: (c) => col(c), runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d) => r.set(d), update: (r, d) => r.update(d) }) };
+}
+function setUp(docs, o){
+  const db = fakeDb(docs), asked = [];
+  const post = async (url, init) => { const body = JSON.parse(init.body); asked.push({ url, body }); const m = (o && o.say && o.say(body)) || { content: 'Forty-two, @[Ann](U1).' }; return { ok: m.status === undefined, status: m.status || 200, json: async () => m.status ? { error: { message: 'no' } } : { choices: [{ message: m }] } }; };
+  const api = require('../functions/agent-tags.js')({ db, post, onDocumentCreated: (a, f) => f, FieldValue: { serverTimestamp: () => 99 }, logger: { error(){} }, guideArea: () => 'guides',
+    access: { levelOf: async (p) => ((o && o.levels) || {})[p] || 'everyone', can: async () => true }, claudeKey: async () => 'k', keyFor: async () => 'k', sofyaKey: () => 'k', secrets: [],
+    chatTools: () => ['search', 'read_page', 'my_items'].map((name) => ({ name, description: '', input_schema: {} })), runChatTool: async (who, name) => ({ who: who.email, name, mail: 'x@y.com' }) });
+  return { db, asked, api };
+}
+const msg = (body, more) => Object.assign({ body, createdBy: 'ann@x.com', name: 'Ann', source: 'site', at: 5 }, more);
+const conv = (body, more, post) => ({ 'conversations/p': Object.assign({ title: 'Tea', body: 'When?', name: 'Bo', createdBy: 'bo@x.com', at: 1 }, post), 'conversations/p/messages/m': msg(body, more), 'agents/gpt': { ready: true } });
+const run = async (docs, o) => { const s = setUp(docs, o); await s.api._.inConversation('p', 'm', docs['conversations/p/messages/m']); s.reply = Object.values(s.db.docs).filter((d) => d.source === 'agent')[0]; s.state = s.db.docs['conversations/p/messages/m'].agents; return s; };
+
+test('the list: what PIs and admins changed, over the built-in; only a real name, model or photo counts', () => {
+  const by = (saved) => Object.fromEntries(L.merge(saved).map((a) => [a.id, a]));
+  assert.deepEqual(Object.keys(by({})), ['sofya', 'claude', 'gpt', 'gemini']);
+  assert.equal(by({}).gpt.ready, false);
+  const x = by({ gpt: { ready: true, name: ' Gippy ', model: '' }, sofya: { model: 'other', off: true } });
+  assert.equal(x.gpt.name, 'Gippy'); assert.equal(x.gpt.model, L.agent('gpt').model); assert.equal(x.gpt.ready, true);
+  assert.equal(x.sofya.model, L.agent('sofya').model); assert.equal(x.sofya.off, true);
+});
+test('a tag names an agent; a person’s doesn’t; both read as @Name', () => {
+  assert.deepEqual(L.tagged('@[Sofya](agent:sofya) and @[GPT](agent:gpt) @[Sofya](agent:sofya) @[Ann](U1) @[X](agent:nope)'), ['sofya', 'gpt']);
+  assert.equal(L.untag('@[Sofya](agent:sofya) @[Ann](U1)'), '@Sofya @Ann');
+});
+test('asked only by a person, on the site, just now', () => {
+  const t = '@[Sofya](agent:sofya) hi';
+  assert.deepEqual(T.asks(msg(t)), ['sofya']);
+  assert.deepEqual(T.asks(msg(t, { source: 'comment', said: true })), ['sofya']);
+  for (const more of [{ viaAgent: true }, { createdBy: '' }, { source: 'agent' }, { source: 'slack' }, { source: 'comment' }]) assert.deepEqual(T.asks(msg(t, more)), []);
+});
+test('Sofya answers in the thread, reading as whoever tagged it; its answer tags nobody and shows no email', async () => {
+  let first = true;
+  const s = await run(conv('@[Sofya](agent:sofya) how?'), { say: () => { if (first) { first = false; return { content: '', tool_calls: [{ id: 'c', function: { name: 'my_items', arguments: '{}' } }] }; } } });
+  assert.deepEqual([s.reply.parent, s.reply.agent, s.reply.createdBy, s.reply.name], ['m', 'sofya', '', 'Sofya']);
+  assert.equal(s.reply.body, 'Forty-two, @Ann.');
+  assert.equal(s.state.sofya.state, 'done');
+  assert.match(s.asked[0].url, /llm\.bold-lab\.ai/);
+  assert.equal(s.asked[0].body.tools.length, 3);
+  const tool = s.asked[1].body.messages.filter((m) => m.role === 'tool')[0].content;
+  assert.match(tool, /ann\[?|email/); assert.doesNotMatch(tool, /x@y\.com/);
+  assert.match(s.asked[0].body.messages[1].content, /Bo: Tea\nWhen\?\n\nAnn: @Sofya how\?/);
+});
+test('GPT reads only what everyone in BOLD sees', async () => {
+  let n = 0;
+  const call = (name, args) => ({ content: '', tool_calls: [{ id: 'c' + n, function: { name, arguments: JSON.stringify(args) } }] });
+  const s = await run(conv('@[GPT](agent:gpt) how?'), { levels: { guides: 'internal' }, say: () => { n++; return n === 1 ? call('my_items', {}) : n === 2 ? call('read_page', { page: 'secret-guide' }) : n === 3 ? call('read_page', { page: 'boldiquette' }) : null; } });
+  assert.match(s.asked[0].url, /api\.openai\.com/);
+  assert.deepEqual(s.asked[0].body.tools.map((t) => t.function.name), ['read_page']);
+  const got = s.asked[3].body.messages.filter((m) => m.role === 'tool').map((m) => m.content);
+  assert.match(got[0], /^Error: No such tool/); assert.match(got[1], /^Error: Not everyone/); assert.match(got[2], /read_page/);
+});
+test('in Internal Review, Sofya answers and GPT doesn’t', async () => {
+  const docs = () => Object.assign(conv('@[Sofya](agent:sofya) @[GPT](agent:gpt) how?', {}, { from: { kind: 'review', on: 'review/b/c' } }), { 'boards/b/cards/c': { title: 'A paper', abstract: 'On tea' } });
+  const s = await run(docs());
+  assert.equal(s.state.gpt.state, 'failed'); assert.match(s.state.gpt.error, /Internal Review/);
+  assert.equal(s.state.sofya.state, 'done');
+  assert.equal(s.asked.length, 1); assert.match(s.asked[0].body.messages[1].content, /On tea/);
+});
+test('off, or not set up, or over the day’s number: it says so and asks nobody', async () => {
+  const off = await run(Object.assign(conv('@[Sofya](agent:sofya)'), { 'agents/sofya': { off: true } }));
+  assert.match(off.state.sofya.error, /is off/); assert.equal(off.asked.length, 0);
+  const gem = await run(conv('@[Gemini](agent:gemini)'));
+  assert.match(gem.state.gemini.error, /isn’t set up/);
+  const day = require('../functions/home-letter').londonNow().date;
+  const full = await run(Object.assign(conv('@[Sofya](agent:sofya)'), { 'chatCounts/ann@x.com': { day, n: 60 } }));
+  assert.equal(full.state.sofya.state, 'failed'); assert.equal(full.asked.length, 0);
+});
+test('the trigger firing twice gets one answer; a refused key says so', async () => {
+  const docs = conv('@[Sofya](agent:sofya)'), s = setUp(docs), d = docs['conversations/p/messages/m'];
+  await s.api._.inConversation('p', 'm', d); await s.api._.inConversation('p', 'm', d);
+  assert.equal(s.asked.length, 1);
+  const bad = await run(conv('@[GPT](agent:gpt)'), { say: () => ({ status: 401 }) });
+  assert.equal(bad.state.gpt.error, 'GPT’s API key doesn’t work.');
+});
+test('the card’s own building agent isn’t asked twice', async () => {
+  const docs = Object.assign(conv('@[Sofya](agent:sofya) @[GPT](agent:gpt)', {}, { from: { on: 'card/p/k' } }), { 'projectWorkspaces/p/work/k': { title: 'A card', column: 'doing' }, 'projectWorkspaces/p/work/k/build/session': { model: 'sofya' } });
+  const s = await run(docs);
+  assert.equal(s.state.sofya, undefined); assert.equal(s.state.gpt.state, 'done');
+});
+test('a guide’s comment is answered under its thread', async () => {
+  const docs = { 'guides/g': { title: 'G', parts: [{ id: 'a', title: 'A', body: 'The words.' }] }, 'guides/g/comments/r': { partId: 'a', quote: 'words', text: 'Hm', by: { email: 'bo@x.com', name: 'Bo' }, at: 1 }, 'guides/g/comments/c': { partId: 'a', parent: 'r', text: '@[Sofya](agent:sofya) why?', by: { email: 'ann@x.com', name: 'Ann' }, at: 2 } };
+  const s = setUp(docs);
+  await s.api._.onComment('guides', 'g', 'c', docs['guides/g/comments/c']);
+  const r = Object.values(docs).filter((d) => d.agent)[0];
+  assert.deepEqual([r.parent, r.agent, r.by.name], ['r', 'sofya', 'Sofya']);
+  assert.match(s.asked[0].body.messages[1].content, /The words\.[\s\S]*Bo: Hm\n\nAnn: @Sofya why\?/);
+  await s.api._.onComment('guides', 'g', 'n', r);
+  assert.equal(s.asked.length, 1);
+});
+test('a long thread keeps its first message and its last', () => {
+  const t = T.transcript([{ name: 'A', text: 'start' }].concat(Array.from({ length: 50 }, (_, i) => ({ name: 'B', text: 'x'.repeat(2000) + i })), [{ name: 'C', text: 'end' }]));
+  assert.ok(t.length < 41000); assert.match(t, /^A: start\n\n\[earlier messages left out\]/); assert.match(t, /C: end$/);
+});

@@ -773,7 +773,7 @@ async function slackFetch(token, method, body){
       'Content-Type': 'application/json; charset=utf-8'
     },
     // A tag (@[Name](SlackId), "Tagging people") reads as plain @Name in Slack.
-    body: JSON.stringify(body).replace(TAG, '@$1')
+    body: JSON.stringify(body).replace(ANY_TAG, '@$1')
   });
   const json = await res.json();
   if (!json.ok) logger.warn('Slack API call failed', { method, error: json.error });
@@ -2012,6 +2012,8 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
 // comment, with that page's comment digest (below); in a proposed change, at once,
 // for the tags it adds (onProposalTagged); accepting it tells nobody again.
 const TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+)\)/g;
+// A tag of a person or an AI agent (agent-list.js), read as @Name.
+const ANY_TAG = require('./agent-list').ANY_TAG;
 
 // The Slack ids tagged anywhere in value (a string, or any data holding strings). Pure.
 function taggedIds(value){
@@ -2089,7 +2091,7 @@ function tagExcerpt(data, id){
     else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k]));
   };
   walk(data);
-  const t = found.replace(TAG, '@$1').replace(/\s+/g, ' ').trim();
+  const t = found.replace(ANY_TAG, '@$1').replace(/\s+/g, ' ').trim();
   return t.length > 200 ? t.slice(0, 200) + '…' : t;
 }
 
@@ -2238,7 +2240,7 @@ function commentRecipients(items, staff, threads, tagEmails){
 function commentDigest(items, name, url){
   const n = items.length;
   // A tag (@[Name](SlackId), mentions.js) as plain @Name.
-  const untag = (t) => String(t || '').replace(TAG, '@$1');
+  const untag = (t) => String(t || '').replace(ANY_TAG, '@$1');
   items = items.map((it) => Object.assign({}, it, { text: untag(it.text), quote: untag(it.quote) }));
   // Each comment links to itself (#c=, pages/guide.js opens its thread).
   const at = (it, label) => '<' + url + '#c=' + encodeURIComponent(it.id) + '|' + label.replace(/\|/g, '¦') + '>';
@@ -2357,7 +2359,7 @@ function cardTalkRecipients(items, people, tagEmails){
 }
 // One person's message about a card's comments; each links to itself (&c=). Pure.
 function cardTalkDigest(items, title, url){
-  const n = items.length, untag = (t) => String(t || '').replace(TAG, '@$1');
+  const n = items.length, untag = (t) => String(t || '').replace(ANY_TAG, '@$1');
   const line = (it) => { const t = untag(it.text); return '• <' + url + '&c=' + encodeURIComponent(it.id) + '|' + slackText(it.by.name || it.by.email).replace(/\|/g, '¦') + (it.taggedYou ? ' tagged you' : '') + '>: ' + slackText(t.length > 140 ? t.slice(0, 140) + '…' : t); };
   return '💬 ' + (n === 1 ? 'A new comment' : n + ' new comments') + ' on the card ' + linkedTitle(slackText(title), url) + '\n' +
     items.slice(0, 5).map(line).join('\n') + (n > 5 ? '\n…and ' + (n - 5) + ' more.' : '');
@@ -10320,7 +10322,9 @@ const claudeKey = () => apiKeys.keyFor('claude', () => ANTHROPIC_API_KEY.value()
 exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, async (request) => {
   const email = callerEmail(request);
   if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the API keys.');
-  return apiKeys.run(request.data, email);
+  const out = await apiKeys.run(request.data, email);
+  await agentTags.syncReady(out.keys);   // which agents have a key
+  return out;
 });
 exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
@@ -10332,6 +10336,13 @@ exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
+
+// An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
+const agentTags = require('./agent-tags')({ db, onDocumentCreated, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
+  secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool });
+exports.onAgentTagged = agentTags.onAgentTagged;
+exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
+exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,

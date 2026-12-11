@@ -100,8 +100,10 @@
   // linking to their profile in the Slack app (Slack's slack://user link). Pages
   // show text as it's stored; this turns the tags in it into links wherever it
   // appears, except in boxes being edited, code and .no-tags.
-  BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+)\)/g;
+  BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+|agent:[a-z]+)\)/g;
+  // An AI agent's (agents.js) links to its page.
   BOLD.tagHtml = function(name, id){
+    if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="agent.html?id=' + id.slice(6) + '">@' + BOLD.escapeHtml(name) + '</a>';
     return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + BOLD.escapeHtml(name) + '</a>';
   };
   var TAG_SKIP = 'textarea, input, script, style, pre, code, [contenteditable], .no-tags';
@@ -114,7 +116,7 @@
     }
     texts.forEach(function(t){
       var v = t.nodeValue;
-      if (v.indexOf('](U') === -1 || !t.parentNode || !t.parentElement || t.parentElement.closest(TAG_SKIP)) return;
+      if ((v.indexOf('](U') === -1 && v.indexOf('](agent:') === -1) || !t.parentNode || !t.parentElement || t.parentElement.closest(TAG_SKIP)) return;
       var html = BOLD.escapeHtml(v).replace(BOLD.TAG, function(all, name, id){ return BOLD.tagHtml(name.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), id); });
       var span = document.createElement('span');
       span.innerHTML = html;
