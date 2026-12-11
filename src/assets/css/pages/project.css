@@ -312,6 +312,11 @@
 .detail-grid dd:has(.detail-act){position:relative; padding-right:120px;}
 .detail-grid dd .detail-act{position:absolute; top:0; right:0; line-height:24.8px; font-family:var(--sans); font-size:13px; white-space:nowrap;}
 .detail-grid dd .detail-act .detail-inline-edit{margin-left:0;}
+/* A row whose value is wrapped (project.js, problem.js row: .detail-val): its actions beside it, as wide as they need
+   (two of them, "Invite someone or Edit", are wider than the 120px kept for one), never over it. */
+.detail-grid dd:has(> .detail-val){display:flex; align-items:flex-start; gap:16px; padding-right:0;}
+.detail-grid dd > .detail-val{flex:1 1 auto; min-width:0;}
+.detail-grid dd > .detail-val + .detail-act{position:static; flex:none;}
 .detail-abstract-label:has(.detail-act){display:flex; align-items:baseline;}
 .detail-abstract-label .detail-act{margin-left:auto;}
 .detail-abstract-label .detail-act .detail-inline-edit{margin-left:0;}

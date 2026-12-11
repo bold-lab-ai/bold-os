@@ -32,7 +32,7 @@
   function row(label, valueHtml){
     var acts = [];
     var value = String(valueHtml).replace(/\s*<span class="detail-act">([\s\S]*?)<\/span>/g, function(m, inner){ acts.push(inner.trim()); return ''; });
-    return '<dt>' + esc(label) + '</dt><dd>' + value + (acts.length ? act(acts.join('<span class="detail-or">or</span>')) : '') + '</dd>';
+    return '<dt>' + esc(label) + '</dt><dd>' + (acts.length ? '<div class="detail-val">' + value + '</div>' + act(acts.join('<span class="detail-or">or</span>')) : value) + '</dd>';
   }
   function when(ms){ return ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function canEdit(){ return !!(p && p.can_edit); }

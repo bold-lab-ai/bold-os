@@ -193,7 +193,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var acts = [];
     var value = String(valueHtml).replace(/\s*<span class="detail-act">([\s\S]*?)<\/span>/g, function(m, inner){ acts.push(inner.trim()); return ''; });
     // Several: one choice, "Set up or Edit".
-    return '<dt>' + label + '</dt><dd' + (ddAttrs || '') + '>' + value + (acts.length ? act(acts.join('<span class="detail-or">or</span>')) : '') + '</dd>';
+    return '<dt>' + label + '</dt><dd' + (ddAttrs || '') + '>' + (acts.length ? '<div class="detail-val">' + value + '</div>' + act(acts.join('<span class="detail-or">or</span>')) : value) + '</dd>';
   }
 
   // The rows edited as a single field: label, the card field, how it shows, and its checks.
