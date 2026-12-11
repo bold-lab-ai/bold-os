@@ -4,7 +4,7 @@
 // kind is a set of the features notifications carry (`feature` on notifications/{id}; the keys senders pass: PILOTS
 // and LIVE_FEATURES in index.js, finer `kind`s beside them, notify.js's kinds). Each is on or off in two places:
 // `os` (the Inbox, its count, and their computers) and `slack`. A section with `act` holds what someone has to act
-// on: on in both unless they untick it; every other kind is off until they tick it. Whatever they choose, what's
+// on: on in both unless they untick it; every other kind is off until they tick it, but one they asked for elsewhere (`on`: following a project). Whatever they choose, what's
 // waiting on them stays in To do (myRequests). A feature in no kind always reaches its person (bar Slack: Nothing).
 // `was`: the kind's id before 2026-12-10, when it was split from another (notifyPrefs `off`).
 // Also read by the page (src/_data/notifyKinds.js), so the two agree.
@@ -42,6 +42,7 @@ const KINDS = [
   ] },
   { section: 'Projects, boards and pages', items: [
     { id: 'proj-people-mine', label: 'People joining or leaving my projects', features: ['project-joined-mine', 'project-left-mine'] },
+    { id: 'proj-followed', label: 'New conversations in projects I follow', features: ['project-followed'], osOnly: true, on: true },
     { id: 'cards', label: 'Cards I’m on or raised: moved, done', features: ['card-moved', 'card-done'] },
     { id: 'review', label: 'Internal Review: my papers’ progress and comments', features: ['irb-board'] },
     { id: 'page-proposals', label: 'Proposed changes to what I wrote or made', features: ['part-proposal', 'skill-proposal', 'tool-proposal'] },
@@ -57,7 +58,7 @@ const KINDS = [
   ] },
 ];
 const BY_ID = {}, BY_FEATURE = {};
-KINDS.forEach((s) => s.items.forEach((i) => { BY_ID[i.id] = { act: !!s.act, was: i.was || i.id }; i.features.forEach((f) => { BY_FEATURE[f] = i.id; }); }));
+KINDS.forEach((s) => s.items.forEach((i) => { BY_ID[i.id] = { act: !!(s.act || i.on), was: i.was || i.id }; i.features.forEach((f) => { BY_FEATURE[f] = i.id; }); }));
 const IDS = Object.keys(BY_ID);
 // Pure: the kind a feature is in, or ''.
 const kindOf = (feature) => BY_FEATURE[String(feature || '')] || '';

@@ -826,15 +826,18 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // it; Following (pressed) stops it. Any level: a northstar is followed too.
   function following(){ return !!(ws && (ws.followers || []).some(isMe)); }
   function followButton(){
-    if (memberEmails().some(isMe) || !wsLoaded) return '';
+    if (memberEmails().some(isMe) || !ws) return '';
     var on = following();
     return '<button class="btn-box' + (on ? ' is-on' : '') + '" type="button" data-ws="' + (on ? 'unfollow' : 'follow') + '" aria-pressed="' + on + '"' +
-      (on ? ' title="Stop following it"' : ' title="Hear of its new conversations, and join its Slack channel, without joining it"') + (wsBusy ? ' disabled' : '') + '>' +
+      (on ? ' title="Stop following it"' : ' title="Hear of its new conversations without joining it"') + (wsBusy ? ' disabled' : '') + '>' +
       (on ? '\u2713 Following' : 'Follow') + '</button>';
   }
+  // Following brings the Slack channel to whoever could join straight away (projectWorkspace's joinsStraightAway); not a pan-project's, private.
+  function followSlack(){ return !!card.slackChannel && card.projectKind !== 'pan' && BOLD.can('projects', 'edit') && ['internal', 'staff', 'exec'].indexOf(BOLD.myGroup()) >= 0; }
   // Its followers, under its people: names, or nobody yet.
   function followersHtml(){
-    var list = (ws && ws.followers) || [];
+    var on = memberEmails().map(function(e){ return String(e).toLowerCase(); });
+    var list = ((ws && ws.followers) || []).filter(function(e){ return on.indexOf(String(e).toLowerCase()) < 0; });
     if (!list.length) return '<span class="detail-muted">Nobody follows it yet.</span>';
     return list.map(function(e){ var p = personByEmail(String(e).toLowerCase()); return esc((p && p.name) || e) + (isMe(e) ? ' <small>(you)</small>' : ''); }).join(', ');
   }
@@ -888,11 +891,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     announce: function(){ return { title: 'Announce \u201c' + card.title + '\u201d?', go: 'Announce', effects: ['Post it in #all-active-projects on Slack'] }; },
     slack: function(){ return { title: 'Join ' + card.slackChannel + '?', go: 'Join', effects: ['Invite you to ' + card.slackChannel + ' on Slack'] }; },
     follow: function(){ return { title: 'Follow \u201c' + card.title + '\u201d?', go: 'Follow', effects: [
-      card.slackChannel ? { key: 'slack', text: 'Invite you to ' + card.slackChannel + ' on Slack' } : '',
+      followSlack() ? { key: 'slack', text: 'Invite you to ' + card.slackChannel + ' on Slack' } : '',
       'Tell you of its new conversations, in your Inbox',
       'List you under its followers, for whoever sees the project'].filter(Boolean) }; },
     unfollow: function(){ return { title: 'Stop following \u201c' + card.title + '\u201d?', go: 'Stop following', effects: [
-      'Stop telling you of its new conversations', 'Take you off its followers'].concat(card.slackChannel ? ['You stay in ' + card.slackChannel + ' on Slack: leave it there if you like'] : []) }; },
+      'Stop telling you of its new conversations', 'Take you off its followers'].concat(card.slackChannel ? ['If you\u2019re in ' + card.slackChannel + ' on Slack, you stay in it: leave it there if you like'] : []) }; },
   };
 
   async function workspaceAction(action){

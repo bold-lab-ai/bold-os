@@ -5895,12 +5895,15 @@ exports.projectWorkspace = onCall(
         await wsRef.set({ followers: FieldValue.arrayRemove(email) }, { merge: true });
         return { followers: ((await wsRef.get()).data() || {}).followers || [] };
       }
-      const now = (await wsRef.get()).data() || {};
+      // Only a project already set up: the first write here would make a workspace with nothing else in it.
+      const nowSnap = await wsRef.get(), now = nowSnap.data() || {};
+      if (!nowSnap.exists) throw new HttpsError('failed-precondition', 'It isn’t set up yet, so it can’t be followed.');
       if ((now.members || projectMembers(card, now.joined)).map(lowerEmail).indexOf(email) >= 0)
         throw new HttpsError('already-exists', 'You’re on it already: you hear of it as one of its people.');
       await wsRef.set({ followers: FieldValue.arrayUnion(email) }, { merge: true });
       const out = { followers: ((await wsRef.get()).data() || {}).followers || [] };
-      if (card.slackChannel && data.slack !== false){
+      // Its Slack channel only for whoever could join it straight away: the rest ask its lead. Never a pan-project's, which is private.
+      if (card.slackChannel && data.slack !== false && card.projectKind !== 'pan' && await joinsStraightAway(email)){
         try { out.slack = await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, normalizeProjectChannel(card.slackChannel).name); }
         catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
       }

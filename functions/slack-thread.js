@@ -432,15 +432,16 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
     if (!d || !noteFor) return;
     try {
       const pid = event.params.pid, starter = String(d.createdBy || (d.broughtBy || {}).email || '').toLowerCase();
-      let to = [];
+      let to = [], followers = [];
       // Started private on the site: its starter chose whether to tell (an invitation, onConversationInvite).
       if (d.private === true && d.source === 'site') return;
       // A board card's, made by its page being opened: nothing's been said; its replies are told as they come.
       if (d.opened === true) return;
-      // About a project (its Conversations tab, or a card's comments): its people and its followers, not the whole lab.
+      // About a project (its Conversations tab, or a card's comments): its people, not the whole lab, and its followers (told below).
       if (d.project && d.private !== true) {
         const w = (await db.collection('projectWorkspaces').doc(String(d.project)).get()).data() || {};
-        to = Array.from(new Set((w.members || []).concat(w.followers || []).map((e) => String(e).toLowerCase())));
+        to = (w.members || []).map((e) => String(e).toLowerCase());
+        for (const e of (w.followers || []).map((x) => String(x).toLowerCase())) if (to.indexOf(e) < 0 && await access.can(e, 'projects', 'view')) followers.push(e);
       } else if (d.private === true) {
         const ids = d.readers || [];
         for (let i = 0; i < ids.length; i += 30) {
@@ -452,7 +453,8 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
         for (const e of all) if (await access.can(e, 'conversations', 'view')) to.push(e);
       }
       const bringer = String((d.broughtBy || {}).email || '').toLowerCase();
-      to = to.filter((e) => e && e !== starter && e !== bringer);
+      const others = (e) => e && e !== starter && e !== bringer;
+      to = to.filter(others); followers = followers.filter(others);
       const url = PAGE + '#post=' + encodeURIComponent(pid);
       const by = d.source === 'slack' || d.source === 'comment' ? (d.broughtBy || {}).name || 'Someone' : d.name || 'Someone';
       const whence = d.source === 'slack' ? 'brought in from ' + ((d.slack || {}).channelName || 'Slack') + ' by '
@@ -460,7 +462,9 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
           : 'made from a comment thread on ' + String((d.from || {}).page || 'a page').replace(/[<>|]/g, '') + ' by ')
         : d.project ? 'about ' + String(d.projectTitle || 'your project').replace(/[<>|]/g, '') + ', started by ' : 'started by ';
       const text = '🗨️ New conversation: “' + String(d.title || '').replace(/[<>|]/g, '') + '”, ' + whence + by + '.';
-      await noteFor(to, { text, href: url, feature: 'conversation-new', source: 'conversations', about: 'conversation:' + pid, ping: false });
+      const note = { text, href: url, source: 'conversations', about: 'conversation:' + pid, ping: false };
+      await noteFor(to, Object.assign({ feature: 'conversation-new' }, note));
+      await noteFor(followers, Object.assign({ feature: 'project-followed' }, note));
     } catch (err){ logger.warn('Telling people of a new conversation failed', { error: String(err && err.message || err) }); }
   });
 

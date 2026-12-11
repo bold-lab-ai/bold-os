@@ -108,3 +108,15 @@ test('a notification as a Slack message: escaped, and linked', () => {
   const { deliverText } = require('../functions/index.js')._internal;
   assert.strictEqual(deliverText({ text: 'A <b> & c', href: 'https://x' }), '🔔 A &lt;b&gt; &amp; c <https://x|Open it>.');
 });
+
+test('following a project is asking to hear of it: on by default in the Inbox, and can be turned off', () => {
+  const { wants } = require('../functions/notify-kinds');
+  assert.ok(wants({}, 'project-followed', 'os'));
+  assert.ok(!wants({ on: { os: { 'proj-followed': false } } }, 'project-followed', 'os'));
+  assert.ok(!wants({}, 'conversation-new', 'os'), 'other new conversations stay off until ticked');
+});
+test('agents can set their commitment, and follow and unfollow a project', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../functions/api-actions.js'), 'utf8');
+  const list = src.match(/ACTIONS\(\['register', 'update', 'remove', 'join'[^\]]*\]\)/)[0];
+  ['set_commitment', 'follow', 'unfollow'].forEach((a) => { assert.ok(list.includes("'" + a + "'"), a); assert.ok(src.includes("case '" + a + "':"), a); });
+});

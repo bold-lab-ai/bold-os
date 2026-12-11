@@ -71,5 +71,27 @@ async function client(method, who) {
   assert.deepEqual((await own(applicant).get()).data(),answer);
   assert.equal((await invited.get()).data().status,'accepted');
   assert.equal((await other.get()).data().status,'open');
-  console.log('Passed commitment reads, write permissions, self-edits, joins, departures, requests and invitations.');
+  // Following, without joining: whoever sees projects (a BOLD-associate does, but can't join straight away).
+  const followers = async () => (await ws.get()).data().followers || [];
+  await db.doc('projects/'+pid).update({slackChannel:'#example'});
+  await assert.rejects(workspace('follow',owner),{code:'already-exists'});
+  await assert.rejects(workspace('follow',outsider),{code:'permission-denied'});
+  await db.doc('members/'+outsider).set({category:'associate'});
+  const followed = await workspace('follow',outsider);
+  assert.deepEqual(await followers(),[outsider]);
+  assert.equal('slack' in followed,false,'not brought into its channel');
+  assert.equal((await ws.get()).data().members.includes(outsider),false);
+  await workspace('unfollow',outsider);
+  assert.deepEqual(await followers(),[]);
+  await db.doc('members/'+outsider).set({category:'internal'});
+  assert.ok('slack' in await workspace('follow',outsider));
+  assert.equal('slack' in await workspace('follow',outsider,{slack:false}),false);
+  await db.doc('projects/'+pid).update({slackChannel:''});
+  await workspace('join',outsider,{commitment:answer});
+  assert.deepEqual(await followers(),[],'joining ends following');
+  const bare = 'card-bare-'+Date.now();
+  await db.doc('projects/'+bare).set({title:'Not set up',submittedBy:{email:owner},authorEmails:[]});
+  await assert.rejects(call(projectWorkspace,outsider,{action:'follow',id:bare}),{code:'failed-precondition'});
+  assert.equal((await db.doc('projectWorkspaces/'+bare).get()).exists,false);
+  console.log('Passed following, commitment reads, write permissions, self-edits, joins, departures, requests and invitations.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>admin.app().delete());
