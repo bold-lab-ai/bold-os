@@ -16,7 +16,7 @@
     return {value, error};
   }
   // The same fields open from the projects list, a project's page and invitations.
-  // `o`: { lead, go, cancel }, a line above the fields and the buttons' names.
+  // `o`: { lead, go, cancel, required }: a line above the fields, the buttons' names, and no way out but filling it in.
   function prompt(title, initial, o = {}){
     return new Promise(resolve => {
       const dialog = document.createElement('dialog');
@@ -24,9 +24,11 @@
       dialog.setAttribute('aria-labelledby', 'commitment-heading');
       dialog.innerHTML = '<form><h2 id="commitment-heading"></h2>' + (o.lead ? '<p>' + BOLD.escapeHtml(o.lead) + '</p>' : '') + fields(initial) +
         '<p role="alert" hidden></p><div class="event-form-actions"><button type="submit" class="btn-box is-primary">' + (o.go || 'Continue') + '</button>' +
-        '<button type="button" class="btn-box">' + (o.cancel || 'Cancel') + '</button></div></form>';
+        (o.required ? '' : '<button type="button" class="btn-box">' + (o.cancel || 'Cancel') + '</button>') + '</div></form>';
       dialog.querySelector('h2').textContent = title;
+      let done = false;
       function finish(value){
+        done = true;
         dialog.close();
         dialog.remove();
         resolve(value);
@@ -41,8 +43,11 @@
         }
         finish(result.value);
       };
-      dialog.querySelector('button[type=button]').onclick = () => finish(null);
-      dialog.oncancel = event => { event.preventDefault(); finish(null); };
+      const cancel = dialog.querySelector('button[type=button]');
+      if (cancel) cancel.onclick = () => finish(null);
+      dialog.oncancel = event => { event.preventDefault(); if (!o.required) finish(null); };
+      // Escape pressed twice closes a dialog whatever `cancel` says: a required one comes back.
+      dialog.addEventListener('close', () => { if (o.required && !done) dialog.showModal(); });
       document.body.appendChild(dialog);
       dialog.showModal();
     });

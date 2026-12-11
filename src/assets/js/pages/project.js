@@ -863,6 +863,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Whoever's on it without a role and hours is asked for them, once each time they open it (2026-12-11).
+  // They can put it off twice (counted in their browser, per project); after that they fill it in to go on.
   // A moment later, so someone joining has both their membership and their role in.
   var roleAsked = false;
   function needsRole(){
@@ -875,8 +876,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     setTimeout(async function(){
       if (!needsRole()) return;
       roleAsked = true;
-      var value = await BoldCommitmentForm.prompt(card.title, null, { lead: 'Add your role on this project and your hours a week.', go: 'Save', cancel: 'Not now' });
-      if (!value) return;
+      var key = 'boldRoleLater:' + wsKey + ':' + me.email.toLowerCase(), later = 0;
+      try { later = Number(localStorage.getItem(key)) || 0; } catch (e){}
+      var value = await BoldCommitmentForm.prompt(card.title, null, { required: later >= 2, go: 'Save', cancel: 'Not now',
+        lead: 'Add your role on this project and your hours a week' + (later >= 2 ? ' to continue.' : later === 1 ? '. You can put this off once more.' : '.') });
+      if (!value) { try { localStorage.setItem(key, String(later + 1)); } catch (e){} return; }
       try { await callWorkspace({ action: 'setCommitment', commitment: value }); wsMsg = 'Your role is saved.'; }
       catch (err) { wsMsg = esc('Couldn\u2019t save your role: ' + ((err && err.message) || 'try again from the Team tab.')); }
       if (card && !editing) render();
