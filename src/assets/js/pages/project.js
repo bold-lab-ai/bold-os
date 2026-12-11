@@ -275,13 +275,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
-  // The second tab is named for what it holds (the project's meeting, slides and notes, and
+  // Meetings is named for what it holds (the project's meeting, slides and notes, and
   // its talks); its hash stays #presentations, so links keep working.
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
   // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
   // Team: who's on it, their roles and hours, and who follows it (on Overview until 2026-12-11).
-  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['presentations', 'Meetings'], ['conversations', 'Conversations']];
+  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['presentations', 'Meetings'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
