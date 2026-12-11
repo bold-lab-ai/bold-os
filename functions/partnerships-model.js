@@ -1,6 +1,6 @@
 // Pure data model, validation, sorting, filtering, summary, and paper acknowledgment
 // compilation helpers for Partnerships (partnerships.html, project.html, functions/api.js).
-// Plain classic script so the browser and Node unit tests (via vm) share the exact logic.
+// Shared by the server and the pages, as merge.js: copied to assets/js/ by eleventy.config.js.
 (function(root){
   'use strict';
 
@@ -13,9 +13,9 @@
 
   var ACK_SCOPES = ['person', 'project', 'lab'];
   var ACK_SCOPE_LABELS = {
-    person:  'Member sign-up',
-    project: 'Project compute / grant',
-    lab:     'Lab-wide default',
+    lab:     'Every paper',
+    project: 'Papers that used it (ticked on the project)',
+    person:  'The authors it funds (who sign up here)',
   };
 
   var CONTRIBUTION_TYPES = [
@@ -66,13 +66,18 @@
     var grantId = String(raw.grantId || '').trim();
     var template = String(raw.template || '').trim();
     var latex = String(raw.latex || '').trim();
-    if (ACK_SCOPES.indexOf(scope) === -1) return { ok: false, error: 'ack.scope must be person, project, or lab.' };
-    if (!template) return { ok: false, error: 'ack.template is required when ack is set.' };
-    if (template.length > 1000) return { ok: false, error: 'ack.template must be 1,000 characters or fewer.' };
-    if (grantId.length > 80) return { ok: false, error: 'ack.grantId must be 80 characters or fewer.' };
-    if (latex.length > 1200) return { ok: false, error: 'ack.latex must be 1,200 characters or fewer.' };
+    var bibtex = String(raw.bibtex || '').trim();
+    if (ACK_SCOPES.indexOf(scope) === -1) return { ok: false, error: 'Choose the papers it goes on.' };
+    if (!template) return { ok: false, error: 'Write the acknowledgment.' };
+    if (scope === 'person' && template.indexOf('{names}') === -1) return { ok: false, error: 'Write {names} in the acknowledgment where the authors go.' };
+    if (scope !== 'person' && /\{[a-z_]+\}/.test(template)) return { ok: false, error: 'Only an acknowledgment for the authors it funds can have {names} and the like.' };
+    if (template.length > 1000) return { ok: false, error: 'The acknowledgment must be 1,000 characters or fewer.' };
+    if (grantId.length > 80) return { ok: false, error: 'The grant number must be 80 characters or fewer.' };
+    if (latex.length > 1200) return { ok: false, error: 'The LaTeX must be 1,200 characters or fewer.' };
+    if (bibtex.length > 2000) return { ok: false, error: 'The BibTeX must be 2,000 characters or fewer.' };
     var out = { scope: scope, grantId: grantId, template: template };
     if (latex) out.latex = latex;
+    if (bibtex) out.bibtex = bibtex;
     return { ok: true, data: out };
   }
 
@@ -185,12 +190,16 @@
     return list.slice(0, -1).join(', ') + ', and ' + list[list.length - 1];
   }
 
+  // One pass, so what an escape writes isn't escaped again.
+  var LATEX = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' };
   function escapeLatex(text){
-    return String(text || '')
-      .replace(/\\/g, '\\textbackslash{}')
-      .replace(/([&%$#_{}])/g, '\\$1')
-      .replace(/~/g, '\\textasciitilde{}')
-      .replace(/\^/g, '\\textasciicircum{}');
+    return String(text || '').replace(/[\\&%$#_{}~^]/g, function(c){ return LATEX[c] || '\\' + c; });
+  }
+
+  // A partnership's id, from its name.
+  function slugifyId(name){
+    return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
   }
 
   function fillAckTemplate(template, namesList){
@@ -198,6 +207,7 @@
     var joined = joinNames(namesList);
     return String(template || '')
       .replace(/\{names\}/g, joined)
+      .replace(/\{acknowledges\}/g, count === 1 ? 'acknowledges' : 'acknowledge')
       .replace(/\{is_are\}/g, count === 1 ? 'is' : 'are')
       .replace(/\{was_were\}/g, count === 1 ? 'was' : 'were')
       .replace(/\{has_have\}/g, count === 1 ? 'has' : 'have')
@@ -205,144 +215,59 @@
       .trim();
   }
 
-  // Compiles deduplicated paper acknowledgments from:
-  //   1. `scope: 'person'` partnerships signed up to by any project author (in author order)
-  //   2. `scope: 'project'` partnerships selected on the project (e.g. compute clusters / project grants)
-  //   3. `scope: 'lab'` partnerships (active lab-wide defaults)
-  // Defaults: nameStyle = 'full' ('full' | 'initials'), format = 'text' ('text' | 'latex').
+  // A paper's acknowledgments, as the BOLDiquette's (ML Conference Cycle › Acknowledgments): the lab's
+  // (scope 'lab', active ones) on every paper, then what the project used (`project`, ticked on it), then each
+  // author's own funding (`person`, what they signed up to), by initials, unless nameStyle is 'full'.
+  // → { sentences, text, latex, bibtex, projectSources, authorsWithoutFunding, hasAcks }
   function compileProjectAcks(opts){
     var o = opts || {};
-    var partnerships = Array.isArray(o.partnerships) ? o.partnerships : [];
-    var authors = Array.isArray(o.authors) ? o.authors : [];
+    var partnerships = sortPartnerships(Array.isArray(o.partnerships) ? o.partnerships : []).filter(function(p){ return p && p.id && p.ack; });
     var membersByEmail = o.membersByEmail || {};
-    var projectSources = Array.isArray(o.projectSources) ? o.projectSources : [];
-    var nameStyle = o.nameStyle === 'initials' ? 'initials' : 'full';
+    var picked = Array.isArray(o.projectSources) ? o.projectSources : [];
 
-    var byId = {};
-    partnerships.forEach(function(p){ if (p && p.id) byId[p.id] = p; });
-
-    var personAckOrder = [];
-    var personAuthorsById = {};
-    var authorsWithoutFunding = [];
-    var seenAuthorEmails = {};
-
-    authors.forEach(function(a){
+    // Its authors, once each: by email, or by name without one.
+    var seen = {}, authors = [];
+    (Array.isArray(o.authors) ? o.authors : []).forEach(function(a){
       if (!a) return;
       var email = String(a.email || '').trim().toLowerCase();
-      var fullName = String(a.name || (email && membersByEmail[email] && membersByEmail[email].name) || email || '').trim();
-      if (!fullName) return;
-      if (email) {
-        if (seenAuthorEmails[email]) return;
-        seenAuthorEmails[email] = true;
-      }
-      var rec = email ? membersByEmail[email] : null;
-      var rawSources = rec && Array.isArray(rec.fundingSources) ? rec.fundingSources : [];
-      var matched = [];
-      rawSources.forEach(function(sid){
-        var p = byId[sid];
-        if (!p || !p.ack || p.ack.scope !== 'person') return;
-        if (matched.indexOf(sid) !== -1) return;
-        matched.push(sid);
-        if (!personAuthorsById[sid]) {
-          personAuthorsById[sid] = [];
-          personAckOrder.push(sid);
-        }
-        var label = nameStyle === 'initials' ? (initialsOf(fullName) || fullName) : fullName;
-        if (personAuthorsById[sid].indexOf(label) === -1) personAuthorsById[sid].push(label);
-      });
-      if (!matched.length) authorsWithoutFunding.push(fullName);
+      var rec = (email && membersByEmail[email]) || null;
+      var name = String(a.name || (rec && rec.name) || email || '').trim();
+      var key = email || 'name:' + name.toLowerCase();
+      if (!name || seen[key]) return;
+      seen[key] = true;
+      authors.push({ name: name, sources: rec && Array.isArray(rec.fundingSources) ? rec.fundingSources : [] });
     });
+    // Two authors with the same initials are named in full, so neither goes missing.
+    var counts = {};
+    authors.forEach(function(a){ a.initials = initialsOf(a.name); counts[a.initials] = (counts[a.initials] || 0) + 1; });
+    authors.forEach(function(a){ a.label = o.nameStyle === 'full' || !a.initials || counts[a.initials] > 1 ? a.name : a.initials; });
 
-    var sentences = [];
-    var usedIds = {};
-
-    // 1. Person-level funding (ordered by catalog order so output stays deterministic)
+    var sentences = [], funded = [];
+    function add(p, who){
+      var fill = function(t, names){ return who ? fillAckTemplate(t, names) : String(t || '').trim(); };
+      var names = (who || []).map(function(a){ return a.label; });
+      var text = fill(p.ack.template, names);
+      sentences.push({ id: p.id, name: p.name, scope: p.ack.scope, grantId: p.ack.grantId || '', authors: names, text: text,
+        latex: p.ack.latex ? fill(p.ack.latex, names.map(escapeLatex)) : escapeLatex(text), bibtex: p.ack.bibtex || '' });
+    }
+    partnerships.forEach(function(p){ if (p.ack.scope === 'lab' && normalizeStatus(p.status) === 'active') add(p); });
+    partnerships.forEach(function(p){ if (p.ack.scope === 'project' && picked.indexOf(p.id) !== -1) add(p); });
     partnerships.forEach(function(p){
-      if (!p || !p.id || !p.ack || p.ack.scope !== 'person') return;
-      var who = personAuthorsById[p.id];
-      if (!who || !who.length) return;
-      usedIds[p.id] = true;
-      var text = fillAckTemplate(p.ack.template, who);
-      var latex = p.ack.latex
-        ? fillAckTemplate(p.ack.latex, who.map(escapeLatex))
-        : escapeLatex(text);
-      sentences.push({
-        id: p.id,
-        name: p.name,
-        scope: 'person',
-        grantId: p.ack.grantId || '',
-        authors: who.slice(),
-        text: text,
-        latex: latex,
-      });
+      if (p.ack.scope !== 'person') return;
+      var who = authors.filter(function(a){ return a.sources.indexOf(p.id) !== -1; });
+      who.forEach(function(a){ if (funded.indexOf(a) === -1) funded.push(a); });
+      if (who.length) add(p, who);
     });
-
-    // 2. Project-level compute & grants (deduplicated, in catalog order)
-    var projectSet = {};
-    projectSources.forEach(function(sid){ projectSet[String(sid)] = true; });
-    partnerships.forEach(function(p){
-      if (!p || !p.id || !p.ack || p.ack.scope !== 'project') return;
-      if (!projectSet[p.id] || usedIds[p.id]) return;
-      usedIds[p.id] = true;
-      var text = String(p.ack.template || '').trim();
-      var latex = p.ack.latex ? String(p.ack.latex).trim() : escapeLatex(text);
-      sentences.push({
-        id: p.id,
-        name: p.name,
-        scope: 'project',
-        grantId: p.ack.grantId || '',
-        authors: [],
-        text: text,
-        latex: latex,
-      });
-    });
-
-    // 3. Lab-wide defaults (active only)
-    partnerships.forEach(function(p){
-      if (!p || !p.id || !p.ack || p.ack.scope !== 'lab') return;
-      if (normalizeStatus(p.status) !== 'active' || usedIds[p.id]) return;
-      usedIds[p.id] = true;
-      var text = String(p.ack.template || '').trim();
-      var latex = p.ack.latex ? String(p.ack.latex).trim() : escapeLatex(text);
-      sentences.push({
-        id: p.id,
-        name: p.name,
-        scope: 'lab',
-        grantId: p.ack.grantId || '',
-        authors: [],
-        text: text,
-        latex: latex,
-      });
-    });
-
-    var textParagraph = sentences.map(function(s){ return s.text; }).join(' ');
-    var latexBlock = sentences.length
-      ? '\\section*{Acknowledgments}\n' + sentences.map(function(s){ return s.latex; }).join(' ')
-      : '';
 
     return {
       sentences: sentences,
-      text: textParagraph,
-      latex: latexBlock,
-      authorsWithoutFunding: authorsWithoutFunding,
+      text: sentences.map(function(s){ return s.text; }).join(' '),
+      latex: sentences.length ? '\\section*{Acknowledgments}\n' + sentences.map(function(s){ return s.latex; }).join(' ') : '',
+      bibtex: sentences.map(function(s){ return s.bibtex; }).filter(Boolean).join('\n\n'),
+      projectSources: sentences.filter(function(s){ return s.scope === 'project'; }).map(function(s){ return s.id; }),
+      authorsWithoutFunding: authors.filter(function(a){ return funded.indexOf(a) === -1; }).map(function(a){ return a.name; }),
       hasAcks: sentences.length > 0,
     };
-  }
-
-  // Slack @-tags added since the previous text, for BOLD.confirmAction before saving.
-  var TAG_RE = /@\[([^\]]+)\]\((U[A-Z0-9]+)\)/g;
-  function extractTags(text){
-    var seen = {}, out = [], m;
-    TAG_RE.lastIndex = 0;
-    while ((m = TAG_RE.exec(String(text || ''))) !== null) {
-      if (!seen[m[2]]) { seen[m[2]] = true; out.push({ id: m[2], name: m[1] }); }
-    }
-    return out;
-  }
-  function newTagsInText(before, after){
-    var prev = {};
-    extractTags(before).forEach(function(t){ prev[t.id] = true; });
-    return extractTags(after).filter(function(t){ return !prev[t.id]; });
   }
 
   var api = {
@@ -368,7 +293,7 @@
     escapeLatex: escapeLatex,
     fillAckTemplate: fillAckTemplate,
     compileProjectAcks: compileProjectAcks,
-    newTagsInText: newTagsInText,
+    slugifyId: slugifyId,
   };
 
   root.BoldPartnerships = api;

@@ -98,7 +98,7 @@
       var inviteField = (!x.page || x.series ? E.inviteSelectHtml('ev-invite', x.inviteGroup) : '') +
         // Who sees it: its own on a one-off event; an edition's is its series' (set there).
         E.visibleSelectHtml('ev-visible', x.visibleTo, x.series ? 'Set on its series: its editions follow it' : '');
-      body.innerHTML = BACK + '<div class="event-form">' + E.formHtml(x).replace('<p class="ev-error" hidden></p>', inviteField + '<p class="ev-error" hidden></p>') +
+      body.innerHTML = BACK + '<div class="event-form" data-draft-scope="event">' + E.formHtml(x).replace('<p class="ev-error" hidden></p>', inviteField + '<p class="ev-error" hidden></p>') +
         '<div class="event-form-actions"><button type="button" class="ev-save">Save</button><button type="button" class="ev-cancel">Cancel</button></div></div>';
       var form = body.querySelector('.event-form');
       form.querySelector('.ev-cancel').addEventListener('click', function(){ editing = false; render(); });

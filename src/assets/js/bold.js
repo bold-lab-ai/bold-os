@@ -13,7 +13,7 @@
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
-  // Local development (npm start) signs in the way it did before 2026-10-04:
+  // Local development on the real database (npm run start:real) signs in the way it did before 2026-10-04:
   // popup via Firebase's own auth domain. The live site's setup (self-hosted
   // helper on bold-lab-ai.github.io + redirect, see BOLD.signIn) needs the page
   // to be on bold-lab-ai.github.io; from localhost that hand-off is cross-site,
@@ -133,6 +133,21 @@
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   BOLD.ICON_PENCIL = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M11.6 1.6a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1L5.6 13.2l-3.5.9.9-3.5 8.6-9zM10.9 3.7l1.4 1.4 1.1-1.1-1.4-1.4-1.1 1.1z"/></svg>';
+  // An AI at work: its words, a wave running along them (bold.css .ai-wave), the same everywhere (the home page's
+  // letter being written, an agent working on a card). → the HTML, labelled with `text` for screen readers.
+  BOLD.waveHtml = function(text){
+    return '<span class="ai-wave" aria-label="' + BOLD.escapeHtml(text) + '">' + Array.from(String(text)).map(function(ch, i){
+      return '<span aria-hidden="true" style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : BOLD.escapeHtml(ch)) + '</span>'; }).join('') + '</span>';
+  };
+  // Edit, as a pencil, the same everywhere a part of a page is edited in place (a title, a row, an abstract: projects,
+  // problems, cards, Internal Review). `attrs`: the button's own (data-edit…); `off`: why it can't, if it can't (then
+  // disabled, said on hovering); `what`: what it edits, said to screen readers and on hovering ("Edit the title").
+  BOLD.pencilButton = function(attrs, off, what, cls){
+    var say = 'Edit' + (what ? ' ' + what : '');
+    return '<button type="button" class="btn-text detail-inline-edit pencil-edit' + (cls ? ' ' + cls : '') + '"' + (attrs || '') + ' aria-label="' + BOLD.escapeHtml(say) + '"' +
+      ' title="' + BOLD.escapeHtml(off || say) + '"' + (off ? ' disabled' : '') + '>' + BOLD.ICON_PENCIL + '</button>';
+  };
+  BOLD.titleEditButton = function(attrs, off, cls){ return BOLD.pencilButton(attrs, off, 'the title', 'title-edit' + (cls ? ' ' + cls : '')); };
   BOLD.ICON_UP = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
   BOLD.ICON_DOWN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>';
   // Switching tabs leaves the tab bar where it is on screen: runs change() (which may
@@ -287,7 +302,7 @@
     d.className = 'confirm-dialog slack-msg';
     d.innerHTML = '<h2>' + esc(o.title || 'Message on Slack') + '</h2>' +
       (o.note ? '<p>' + esc(o.note) + '</p>' : '') +
-      '<label class="slack-msg-label">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
+      '<label class="slack-msg-label" data-draft-scope="slack-msg:' + esc(id || '') + '">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
       '<p class="slack-msg-hint">It opens your direct message with them in Slack: paste it there, change it as you like, and send it.</p>' +
       '<div class="confirm-actions"><button class="btn-box" type="button" data-no>Cancel</button>' +
       '<button class="btn-box is-primary" type="button" data-yes' + off + '>Copy and open Slack</button></div>';
@@ -481,7 +496,7 @@
     if (!BOLD.getApp()) return null;
     try {
       auth = firebase.auth();
-      if (BOLD.useAuthEmulator) auth.useEmulator('http://localhost:9099');
+      if (BOLD.useAuthEmulator) auth.useEmulator('http://localhost:9099', { disableWarnings: !!window.BOLD_TEST }); // test-mode.js shows the demo banner and account switcher.
     } catch (e){ auth = null; return null; }
     auth.onAuthStateChanged(function(user){
       current = user; authReady = true; skipConfirm = null;
@@ -589,8 +604,8 @@
   // settings have their own button (mountSettings). Signed out: Sign in with Slack.
   function renderAuthRegion(region, user){
     if (user) {
-      // The shared profile photo (initials without one); your name heads its menu
-      // (your email is on your profile; without a name, the email).
+      // The shared profile photo (initials without one); your name heads its menu, with the email
+      // you're signed in with under it (without a name, the email alone).
       var name = user.displayName || user.email || 'Signed in', who = esc(name);
       var initials = esc(name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(function(w){ return w[0].toUpperCase(); }).join(''));
       var face = '<span class="mast-avatar mast-initials">' + initials + '</span>';
@@ -598,7 +613,8 @@
         '<div class="mast-auth mast-menu-wrap">' +
           '<button class="mast-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mastMenu" aria-label="' + who + '’s menu" title="' + who + '">' + face + '</button>' +
           '<ul class="mast-menu" id="mastMenu" role="menu" hidden>' +
-            '<li role="none" class="mast-menu-who">Signed in as <strong>' + who + '</strong></li>' +
+            '<li role="none" class="mast-menu-who">Signed in as <strong>' + who + '</strong>' +
+              (user.displayName && user.email ? '<span class="mast-menu-email" title="' + esc(user.email) + '">' + esc(user.email) + '</span>' : '') + '</li>' +
             '<li role="none"><a role="menuitem" href="profile.html">Profile</a></li>' +
             // Your group, and changing it (#278): findable from every page.
             '<li role="none"><a role="menuitem" href="group-request.html" id="mastGroupItem">' + groupItemText() + '</a></li>' +
@@ -708,18 +724,28 @@
   var may = function(area, what){ return function(){ return BOLD.can(area, what) ? '' : BOLD.cannotReason(area, what); }; };
   var CREATE = [
     { head: 'New' },
+    { label: 'Open problem', href: 'problem-new.html', can: may('problem-bank', 'edit') },
     { label: 'Project', href: 'projects-register.html', can: may('projects', 'edit') },
+    { label: 'Moonshot', href: 'projects-register.html#level=moonshot', can: may('projects', 'edit') },
+    { label: 'Northstar', href: 'projects-register.html#level=northstar', can: may('projects', 'edit') },
+    { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
     { label: 'Event series', href: 'series.html?new', can: may('events', 'edit') },
     { label: 'Guide', href: 'guide.html?new', can: pi },
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
+    { label: 'GPU server', href: 'gpu-servers.html#new', can: may('gpu-servers', 'edit') },
+    { label: 'Partnership', href: 'partnerships.html#new', can: may('partnerships', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
     { label: 'Ask for a letter', href: 'letters.html#ask', can: may('service-desk', 'edit') },
     { label: 'Offer an introduction', href: 'introductions.html#offer', can: may('service-desk', 'edit') },
-    { label: 'A paper for internal review', href: 'audit-board.html', can: may('ml-cycle', 'edit') },
+    { label: 'Request coding agent access', href: 'coding-agents.html#ask', can: may('service-desk', 'edit') },
+    { label: 'A paper for internal review', href: 'audit-board.html', can: function(){
+      if (!BOLD.can('ml-cycle', 'view')) return BOLD.cannotReason('ml-cycle', 'view');
+      return BOLD.can('ml-cycle', 'edit') || BOLD.can('projects', 'edit') ? '' : 'Requires editing access to Internal Review or Projects';
+    } },
   ];
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
@@ -851,6 +877,24 @@
     BOLD.onUser(function(user){ box.hidden = !user; });
     BOLD.onAccess(draw);
   }
+
+  // Profile > Settings chooses how everyone’s portraits look in this browser, independently of the theme.
+  BOLD.getPhotoStyle = function(){
+    return document.documentElement.getAttribute('data-photo-style') === 'original' ? 'original' : 'greyscale';
+  };
+  function applyPhotoStyle(style){
+    var root = document.documentElement;
+    if (style === 'original') root.setAttribute('data-photo-style', 'original'); else root.removeAttribute('data-photo-style');
+    document.dispatchEvent(new Event('bold:photostyle'));
+  }
+  BOLD.setPhotoStyle = function(style){
+    style = style === 'original' ? 'original' : 'greyscale';
+    try { localStorage.setItem('boldPhotoStyle', style); } catch (e){}
+    applyPhotoStyle(style);
+  };
+  window.addEventListener('storage', function(e){
+    if (e.key === 'boldPhotoStyle' || e.key === null) applyPhotoStyle(e.newValue);
+  });
 
   // The theme: the masthead's sun/moon button shows the one in use, and opens a menu choosing Light, Dark
   // or Auto (light from sunrise to sunset in London, dark otherwise: sun.js, inlined in base.njk). The choice is
@@ -998,16 +1042,15 @@
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
   var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
-  // Pages whose starting access differs from BOLD-internal when missing from settings/access
-  // (functions/access.js DEFAULT_PAGES; firebase/firestore.rules defaultLevel).
-  var DEFAULT_AREA = { partnerships: { view: 'everyone', edit: 'none' } };
+  // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
+  var INHERITS = { 'problem-bank': 'projects' };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){
     // On a branch that changes Who can see what: the table it would make.
     var pages = (branch && branch.pages) || (access && access.pages);
-    var p = (pages && pages[area]) || {}, d = DEFAULT_AREA[area] || {};
-    var l = (what === 'view' ? (p.view || d.view) : (p.edit || d.edit)) || 'internal';
+    var p = (pages && pages[area]) || {}, q = (pages && INHERITS[area] && pages[INHERITS[area]]) || {};
+    var l = (what === 'view' ? p.view || q.view : p.edit || q.edit) || 'internal';
     return l === 'pan' ? 'everyone' : l;
   }
   // Whether the viewer may view | edit | propose on `area` (a page key: projects, …); list:
@@ -1031,6 +1074,20 @@
     return level === 'none' ? 'nobody' : level === 'everyone' ? 'everyone signed in' : LEVEL_NAMES[level] + ' and above';
   };
   BOLD.myGroup = function(){ return access ? access.group : null; };
+  // The viewer's timezone: their Slack profile's (getMyAccess; people/{slackId}.tz), London until it's known or
+  // without one. Meeting times are shown in it (meetingTextLocal, project-fields.js); a page that shows them
+  // draws again on BOLD.onTimeZone.
+  BOLD.timeZone = function(){ return (access && access.tz) || 'Europe/London'; };
+  // fn(tz) when the viewer's timezone turns out not to be the one the page was drawn with (the last visit's, or
+  // London): a page showing meeting times draws again.
+  var tzDrawn = BOLD.timeZone(), tzListeners = [];
+  BOLD.onTimeZone = function(fn){ tzListeners.push(fn); };
+  accessListeners.push(function(){
+    var tz = BOLD.timeZone();
+    if (tz === tzDrawn) return;
+    tzDrawn = tz;
+    tzListeners.slice().forEach(function(fn){ try { fn(tz); } catch (e){} });
+  });
   // The event and series levels (`visibleTo`) the viewer sees: from 'public' (anyone, even signed out)
   // up to their group's (firestore.rules visibleLevels; functions/access.js). Lists query with them.
   var VIS = ['public', 'everyone', 'associate', 'internal', 'staff', 'exec'];
@@ -1076,14 +1133,14 @@
     Promise.all([table, mine]).then(function(r){
       var known = access && access.e === (user.email || '') ? access : null;
       // Viewing as a group: the server says which (getMyAccess), not the member record.
-      if (!viewAs) setAccess({ e: user.email || '', group: known && known.fullWrite ? 'exec' : r[1], pages: r[0], fullWrite: !!(known && known.fullWrite) });
+      if (!viewAs) setAccess({ e: user.email || '', group: known && known.fullWrite ? 'exec' : r[1], pages: r[0], fullWrite: !!(known && known.fullWrite), tz: (known && known.tz) || '' });
       // PIs and admins count as BOLD-exec and change who can see what, which only the server knows.
       withFunctions(function(){
         firebase.app().functions('europe-west2').httpsCallable('getMyAccess')().then(function(x){
           var d = x.data || {};
           // Asked to view as a group but not a PI or admin: the server ignored it, and so do we.
           if (viewAs && !d.viewAs) { viewAs = null; try { sessionStorage.removeItem('boldViewAs'); } catch (e){} }
-          setAccess(Object.assign({ e: user.email || '', group: d.group || r[1], pages: d.pages || r[0], fullWrite: !!d.fullWrite }, d.viewAs ? { viewAs: d.viewAs } : {}));
+          setAccess(Object.assign({ e: user.email || '', group: d.group || r[1], pages: d.pages || r[0], fullWrite: !!d.fullWrite, tz: d.tz || '' }, d.viewAs ? { viewAs: d.viewAs } : {}));
           if (!d.viewAs) groupChanged(user.email || '', d.group || r[1]);
         }).catch(function(){});
       });
@@ -1139,10 +1196,10 @@
   // there, as a proposal on the BOLDiquette that another PI or admin accepts, and the chip
   // says while one waits.
   // The pages, as the table names them (functions/access.js PAGES, kept in sync by hand).
-  var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
+  var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', 'problem-bank': 'Problem Bank', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
-    experimental: 'Experimental', conversations: 'Conversations', partnerships: 'Partnerships' };
+    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){
@@ -1299,7 +1356,7 @@
           (waiting && !changed ? '<p class="ac-note">Waiting: ' + esc(sentence(waiting.lv)) + ' <a href="boldiquette.html#proposal-' + esc(waiting.id) + '">See it on the BOLDiquette</a>.</p>' : '');
         html += viewAsHtml();
         if (!can) html += (access.viewAs ? '' : '<p class="ac-note">' + esc(BOLD.cannotReason('boldiquette', 'edit')) + '</p>') + '<div class="ac-actions"><button type="button" class="btn-text ac-close">Close</button></div>';
-        else html += (changed ? '<label class="ac-why">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
+        else html += (changed ? '<label class="ac-why" data-draft-scope="ac-why:' + esc(area) + '">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
           '<p class="ev-error"' + (panel.error ? '' : ' hidden') + '>' + esc(panel.error || '') + '</p>' +
           '<div class="ac-actions"><button type="button" class="btn-text ac-close">' + (changed ? 'Cancel' : 'Close') + '</button>' +
           '<button type="button" class="btn-box is-primary ac-propose"' + (!changed || panel.busy ? ' disabled' : '') + (changed ? '' : ' title="Change a row first"') + '>Propose change</button></div>';
@@ -1552,6 +1609,7 @@
       var label = group.querySelector('.nav-group-label');
       var anyActive = false;
       list.forEach(function(e){
+        if (key === 'guides' && document.querySelector('#sidebar .nav-sub:not([data-loaded])[href="' + e.href + '"]')) return;
         var a = document.createElement('a');
         a.className = 'nav-link nav-sub';
         a.setAttribute('data-loaded', '');
@@ -1636,7 +1694,15 @@
   }
 
   // The how-to guides (guides/{slug} — see guides-common.js), by title.
+  // One with a fixed link elsewhere in the sidebar (site.js: BOLD LLM, under Agents) isn't repeated.
   function guidesNav(){
+    var page = location.pathname.split('/').pop() + location.search;
+    Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-sub[href^="guide.html?"]:not([data-loaded])'), function(a){
+      if (a.getAttribute('href') !== page) return;
+      a.classList.add('active');
+      var how = document.querySelector('[data-nav-guides] .nav-group-label');
+      if (how) how.classList.remove('active');
+    });
     firestoreNav('guides', 'boldNavGuides', 'guides', function(db){
       return db.collection('guides').get().then(function(snap){
         return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.slug && !BOLD.GUIDE_PAGES[x.slug]; })
@@ -1665,7 +1731,7 @@
         var out = [];
         ((snap.exists && snap.data().parts) || []).forEach(function(p){
           if (p.section && !out.some(function(e){ return e.title === p.section; }))
-            out.push({ title: p.section, href: 'boldiquette.html#' + BOLD.slugify(p.section) });
+            out.push({ title: p.section, href: 'boldiquette.html?section=' + encodeURIComponent(BOLD.slugify(p.section)) });
         });
         return out;
       });

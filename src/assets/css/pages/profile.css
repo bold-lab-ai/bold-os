@@ -3,6 +3,11 @@
 .hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
 .hero-note{margin:20px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
 .hero-actions{display:flex; flex-wrap:wrap; gap:24px; margin-top:10px; font-family:var(--sans); font-size:15px;}
+/* ---------- profile settings ---------- */
+.profile-photo-style{margin:0; padding:0; border:0; min-width:0;}
+.profile-photo-style legend{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft);}
+.profile-photo-style label{display:inline-flex; align-items:center; gap:6px; margin:4px 20px 4px 0; font-family:var(--sans); font-size:14px; cursor:pointer;}
+.profile-photo-style input{margin:0; accent-color:var(--accent);}
 /* ---------- article ---------- */
 main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
 .btn{
@@ -225,10 +230,14 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .nt-set .nt-push{margin:0;}
 .nt-h{font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 8px;}
 .nt-set .detail-muted{font-family:var(--sans); font-size:13px; margin:6px 0 10px;}
-.nt-kinds{border:0; margin:0 0 14px; padding:0;}
-.nt-kinds legend{font-family:var(--sans); font-size:14px; font-weight:600; padding:0; margin:0 0 4px;}
-.nt-kind{display:flex; gap:8px; align-items:flex-start; font-family:var(--sans); font-size:14px; padding:3px 0;}
-.nt-kind input{margin-top:3px; flex:none;}
+.nt-settings{margin-top:28px;}
+.nt-table{border-collapse:collapse; width:100%; max-width:var(--article-max); margin:0 0 10px; font-family:var(--sans); font-size:14px;}
+.nt-table th{font-weight:400; text-align:left; padding:5px 0;}
+.nt-table thead th, .nt-tick{width:76px; text-align:center;}
+.nt-table thead th{font-size:13px; font-weight:600; color:var(--ink-soft);}
+.nt-table .nt-sec{font-weight:600; padding:16px 0 5px; border-bottom:1px solid var(--line);}
+.nt-table .nt-what{padding-right:12px;}
+.nt-tick input{margin:0; accent-color:var(--accent);}
 .nt-saved{position:sticky; bottom:12px; display:inline-block; font-family:var(--sans); font-size:13px; padding:4px 10px; background:var(--wash); border-radius:6px;}
 .nt-devices{list-style:none; margin:6px 0 0; padding:0;}
 /* Settings: what saving is doing, beside its button (Saving…, Saved at 10:52). */
@@ -281,3 +290,16 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .st-rung.is-unused{color:var(--muted);}
 .st-rung.is-unused strong{color:var(--muted);}
 .st-rung.is-unused .st-rung-n{opacity:.5;}
+
+/* Delete my profile: at the foot of the details, quiet until hovered. */
+.profile-delete{margin:28px 0 0; padding-top:14px; border-top:1px solid var(--line);}
+.profile-delete[hidden]{display:none;}
+.profile-delete-btn{font-size:13px; color:var(--muted);}
+.profile-delete-btn:not(:disabled):hover{color:var(--danger-text);}
+
+/* Agents: how to connect, before a token is made. */
+.api-steps{margin:10px 0 6px; padding-left:20px; font-size:14px; line-height:1.5; color:var(--ink-soft);}
+.api-steps li{margin:3px 0;}
+/* Code in the Agents tab's notes: as large as the text around it, not the browser's small monospace. */
+.api-addr{margin:12px 0 6px; font-size:14px; color:var(--ink-soft);}
+.api-addr code, .api-fresh .acct-note code, .api-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}

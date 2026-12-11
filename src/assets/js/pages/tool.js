@@ -19,7 +19,7 @@
   var NAME = /^[a-z][a-z0-9_]{2,40}$/;
   var ref = !isNew && NAME.test(name) ? db.collection('agentTools').doc(name) : null;
   var x = null, loaded = false, proposals = [], me = null, fullWrite = false, form = null, notice = '';
-  var BACK = '<a class="back-link" href="tools.html">&larr; All agent tools</a>';
+  var BACK = '<a class="back-link" href="tools.html">&larr; MCP server</a>';
   var FIELDS = { title: 'Title', description: 'Description', acting: 'Acts', input: 'Inputs', code: 'Code' };
   var CONTENT = ['title', 'description', 'acting', 'input', 'code'];
   var historyWrap = document.getElementById('toolHistoryWrap'), histPanel = null;
@@ -46,7 +46,7 @@
   function formHtml(){
     var d = shownContent();
     var removing = form === 'delete';
-    return '<div class="event-form skill-form">' +
+    return '<div class="event-form skill-form" data-draft-scope="tool">' +
       (isNew ? '<label>Name<input type="text" class="tl-name" spellcheck="false" autocapitalize="off" placeholder="e.g. overdue_letters"></label><p class="event-form-hint">Lowercase letters, digits and _: how agents call it. It can’t be changed later.</p>' : '') +
       (removing ? '<p class="hero-note">Propose removing this tool: agents won’t have it any more.</p>' :
         '<label>Title<input type="text" class="tl-title" maxlength="120" value="' + esc(d.title || '') + '"></label>' +
@@ -57,7 +57,7 @@
         '<label>Code (the body of an async function (input, bold) returning JSON)<textarea class="tl-code mono no-tags" rows="18" spellcheck="false">' + esc(d.code || '') + '</textarea></label>' +
         '<p class="event-form-hint">It runs in a sandbox as whoever calls it, under the site’s rules: <code>bold.read(path)</code>, <code>bold.query(collection, { where, orderBy, limit, group })</code>, and for a tool that acts <code>bold.write(op, path, data)</code> and <code>bold.call(callable, data)</code>.</p>') +
       '<label>What you changed and why, for whoever reviews it<input type="text" class="tl-note" maxlength="300"></label>' +
-      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose opens a proposed change for ' + (fullWrite ? 'another' : 'a') + ' PI or admin to accept; Claude reviews it meanwhile. Save draft opens it as a draft: nobody is asked yet.') + '</p>' +
+      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose opens a proposed change for someone else BOLD-internal to accept; Claude reviews it meanwhile. Save draft opens it as a draft: nobody is asked yet.') + '</p>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save tl-save">' + (BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose') + '</button>' +
         (BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage tl-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';
   }
@@ -144,7 +144,7 @@
     if (isNew) {
       document.title = 'New agent tool | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + '<div><span class="eyebrow">Agent tool</span></div><h1>Propose a new agent tool</h1>' +
-        '<p class="hero-note">A new ability for every agent. Another PI or admin accepts it; Claude reviews it meanwhile.</p></div><main>' + formHtml() + '</main>';
+        '<p class="hero-note">A new ability for every agent. Someone else BOLD-internal accepts it; Claude reviews it meanwhile.</p></div><main>' + formHtml() + '</main>';
       bind();
       return;
     }

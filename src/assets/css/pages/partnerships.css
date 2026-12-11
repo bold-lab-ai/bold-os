@@ -180,3 +180,13 @@ a.pt-name:hover{text-decoration-color:currentColor;}
 @media (max-width:620px){
   .tl-summary{grid-template-columns:1fr;}
 }
+
+/* ---------- adding and editing ---------- */
+.pt-controls{display:flex; gap:14px; margin-top:12px;}
+.pt-form{margin:18px 0; padding:18px 20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);}
+.pt-form-grid{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 12px;}
+.pt-form .event-form-hint{display:block; font-size:12.5px; color:var(--muted); font-weight:400; margin:2px 0 4px;}
+.pt-form select{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
+.pt-ack-fields[hidden], .pf-person-hint[hidden]{display:none !important;}
+.proj-views[data-view="grid"] .pt-list li.pt-editing{grid-column:1 / -1; padding:0; border:none; background:none;}
+@media (max-width:620px){ .pt-form-grid{grid-template-columns:1fr;} }

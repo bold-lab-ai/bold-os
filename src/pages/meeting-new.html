@@ -1,0 +1,20 @@
+---
+area: "calendar"
+title: "Set up a meeting | BOLD Lab"
+description: "A meeting with everyone in one of your Slack channels."
+sdk: ["functions"]
+css: "meeting-new"
+scripts: ["pages/meeting-new.js"]
+permalink: "meeting-new.html"
+nav: "calendar.html"
+---
+<div class="hero">
+  <a class="back-link" href="calendar.html">&larr; Calendar</a>
+  <h1>Set up a meeting</h1>
+  <p class="hero-note">With everyone in one of your Slack channels, as /meeting in Slack. The invitations come from the lab’s Google account.</p>
+</div>
+
+<main>
+  <form class="event-form meeting-form" id="meetingForm" novalidate data-draft-scope="meeting-new"></form>
+  <div class="meeting-done" id="meetingDone" role="status" hidden></div>
+</main>

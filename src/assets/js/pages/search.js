@@ -112,6 +112,15 @@
     // archived problems (and their releases) out of search. One call serves both sections.
     problems: function(){ return problemBank('problems'); },
     benchmarks: function(){ return problemBank('benchmarks'); },
+    'gpu-servers': function(){
+      return db.collection('gpuServers').get().then(function(s){
+        return s.docs.map(function(d){
+          var x = d.data();
+          var where = ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · ');
+          return item(x.name || d.id, where, [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+        });
+      });
+    },
     people: function(){
       // Each member's own page, by their Slack id (people/{id}).
       return Promise.all([db.collection('members').get(), db.collection('people').get().catch(function(){ return { docs: [] }; })]).then(function(r){
@@ -124,12 +133,13 @@
     },
     partnerships: function(){
       var LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
-      return fetch('partnerships.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
-        return (Array.isArray(list) ? list : []).map(function(x){
-          var where = ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · ');
-          return item(x.name || x.id, where, [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(x.id || ''));
+      return db.collection('partnerships').get().then(function(s){
+        return s.docs.map(function(d){
+          var x = d.data();
+          return item(x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
+            [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
         });
-      }).catch(function(){ return []; });
+      });
     },
     board: function(){
       return allCards().then(function(cs){

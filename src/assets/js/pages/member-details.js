@@ -12,12 +12,17 @@
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var me = null, rec = undefined, opt = null, editing = false, unsub = null;
   var partnerships = null;
-  fetch('partnerships.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(list){
-    partnerships = Array.isArray(list) ? list : [];
-    render();
-  }).catch(function(){ partnerships = []; });
+  // Their names; a person's own funding shows by its id until (or unless) they're read.
+  BOLD.onAccess(function(){
+    if (partnerships || !BOLD.can('partnerships', 'view')) return;
+    db.collection('partnerships').get().then(function(snap){
+      partnerships = snap.docs.map(function(d){ return Object.assign({}, d.data(), { id: d.id }); });
+      if (!editing) render();
+    }).catch(function(e){ console.warn('[BOLD Lab] reading the partnerships failed', e); });
+  });
 
   function fundingHtml(){
+    if (!BOLD.can('partnerships', 'view')) return '';
     var ids = (rec && Array.isArray(rec.fundingSources)) ? rec.fundingSources : [];
     var byId = {};
     (partnerships || []).forEach(function(p){ if (p && p.id) byId[p.id] = p; });
@@ -80,7 +85,7 @@
       return;
     }
     var who = { name: me.name, email: me.email };
-    var fundingRow = '<dl class="facts" style="margin-top:0;border-top:none;">' + fundingHtml() + '</dl>';
+    var fund = fundingHtml(), fundingRow = fund ? '<dl class="facts" style="margin-top:0;border-top:none;">' + fund + '</dl>' : '';
     box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml() }, who)) + fundingRow + '<div class="event-controls"><button type="button" class="btn-text md-edit">Edit your details</button></div>' :
       BoldJoin.factsHtml({}, who) + fundingRow + '<p class="proj-msg">Add your role, institution, research interests and dates, so the lab knows who you are.</p>' +
       '<div class="event-controls"><button type="button" class="btn-text md-edit">Add your details</button></div>';

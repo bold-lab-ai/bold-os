@@ -68,6 +68,8 @@
     return String(t || '').trim() ? '<div class="hero-note md-desc">' + BoldMarkdown.render(t) + '</div>' : '';
   }
 
+  // Its time is in the reader's timezone (their Slack profile's), once it's known.
+  BOLD.onTimeZone(function(){ if (!editing) render(); });
   function render(){
     if (editing) { body.innerHTML = BACK + formHtml(); return; }
     if (isNew) { body.innerHTML = BACK + '<h1>New event series</h1><p class="hero-note">' + esc(msg || 'Loading…') + '</p>'; return; }
@@ -104,7 +106,7 @@
       (s.hidden ? '<p class="event-hidden-note">Hidden — only its organisers, PIs and admins see it, and nobody is invited, until an organiser releases it.</p>' : '') +
       '<div><span class="eyebrow">Recurring event' + (s.pausedAt ? ' · paused' : '') + '</span></div>' +
       '<h1>' + esc(s.title) + '</h1>' +
-      '<p class="hero-when">' + esc(meetingText(s.meeting)) + ' · London time' + (link ? ' · ' + link : '') + '</p>' +
+      '<p class="hero-when">' + esc(meetingTextLocal(s.meeting, ' · London time')) + (link ? ' · ' + link : '') + '</p>' +
       paragraphs(s.description) +
       '<dl class="sr-facts">' +
         '<div class="fact"><dt>Invited</dt><dd>' + esc(who) + '</dd></div>' +
@@ -188,7 +190,7 @@
     var once = e.often === 'once', weekly = e.often.charAt(0) === 'w', invite = weekly && e.hasInvite, ed = !invite;
     var oftens = s ? OFTEN : [['once', 'Once']].concat(OFTEN);   // a recurring one stays recurring
     var head = '<h1>' + (s ? 'Edit ' + esc(s.title) : 'New event series') + '</h1>' +
-      '<div class="event-form sr-form">' +
+      '<div class="event-form sr-form" data-draft-scope="series">' +
         '<label>Title<input type="text" class="sr-title" maxlength="120" value="' + esc(e.title) + '" placeholder="' + (once ? 'Festival' : 'Hamming Sessions') + '"></label>' +
         '<label>What it’s for<textarea class="sr-desc md-field" rows="5" maxlength="5000">' + esc(e.description) + '</textarea></label>' +
         '<label>How often<select class="sr-often">' + oftens.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === e.often ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';

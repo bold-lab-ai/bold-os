@@ -54,6 +54,12 @@ button.lt-open:hover{color:var(--link); text-decoration:underline; text-decorati
 @media (max-width:560px){ .lt-materials .fact{flex-direction:column; gap:2px;} .lt-materials dt{flex:none;} }
 .lt-item .event-form{margin-top:14px;}
 .lt-agent p{margin:6px 0 8px; font-family:var(--sans); font-size:13px;}
+/* The first draft (letters.js draftHtml): its state, the text the referee reads, the drafter's form. */
+.lt-draft-state{margin:6px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lt-draft-state .is-ok{color:var(--success-text);}
+.lt-draft-text{margin:10px 0 0; padding:12px 14px; border-left:2px solid var(--line); font-size:15px; color:var(--ink-soft); white-space:pre-line; overflow-wrap:anywhere; max-height:24em; overflow:auto;}
+.lt-dform{margin-top:8px; max-width:640px;}
+.lt-dform > .detail-muted, .lt-form .lt-hint{margin:0 0 10px; font-family:var(--sans); font-size:13px;}
 .lt-agent .copy-box pre{max-height:11em; overflow:auto;}
 
 /* ---------- the form ---------- */
@@ -66,6 +72,15 @@ button.lt-open:hover{color:var(--link); text-decoration:underline; text-decorati
 .lt-rrow input[disabled], .lt-rrow select[disabled]{opacity:.6;}
 @media (max-width:560px){ .lt-rrow{grid-template-columns:1fr;} }
 .edit-hint{margin:0 0 10px; color:var(--muted);}
+/* The text boxes grow with their text (letters.js grow), so there's nothing to drag or scroll. */
+.lt-form textarea.lt-grow, .lt-dform textarea.lt-grow{resize:none; overflow:hidden;}
+/* Drafts kept in this browser (letter-drafts.js): when one was saved, beside the form's buttons;
+   a request not asked yet, as a line of the list; a request's changes not saved yet. */
+.lt-form .event-form-actions, .lt-dform .event-form-actions{flex-wrap:wrap; align-items:center;}
+.lt-saved{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lt-saved:empty{display:none;}
+.lt-draft .lt-status{margin-right:8px;}
+.lt-unsaved .btn-text{margin-left:6px;}
 
 /* Person picker: type to search the Slack roster (as the speaker picker, session.css). */
 .spk-search{position:relative; margin-top:4px;}
@@ -87,6 +102,12 @@ button.lt-open:hover{color:var(--link); text-decoration:underline; text-decorati
 #intros .lt-title + .lt-text{display:block; margin-top:4px;}
 #intros .lt-meta .lt-status{margin-left:6px;}
 #intros .lt-text{display:block; margin-top:4px;}
+/* Coding agent access (coding-agents.html): what was asked for on its own line, and whose is yours. */
+#agentRequests .lt-text{display:block; margin-top:4px;}
+#agentRequests .lt-meta .lt-status{margin-left:6px;}
+.ar-sponsored{margin-bottom:14px;}
+.ar-sponsored .ar-q{display:block; margin-bottom:8px; color:var(--muted);}
+.ar-sponsored label.jn-check{display:inline-flex; margin-right:20px;}
 .in-reply{display:block; width:100%; max-width:520px; box-sizing:border-box; margin-top:14px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 #intros .in-reply + .event-controls{margin-top:8px;}
 

@@ -1,7 +1,6 @@
-// Partnerships page (partnerships.html): read-only directory of BOLD's partnerships
-// from src/_data/partnerships.json (edited only via GitHub PRs), plus one-click
-// member sign-up to person-scoped funding sources (stored on members/{email}.fundingSources)
-// so project pages can auto-compile paper acknowledgments.
+// Partnerships (partnerships.html): who the lab works with and what each contributes (partnerships/{id} in
+// Firestore; Who can do what, area 'partnerships', decides who sees and edits them). Each member signs up to
+// what funds them (members/{email}.fundingSources), so projects' pages write their papers' acknowledgments.
 (function(){
   'use strict';
   var main = document.getElementById('partnerships');
@@ -9,26 +8,22 @@
   var esc = BOLD.escapeHtml;
   var M = window.BoldPartnerships;
   var el = function(id){ return document.getElementById(id); };
-  var db = null;
-  try { if (window.firebase && firebase.firestore) db = firebase.firestore(BOLD.getApp()); } catch (e){ db = null; }
+  if (!BOLD.getAuth()) return;
+  var db;
+  try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
 
   var VIEW_KEY = 'boldPartnerships:view';
-  var rows = [];
-  try {
-    var dataEl = el('ptData');
-    rows = dataEl ? JSON.parse(dataEl.textContent || '[]') : [];
-    if (!Array.isArray(rows)) rows = [];
-  } catch (e){ rows = []; }
-
-  var validPersonIds = {};
-  rows.forEach(function(p){ if (p && p.id && p.ack && p.ack.scope === 'person') validPersonIds[p.id] = true; });
+  var rows = null, failed = false, canEdit = false, editingId = null, saving = false, unsubRows = null;   // editingId: null | 'new' | an id
+  function byId(id){ return (rows || []).filter(function(p){ return p.id === id; })[0] || null; }
+  function isPersonal(id){ var p = byId(id); return !!(p && p.ack && p.ack.scope === 'person'); }
 
   var activeTab = 'all', q = '', typeFilter = '', onlyMine = false;
-  var me = null, myRecord = null, mySources = [], membersBySource = {}, busyId = '', signupError = {};
+  var me = null, myRecord = null, myLoaded = false, myFailed = false, mySources = [], membersBySource = {}, busyId = '', signupError = {};
   var unsubMe = null, unsubMembers = null;
 
   var msg = el('ptMsg'), views = el('ptViews'), listEl = el('ptList');
   var searchInput = el('ptSearch'), typeSelect = el('ptType'), mineBtn = el('ptMine'), clearBtn = el('ptClear');
+  var addBtn = el('ptNewBtn'), formSlot = el('ptForm');
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
   var summaryBtns = Array.prototype.slice.call(main.querySelectorAll('.tl-card'));
 
@@ -54,13 +49,13 @@
   function fundingBarHtml(p){
     if (!p.ack) return '';
     if (p.ack.scope === 'person') {
-      var signed = mySources.indexOf(p.id) !== -1;
+      var signed = myLoaded && mySources.indexOf(p.id) !== -1;
       var people = membersBySource[p.id] || [];
       var whoText = people.length
         ? '<strong>Signed up (' + people.length + '):</strong> ' + people.map(esc).join(', ')
-        : 'No members signed up yet';
-      var canToggle = !!(me && db && BOLD.can('profile', 'edit'));
-      var reason = !me ? 'Sign in to sign up to funding sources.' : !canToggle ? BOLD.cannotReason('profile', 'edit') : '';
+        : 'Nobody has signed up yet';
+      var canToggle = !!(me && myLoaded && BOLD.can('profile', 'edit'));
+      var reason = canToggle ? '' : !myLoaded ? (myFailed ? 'Couldn’t load your profile: reload the page' : 'Loading…') : BOLD.cannotReason('profile', 'edit');
       var isBusy = busyId === p.id;
       var btnLabel = isBusy ? 'Saving…' : signed ? 'Signed up ✓' : 'I’m funded by this';
       var err = signupError[p.id] ? '<p class="pt-signup-err">' + esc(signupError[p.id]) + '</p>' : '';
@@ -72,10 +67,10 @@
       '</div>';
     }
     if (p.ack.scope === 'project') {
-      return '<div class="pt-funding-bar"><div class="pt-funding-info">Project-level attribution — tick on any project’s page to include in its paper acknowledgments.</div></div>';
+      return '<div class="pt-funding-bar"><div class="pt-funding-info">Papers that used it: tick it on the project’s Papers tab.</div></div>';
     }
     if (p.ack.scope === 'lab') {
-      return '<div class="pt-funding-bar"><div class="pt-funding-info">Lab-wide default — included automatically in every project’s paper acknowledgments.</div></div>';
+      return '<div class="pt-funding-bar"><div class="pt-funding-info">Acknowledged on every paper.</div></div>';
     }
     return '';
   }
@@ -83,11 +78,11 @@
   function ackDetailsHtml(p){
     if (!p.ack || !p.ack.template) return '';
     var sample = p.ack.scope === 'person'
-      ? M.fillAckTemplate(p.ack.template, ['Author Name'])
+      ? M.fillAckTemplate(p.ack.template, ['AB'])
       : p.ack.template;
     return '<details class="pt-notes"><summary>Acknowledgment wording</summary><div class="pt-notes-body">' +
       '<p class="pt-ack-quote">' + esc(sample) + '</p>' +
-      '<span class="pt-ack-scope">Scope: ' + esc(M.ackScopeLabel(p.ack.scope)) +
+      '<span class="pt-ack-scope">On: ' + esc(M.ackScopeLabel(p.ack.scope)) +
         (p.ack.grantId ? ' · Grant ' + esc(p.ack.grantId) : '') + '</span>' +
     '</div></details>';
   }
@@ -117,8 +112,89 @@
       (meta.length ? '<div class="pt-meta">' + meta.map(function(m){ return '<span>' + m + '</span>'; }).join('') + '</div>' : '') +
       (p.notes ? '<details class="pt-notes"><summary>Notes</summary><div class="pt-notes-body md-desc">' + renderNotes(p.notes) + '</div></details>' : '') +
       ackDetailsHtml(p) +
-      fundingBarHtml(p) +
+      fundingBarHtml(p) + controlsHtml(p) +
     '</div>';
+  }
+
+  function controlsHtml(p){
+    var dis = canEdit ? (saving ? ' disabled' : '') : ' disabled title="' + esc(BOLD.cannotReason('partnerships', 'edit')) + '"';
+    return '<div class="pt-controls"><button type="button" class="btn-text" data-edit="' + esc(p.id) + '"' + dis + '>Edit</button>' +
+      '<button type="button" class="btn-text is-danger" data-remove="' + esc(p.id) + '"' + dis + '>Remove</button></div>';
+  }
+
+  /* ---------- adding and editing ---------- */
+  function formHtml(p){
+    p = p || {};
+    var a = p.ack || {};
+    var val = function(v){ return esc(v || ''); };
+    var opts = function(list, v){ return list.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === (v || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
+    return '<div class="event-form pt-form" data-id="' + esc(p.id || 'new') + '" data-draft-scope="partnership:' + esc(p.id || 'new') + '">' +
+      '<p class="event-form-head">' + (p.id ? 'Edit partnership' : 'Add a partnership') + '</p>' +
+      '<div class="pt-form-grid">' +
+        '<label>Name<input type="text" class="pf-name no-tags" maxlength="120" value="' + val(p.name) + '"></label>' +
+        '<label>Status<select class="pf-status">' + opts(M.STATUSES.map(function(k){ return [k, M.STATUS_META[k].label]; }), p.status || 'active') + '</select></label>' +
+        '<label>Contribution type<select class="pf-type">' + opts([['', 'None']].concat(M.CONTRIBUTION_TYPES.map(function(t){ return [t.key, t.label]; })), p.contributionType) + '</select></label>' +
+        '<label>Since<input type="text" class="pf-since no-tags no-emoji" maxlength="20" placeholder="2026, 2026-08 or 2026-08-01" value="' + val(p.since) + '"></label>' +
+        '<label>BOLD lead<input type="text" class="pf-owner no-tags" maxlength="120" value="' + val(p.owner) + '"></label>' +
+        '<label>Partner contact<input type="text" class="pf-contact no-tags" maxlength="160" value="' + val(p.contact) + '"></label>' +
+      '</div>' +
+      '<label>What they contribute<textarea class="pf-contribution no-tags" rows="2" maxlength="500">' + val(p.contribution) + '</textarea></label>' +
+      '<label>Link<input type="url" class="pf-url no-tags no-emoji" maxlength="500" placeholder="https://" value="' + val(p.url) + '"></label>' +
+      '<label>Notes<textarea class="pf-notes md-field no-tags" rows="3" maxlength="10000" data-preview-class="md-desc">' + val(p.notes) + '</textarea></label>' +
+      '<label>Papers that acknowledge it<select class="pf-scope">' + opts([['', 'None']].concat(['lab', 'project', 'person'].map(function(k){ return [k, M.ACK_SCOPE_LABELS[k]]; })), a.scope) + '</select></label>' +
+      '<div class="pt-ack-fields"' + (a.scope ? '' : ' hidden') + '>' +
+        '<label>Acknowledgment<span class="event-form-hint pf-person-hint"' + (a.scope === 'person' ? '' : ' hidden') + '>{names} is the authors’ names; {acknowledges} and {is_are} agree with them.</span>' +
+          '<textarea class="pf-template no-tags no-emoji" rows="3" maxlength="1000">' + val(a.template) + '</textarea></label>' +
+        '<label>Grant number<input type="text" class="pf-grant no-tags no-emoji" maxlength="80" value="' + val(a.grantId) + '"></label>' +
+        '<label>LaTeX<span class="event-form-hint">Only if it differs, such as for a \\cite.</span><textarea class="pf-latex no-tags no-emoji" rows="3" maxlength="1200" spellcheck="false">' + val(a.latex) + '</textarea></label>' +
+        '<label>BibTeX to cite<textarea class="pf-bibtex no-tags no-emoji" rows="3" maxlength="2000" spellcheck="false">' + val(a.bibtex) + '</textarea></label>' +
+      '</div>' +
+      '<p class="ev-error" hidden></p>' +
+      '<div class="event-form-actions"><button type="button" class="ev-save pf-save">' + (p.id ? 'Save' : 'Add partnership') + '</button><button type="button" class="pf-cancel">Cancel</button></div>' +
+    '</div>';
+  }
+  function formError(text){
+    var p = main.querySelector('.pt-form .ev-error');
+    if (p) { p.textContent = text; p.hidden = false; p.scrollIntoView({ block: 'nearest' }); }
+  }
+  function openForm(id){
+    editingId = id;
+    render();
+    var f = main.querySelector('.pt-form');
+    if (f) { f.scrollIntoView({ block: 'nearest' }); f.querySelector('.pf-name').focus(); }
+  }
+  function saveForm(btn){
+    var f = main.querySelector('.pt-form'), cur = editingId === 'new' ? null : byId(editingId);
+    if (!f || saving || !canEdit || !me) return;
+    if (editingId !== 'new' && !cur) return formError('Someone removed this partnership.');
+    var v = function(c){ return f.querySelector('.pf-' + c).value; };
+    var scope = v('scope');
+    var check = M.validatePartnership({ name: v('name'), status: v('status'), contributionType: v('type'), contribution: v('contribution'),
+      owner: v('owner'), contact: v('contact'), url: v('url'), since: v('since'), notes: v('notes'),
+      ack: scope ? { scope: scope, grantId: v('grant'), template: v('template'), latex: v('latex'), bibtex: v('bibtex') } : null });
+    if (!check.ok) return formError(check.error);
+    var id = cur ? cur.id : M.slugifyId(check.data.name);
+    if (!id) return formError('Give the partner a name with letters or numbers in it.');
+    if (!cur && byId(id)) return formError('There’s already a partnership with that name.');
+    var now = Date.now();
+    var data = Object.assign({ ack: null }, check.data, { createdAt: cur ? cur.createdAt : now, updatedBy: me.email, updatedAt: now });
+    saving = true; btn.disabled = true;
+    db.collection('partnerships').doc(id).set(data).then(function(){ saving = false; editingId = null; render(); })
+      .catch(function(err){
+        console.error('[BOLD Partnerships] saving failed', err);
+        saving = false; btn.disabled = false;
+        formError('Couldn’t save — try again.');
+      });
+  }
+  function removeRow(id){
+    var p = byId(id);
+    if (!p || saving || !canEdit) return;
+    if (!window.confirm('Remove ' + p.name + '? ' + (p.ack ? 'Papers’ acknowledgments won’t include it any more.' : ''))) return;
+    saving = true;
+    db.collection('partnerships').doc(id).delete().catch(function(err){
+      console.error('[BOLD Partnerships] removing failed', err);
+      window.alert('Couldn’t remove it — try again.');
+    }).then(function(){ saving = false; render(); });
   }
 
   function updateSummary(sum){
@@ -130,13 +206,24 @@
     });
   }
 
+  // A form already open stays as it is, with what's typed in it.
   function render(){
+    addBtn.disabled = !canEdit || !rows;
+    addBtn.title = canEdit ? '' : BOLD.cannotReason('partnerships', 'edit');
+    mineBtn.hidden = !me;
+    if (!rows) {
+      msg.hidden = false; views.hidden = true; formSlot.innerHTML = '';
+      msg.textContent = failed ? 'Couldn’t load the partnerships. Reload the page to try again.' : 'Loading…';
+      return;
+    }
+    var form = main.querySelector('.pt-form'), open = form && form.getAttribute('data-id') === editingId;
+    if (open && editingId !== 'new') return;
+    if (!open) formSlot.innerHTML = editingId === 'new' ? formHtml(null) : '';
     var allSum = M.summarizePartnerships(rows);
     updateSummary(allSum);
 
-    mineBtn.hidden = !me;
     mineBtn.setAttribute('aria-pressed', String(onlyMine));
-    el('cntMine').textContent = mySources.length ? String(mySources.length) : '';
+    el('cntMine').textContent = mySources.filter(byId).length || '';
 
     var filteredAll = M.filterPartnerships(rows, { tab: 'all', type: typeFilter, query: q, onlyMine: onlyMine, mySources: mySources });
     var filteredSum = M.summarizePartnerships(filteredAll);
@@ -170,38 +257,23 @@
 
     listEl.innerHTML = shown.map(function(p){
       var st = M.normalizeStatus(p.status);
+      if (editingId === p.id) return '<li id="' + esc(p.id) + '" class="pt-editing">' + formHtml(p) + '</li>';
       return '<li id="' + esc(p.id || '') + '" class="is-' + st + '">' + rowHtml(p) + '</li>';
     }).join('');
   }
 
+  // One source added or taken off, whatever else is on their profile.
   function toggleFunding(id){
-    if (!me || !db || !validPersonIds[id] || busyId) return;
-    if (!BOLD.can('profile', 'edit')) return;
-    var next = mySources.filter(function(x){ return validPersonIds[x]; });
-    var idx = next.indexOf(id);
-    if (idx === -1) next.push(id); else next.splice(idx, 1);
-    if (next.length > 20) {
-      signupError[id] = 'You can select at most 20 funding sources.';
-      render();
-      return;
-    }
+    if (!me || !myLoaded || !isPersonal(id) || busyId || !BOLD.can('profile', 'edit')) return;
+    var F = firebase.firestore.FieldValue, on = mySources.indexOf(id) === -1;
     busyId = id;
     delete signupError[id];
     render();
-    var ref = db.collection('members').doc(me.email);
-    var write = myRecord
-      ? ref.update({ fundingSources: next, updatedAt: Date.now() })
-      : ref.set({ name: me.name || me.email, email: me.email, fundingSources: next, updatedAt: Date.now() }, { merge: true });
-    write.then(function(){
-      busyId = '';
-      mySources = next;
-      render();
-    }).catch(function(err){
+    var ref = db.collection('members').doc(me.email), patch = { fundingSources: on ? F.arrayUnion(id) : F.arrayRemove(id), updatedAt: Date.now() };
+    (myRecord ? ref.update(patch) : ref.set(Object.assign({ name: me.name || me.email, email: me.email }, patch), { merge: true })).catch(function(err){
       console.error('[BOLD Partnerships] saving funding source failed', err);
-      busyId = '';
       signupError[id] = 'Couldn’t save — try again.';
-      render();
-    });
+    }).then(function(){ busyId = ''; render(); });
   }
 
   function setTab(tab){
@@ -264,60 +336,81 @@
 
   main.addEventListener('click', function(e){
     var btn = e.target.closest && e.target.closest('[data-signup]');
-    if (btn && !btn.disabled) toggleFunding(btn.getAttribute('data-signup'));
+    if (btn && !btn.disabled) { toggleFunding(btn.getAttribute('data-signup')); return; }
+    var b = e.target.closest && e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b === addBtn) openForm('new');
+    else if (b.hasAttribute('data-edit')) openForm(b.getAttribute('data-edit'));
+    else if (b.hasAttribute('data-remove')) removeRow(b.getAttribute('data-remove'));
+    else if (b.classList.contains('pf-save')) saveForm(b);
+    else if (b.classList.contains('pf-cancel')) { editingId = null; render(); }
+  });
+  main.addEventListener('change', function(e){
+    if (!e.target.classList.contains('pf-scope')) return;
+    main.querySelector('.pt-ack-fields').hidden = !e.target.value;
+    main.querySelector('.pf-person-hint').hidden = e.target.value !== 'person';
+  });
+  main.addEventListener('input', function(e){
+    var f = e.target.closest('.pt-form'), err = f && f.querySelector('.ev-error');
+    if (err) err.hidden = true;
   });
 
   /* ---------- watch member funding sign-ups ---------- */
+  var watching = '';
+  function stopWatch(){
+    [unsubRows, unsubMe, unsubMembers].forEach(function(f){ if (f) f(); });
+    unsubRows = unsubMe = unsubMembers = null; watching = '';
+  }
   function startWatch(){
-    if (unsubMe) { unsubMe(); unsubMe = null; }
-    if (unsubMembers) { unsubMembers(); unsubMembers = null; }
-    if (!me || !db) return;
+    if (!me || !BOLD.can('partnerships', 'view')) return;
+    var people = BOLD.can('people', 'view'), key = me.email + (people ? '+' : '');
+    if (key === watching) return;   // the access read again, the same
+    stopWatch(); watching = key; failed = myFailed = false;
+    unsubRows = db.collection('partnerships').onSnapshot(function(snap){
+      rows = snap.docs.map(function(d){ return Object.assign({}, d.data(), { id: d.id }); });
+      render();
+      if (target && byId(target)) { var t = el(target); target = ''; if (t) t.scrollIntoView({ block: 'center' }); }
+    }, function(err){ console.error('[BOLD Partnerships] loading failed', err); failed = true; rows = null; render(); });
     unsubMe = db.collection('members').doc(me.email).onSnapshot(function(snap){
       myRecord = snap.exists ? snap.data() : null;
-      var list = myRecord && Array.isArray(myRecord.fundingSources) ? myRecord.fundingSources : [];
-      mySources = list.filter(function(id){ return validPersonIds[id]; });
+      myLoaded = true;
+      mySources = myRecord && Array.isArray(myRecord.fundingSources) ? myRecord.fundingSources : [];
       render();
-    }, function(err){ console.warn('[BOLD Partnerships] reading your funding sources failed', err); });
-
-    if (BOLD.can('people', 'view')) {
-      unsubMembers = db.collection('members').onSnapshot(function(snap){
-        var map = {};
-        snap.docs.forEach(function(d){
-          var x = d.data();
-          if (!x || x.test) return;
-          var name = String(x.name || '').trim();
-          var list = Array.isArray(x.fundingSources) ? x.fundingSources : [];
-          list.forEach(function(sid){
-            if (!validPersonIds[sid]) return;
-            if (!map[sid]) map[sid] = [];
-            if (name && map[sid].indexOf(name) === -1) map[sid].push(name);
-          });
-        });
-        Object.keys(map).forEach(function(k){ map[k].sort(function(a, b){ return a.localeCompare(b); }); });
-        membersBySource = map;
-        render();
-      }, function(){ /* People view not open to this user; still works with their own sign-ups */ });
-    }
+    }, function(err){ console.warn('[BOLD Partnerships] reading your funding sources failed', err); myFailed = true; render(); });
+    if (people) unsubMembers = db.collection('members').onSnapshot(function(snap){
+      var map = {};
+      snap.docs.forEach(function(d){
+        var x = d.data(), name = String(x.name || '').trim();
+        if (x.test || !name) return;
+        (Array.isArray(x.fundingSources) ? x.fundingSources : []).forEach(function(sid){ (map[sid] = map[sid] || []).push(name); });
+      });
+      Object.keys(map).forEach(function(k){ map[k].sort(function(a, b){ return a.localeCompare(b); }); });
+      membersBySource = map;
+      render();
+    }, function(err){ console.warn('[BOLD Partnerships] reading who signed up failed', err); });
   }
 
   /* ---------- initial hash & auth ---------- */
-  var initialHash = (location.hash || '').slice(1);
+  var initialHash = decodeURIComponent((location.hash || '').slice(1)), target = '';
   if (initialHash === 'mine') onlyMine = true;
   else if (M.STATUS_META[initialHash]) setTab(initialHash);
+  else if (initialHash !== 'all' && initialHash !== 'new') target = initialHash;
   render();
 
-  if (initialHash && !M.STATUS_META[initialHash] && initialHash !== 'all' && initialHash !== 'mine') {
-    var target = document.getElementById(initialHash);
-    if (target) target.scrollIntoView({ block: 'center' });
-  }
-
-  BOLD.onAccess(function(){ if (me) startWatch(); else render(); });
+  function onNew(){ if (canEdit && rows && BOLD.takeLinkAction('new')) openForm('new'); else if (canEdit && BOLD.takeLinkAction('new')) editingId = 'new'; }
+  window.addEventListener('hashchange', onNew);
+  BOLD.onAccess(function(){
+    canEdit = BOLD.can('partnerships', 'edit');
+    if (!canEdit) editingId = null;
+    onNew();
+    startWatch();
+    render();
+  });
   BOLD.onUser(function(user){
-    if (unsubMe) { unsubMe(); unsubMe = null; }
-    if (unsubMembers) { unsubMembers(); unsubMembers = null; }
+    stopWatch();
     me = user && user.email ? { email: user.email.toLowerCase(), name: user.displayName || '' } : null;
-    myRecord = null; mySources = []; membersBySource = {}; busyId = ''; signupError = {};
-    if (me) startWatch();
+    rows = null; myRecord = null; myLoaded = myFailed = false; mySources = []; membersBySource = {}; busyId = ''; signupError = {}; editingId = editingId === 'new' ? 'new' : null;
+    startWatch();
     render();
   });
 })();

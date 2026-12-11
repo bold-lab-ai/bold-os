@@ -34,7 +34,7 @@
         '<button type="button" class="in-cancel">Cancel</button></div></div>';
   }
   function askForm(o){
-    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '">' +
+    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '" data-draft-scope="intro-ask:' + esc(o.id) + '">' +
       '<label>What you’d like, and why<textarea class="in-why no-tags" rows="5" maxlength="2000" placeholder="Who you’d like to meet there, what about, and a line on you"></textarea></label>' +
       '<p class="edit-hint">Only ' + esc(o.by.name || 'they') + ' sees this, and gets a Slack message.</p>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions">' +
@@ -52,7 +52,7 @@
         ? '<a class="btn-text" href="#i=' + esc(asked.id) + '">You’ve asked · ' + esc(STATUS[asked.status]) + '</a>'
         : '<button type="button" class="btn-text in-ask" data-id="' + esc(o.id) + '"' + b + '>Ask for an introduction</button>') +
         (fullWrite ? '<button type="button" class="btn-text danger in-remove" data-id="' + esc(o.id) + '"' + b + '>Remove</button>' : '');
-    return '<li class="lt-item" id="o-' + esc(o.id) + '">' +
+    return '<li class="lt-item" id="o-' + esc(o.id) + '" data-monitor="offer:' + esc(o.id) + '">' +
       '<span class="lt-title">' + esc(o.org) + '</span>' +
       (o.area ? '<span class="lt-text">' + esc(o.area) + '</span>' : '') +
       '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + ' · ' + when(o.at) + '</span>' +

@@ -3,9 +3,12 @@
 // A local test copy (scripts/test-site.sh, BOLD_TEST=1): a demo project that only exists in the
 // Firebase emulators, so nothing can reach the real one; never set for the real build.
 const TEST = process.env.BOLD_TEST === '1';
+// A pull request's preview (docs/PREVIEWS.md): BOLD_PREVIEW is { pr, db, functions }, as JSON; never set for the real build.
+const PREVIEW = process.env.BOLD_PREVIEW ? JSON.parse(process.env.BOLD_PREVIEW) : null;
 
 export default {
   testMode: TEST,
+  preview: PREVIEW,
   repoUrl: 'https://github.com/bold-lab-ai/bold-os',
 
   // Firebase compat build from gstatic (docs/AGENTS.md-approved CDN exception,
@@ -44,16 +47,22 @@ export default {
     { label: 'BOLDiquette', href: 'boldiquette.html', links: [], handbook: true, area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], area: 'conversations' },
+    { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
     { label: 'Research', href: 'projects.html', area: 'projects', areaWhat: 'titles', links: [
-      // To come: `soon: true` shows the name with a Soon tag, not a link (no page yet).
-      { label: 'Problem Bank', href: 'problems.html', area: 'projects' },
+      { label: 'Problem Bank', href: 'problems.html', area: 'problem-bank' },
       { label: 'Projects', href: 'projects.html', area: 'projects', areaWhat: 'titles' },
+      // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
     ] },
-    { label: 'Calendar', href: 'calendar.html', links: [], separatorAfter: true, area: 'calendar' },
+    // What the lab computes with: its GPU servers, and who asks for a coding agent subscription
+    // (coding-agents.html, shown with the Service desk).
+    { label: 'Compute', href: 'gpu-servers.html', area: 'gpu-servers', links: [
+      { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
+      { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
+    ], separatorAfter: true },
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
@@ -63,9 +72,12 @@ export default {
     // Its sub-pages are the released events (Firestore), filled in by bold.js.
     { label: 'Events', href: 'events.html', links: [], events: true, area: 'events' },
     { label: 'Agents', href: 'agents.html', area: 'agents', links: [
+      // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
+      { label: 'MCP server', href: 'tools.html', area: 'tools' },
       { label: 'Activity', href: 'agents.html#activity' },
-      { label: 'Tools', href: 'tools.html', area: 'tools' },
       { label: 'Skills', href: 'skills.html', area: 'skills' },
+      // A how-to guide, listed here in the sidebar instead of under How to (bold.js guidesNav).
+      { label: 'BOLD LLM', href: 'guide.html?guide=bold-llm', area: 'guides' },
     ], separatorAfter: true },
     // Its sub-pages are the how-to guides (Firestore), filled in by bold.js.
     { label: 'How to', href: 'guides.html', links: [], guides: true, area: 'guides' },

@@ -4,6 +4,7 @@ firestore-debug.log
 ui-debug.log
 pglite-debug.log
 .firebase/
+.firebase-onboarding-test.json
 
 # Scratch/throwaway test fixtures (see docs/REFERENCE.md — never committed)
 _test_*.html
@@ -11,13 +12,13 @@ _test_*.js
 
 # Build output and dependencies
 _site/
-node_modules/
+node_modules
 
 # OS cruft
 .DS_Store
 
 # Cloud Functions (functions/) — installed deps, never committed
-functions/node_modules/
+functions/node_modules
 functions/.env
 functions/.env.*
 functions/lib/

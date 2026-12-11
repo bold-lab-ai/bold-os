@@ -10,7 +10,7 @@ nav: "partnerships.html"
 ---
 <div class="hero">
   <h1>Partnerships</h1>
-  <p class="hero-note">Lab partnerships, what each contributes, and funding sources you can sign up to for automatic paper acknowledgments. Managed via GitHub pull requests.</p>
+  <p class="hero-note">Who we work with and what they contribute. Sign up to what funds you, and your papers&rsquo; acknowledgments include it.</p>
 </div>
 
 <main id="partnerships">
@@ -35,8 +35,10 @@ nav: "partnerships.html"
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    <a class="btn" href="{{ site.repoUrl }}/blob/main/src/_data/partnerships.json" target="_blank" rel="noopener">Propose edit via PR &#8599;</a>
+    <button type="button" class="btn btn-primary" id="ptNewBtn" disabled>+ Add partnership</button>
   </div>
+
+  <div id="ptForm"></div>
 
   <div class="filters" role="search">
     <input type="search" id="ptSearch" placeholder="Search partners, contributions, or contacts" aria-label="Search partnerships" autocomplete="off">
@@ -60,10 +62,9 @@ nav: "partnerships.html"
     <button class="tab" type="button" data-tab="inactive" role="tab" aria-selected="false" tabindex="-1"><span class="tl-dot is-inactive" aria-hidden="true"></span>Inactive<span class="proj-count" id="cntInactive"></span></button>
   </div>
 
-  <p class="proj-msg" id="ptMsg" hidden></p>
-  <div class="proj-views" id="ptViews" data-view="list">
+  <p class="proj-msg" id="ptMsg">Loading&hellip;</p>
+  <div class="proj-views" id="ptViews" data-view="list" hidden>
     <ul class="proj-list pt-list" id="ptList"></ul>
   </div>
 
 </main>
-<script id="ptData" type="application/json">{{ partnerships | jsonScript | safe }}</script>
