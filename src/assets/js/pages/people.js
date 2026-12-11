@@ -3,7 +3,7 @@
 // then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
 // with BOLD's AI agents last (agents.js), and a third, Agents (#agents: the agents people have, "Ada's agent",
-// one for each token on their profile, functions/api.js apiTokens 'agents');
+// one for each token on their profile, functions/api.js apiTokens 'agents', each opening its page, agent.html);
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
   var esc = BOLD.escapeHtml;
@@ -62,14 +62,14 @@
   function theirHtml(a){
     var name = a.owner ? esc(a.owner) + '’s agent' : esc(a.name), photo = a.owner || a.name;
     return '<li><div class="pp-person-row"><span class="member-photo" data-id="' + esc(a.ownerId) + '" data-name="' + esc(photo) + '">' + esc(BOLD.photo.initials(photo)) + '</span><div><span class="pp-head">' +
-      (a.ownerId ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(a.ownerId) + '">' + name + '</a>' : '<span class="proj-title">' + name + '</span>') + ' <span class="type-badge">AI</span></span>' +
+      '<a class="proj-title" href="agent.html?id=' + encodeURIComponent(a.id) + '">' + name + '</a> <span class="type-badge">AI</span></span>' +
       '<span class="proj-meta pp-meta">' + (a.owner ? esc(a.name) + ' · ' : '') + (a.acts ? 'Reads and acts' : 'Reads') + '</span></div></div></li>';
   }
   function drawTheirs(q){
     if (!theirs && !theirsError) { loadTheirs(); root.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     if (theirsError) { root.innerHTML = '<p class="proj-msg">Couldn’t load the agents. Try reloading the page.</p>'; return; }
     var list = theirs.filter(function(a){ return !q || (a.owner + ' ' + a.name).toLowerCase().indexOf(q) !== -1; });
-    root.innerHTML = list.length ? '<ul class="proj-list">' + list.map(theirHtml).join('') + '</ul>'
+    root.innerHTML = list.length ? '<div class="proj-group"><h3>Agents<span class="proj-count">' + list.length + '</span></h3><ul class="proj-list">' + list.map(theirHtml).join('') + '</ul></div>'
       : '<p class="proj-msg">' + (theirs.length ? 'None match.' : 'Nobody has connected an agent yet. Connect yours on <a href="profile.html#agents">your profile</a>.') + '</p>';
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }

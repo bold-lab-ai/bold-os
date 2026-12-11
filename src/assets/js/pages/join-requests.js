@@ -175,7 +175,7 @@
       '<section class="profile-panel" id="groups">' +
         (ul(rows(gOpen, groupReqHtml)) || '<p class="proj-msg">No requests waiting.</p>') +
         (gDone.length ? '<div class="proj-group"><h3>Decided</h3>' + ul(rows(gDone, groupReqHtml)) + '</div>' : '') + '</section>' +
-      (staff ? '<section class="profile-panel" id="agents"><p class="hero-note">Requests to let an agent act for someone, in their name: join projects, ask for introductions and letters, comment, propose changes and more. <a href="agents.html#activity">What agents did</a>.</p>' +
+      (staff ? '<section class="profile-panel" id="agents"><p class="hero-note">Requests to let an agent act for someone, in their name: join projects, ask for introductions and letters, comment, propose changes and more. <a href="people.html#agents">What each agent did</a>.</p>' +
         (ul(rows(aOpen, actReqHtml)) || '<p class="proj-msg">No requests waiting.</p>') +
         (aDone.length ? '<div class="proj-group"><h3>Decided</h3>' + ul(rows(aDone, actReqHtml)) + '</div>' : '') + '</section>' : '');
     showTab();

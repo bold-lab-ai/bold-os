@@ -110,10 +110,11 @@ test('a long thread keeps its first message and its last', () => {
 });
 test('the agents people have: whose each is, with no email; one with no owner goes by its own name', () => {
   const { agentRows } = require('../functions/api.js');
-  const rows = agentRows([{ email: 'bo@x.com', label: 'Claude Code', write: true, prefix: 'bold_ab' }, { email: 'ANN@x.com', label: 'Codex' }, { label: 'Wanderer' }, { email: 'gone@x.com', label: 'Old' }, { email: 'bo@x.com', label: 'Off', revoked: true }],
+  const rows = agentRows([{ id: 'h1', email: 'bo@x.com', label: 'Claude Code', write: true, prefix: 'bold_ab' }, { id: 'h2', email: 'ANN@x.com', label: 'Codex' }, { label: 'Wanderer' }, { email: 'gone@x.com', label: 'Old' }, { email: 'bo@x.com', label: 'Off', revoked: true }],
     [{ _id: 'U1', name: 'Ann', email: 'ann@x.com' }, { _id: 'U2', name: 'Bo', email: 'Bo@x.com' }]);
   assert.deepEqual(rows.map((r) => [r.owner, r.ownerId, r.name, r.acts]), [['', '', 'Wanderer', false], ['Ann', 'U1', 'Codex', false], ['Bo', 'U2', 'Claude Code', true]]);
   assert.doesNotMatch(JSON.stringify(rows), /@|bold_ab/);
+  assert.deepEqual(rows.map((r) => r.id), ['', 'h2', 'h1']);   // each opens its page, agent.html?id=
 });
 test('Sofya answers the first direct reply to its message, untagged; no other reply, and no other agent', async () => {
   const by = (agent, parentMore) => Object.assign(conv('And why?', { parent: 's' }), { 'conversations/p/messages/s': Object.assign({ body: 'Forty-two', createdBy: '', name: 'X', source: 'agent', agent, parent: 'p', at: 2 }, parentMore) });

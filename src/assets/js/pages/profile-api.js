@@ -20,7 +20,7 @@
     var off = busy ? ' disabled' : '';
     // How to connect, before any token is made: what the MCP server is, its address and the steps (2026-11-25: someone
     // looked for it in Conversations and didn't find it).
-    box.innerHTML = '<p class="hero-note">BOLD.OS has an <strong>MCP server</strong>: connect Claude Code, or any agent that speaks MCP, and it reads what you can read here, and acts for you once a PI or admin approves. <a href="agents.html#activity">What your tokens did</a>.</p>' +
+    box.innerHTML = '<p class="hero-note">BOLD.OS has an <strong>MCP server</strong>: connect Claude Code, or any agent that speaks MCP, and it reads what you can read here, and acts for you once a PI or admin approves. Open a token to see what it did.</p>' +
       (fresh ? '' : '<ol class="api-steps"><li>Name a token after the agent that will use it, and make it below.</li><li>Copy the command it shows you (only once) into a terminal: Claude Code then has BOLD.OS’s tools.</li><li>Ask it anything about the lab: search, projects, people, the calendar, the BOLDiquette, skills.</li></ol>' +
         '<p class="api-addr">Its address, for any other agent, with the header <code>Authorization: Bearer &lt;your token&gt;</code>:</p>' + BOLD.copyBoxHtml(API + '/mcp')) +
       (fresh ? '<div class="api-fresh"><p class="acct-note">Your token for <strong>' + esc(fresh.label) + '</strong>, shown only now:</p>' + BOLD.copyBoxHtml(fresh.token) +
@@ -28,7 +28,7 @@
         BOLD.copyBoxHtml('claude mcp add --scope user --transport http bold-os ' + API + '/mcp --header "Authorization: Bearer ' + fresh.token + '"') +
         '<p class="acct-note">Other agents: MCP at <code>' + esc(API) + '/mcp</code>, or JSON at <code>' + esc(API) + '/v1/&lt;tool&gt;</code>, with the header <code>Authorization: Bearer &lt;token&gt;</code>.</p></div>' : '') +
       (tokens.length ? '<ul class="api-tokens">' + tokens.map(function(t){
-        return '<li><span class="acct-text"><span>' + esc(t.label) + ' <code>' + esc(t.prefix) + '…</code></span>' +
+        return '<li><span class="acct-text"><span><a href="agent.html?id=' + esc(t.id) + '">' + esc(t.label) + '</a> <code>' + esc(t.prefix) + '…</code></span>' +
           '<span class="acct-handle">' + scope(t) + ' · made ' + when(t.createdAt) + ' · ' + (t.lastUsedAt ? 'last used ' + when(t.lastUsedAt) : 'not used yet') + '</span></span>' +
           '<span class="api-btns">' + (t.write ? '<button type="button" class="btn-text api-stop" data-id="' + esc(t.id) + '"' + off + '>Stop acting</button>'
             : t.act !== 'open' ? '<button type="button" class="btn-text api-ask" data-id="' + esc(t.id) + '"' + off + '>Ask to act</button>' : '') +

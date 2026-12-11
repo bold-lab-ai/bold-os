@@ -41,7 +41,7 @@ function agentRows(tokens, people){
   people.forEach((p) => { if (p.email) by[String(p.email).toLowerCase()] = p; });
   return tokens.filter((t) => !t.revoked && (!t.email || by[String(t.email).toLowerCase()])).map((t) => {
     const p = t.email ? by[String(t.email).toLowerCase()] : null;
-    return { name: String(t.label || 'An agent'), owner: p ? String(p.name || '') : '', ownerId: p ? String(p.slackId || p._id || '') : '', acts: !!t.write, lastUsedAt: t.lastUsedAt || 0 };
+    return { name: String(t.label || 'An agent'), id: String(t.id || ''), owner: p ? String(p.name || '') : '', ownerId: p ? String(p.slackId || p._id || '') : '', acts: !!t.write, lastUsedAt: t.lastUsedAt || 0 };
   }).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
 }
 module.exports = function(deps){
@@ -66,6 +66,8 @@ module.exports = function(deps){
   //       { action: 'actRequests' }       PIs and admins → { requests }
   //       { action: 'decideAct', id, accept }   PIs and admins
   //       { action: 'activity', all }     → { tokens, log }: yours (all: everyone's, at Agents' View level)
+  //       { action: 'agent', id }         → { agent, log }: one agent's page (agent.html), its token and what it did;
+  //                                       its owner, or whoever can view Agents
   const apiTokens = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
     const email = callerEmail(request);
     const d = request.data || {};
@@ -131,7 +133,7 @@ module.exports = function(deps){
         return x;
       });
       await Promise.resolve(tellPerson(x.email, accept
-        ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agents.html') + '.'
+        ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agent.html?id=' + ref.id) + '.'
         : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests', 'ask-answered')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
       return { ok: true };
     }
@@ -150,7 +152,21 @@ module.exports = function(deps){
     if (d.action === 'agents') {
       await access.requireAccess(email, 'people', 'view');
       const [tokens, people] = await Promise.all([db.collection('apiTokens').get(), lab.people()]);
-      return { agents: agentRows(tokens.docs.map((t) => t.data()), people) };
+      return { agents: agentRows(tokens.docs.map((t) => Object.assign({ id: t.id }, t.data())), people) };
+    }
+    if (d.action === 'agent') {
+      const t = await tokenRef(d.id).get();
+      const mineToo = t.exists && t.data().email === email;
+      if (!mineToo && !(await access.can(email, 'agents', 'view'))) throw new HttpsError('permission-denied', 'Only its owner, and whoever can see Agents, see an agent.');
+      if (!t.exists) throw new HttpsError('not-found', 'No such agent: it may have been revoked.');
+      const x = t.data();
+      const [logs, people, name, full] = await Promise.all([db.collection('apiLog').where('email', '==', x.email).get(), lab.people(), nameOf(), isFullWrite(email)]);
+      const owner = people.filter((p) => String(p.email || '').toLowerCase() === String(x.email || '').toLowerCase())[0];
+      return {
+        agent: Object.assign(view(t), { owner: name(x.email), ownerId: owner ? String(owner.slackId || owner._id || '') : '', mine: mineToo, manage: mineToo || full }),
+        log: logs.docs.map((l) => l.data()).filter((l) => l.token === x.prefix).sort((a, b) => b.at - a.at).slice(0, LOG_SHOWN)
+          .map((l) => ({ at: l.at, tool: l.tool, args: l.args === '{}' ? '' : l.args })),
+      };
     }
     if (d.action === 'activity') {
       // agents.html: your tokens and what they did; with `all`, everyone's (whoever can view Agents:

@@ -1,23 +1,8 @@
 ---
-area: "agents"
 title: "Agents | BOLD Lab"
-description: "What people's AI agents read and did on BOLD.OS."
-sdk: ["functions"]
-css: "letters"
-scripts: ["pages/agents.js"]
+description: "Moved: every agent is in People › Agents, each with its own page."
 permalink: "agents.html"
-nav: "agents.html"
+nav: "people.html"
 ---
-<div class="hero">
-  <h1>Agents</h1>
-  <p class="hero-note">BOLD.OS has an MCP server: Claude Code, or any agent that speaks MCP, reads BOLD.OS as you and, once a PI or admin approves, acts for you. <a href="profile.html#agents">Connect yours</a> with a token on your profile. Below: every token, and what each read or did in the last 90 days.</p>
-</div>
-
-<main>
-  <nav class="guide-tabs profile-tabs" id="agTabs" aria-label="Agents">
-    <a class="guide-tab" href="#agents" data-tab="agents">Agents</a>
-    <a class="guide-tab" href="#activity" data-tab="activity">Activity</a>
-  </nav>
-  <p class="ag-whose" id="agWhose" hidden></p>
-  <div id="agents"><p class="proj-msg">Loading&hellip;</p></div>
-</main>
+<main><p class="proj-msg">Agents are now in <a href="people.html#agents">People › Agents</a>.</p></main>
+<script>location.replace('people.html#agents');</script>

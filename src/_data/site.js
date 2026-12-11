@@ -73,11 +73,10 @@ export default {
       { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
-    { label: 'Agents', href: 'agents.html', area: 'agents', links: [
-      { label: 'Overview', href: 'agents.html', area: 'agents' },
+    // Each agent's token and what it did are on its page (agent.html, from People › Agents; agents.html until 2026-12-11).
+    { label: 'Agents', href: 'tools.html', area: 'agents', links: [
       // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
       { label: 'MCP server', href: 'tools.html', area: 'tools' },
-      { label: 'Activity', href: 'agents.html#activity' },
       { label: 'Skills', href: 'skills.html', area: 'skills' },
       // Sofya and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
       { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
