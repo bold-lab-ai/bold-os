@@ -32,22 +32,22 @@ test('the profile’s form (no name, email or inviter box): its point of contact
   assert.deepStrictEqual(fields(d), ['jn-contact-pick', 'jn-booking']);
 });
 
-test('BOLD Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {
+test('Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {
   const roles = Array.from(J.ROLES);
-  assert.ok(roles.includes('BOLD Fellow'));
-  assert.ok(!Array.from(J.NO_END).includes('BOLD Fellow'));
+  assert.ok(roles.includes('Fellow'));
+  assert.ok(!Array.from(J.NO_END).includes('Fellow'));
 
-  const base = { name: 'Ada', email: 'ada@x.org', institution: 'Oxford', role: 'BOLD Fellow', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '' };
+  const base = { name: 'Ada', email: 'ada@x.org', institution: 'Oxford', role: 'Fellow', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '' };
   assert.deepStrictEqual(fields(base), ['jn-end']);
   assert.deepStrictEqual(fields(Object.assign({}, base, { endDate: '2027-10-01' })), []);
 
   const order = Array.from(J.roleOrder());
-  assert.strictEqual(order.indexOf('BOLD Fellow'), order.indexOf('Adjunct') + 1);
-  assert.strictEqual(order.indexOf('Postdoc'), order.indexOf('BOLD Fellow') + 1);
-  assert.strictEqual(J.roleHeading('BOLD Fellow'), 'BOLD Fellows');
+  assert.strictEqual(order.indexOf('Fellow'), order.indexOf('Adjunct') + 1);
+  assert.strictEqual(order.indexOf('Postdoc'), order.indexOf('Fellow') + 1);
+  assert.strictEqual(J.roleHeading('Fellow'), 'Fellows');
   assert.strictEqual(J.roleHeading('PI'), 'PIs');
   assert.strictEqual(J.roleHeading('Staff'), 'Staff');
-  assert.strictEqual(J.roleHeading('BOLD Fellows'), 'BOLD Fellows');
+  assert.strictEqual(J.roleHeading('Fellows'), 'Fellows');
 
   // Custom roles added in settings/joinForm appear before Other and Alumni rather than falling into Other.
   const customOrder = Array.from(J.roleOrder(roles.concat(['Research Engineer'])));

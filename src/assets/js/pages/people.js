@@ -1,5 +1,5 @@
 // People (people.html): BOLD's members (members/{email}, each edited on its owner's
-// profile), in two tabs: By role (PIs, adjuncts, BOLD Fellows, postdocs and students first,
+// profile), in two tabs: By role (PIs, adjuncts, Fellows, postdocs and students first,
 // then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).

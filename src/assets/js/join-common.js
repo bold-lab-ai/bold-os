@@ -4,10 +4,10 @@
 // are the defaults, as functions/index.js has them (JOIN_ROLES, JOIN_PILLARS).
 window.BoldJoin = (function(){
   var esc = BOLD.escapeHtml;
-  var ROLES = ['PhD student', 'Master student', 'Postdoc', 'BOLD Fellow', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
+  var ROLES = ['PhD student', 'Master student', 'Postdoc', 'Fellow', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
   // Order of sections on People › By role: these first, then the rest of settings/joinForm's
   // roles (excluding Other and Alumni), then Other and Alumni last.
-  var PEOPLE_FIRST = ['PI', 'Adjunct', 'BOLD Fellow', 'Postdoc', 'PhD student', 'Master student'];
+  var PEOPLE_FIRST = ['PI', 'Adjunct', 'Fellow', 'Postdoc', 'PhD student', 'Master student'];
   function roleOrder(roles){
     var list = Array.isArray(roles) && roles.length ? roles : ROLES;
     var out = PEOPLE_FIRST.slice();
