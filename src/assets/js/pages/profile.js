@@ -436,6 +436,7 @@
 
     if (!user.email) return;
     loadCached('getMyProfile', user.email, renderSlackFacts, function(){});
+    // Drawn from the cache before signing in, without roles: loadCached draws it again, with them.
     loadCached('getMyProjects', user.email, renderProjects, function(){
       el('projMsg').textContent = 'Could not load projects.';
     });
@@ -449,8 +450,9 @@
     a.textContent = p.title;
     var meta = document.createElement('span');
     meta.className = 'proj-meta';
-    meta.textContent = [p.boardLabel, p.role && p.role + ' reviewer'].filter(Boolean).join(' · ');
-    li.appendChild(a); li.appendChild(meta);
+    // The venue, on a board (its stage in badges); your role and hours under it (fillRoles).
+    meta.textContent = [p.boardId && p.boardLabel, p.role && p.role + ' reviewer'].filter(Boolean).join(' · ');
+    li.appendChild(a); if (meta.textContent) li.appendChild(meta);
     if (p.badges && p.badges.length) {
       var row = document.createElement('div');
       row.className = 'proj-badges';
@@ -465,22 +467,40 @@
     return li;
   }
 
-  // The caller's projects, by relationship (getMyProjects): papers on the Internal
-  // Review Board and projects with no venue yet; Member, the others they're in.
+  // The caller's projects (getMyProjects), each once, with their role and hours; then what they review.
   function renderProjects(data){
-    [['projOwner', data.owner, 'cntOwner'], ['projAuthor', data.author, 'cntAuthor'], ['projMember', data.member, 'cntMember'], ['projReviewer', data.reviewer, 'cntReviewer']].forEach(function(g){
+    var seen = {}, mine = [].concat(data.owner || [], data.author || [], data.member || []).filter(function(p){
+      var fresh = !seen[p.cardId]; seen[p.cardId] = true; return fresh;
+    }).sort(function(a, b){ return String(a.title).localeCompare(String(b.title)); });
+    var reviewing = data.reviewer || [];
+    [['projMine', mine], ['projReviewer', reviewing]].forEach(function(g){
       var ul = el(g[0]); ul.innerHTML = '';
-      var items = g[1] || [];
-      el(g[2]).textContent = items.length || '';
-      if (!items.length) {
-        var li = document.createElement('li');
-        li.innerHTML = '<p class="proj-empty">None</p>';
-        ul.appendChild(li);
-      }
-      items.forEach(function(p){ ul.appendChild(renderProject(p)); });
+      if (!g[1].length) ul.innerHTML = '<li><p class="proj-empty">None</p></li>';
+      g[1].forEach(function(p){ ul.appendChild(renderProject(p)); });
     });
+    el('cntReviewer').textContent = reviewing.length || '';
+    el('reviewGroup').hidden = !reviewing.length;
     el('projMsg').hidden = true;
     el('projGroups').hidden = false;
+    fillRoles(mine);
+  }
+  // Once signed in: a cached list is drawn before that.
+  var rolesWanted = [];
+  function fillRoles(mine){
+    rolesWanted = mine;
+    var user = BOLD.getAuth() && BOLD.getAuth().currentUser;
+    if (!user || !user.email) return;
+    var email = user.email.toLowerCase(), db = firebase.firestore(BOLD.getApp());
+    db.collection('projectWorkspaces').where('members', 'array-contains', email).get().then(function(snap){
+      if (rolesWanted !== mine) return;
+      var pids = BoldProjectRoles.pids(snap.docs), items = el('projMine').children;
+      BoldProjectRoles.fill(db, email, mine.map(function(p, i){
+        var line = document.createElement('span');
+        line.className = 'proj-meta'; line.textContent = 'Loading\u2026';
+        items[i].insertBefore(line, items[i].children[1] || null);
+        return { pid: pids[p.cardId] || p.cardId, el: line };
+      }));
+    }).catch(function(err){ console.error('[BOLD Lab] loading your project roles failed', err); });
   }
   // First paint from the last visit's sign-in hint (same one the masthead
   // uses) plus any cached sections — before Firebase has loaded or signed
