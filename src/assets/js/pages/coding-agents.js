@@ -9,7 +9,7 @@
   if (!main || !BOLD.getAuth()) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var me = null, list = null, editing = false, busy = false, unsub = null, wantForm = false;
+  var me = null, list = null, editing = false, busy = false, unsub = null, wantForm = false, failed = false;
 
   function when(t){ return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function mine(q){ return !!(me && q.by && q.by.email === me.email); }
@@ -44,11 +44,12 @@
 
   function render(){
     if (!me) return;
+    if (failed) { main.innerHTML = '<p class="proj-msg">Couldn’t load the requests. Reload the page to try again.</p>'; return; }
     if (list === null) { main.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     // coding-agents.html#ask (the masthead's + menu) opens the form: a new request, or theirs to change.
     if (BOLD.takeLinkAction('ask')) wantForm = true;
     if (wantForm && BOLD.can('service-desk', 'edit')) { wantForm = false; editing = true; }
-    else if (editing && main.querySelector('.lt-form')) return; // don't redraw over a form being filled in
+    if (editing && main.querySelector('.lt-form')) return; // don't redraw over a form being filled in
     var q = own(), shown = R.sorted(list, me.email), tally = R.byProvider(list), sponsored = R.sponsoredCount(list);
     // Above the list: how many BOLD already sponsors, then how many asked for each provider (once there are two).
     var counts = (sponsored ? [sponsored + ' already sponsored by BOLD'] : [])
@@ -73,6 +74,7 @@
     if (box) box.focus();
   }
   function save(btn){
+    if (btn.disabled) return; // saving already (Enter again)
     var f = btn.closest('.lt-form'), v = function(c){ return f.querySelector(c).value; };
     var picked = f.querySelector('input[name=arSponsored]:checked');
     var n = R.normalize({ sponsored: picked ? picked.value === 'yes' : undefined, accountEmail: v('.ar-email'), provider: v('.ar-provider'), price: v('.ar-price') });
@@ -114,17 +116,19 @@
     if (t.classList.contains('ar-remove')) remove(t.getAttribute('data-id'));
   });
 
+  // The + menu's link, chosen while already on the page.
+  window.addEventListener('hashchange', render);
   // Who may add one, and a PI's or admin's Remove, once their access is read.
   BOLD.onAccess(function(){ if (!editing) render(); else if (wantForm) render(); });
   BOLD.onUser(function(user){
     if (unsub) { unsub(); unsub = null; }
     me = user ? { email: (user.email || '').toLowerCase(), name: user.displayName || user.email || '' } : null;
-    list = null; editing = false;
+    list = null; editing = false; failed = false;
     if (!user) return;
     render();
     unsub = db.collection('agentRequests').onSnapshot(function(snap){
       list = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
       render();
-    }, function(err){ console.error('[BOLD Lab] loading the coding agent requests failed', err); list = []; render(); });
+    }, function(err){ console.error('[BOLD Lab] loading the coding agent requests failed', err); failed = true; render(); });
   });
 })();
