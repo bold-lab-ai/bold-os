@@ -94,7 +94,13 @@
       if (ups.length) {
         var partOf = document.createElement('span');
         partOf.appendChild(textNode('Part of: '));
-        ups.forEach(function(u, i){ if (i) partOf.appendChild(textNode(', ')); partOf.appendChild(u.titleOnly ? textNode(u.title) : linkNode(u.title, 'project.html#id=' + encodeURIComponent(u.projectId || u.cardId) + (u.boardId ? '&board=' + encodeURIComponent(u.boardId) : ''))); });
+        // Each link, with its owner's approval (linkApprovals; an approved or unknown link has no row).
+        ups.forEach(function(u, i){
+          if (i) partOf.appendChild(textNode(', '));
+          partOf.appendChild(u.titleOnly ? textNode(u.title) : linkNode(u.title, 'project.html#id=' + encodeURIComponent(u.projectId || u.cardId) + (u.boardId ? '&board=' + encodeURIComponent(u.boardId) : '')));
+          var l = BoldResearch.linkRecord((current && current.links) || [], p.pid, u.pid);
+          if (l) partOf.appendChild(textNode(l.status === 'pending' ? ' (awaiting its owner)' : ' (declined by ' + (l.decidedByName || 'its owner') + ')'));
+        });
         parts.push(partOf);
       } else if ((p.problems || []).length) parts.push(textNode('Explores ' + p.problems.length + ' problem' + (p.problems.length > 1 ? 's' : '')));
       else if (!BoldResearch.linked(p)) { var nl = document.createElement('span'); nl.className = 'level-badge lv-unlinked'; nl.textContent = 'Not linked yet'; nl.title = 'Say what it\u2019s part of, on its page'; parts.push(nl); }
@@ -259,9 +265,10 @@
   var autoTab = false;                                 // arrived with a filter: open a tab that has matches
   var myKey = '';                                      // the signed-in email: the author filter's Yours ('mine')
 
-  // Older cached lists have no `authors`, no `submission` group or no `joined` (`v` 2); refetch those.
+  // Older cached lists have no `authors`, no `submission` group, no `joined` (`v` 2) or no `links`
+  // (v 6, the incoming links' approvals); refetch those.
   function hasAuthors(d){
-    return d.v >= 5 && Array.isArray(d.submission) && ['ongoing', 'submission', 'completed', 'planned'].every(function(g){
+    return d.v >= 6 && Array.isArray(d.submission) && ['ongoing', 'submission', 'completed', 'planned'].every(function(g){
       // …and lists from before projects spanned venues (no `pid`): refetch those too.
       return (d[g] || []).every(function(p){ return (p.titleOnly || Array.isArray(p.authors)) && p.pid; });
     });
