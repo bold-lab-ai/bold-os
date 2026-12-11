@@ -45,7 +45,8 @@
   // feature's switch and testers, the pilots; #pilots, its old name, opens it). The first two
   // are one form, saved from either.
   // Notifications (#notifications): the Web Push key desktop notifications use (settings/webPush).
-  // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen.
+  // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen; the
+  // lab's API keys; a link to Sofya's trial.
   // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
   var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
   // And there, the lab's API keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
@@ -195,7 +196,9 @@
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
       '</div><section class="profile-panel" id="apps"></section>' +
-      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div></section>' +
+      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div>' +
+        // Sofya's trial (experiment-sofya.html, functions/sofya-watch.js): what it would have said, unasked.
+        '<div class="event-form join-form"><fieldset class="md-group"><legend>Sofya’s trial</legend><p class="proj-meta">What Sofya would have said, unasked, for PIs and admins to mark. <a href="experiment-sofya.html">Open it</a></p></fieldset></div></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
   }
   function showTab(){
