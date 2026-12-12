@@ -5,7 +5,7 @@
 // and LIVE_FEATURES in index.js, finer `kind`s beside them, notify.js's kinds). Each is on or off in two places:
 // `os` (the Inbox, its count, and their computers) and `slack`. A section with `act` holds what someone has to act
 // on: on in both unless they untick it; every other kind is off until they tick it, but one they asked for elsewhere (`on`: following a project). Whatever they choose, what's
-// waiting on them stays in To do (myRequests). A feature in no kind always reaches its person (bar Slack: Nothing).
+// waiting on them stays in To do (myRequests), bar projects to approve: only notified. A feature in no kind always reaches its person (bar Slack: Nothing).
 // `was`: the kind's id before 2026-12-10, when it was split from another (notifyPrefs `off`).
 // Also read by the page (src/_data/notifyKinds.js), so the two agree.
 const KINDS = [

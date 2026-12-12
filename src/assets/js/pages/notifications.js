@@ -4,7 +4,7 @@
 //   (firestore.rules); unread ones are highlighted. Opening one marks it read; each can be marked read or
 //   unread, and all read at once. Kept for good.
 // - To do (#todo): everything on BOLD.OS waiting on you, from myRequests (functions/index.js),
-//   each linking to where it's answered. It stays until it's done; the bell counts these.
+//   each linking to where it's answered (a proposed project is only in the Inbox). It stays until it's done; the bell counts these.
 // - Waiting (#waiting): what you asked that waits on someone else.
 // What you hear of, here and on Slack, is in your profile's Settings (profile-notify.js); #settings goes there.
 (function(){

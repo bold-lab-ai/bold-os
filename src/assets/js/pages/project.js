@@ -1551,8 +1551,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var namesMatter = compiled.text !== compileAs(ackNameStyle === 'full' ? 'initials' : 'full').text;
     var without = compiled.authorsWithoutFunding.filter(function(n){ return unread.indexOf(n) === -1; });
     var can = canEdit();
-    var picksHtml = projectOpts.length ? '<div class="ack-project-picks">' +
-      '<span class="ack-project-label">This project used:</span>' +
+    var picksHtml = projectOpts.length ? '<h3 class="pj-pitch-h">This project used</h3><div class="ack-project-picks">' +
       projectOpts.map(function(p){
         var checked = selected.indexOf(p.id) !== -1;
         var label = p.name + (p.ack.grantId ? ' [' + p.ack.grantId + ']' : '');
@@ -1567,7 +1566,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var boxHtml = compiled.hasAcks
       ? '<div class="ack-tabs"><div class="mdf-tabs" role="tablist" aria-label="Format">' + tab('data-ack-fmt', 'text', !latex, 'Plain text') + tab('data-ack-fmt', 'latex', latex, 'LaTeX') + '</div>' +
           (namesMatter ? '<div class="mdf-tabs ack-names" role="tablist" aria-label="Authors named by">' + tab('data-ack-names', 'initials', ackNameStyle === 'initials', 'Initials') + tab('data-ack-names', 'full', ackNameStyle === 'full', 'Full names') + '</div>' : '') + '</div>' +
-        BOLD.copyBoxHtml(latex ? compiled.latex : compiled.text) +
+        '<div' + (latex ? '' : ' class="ack-prose"') + '>' + BOLD.copyBoxHtml(latex ? compiled.latex : compiled.text) + '</div>' +
         (latex && compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
       : '<p class="ack-note">Nothing to acknowledge yet.</p>';
     var missingHtml = (unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '') +

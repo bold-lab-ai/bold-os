@@ -5326,7 +5326,7 @@ exports.onProjectRegistered = onDocumentCreated(
     await announceProject(card, event.params.cardId).catch(function(err){ logger.warn('Announcing a new project failed', { error: String(err.message) }); });
   }
 );
-// A project proposed (#226): approved at once, or PIs and admins hear (their Inbox, To do) and decide it with
+// A project proposed (#226): approved at once, or PIs and admins hear (their Inbox; never To do) and decide it with
 // projectProposal; asking for more compute, by its `dueAt` (approveDueProposals approves it after that).
 async function routeProposal(card, cardId){
   await proposalThread(cardId, card);
@@ -6447,7 +6447,8 @@ function workPerson(known){
 
 // Pure: what waits on someone (requestWork, contentWork) → what waits on `email` (forYou:
 // they're on it, or it's for a PI or admin and they're one, but not one they asked) and what
-// they asked that waits on someone else (byYou). Done ones are left out; oldest first.
+// they asked that waits on someone else (byYou). Done ones are left out; oldest first. A proposed project isn't
+// for a PI's or admin's To do (2026-12-12): they're notified (tellProposal); its proposer still sees it waiting.
 function splitRequests(items, email, full){
   email = String(email || '').toLowerCase();
   const forYou = [], byYou = [];
@@ -6455,7 +6456,7 @@ function splitRequests(items, email, full){
     if (x.column === 'done') return;
     const mine = !!email && String((x.by && x.by.email) || '').toLowerCase() === email;
     const on = (x.on || []).some(function(p){ return String(p.email || '').toLowerCase() === email; });
-    if (on || (full && !mine && x.waiting === PIS_ADMINS)) forYou.push(x);
+    if (on || (full && !mine && x.waiting === PIS_ADMINS && x.kind !== 'project-proposal')) forYou.push(x);
     else if (mine) byYou.push(x);
   });
   const oldest = function(a, b){ return (a.since || 0) - (b.since || 0); };

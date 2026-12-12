@@ -447,16 +447,16 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 
 
 /* ---------- auto-compiled paper acknowledgments ---------- */
-.ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap; margin-top:14px;}
+.detail-acks, .ack-note{font-family:var(--sans);}
+.detail-acks{margin-top:26px;}
+.ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap;}
 .ack-tabs .mdf-tabs{margin:0 0 6px;}
-.ack-names .mdf-tab{font-size:11px;}
-.ack-project-picks{
-  display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:10px 0 14px;
-  font-size:13.5px; color:var(--ink-soft);
-}
-.ack-project-picks label{display:inline-flex; align-items:center; gap:6px; cursor:pointer;}
+.ack-project-picks{display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 26px; font-size:14px; color:var(--ink);}
+.ack-project-picks label{display:inline-flex; align-items:center; gap:8px; cursor:pointer;}
+.ack-project-picks input{margin:0;}
 .ack-project-picks label.is-off{color:var(--muted); cursor:default;}
-.ack-project-label{font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);}
+/* the plain wording is prose, not code: the reading type */
+.ack-prose .copy-box code{font-family:var(--serif); font-size:17px; line-height:1.5;}
 .ack-note{margin:10px 0 0; font-size:13px; color:var(--muted);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
 /* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
