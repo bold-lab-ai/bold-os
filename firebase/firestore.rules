@@ -809,15 +809,15 @@ service cloud.firestore {
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || mine(resource.data)));
       // Added as everything on a list is (listItems, functions/list-items.js), so its probation is never skipped.
       allow create: if false;
-      // Its probation is the server's alone.
-      allow update: if request.resource.data.get('probation', null) == resource.data.get('probation', null) && (hasFullWrite() || (may('events', 'edit') && mine(resource.data)
-        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
-        && request.resource.data.get('series', '') == resource.data.get('series', '')
-        && request.resource.data.hidden is bool
-        && request.resource.data.get('visibleTo', 'internal') in ['public', 'everyone', 'associate', 'internal', 'staff', 'exec']
-        && (request.resource.data.get('series', '') == '' || request.resource.data.get('visibleTo', 'internal') == resource.data.get('visibleTo', 'internal'))
-        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']));
-      allow delete: if hasFullWrite() || (may('events', 'edit') && mine(resource.data));
+      // Its programme (days, venues: event-sessions.js; whether it takes proposals) is written by its page; everything else by the
+      // server (listItems), with its history.
+      allow update: if (hasFullWrite() || (may('events', 'edit') && mine(resource.data)))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['days', 'venues', 'proposalsOpen', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+      // What it said before: for whoever changes it, as it may have been hidden then.
+      match /versions/{version} {
+        allow read: if isSignedIn() && (hasFullWrite() || mine(get(/databases/$(database)/documents/events/$(slug)).data));
+      }
     }
 
     // Recurring lab meetings (eventSeries/{id}; functions/series.js), written only by the

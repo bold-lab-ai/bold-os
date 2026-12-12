@@ -68,6 +68,20 @@ const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return
   assert.ok((await db.collection('gpuServers/node-1/versions').get()).docs.every((d) => !d.data().data.telemetry), 'its history hasn’t its numbers');
   await db.doc('gpuTokens/abc').set({ label: 'k' }); assert.equal(await rules('gpuTokens/abc', 'GET', PI), 403, 'a PI reads a key’s hash');
 
+  // own: an event. Hidden till it's released, which starts its days; its series' organisers change it too.
+  const party = { title: 'Party', startDate: '2027-07-01', visibleTo: 'internal', inviteGroup: 'none' };
+  const ev = ok(await call(ANA, { action: 'add', store: 'events', after: party }), 'add an event').id, evd = async () => (await db.doc('events/' + ev).get()).data();
+  assert.equal((await evd()).hidden, true); assert.equal((await evd()).probation.until, undefined); assert.equal(await rules('events/' + ev, 'GET', BEN), 403, 'a hidden event, to someone else');
+  assert.equal(await rules('events/' + ev + '/versions/' + (await db.collection('events/' + ev + '/versions').get()).docs[0].id, 'GET', BEN), 403, 'its history'); assert.equal((await db.collection('changelog').where('docId', '==', ev).get()).size, 0, 'a hidden event isn’t in the changelog');
+  no(await call(BEN, { action: 'act', act: 'release', store: 'events', id: ev }), /Only whoever added it/, 'someone else releases it'); no(await call(BEN, { action: 'save', store: 'events', id: ev, after: party }), /Only whoever added it/, 'someone else saves it');
+  ok(await call(ANA, { action: 'act', act: 'release', store: 'events', id: ev }), 'release'); for (let i = 0; i < 40 && !(await evd()).probation.until; i++) await new Promise((r) => setTimeout(r, 250));
+  assert.ok((await evd()).probation.until > Date.now(), 'its days start as it’s released'); assert.equal(await rules('events/' + ev, 'GET', BEN), 200, 'released, read');
+  await db.doc('events/' + ev).update({ days: [{ date: '2027-07-01' }], series: 's1', visibleTo: 'associate' }); await db.doc('eventSeries/s1').set({ id: 's1', title: 'S', organisers: [BEN], hidden: false, visibleTo: 'associate' });
+  ok(await call(BEN, { action: 'save', store: 'events', id: ev, after: { ...party, title: 'Big party', visibleTo: 'exec' } }), 'its series’ organiser saves it');
+  x = await evd(); assert.equal(x.title, 'Big party'); assert.equal(x.visibleTo, 'associate', 'who sees it stays its series’'); assert.equal(x.days.length, 1, 'its programme stays'); assert.ok(!(await db.collection('events/' + ev + '/versions').get()).docs.some((d) => d.data().data.days), 'and isn’t its history’s');
+  const patch = (who, f, v) => fetch('http://127.0.0.1:8080/v1/projects/demo-bold-os/databases/(default)/documents/events/' + ev + '?updateMask.fieldPaths=' + f, { method: 'PATCH', headers: { Authorization: 'Bearer ' + jwt(who), 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { [f]: v } }) }).then((r) => r.status);
+  assert.equal(await patch(ANA, 'days', { arrayValue: { values: [] } }), 200, 'its programme, by its page'); assert.equal(await patch(ANA, 'hidden', { booleanValue: true }), 403, 'hiding it past the server'); assert.equal(await patch(PI, 'title', { stringValue: 'x' }), 403, 'a title past the server'); assert.equal(await patch(BEN, 'probation', { nullValue: null }), 403, 'its probation');
+
   // staff: PIs and admins; an order set by hand; a file.
   no(await call(ANA, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }), /Only PIs/, 'a member adds a card');
   no(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }, false), /./, 'without Slack');

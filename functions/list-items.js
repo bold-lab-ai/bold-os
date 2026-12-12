@@ -27,7 +27,7 @@ function cannotJudge(x, email, full, group, now){
 
 module.exports = function listItems({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series, files, FieldValue, SITE_URL, secrets }){
   const bad = (m) => new HttpsError('invalid-argument', m);
-  const itemKinds = require('./item-kinds')({ access, series });
+  const itemKinds = require('./item-kinds')({ db, access, series });
   const entry = (store) => { const k = itemKinds.of(store); if (!k) throw bad('That isn’t one of the lists.'); return k; };
   const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
 
@@ -38,7 +38,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
     entry(ref.parent.id).live.forEach((k) => { delete data[k]; });
     const v = ref.collection('versions').doc(), brief = { at: Date.now(), by, note: note || '', kind, proposedBy: null };
     batch.set(v, Object.assign({ data }, brief));
-    batch.set(db.collection('changelog').doc(v.id), Object.assign({ collection: ref.parent.id, docId: ref.id, title: entry(ref.parent.id).title(data, ref.id) }, brief));
+    if (entry(ref.parent.id).open(data)) batch.set(db.collection('changelog').doc(v.id), Object.assign({ collection: ref.parent.id, docId: ref.id, title: entry(ref.parent.id).title(data, ref.id) }, brief));
   }
 
   // A list's items in the order set by hand, those without a place last, by title.
@@ -131,7 +131,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       const field = String(d.field || '');
       if (e.files.indexOf(field) < 0) throw bad('It has no such file.');
       if (!(await e.visible(email, x, full))) throw new HttpsError('permission-denied', 'You can’t see it.');
-      const no = d.action === 'link' ? '' : e.cannotChange(x, email, full);
+      const no = d.action === 'link' ? '' : await e.cannotChange(x, email, full);
       if (no) throw new HttpsError('permission-denied', no);
       if (d.action !== 'link') await access.requireAccess(email, e.def.area, 'edit');
       try {
@@ -145,14 +145,14 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       const act = Object.prototype.hasOwnProperty.call(e.acts, String(d.act)) && e.acts[d.act];
       if (!act) throw bad('Unknown action.');
       await access.requireAccess(email, e.def.area, 'edit');
-      const no = e.cannotChange(x, email, full);
+      const no = await e.cannotChange(x, email, full);
       if (no) throw new HttpsError('permission-denied', no);
       await ref.update(Object.assign(act(x, d, now), { updatedAt: now, updatedBy: email }));
       return { ok: true };
     }
     // Its place on a list whose order is set by hand: one up or down. All are numbered afresh, so equal or missing ones can't stick.
     if (d.action === 'move') {
-      const no = e.def.sort === 'order' ? e.cannotChange(x, email, full) : 'This list isn’t ordered by hand.';
+      const no = e.def.sort === 'order' ? await e.cannotChange(x, email, full) : 'This list isn’t ordered by hand.';
       if (no) throw new HttpsError('permission-denied', no);
       await access.requireAccess(email, e.def.area, 'edit');
       const all = await ordered(store), i = all.findIndex((s) => s.id === id), to = i + (d.up === true ? -1 : 1);
@@ -169,14 +169,14 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
     if (d.action === 'save' || d.action === 'remove') {
       if (!e.def.own) throw bad('It’s changed on its own page.');
       await access.requireAccess(email, e.def.area, 'edit');
-      const no = e.cannotChange(x, email, full);
+      const no = await e.cannotChange(x, email, full);
       if (no) throw new HttpsError('permission-denied', no);
       const batch = db.batch(), note = String(d.note || '').trim().slice(0, 300);
       if (d.action === 'remove') { batch.delete(ref); version(batch, ref, x, 'deleted', me, note); }
       else {
         const r = lists.check(e.def, d.after);
         if (r.error) throw bad(r.error);
-        const up = Object.assign(r.value, { updatedAt: now, updatedBy: email, changeNote: note });
+        const up = Object.assign(e.keep(x, r.value), { updatedAt: now, updatedBy: email, changeNote: note });
         batch.update(ref, up); version(batch, ref, Object.assign({}, x, up), 'edited', me, note);
       }
       await batch.commit();

@@ -6,7 +6,7 @@ css: "event"
 permalink: "event.html"
 nav: "events.html"
 sdk: ["firestore", "functions"]
-scripts: ["events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "pages/event.js"]
+scripts: ["events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "history.js", "item.js", "pages/event.js"]
 styles: ["conversations", "list-item"]
 ---
 {# An event added from the events page (events/{slug}): one page for all of them, ?event=<slug>. #}
@@ -24,5 +24,6 @@ styles: ["conversations", "list-item"]
     <div id="eventProposalsList"></div>
   </section>
   {% include "partials/item-comments.njk" %}
+  <section id="listItemHistory" class="li-history" hidden><h2>History</h2><div></div></section>
 </main>
 <script type="application/json" id="eventTypes">{{ collabWeekTypes | jsonScript | safe }}</script>

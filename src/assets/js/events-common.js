@@ -8,7 +8,6 @@
 window.BoldEvents = (function(){
   var esc = BOLD.escapeHtml;
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  var NOT_PI = 'Only PIs and admins, and whoever added it, can change this event';
 
   // What releasing or hiding an event sets off, for its warning (BOLD.confirmAction, always
   // shown): Google Calendar invites its group (and its series' organisers) to its days
@@ -39,26 +38,6 @@ window.BoldEvents = (function(){
   }
   function isPast(x){ return (x.endDate || x.startDate) < today(); }
 
-  // The add/edit form's fields, filled from x (an event, or {} for a new one).
-  function formHtml(x){
-    return '<label>Title<input type="text" class="ev-title" value="' + esc(x.title || '') + '"></label>' +
-      '<div class="ev-row"><label>Starts<input type="date" class="ev-start" value="' + esc(x.startDate || '') + '"></label>' +
-      '<label>Ends<input type="date" class="ev-end" value="' + esc(x.endDate && x.endDate !== x.startDate ? x.endDate : '') + '" placeholder="optional"></label></div>' +
-      '<label>Place<input type="text" class="ev-place" value="' + esc(x.place || '') + '" placeholder="e.g. Oxford"></label>' +
-      '<label>Description<textarea class="ev-description md-field" rows="5">' + esc(x.description || '') + '</textarea></label>' +
-      '<p class="ev-error" hidden></p>';
-  }
-
-  // → { fields } or { error }.
-  function read(form){
-    var v = function(c){ return form.querySelector(c).value.trim(); };
-    var f = { title: v('.ev-title'), startDate: v('.ev-start'), endDate: v('.ev-end') || v('.ev-start'),
-      place: v('.ev-place'), description: v('.ev-description') };
-    var error = !f.title ? 'Give the event a title.' : !f.startDate ? 'Set when it starts.' :
-      f.endDate < f.startDate ? 'It has to end on or after the day it starts.' : '';
-    return error ? { error: error } : { fields: f };
-  }
-
   // Who gets a Google Calendar invitation to an occurrence of an event series
   // (`inviteGroup`: functions/series.js syncOccurrence): a group and those above it, or nobody.
   var INVITE_GROUPS = [['exec', 'BOLD-exec'], ['staff', 'BOLD-staff and above'], ['internal', 'BOLD-internal and above'],
@@ -79,11 +58,6 @@ window.BoldEvents = (function(){
       VISIBLE.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === (value || 'internal') ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
   }
 
-  function showError(form, msg){
-    var box = form.querySelector('.ev-error');
-    box.textContent = msg; box.hidden = !msg;
-  }
-
   // Whether the signed-in user is a PI/admin (getMyAccess); cb(bool).
   function access(cb){
     firebase.app().functions('europe-west2').httpsCallable('getMyAccess')().then(function(r){
@@ -91,6 +65,6 @@ window.BoldEvents = (function(){
     }).catch(function(err){ console.error('[BOLD Events] access check failed', err); cb(false); });
   }
 
-  return { when: when, isPast: isPast, formHtml: formHtml, read: read, showError: showError, access: access, NOT_PI: NOT_PI, visibilityEffects: visibilityEffects,
+  return { when: when, isPast: isPast, access: access, visibilityEffects: visibilityEffects,
     inviteText: inviteText, inviteSelectHtml: inviteSelectHtml, visibleText: visibleText, visibleSelectHtml: visibleSelectHtml };
 })();

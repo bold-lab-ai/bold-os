@@ -759,7 +759,6 @@ module.exports = function(ctx){
     const e = (await lab.eventsFor(who.email)).filter((x) => x.hidden === false || full || x.createdBy === who.email)
       .find((x) => x._id === a.event || fold(x.title) === fold(a.event));
     if (!e) throw httpError(404, 'No event “' + a.event + '”.');
-    const stamp = { updatedAt: now, updatedBy: who.email };
     switch (a.action) {
       case 'update': {
         const patch = {};
@@ -768,11 +767,14 @@ module.exports = function(ctx){
         if (a.end !== undefined) patch.endDate = iso(a.end, 'the end date');
         if (a.place !== undefined) patch.place = String(a.place);
         if (a.description !== undefined) patch.description = String(a.description);
-        await asUser(who, 'update', 'events/' + e._id, Object.assign(patch, stamp));
+        // Its other fields as they are.
+        const kind = lists.of('events').def, was = kind.flat(e), after = {};
+        kind.asked.forEach((f) => { after[f.key] = was[f.key] !== undefined ? was[f.key] : f.key === 'visibleTo' ? 'internal' : f.key === 'inviteGroup' ? 'none' : ''; });
+        await act(who, 'listItems', { action: 'save', store: 'events', id: e._id, after: Object.assign(after, patch) });
         return { ok: true };
       }
-      case 'release': case 'hide': await asUser(who, 'update', 'events/' + e._id, Object.assign({ hidden: a.action === 'hide' }, stamp)); return { ok: true };
-      case 'delete': await asUser(who, 'delete', 'events/' + e._id); return { ok: true };
+      case 'release': case 'hide': await act(who, 'listItems', { action: 'act', act: a.action, store: 'events', id: e._id }); return { ok: true };
+      case 'delete': await act(who, 'listItems', { action: 'remove', store: 'events', id: e._id }); return { ok: true };
     }
     throw httpError(400, 'Unknown action.');
   }

@@ -75,7 +75,8 @@ test('nobody skips the probation: the rules refuse a direct addition, PIs’ and
     assert.match(rules.slice(at, at + 2600).match(/allow create[^;]*;/)[0], /^allow create: if false;$/, m);
   });
   assert.match(rules, /match \/eventSeries\/\{id\} \{[\s\S]{0,400}allow write: if false;/);
-  assert.match(rules, /get\('probation', null\) == resource\.data\.get\('probation', null\)/);
+  // An event's page writes its programme alone: its probation, and whether it's hidden, are the server's.
+  assert.match(rules, /affectedKeys\(\)\.hasOnly\(\['days', 'venues', 'proposalsOpen', 'updatedAt', 'updatedBy'\]\)/);
 });
 
 test('events and guides are checked as they’re added', () => {

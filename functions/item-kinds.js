@@ -27,6 +27,10 @@ class Item {
     const stem = lists.slugify(r.value[this.def.titled.key]);
     return stem ? { id: stem, value: r.value, made: {}, next: (n) => stem + '-' + n } : { error: 'Give it a ' + this.def.titled.label.toLowerCase() + ' with letters or numbers in it.' };
   }
+  // What's saved over item x: the fields given, but for what isn't its form's to change.
+  keep(x, value){ return value; }
+  // Whether the changelog, which more people read, says what happens to it.
+  open(){ return true; }
   // Told as it's added, besides the PIs and admins (who hear as its probation starts).
   async added(){}
   // ---------- removing ----------
@@ -54,6 +58,7 @@ class Item {
   cannotChange(x, email, full){
     if (this.def.changes === 'review') return 'A change to it is proposed, on its page.';
     if (full || this.def.changes === 'edit') return '';
+    if (this.def.changes === 'own') return lower(x && x.createdBy) === lower(email) ? '' : 'Only whoever added it, PIs and admins change it.';
     if (this.def.changes === 'staff') return 'Only PIs and admins change ' + this.def.title + '.';
     return lower(x && x.createdBy) === lower(email) ? '' : 'Only whoever added it, PIs and admins change it at once: propose a change instead.';
   }
@@ -67,6 +72,8 @@ class Item {
 // Something on a date, for a group: hidden until it's released, and seen by whom it's for.
 class Gathering extends Item {
   href(x, id){ return /^[a-z0-9-]+\.html/.test((x && x.page) || '') ? x.page : super.href(x, id); }
+  get acts(){ return { release: () => ({ hidden: false }), hide: () => ({ hidden: true }) }; }   // its days on probation start as it's written (series.js onOccurrenceWritten)
+  open(x){ return x.hidden !== true && ['staff', 'exec'].indexOf(x.visibleTo) < 0; }
   newId(title){ return (lists.slugify(title) || 'event') + '-' + Math.random().toString(16).slice(2, 8); }
   async visible(email, x, full){
     if (full || this.people(x).indexOf(lower(email)) >= 0) return true;
@@ -81,7 +88,15 @@ class Gathering extends Item {
   }
 }
 class Event extends Gathering {
-  async checked(d){ const r = lists.checkEvent(d.after); return r.error ? r : { id: this.newId(r.value.title), value: r.value, made: { hidden: true } }; }
+  async checked(d){ const r = lists.check(this.def, d.after); return r.error ? r : { id: this.newId(r.value.title), value: r.value, made: { hidden: true } }; }
+  // An occurrence of a series: its organisers change it too, and who sees it is its series' to say.
+  async cannotChange(x, email, full){
+    const no = super.cannotChange(x, email, full);
+    return no && x.series && (((await this.ctx.db.collection('eventSeries').doc(x.series).get()).data() || {}).organisers || []).map(lower).indexOf(lower(email)) >= 0 ? '' : no;
+  }
+  keep(x, value){ return x.series ? Object.assign(value, { visibleTo: x.visibleTo || 'internal' }) : value; }
+  // Its programme isn't what its form asks: not its history's.
+  get live(){ return super.live.concat(['days', 'venues']); }
 }
 class EventSeries extends Gathering {
   async checked(d, email){ const v = await this.ctx.series().newSeries(d.after, email); return { id: this.newId(v.title), value: v, made: { hidden: true, joined: [] } }; }

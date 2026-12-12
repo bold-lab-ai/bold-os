@@ -55,7 +55,12 @@
 // on the server, a subclass of Item (functions/item-kinds.js); in the pages, BoldLists.extend in assets/js/lists/<key>.js
 // (sections and tabs of an item's page, what's above the list, what a row says).
 //
-// A list with pages of its own (Events, How to) names them instead of `fields`: `stores`: [{ store: its Firestore
+// A list of several kinds of item (Events: one-off ones, and series) gives each of its `stores` what's its own: `fields`, `titled`,
+// `text`, `one`, `thing`, `changes` ('own': whoever added it, PIs and admins, and nobody proposes), `release: true` (hidden until
+// whoever may change it releases it, and only then on probation), `extra` (its key in BoldLists.extend). `of(store).def` is then
+// that kind, described as a list of its own.
+//
+// A list with pages of its own (How to) names them instead of `fields`: `stores`: [{ store: its Firestore
 // collection, id: the field with its id (if it keeps one), name: the field with its name (default: title), open: an item's page, one, seen: 'event' (hidden and visibleTo apply), mine: the
 // field with whose it is, group: the heading its items go under, under: one that's part of another item isn't listed }],
 // `add`: the form for a new one, `scripts`: what its rows say (assets/js/lists/<key>.js, BoldLists.extend).
@@ -65,6 +70,10 @@
 })(typeof self !== 'undefined' ? self : this, function(){
   'use strict';
 
+  // Who sees an event, and whom Google Calendar invites to it: a group and those above it.
+  var GROUPS = [['associate', 'BOLD-associate and above'], ['internal', 'BOLD-internal and above'], ['staff', 'BOLD-staff and above'], ['exec', 'BOLD-exec']];
+  var VISIBLE_TO = [['public', 'Anyone, even signed out'], ['everyone', 'Everyone signed in']].concat(GROUPS), INVITES = [['none', 'Nobody'], ['everyone', 'Everyone in BOLD']].concat(GROUPS);
+
   var LISTS = {
     events: {
       title: 'Events', one: 'event', area: 'events', sort: 'added', mine: true,
@@ -73,7 +82,19 @@
       search: ['title', 'place', 'description'],
       stores: [
         { store: 'eventSeries', id: 'id', one: 'event series', open: 'series.html?series=', seen: 'event', mine: 'organisers' },
-        { store: 'events', id: 'slug', one: 'event', open: 'event.html?event=', seen: 'event', mine: 'createdBy', group: 'Once', under: { store: 'eventSeries', field: 'series' } },
+        { store: 'events', id: 'slug', one: 'event', open: 'event.html?event=', seen: 'event', mine: 'createdBy', group: 'Once', under: { store: 'eventSeries', field: 'series' },
+          thing: 'event', extra: 'event', changes: 'own', release: true,
+          text: { key: 'description', label: 'Description', type: 'markdown', max: 5000 },
+          fields: [
+            { key: 'startDate', label: 'Starts', type: 'date', required: true, shown: false },
+            { key: 'endDate', label: 'Ends', type: 'date', shown: false, hint: 'If it’s more than a day.' },
+            { key: 'place', label: 'Place', max: 200, shown: false },
+            { key: 'visibleTo', label: 'Who can see it', type: 'select', required: true, shown: false, options: VISIBLE_TO },
+            { key: 'inviteGroup', label: 'Google Calendar invites', type: 'select', required: true, shown: false, options: INVITES },
+          ],
+          // One from before has neither of the last two.
+          flat: function(x){ return fill({ visibleTo: 'internal', inviteGroup: 'none' }, fill(x, x.endDate && x.endDate === x.startDate ? { endDate: '' } : {})); },
+          refine: function(v){ return checkEvent(v); } },
       ],
       add: 'series.html?new',
       scripts: ['local-time.js', 'project-fields.js', 'events-common.js', 'lists/events.js'],
@@ -253,7 +274,7 @@
     out.about = d.about || String(out.note).replace(/<[^>]*>/g, '') || d.title + ' at BOLD.';
     if (own && !d.store && out.area !== key) throw new Error(key + ': a list with the shared pages is its own page in Who can do what (firestore.rules).');
     if (own) {
-      if (['owner', 'edit', 'staff', 'review'].indexOf(d.changes || 'owner') < 0) throw new Error(key + ': changes is owner, edit, staff or review.');
+      if (['owner', 'edit', 'staff', 'review', 'own'].indexOf(d.changes || 'owner') < 0) throw new Error(key + ': changes is owner, own, edit, staff or review.');
       out.changes = d.changes || 'owner';
       out.thing = d.thing || key;
       out.titled = fill({ key: 'title', label: 'Title', type: 'text', required: true, max: 120 }, d.titled);
@@ -284,6 +305,11 @@
     return out;
   }
   function fill(a, b){ var o = {}; [a, b || {}].forEach(function(x){ Object.keys(x).forEach(function(k){ o[k] = x[k]; }); }); return o; }
+  function kind(d, s){
+    var k = complete(d.key, fill(s, { title: d.title, page: d.page, area: d.area, itemPage: s.open.split('?')[0], param: s.open.split('?')[1].replace('=', ''), idField: s.id, plural: d.plural, menu: 'none' }));
+    k.stores = [fill(s, { name: k.titled.key, text: k.text.key })];
+    return k;
+  }
   // What an item's document has besides its fields.
   var RESERVED = ['id', 'title', 'description', 'order', 'probation', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'changeNote', 'proposedBy'];
 
@@ -291,6 +317,8 @@
   function make(rows){
     var all = Object.keys(rows).map(function(k){ return complete(k, rows[k]); }), stores = {};
     all.forEach(function(d){ d.stores.forEach(function(s){ if (stores[s.store]) throw new Error(s.store + ' is in two lists.'); stores[s.store] = { def: d, store: s }; }); });
+    // Each kind of a list of several: that list, with what's the kind's own.
+    all.forEach(function(d){ if (!d.own) d.stores.forEach(function(s){ if (s.fields) stores[s.store].def = kind(d, s); }); });
     var api = {
       all: all,
       get: function(key){ return all.filter(function(d){ return d.key === key; })[0] || null; },

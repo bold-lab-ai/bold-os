@@ -1,3 +1,7 @@
 /* What every collection's items' pages share, whatever else they show: their comments (partials/item-comments.njk). */
 .li-comments{margin-top:48px; max-width:var(--article-max);}
 .li-comments[hidden]{display:none;}
+.li-history{margin-top:48px;}
+.li-history[hidden]{display:none;}
+.li-history h2{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 6px;}
+.hero > div > .li-form, .hero .li-form{margin-top:20px;}
