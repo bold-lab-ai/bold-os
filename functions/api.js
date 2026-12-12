@@ -566,7 +566,8 @@ module.exports = function(deps){
   const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
     calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
-    return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
+    const list = OWN_LISTS.filter((d) => p.indexOf(d.key + ':') === 0)[0];   // an item of a list: '<list>:<id>'
+    return name === 'read_page' ? (list ? list.area : p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page, permission = 'view'){
     if (!page || await access.can(who.email, page, permission)) return;
     const level = await access.levelOf(page, 'view');

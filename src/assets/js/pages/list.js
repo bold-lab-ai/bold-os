@@ -24,7 +24,7 @@
   function plain(t){ return String(t || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_>#]+/g, '').replace(/\s+/g, ' ').trim(); }
   // The grey line of a list that doesn't say its own: its short fields.
   function fieldsMeta(row){
-    return (def.fields || []).filter(function(f){ return f.type !== 'markdown' && f.type !== 'url' && row.data[f.key] !== '' && row.data[f.key] != null && row.data[f.key] !== false; }).map(function(f){
+    return (def.fields || []).filter(function(f){ return ['markdown', 'url', 'person', 'project'].indexOf(f.type) < 0 && row.data[f.key] !== '' && row.data[f.key] != null && row.data[f.key] !== false; }).map(function(f){
       var v = row.data[f.key];
       if (f.type === 'check') return f.label;
       if (f.type === 'select') (f.options || []).forEach(function(o){ if (Array.isArray(o) && o[0] === v) v = o[1]; });
@@ -45,6 +45,7 @@
     add.setAttribute('aria-disabled', String(!can));
     msg.hidden = !failed && rows !== null; msg.textContent = failed || 'Loading…';
     if (rows === null) { all.innerHTML = prop.innerHTML = ''; return; }
+    if (X.above) X.above(el('listAbove'), rows, docs, db);
     var q = search.value, yours = mineSel && mineSel.value === 'mine';
     var picked = filters.filter(function(f){ return f.value; });
     var shown = rows.filter(function(r){

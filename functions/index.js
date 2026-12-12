@@ -9965,6 +9965,16 @@ async function interactionsFor(path, d, lookup){
     add('added', d.createdBy, '', d.createdAt, d.title || d.name || seg[1], href);
     // A session belongs to its event.
     if (top === 'collabWeekSessions' && d.eventSlug) await related('part-of', d.createdAt || d.updatedAt, d.title || seg[1], href, d.eventSlug);
+  } else if (itemList(top)){
+    // An item of a list with the shared pages: who added it, changed it, and proposed and decided changes to it.
+    const l = itemList(top), item = n === 2 ? d : (await lookup(top + '/' + seg[1])) || d.data || {};
+    const title = item.title || seg[1], href = SITE_URL + l.store.open + encodeURIComponent(seg[1]);
+    if (n === 2) add('added', d.createdBy, '', d.createdAt, title, href);
+    else if (seg[2] === 'versions' && d.kind === 'edited') add('edited', d.proposedBy || d.by, '', d.at, title, href);
+    else if (seg[2] === 'proposals' && d.status !== 'draft'){
+      add('proposed', d.by, '', d.at, title, href);
+      if ((d.status === 'accepted' || d.status === 'declined') && d.decidedBy) add('decided', d.decidedBy, d.by, d.decidedAt, title, href);
+    }
   } else if (n === 4 && top === 'projectWorkspaces' && seg[2] === 'presentations'){
     // A project presented at one of the site's events (its talk or session folded into it).
     const o = d.occasion || {};
@@ -9979,7 +9989,8 @@ async function interactionsFor(path, d, lookup){
     const parent = await lookup(top + '/' + seg[1]);
     const title = (parent && (parent.title || parent.name)) || seg[1];
     if (seg[2] === 'versions'){
-      add('edited', d.updatedBy, '', d.at || d.updatedAt, title, page);
+      // By whoever proposed the change, if it was proposed. Its first version is its being added, above.
+      if (d.kind !== 'created') add('edited', d.proposedBy || d.by || d.updatedBy, '', d.at || d.updatedAt, title, page);
     } else if (seg[2] === 'readers' && top !== 'skills'){
       add('read', d.email, '', d.readAt || d.at, title, page);
     } else if (seg[2] === 'comments' && top !== 'skills'){
@@ -10001,17 +10012,22 @@ async function interactionsFor(path, d, lookup){
 // paper, an event, session or talk, a guide or the BOLDiquette, a skill), or '' for
 // those between people only (joining, supervision, introductions, letters). Every card of
 // a project is the project.
+// The list with the shared pages a collection is, or null (functions/collections.js).
+function itemList(collection){ const e = collectionsLib.of(collection); return e && e.def.own ? e : null; }
 function thingOf(path, d){
   const seg = path.split('/'), id = seg[1] || '';
   if (seg[0] === 'boards' && seg[2] === 'cards' && seg[3]) return 'project:' + ((seg.length === 4 && d && d.projectId) || seg[3]);
   if (seg[0] === 'projects') return 'project:' + ((seg.length === 2 && d && d.projectId) || id);
   const types = { projectWorkspaces: 'project', guides: 'guide', handbook: 'handbook', skills: 'skill', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk' };
-  return types[seg[0]] && id ? types[seg[0]] + ':' + id : '';
+  // An item of a list with the shared pages: its list's key (functions/monitor-things.js has the same).
+  const list = itemList(seg[0]);
+  return types[seg[0]] && id ? types[seg[0]] + ':' + id : list && id ? list.def.key + ':' + id : '';
 }
 
 // Whether interactionsFor reads documents at `path`.
 function isInteractionSource(path){
   const seg = path.split('/');
+  if (itemList(seg[0])) return seg.length === 2 || (seg.length === 4 && ['versions', 'proposals'].indexOf(seg[2]) >= 0);
   if (seg.length === 2) return INTERACTION_TOP.indexOf(seg[0]) >= 0;
   if (seg.length === 4 && seg[0] === 'boards' && seg[2] === 'cards') return true;
   if (seg.length === 4 && seg[0] === 'projectWorkspaces' && seg[2] === 'presentations') return true;
@@ -10161,7 +10177,7 @@ exports.rebuildInteractions = onCall(
       if (mv) await db.collection('groupMoves').doc(groupMoveId(mv.email, mv.at)).create(mv).catch(function(){});
     }
     const docs = [];
-    for (const c of INTERACTION_TOP) (await db.collection(c).get()).docs.forEach(function(s){ docs.push(s); });
+    for (const c of INTERACTION_TOP.concat(collectionsLib.all.filter((l) => l.own).map((l) => l.stores[0].store))) (await db.collection(c).get()).docs.forEach(function(s){ docs.push(s); });
     for (const g of ['cards', 'versions', 'readers', 'comments', 'proposals', 'presentations'])
       (await db.collectionGroup(g).get()).docs.forEach(function(s){ if (isInteractionSource(s.ref.path)) docs.push(s); });
     const want = { interactions: {}, privateInteractions: {} }, slackEmails = {};
@@ -10377,7 +10393,7 @@ exports.removeConversationTopic = onCall(async request => {
   return { removed: true };
 });
 // A comment thread on the BOLDiquette or a guide, or a board card's comments, made a conversation (functions/comment-conversation.js).
-exports.commentConversation = require('./comment-conversation')({ db, onCall, HttpsError, signedInEmail, access, FieldValue, SITE_URL, rank: accessLib.rank, guideArea: accessLib.guideArea, projectPageUrl }).commentConversation;
+exports.commentConversation = require('./comment-conversation')({ db, onCall, HttpsError, signedInEmail, access, isFullWrite, FieldValue, SITE_URL, rank: accessLib.rank, guideArea: accessLib.guideArea, projectPageUrl }).commentConversation;
 exports.onConversationImport = conversationsSlack.onConversationImport;
 exports.onConversationMessage = conversationsSlack.onConversationMessage;
 exports.onConversationCreated = conversationsSlack.onConversationCreated;

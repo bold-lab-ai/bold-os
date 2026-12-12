@@ -8,7 +8,9 @@ window.BoldLists = (function(){
   var esc = BOLD.escapeHtml, C = window.BoldCollections, extras = {};
 
   // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
-  // loaded(db, rows, redraw) → loads more for its rows (counts…); page(el, item, db) → draws more on an item's page. ctx: { all: every document, by collection }.
+  // loaded(db, rows, redraw) → loads more for its rows (counts…); above(el, rows, docs, db) → draws something over the list.
+  // On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
+  // whether it has it, draw(el, item, db) }]. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }
   function extra(key){ return extras[key] || {}; }
 
@@ -113,6 +115,36 @@ window.BoldLists = (function(){
   }
   function againHref(def, id){ var p = def.add.split('#'); return p[0] + (p[0].indexOf('?') < 0 ? '?' : '&') + 'again=' + id + (p[1] ? '#' + p[1] : ''); }
   function objectionHtml(r){ return r ? '<p class="event-form-hint li-objection">' + esc((r.objectedBy && r.objectedBy.name) || 'Someone') + ' objected: “' + esc(r.reason) + '”</p>' : ''; }
+  // An item's comments, the same for every collection: one conversation about it (talk.js), in the page's #itemComments
+  // (partials/item-comments.njk). Called at every redraw: what's being written stays. Not while it's hidden (`data`: the
+  // item, or null): nobody else sees it yet.
+  var talk = null, talkOf = '';
+  function comments(store, id, data){
+    var slot = document.getElementById('itemComments'), key = data && !data.hidden ? store + '-' + id : '', l = C.of(store);
+    if (!slot || !window.BoldTalk) return;
+    if (key !== talkOf) {
+      if (talk) talk.stop();
+      slot.innerHTML = ''; talk = null; talkOf = key;
+      if (key) {
+        talk = BoldTalk.create({ post: 'cm-item-' + key, on: 'item/' + store + '/' + id, label: 'Comments', heading: true, placeholder: 'Comment on this ' + l.store.one, toEnd: true,
+          // Read by whoever sees the item (functions/comment-conversation.js fromItem).
+          alone: true, ask: 'Post the comment?', readers: function(){ return BOLD.whoCan(l.def.area, 'view'); },
+          effects: ['Comment on it, for whoever sees this ' + l.store.one, 'Tell whoever added it, on their Notifications page'] });
+        slot.appendChild(talk.el);
+      }
+    }
+    slot.hidden = !key;
+  }
+  // The people and projects a field can name → Promise of [[id, name]] by name, once a page each.
+  var NAMED = {
+    person: function(){ return BoldPeopleSelect.load().then(function(l){ return l.map(function(p){ return [p.id, p.name]; }); }); },
+    project: function(){ return firebase.firestore(BOLD.getApp()).collection('projectTitles').get().then(function(s){
+      return s.docs.map(function(d){ return [d.id, String(d.data().title || ''), d.data()]; }).filter(function(p){ return p[1]; }).sort(function(a, b){ return a[1].localeCompare(b[1]); }); }); },
+  }, named = {};
+  function choices(type){ return named[type] = named[type] || NAMED[type]().catch(function(err){ named[type] = null; throw err; }); }
+  function choiceHref(type, o){
+    return type === 'person' ? 'person.html?id=' + encodeURIComponent(o[0]) : 'project.html#id=' + encodeURIComponent((o[2] || {}).cardId || o[0]) + ((o[2] || {}).boardId ? '&board=' + encodeURIComponent(o[2].boardId) : '');
+  }
   // What was taken off a list, to whoever added it (PIs and admins see everyone's). cb([{ _id, title, reason… }]). → stop.
   function watchRemoved(db, def, cb){
     var q = db.collection('listRemoved');
@@ -173,6 +205,6 @@ window.BoldLists = (function(){
     }
   });
 
-  return { extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
+  return { comments: comments, choices: choices, choiceHref: choiceHref, extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
     call: call, add: add, removed: removed, again: again, againHref: againHref, objectionHtml: objectionHtml, watchRemoved: watchRemoved, removedHtml: removedHtml, whyHtml: whyHtml, whyNot: whyNot, probationHtml: probationHtml };
 })();

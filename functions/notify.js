@@ -124,6 +124,18 @@ module.exports = function({ db, onDocumentWritten, onDocumentUpdated, onDocument
         href: urlOf(event.params.name), feature: kind + '-proposal', source: 'bold', about: collection + ':' + event.params.name });
     }));
   }
+  // A proposed change to an item of a list with the shared pages (functions/collections.js): whose it is, and whoever last
+  // changed it. One trigger for every such list: a new one needs none of its own.
+  const items = require('./item-kinds')({});
+  const onItemProposalNotify = onDocumentWritten('{store}/{id}/proposals/{pid}', safe('a proposal on an item', async (event) => {
+    const kind = /^list_/.test(event.params.store) ? items.of(event.params.store) : null;
+    const b = event.data.before.exists ? event.data.before.data() : null, d = event.data.after.exists ? event.data.after.data() : null;
+    if (!kind || !d || d.status !== 'open' || (b && b.status === 'open')) return;   // open now, and it wasn't (a draft isn't yet)
+    const x = (await db.collection(event.params.store).doc(event.params.id).get()).data() || {};
+    const to = minus(kind.people(x).concat([x.updatedBy]).filter((e) => String(e).indexOf('@') > 0), (d.by || {}).email);
+    if (to.length) await deliver(to, { text: ((d.by || {}).name || 'Someone') + ' proposed ' + (d.kind === 'delete' ? 'removing' : 'a change to') + ' the ' + kind.store.one + ' ' + q(kind.title(x, event.params.id)) + ', which you added or last changed.',
+      href: SITE_URL + 'proposal.html?b=' + encodeURIComponent(event.params.pid), feature: 'item-proposal', source: 'bold', about: kind.def.key + ':' + event.params.id });
+  }));
   // An edition of a series: its joined hear when it's released, moved or cancelled.
   const onEditionNotify = onDocumentWritten('events/{slug}', safe('an edition', async (event) => {
     const b = event.data.before.exists ? event.data.before.data() : null, a = event.data.after.exists ? event.data.after.data() : null;
@@ -146,7 +158,7 @@ module.exports = function({ db, onDocumentWritten, onDocumentUpdated, onDocument
   }));
 
   return {
-    onWorkspaceNotify, onCardNotify, onEditionNotify, onGroupNotify,
+    onWorkspaceNotify, onCardNotify, onEditionNotify, onGroupNotify, onItemProposalNotify,
     onHandbookCommentNotify: onPartNotify('handbook', 'comments'), onHandbookProposalNotify: onPartNotify('handbook', 'proposals'),
     onGuideCommentNotify: onPartNotify('guides', 'comments'), onGuideProposalNotify: onPartNotify('guides', 'proposals'),
     onSkillProposalNotify: onMadeNotify('skills', skillUrl, 'skill'), onToolProposalNotify: onMadeNotify('agentTools', toolUrl, 'tool'),

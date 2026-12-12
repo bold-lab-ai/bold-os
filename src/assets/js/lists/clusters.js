@@ -18,7 +18,7 @@
       return [d.managed === 'us' ? 'Run by us' : d.provider || 'Run by someone else', d.gpus, free(of(row.id))].filter(Boolean).join(' · ');
     },
     loaded: function(db, rows, redraw){ follow(db, redraw); },
-    page: function(el, item, db){
+    sections: [{ id: 'servers', title: 'Servers', draw: function(el, item, db){
       var draw = function(){
         var list = of(item.id), can = BOLD.can('gpu-servers', 'edit');
         if (!el.isConnected || (!list.length && item.managed !== 'us')) { el.innerHTML = ''; return; }
@@ -32,6 +32,6 @@
             '<a class="btn-text" href="gpu-servers.html">All servers, live</a></p></div>';
       };
       follow(db, draw); draw();
-    },
+    } }],
   });
 })();

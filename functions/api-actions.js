@@ -33,6 +33,7 @@ function toFields(o){
 }
 
 const lists = require('./collections');
+const LISTED = lists.all.filter((d) => d.own).map((d) => d.key).join(', ');
 module.exports = function(ctx){
   const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
   const doFetch = fetchImpl || fetch;
@@ -107,7 +108,27 @@ module.exports = function(ctx){
     return part;
   }
 
+  // An item of one of the lists with the shared pages, as a page: '<list>:<id>' → { def, store, id }, or null.
+  function itemOf(page){
+    const m = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{0,60})$/.exec(String(page || '')), def = m && m[1] !== 'tool' && m[1] !== 'skill' && lists.get(m[1]);
+    return def && def.own ? { def, store: def.stores[0].store, id: m[2] } : null;
+  }
+  // One item in full: its fields, its probation, the changes proposed to it and its comments.
+  async function readItem(it){
+    const ref = db.collection(it.store).doc(it.id || '-'), snap = await ref.get();
+    if (!snap.exists) throw httpError(404, 'There’s no ' + it.def.one + ' called “' + it.id + '”: search finds them.');
+    const x = snap.data(), fields = {}, post = db.collection('conversations').doc('cm-item-' + it.store + '-' + it.id);
+    it.def.fields.forEach((f) => { if (x[f.key] !== undefined && x[f.key] !== null && x[f.key] !== '') fields[f.key] = x[f.key]; });
+    const [open, said] = await Promise.all([ref.collection('proposals').where('status', '==', 'open').get(), post.collection('messages').orderBy('at').get()]);
+    return { title: x.title, description: x.description || '', fields, url: url(it.def.stores[0].open + encodeURIComponent(it.id)),
+      on_probation: lists.onProbation(x, Date.now()) ? { added_by: x.probation.by || '', why: x.probation.why || '', until: new Date(x.probation.until).toISOString().slice(0, 10) } : undefined,
+      open_proposals: open.docs.map((d) => { const q = d.data(); return { id: d.id, kind: q.kind, note: q.note || '', by: (q.by && q.by.name) || '', url: url('proposal.html?b=' + encodeURIComponent(d.id)) }; }),
+      comments: said.docs.map((d) => ({ by: d.data().name || '', text: d.data().body || '' })) };
+  }
+
   async function readPage(who, a){
+    const it = itemOf(a.page);
+    if (it) return readItem(it);
     const pg = await pageOf(a.page);
     const proposals = (await db.collection(pg.col).doc(pg.slug).collection('proposals').where('status', '==', 'open').get()).docs
       .map((d) => { const q = d.data(); return { id: d.id, commits: q.kind === 'batch' ? (q.changes || []).map((c) => ({ kind: c.kind, part_id: c.partId || '', note: c.note || '', by: (c.by && c.by.name) || '' })) : undefined,
@@ -120,6 +141,13 @@ module.exports = function(ctx){
   }
 
   async function comments(who, a){
+    // An item's comments are one conversation (functions/comment-conversation.js fromItem), started or added to.
+    const it = itemOf(a.page);
+    if (it) {
+      if (a.action !== 'add' && a.action !== 'reply') throw httpError(400, 'On an item of a list, add a comment; it’s edited and deleted in Conversations.');
+      const r = await act(who, 'commentConversation', { on: 'item/' + it.store + '/' + it.id, text: need(a.text, 'the text') });
+      return { id: r.id, url: url(it.def.stores[0].open + encodeURIComponent(it.id)) };
+    }
     const pg = await pageOf(a.page), col = pg.col + '/' + pg.slug + '/comments';
     const by = { email: who.email, name: nameOfMe(who) }, now = Date.now();
     const existing = async () => {
@@ -275,8 +303,8 @@ module.exports = function(ctx){
   async function proposals(who, a){
     const sk = /^skill:([a-z0-9-]{1,64})$/.exec(String(a.page || ''));
     if (sk) return skillProposals(who, a, sk[1]);
-    const li = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{0,60})$/.exec(String(a.page || '')), of = li && li[1] !== 'tool' && lists.get(li[1]);
-    if (of && of.own) return listProposals(who, a, of, li[2]);
+    const it = itemOf(a.page);
+    if (it) return listProposals(who, a, it.def, it.id);
     const tl = /^tool:([a-z][a-z0-9_]{2,40})$/.exec(String(a.page || ''));
     if (tl) return toolProposals(who, a, tl[1]);
     if (a.action !== 'propose') return decideBranchAs(who, a);
@@ -866,8 +894,8 @@ module.exports = function(ctx){
         return act(who,'benchmarkRegistry',{action:views[view],cursor});
       } },
 
-    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes.',
-      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).') }, ['page']), run: readPage },
+    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes; or an item of a list (' + LISTED + ') with its fields, its comments and the changes proposed to it.',
+      inputSchema: S({ page: str('"boldiquette", a guide’s slug (in its url: guide.html?guide=<slug>), or "<list>:<id>" (the id in its url).') }, ['page']), run: readPage },
     { name: 'list_skills', description: 'The lab’s Claude skills (Skills page).', inputSchema: S({}, []), run: listSkills },
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
@@ -906,8 +934,8 @@ module.exports = function(ctx){
       inputSchema:S({problem_id:str('Problem Bank ID'),changes:{type:'object',description:'Only fields to change: title, owner_id, significance, difficulties, existing_solutions, projects, collaborators, archived, category (method, benchmark or open_question), inspiration, builds_benchmark.'}},['problem_id','changes']),
       run:(who,a)=>act(who,'benchmarkRegistry',{...a,action:'update'}) },
     { name: 'comments', run: comments,
-      description: 'Comment on the BOLDiquette or a guide, as on the page: add (on words quoted from a part), reply, on_proposal (discuss a proposed change: its conversation, started or added to), edit or delete your own, resolve, or to_conversation: make a thread a conversation (copied to Conversations with its replies, each by whoever wrote it; it goes on there and takes no more replies here: everyone who sees Conversations is told, so ask your person first). People tagged or replied to get Slack messages.',
-      inputSchema: S({ action: ACTIONS(['add', 'reply', 'on_proposal', 'edit', 'resolve', 'delete', 'to_conversation']), page: str('"boldiquette" or a guide’s slug.'), part_id: str('add: the part (read_page).'),
+      description: 'Comment on the BOLDiquette or a guide, as on the page: add (on words quoted from a part), reply, on_proposal (discuss a proposed change: its conversation, started or added to), edit or delete your own, resolve, or or comment on an item of a list (page "<list>:<id>": add, with text only); to_conversation: make a thread a conversation (copied to Conversations with its replies, each by whoever wrote it; it goes on there and takes no more replies here: everyone who sees Conversations is told, so ask your person first). People tagged or replied to get Slack messages.',
+      inputSchema: S({ action: ACTIONS(['add', 'reply', 'on_proposal', 'edit', 'resolve', 'delete', 'to_conversation']), page: str('"boldiquette", a guide’s slug, or "<list>:<id>".'), part_id: str('add, on the BOLDiquette or a guide: the part (read_page).'),
         topic_id: str('to_conversation: the topic chosen by your person (list_conversation_topics).'), quote: str('add: words from the part, exactly as written.'), text: str('The comment (Markdown, @Name to tag).'), comment_id: str('reply, edit, resolve, delete, to_conversation.'), proposal_id: str('on_proposal.') }, ['action', 'page']) },
     { name: 'proposals', run: proposals,
       description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +

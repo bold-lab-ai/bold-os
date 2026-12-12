@@ -6,7 +6,8 @@ css: "event"
 permalink: "event.html"
 nav: "events.html"
 sdk: ["firestore", "functions"]
-scripts: ["events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "markdown.js", "pages/event.js"]
+scripts: ["events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "pages/event.js"]
+styles: ["conversations", "list-item"]
 ---
 {# An event added from the events page (events/{slug}): one page for all of them, ?event=<slug>. #}
 <nav class="ed-switch" id="editionSwitch" aria-label="Occurrences" hidden></nav>
@@ -22,5 +23,6 @@ scripts: ["events-common.js", "event-schedule.js", "event-sessions.js", "project
     <p><a id="eventPropose" href="event-collaboration-week-propose.html">Propose a workshop, pitch or talk &rarr;</a></p>
     <div id="eventProposalsList"></div>
   </section>
+  {% include "partials/item-comments.njk" %}
 </main>
 <script type="application/json" id="eventTypes">{{ collabWeekTypes | jsonScript | safe }}</script>

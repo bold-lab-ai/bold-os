@@ -40,6 +40,7 @@ const KINDS = [
     { id: 'conv-mine', label: 'Replies to my messages', features: ['conversation-reply-mine'] },
     { id: 'conv-in', label: 'Other replies in conversations I’m in', features: ['conversation-replies', 'conversation-moved'] },
     { id: 'conv-new', label: 'New conversations', features: ['conversation-new'], osOnly: true },
+    { id: 'item-comments', label: 'Comments on what I added to a list', features: ['item-comment'], on: true },
     { id: 'card-comments', label: 'Comments on cards I’m on or raised', features: ['card-comments'] },
     { id: 'page-comments', label: 'Comments on pages I wrote or replied on', features: ['guide-comments', 'part-comment'] },
   ] },
@@ -48,7 +49,7 @@ const KINDS = [
     { id: 'proj-followed', label: 'New conversations in projects I follow', features: ['project-followed'], osOnly: true, on: true },
     { id: 'cards', label: 'Cards I’m on or raised: moved, done', features: ['card-moved', 'card-done'] },
     { id: 'review', label: 'Internal Review: my papers’ progress and comments', features: ['irb-board'] },
-    { id: 'page-proposals', label: 'Proposed changes to what I wrote or made', features: ['part-proposal', 'skill-proposal', 'tool-proposal'] },
+    { id: 'page-proposals', label: 'Proposed changes to what I wrote or made', features: ['part-proposal', 'skill-proposal', 'tool-proposal', 'item-proposal'] },
   ] },
   { section: 'Events and groups', items: [
     { id: 'events', label: 'Event series I joined: new, moved or cancelled editions', features: ['edition-new', 'edition-moved', 'edition-cancelled'] },

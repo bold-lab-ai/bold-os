@@ -228,7 +228,7 @@ window.BoldConversations = (function(){
     var readersOpen = {};   // { pid: true }: its Who can read it unfolded, kept across redraws
     var who = null;   // Change, open: { pid, private } (its people: picks.who)
     var starterOf = function(p){ return String(p.createdBy || (p.broughtBy || {}).email || '').toLowerCase(); };
-    function canChangeWho(p){ return canPost && !!me.slackId && (starterOf(p) === me.email || full); }
+    function canChangeWho(p){ return canPost && !p.area && !!me.slackId && (starterOf(p) === me.email || full); }
     var lvName = function(){ return BOLD.whoCan ? BOLD.whoCan('conversations', 'view') : 'whoever sees Conversations'; };
     function namesOf(list){
       var known = list.map(function(id){ return names && names[id]; }).filter(Boolean).sort(), rest = list.length - known.length;
@@ -244,12 +244,14 @@ window.BoldConversations = (function(){
         return '<details class="bs-readers" data-pid="' + esc(p.id) + '"' + (readersOpen[p.id] || editing ? ' open' : '') + '><summary title="Who can read it" aria-label="Who can read it: ' + esc(short.replace(/<[^>]+>/g, '')) + '">' + EYE + short +
           '<span class="bs-readers-caret" aria-hidden="true"></span>' +
           // Invite, right after who (a click on it doesn't fold the line: the click handler stops it).
-          (canPost ? '<span class="bs-readers-sep" aria-hidden="true">·</span><button type="button" class="btn-text bs-invite-btn">Invite</button>' : '') + '</summary>' +
+          (canPost && !p.area ? '<span class="bs-readers-sep" aria-hidden="true">·</span><button type="button" class="btn-text bs-invite-btn">Invite</button>' : '') + '</summary>' +
           (editing ? whoForm(p) : '<p class="bs-readers-more">' + more + set + (canChangeWho(p) ? ' <button type="button" class="btn-text bs-who-change">Change</button>' : '') + '</p>') + '</details>';
       };
       if (!p.private) {
         return line(esc(lvName()), 'Open: whoever can view Conversations, ' + esc(lvName()) + ' (BOLDiquette › Who can do what). PIs and admins see no more than that.');
       }
+      // An item's comments, where fewer people see the item than Conversations: whoever sees its page (firestore.rules).
+      if (p.area) return line(esc(BOLD.whoCan(p.area, 'view')), 'Whoever can view this page, ' + esc(BOLD.whoCan(p.area, 'view')) + ' (BOLDiquette › Who can do what).');
       var list = p.readers || [];
       loadNames();
       if (p.source === 'bold-llm' && list.length <= 1) return line('only you', 'A talk with BOLD LLM: nobody else, not even PIs or admins.');
@@ -462,7 +464,8 @@ window.BoldConversations = (function(){
       // Made from a comment thread on the BOLDiquette or a guide, or a card's comments: where, and a link back.
       if (m.source === 'comment' && m.from) {
         var f = m.from, card = f.kind === 'card';
-        if ((card || f.kind === 'change' || f.kind === 'review') && opts.thread) return '';   // on the card, proposed change or paper itself
+        if ((card || f.kind === 'change' || f.kind === 'review' || f.kind === 'item') && opts.thread) return '';   // on the card, proposed change, paper or item itself
+        if (f.kind === 'item') return '<p class="bs-origin">Comments on ' + (f.url ? '<a href="' + esc(f.url) + '">' + esc(f.part || 'an item') + '</a>' : esc(f.part || 'an item')) + ', in ' + esc(f.page || 'a list') + '</p>';
         if (f.kind === 'review') return '<p class="bs-origin">On the Internal Review of ' + esc(f.part || 'a paper') + (f.url ? ' · <a href="' + esc(f.url) + '">Open it</a>' : '') + '</p>';
         if (f.kind === 'change') return '<p class="bs-origin">On a proposed change to ' + esc(f.page || 'a page') + (f.part ? ' › ' + esc(f.part) : '') +
           (f.url ? ' · <a href="' + esc(f.url) + '">See it</a>' : '') + '</p>';
@@ -553,6 +556,7 @@ window.BoldConversations = (function(){
     // view has a ring. A dot opens its message (its branches unfolded) and scrolls to it.
     var treeEl = null, treeSeen = null, treeAt = '', treeSel = '';
     function drawTree(p){
+      if (opts.alone) return;   // an item's comments: the page is about the item
       if (!p) { if (treeEl) treeEl.hidden = true; return; }
       if (!treeEl) {
         treeEl = document.createElement('nav'); treeEl.className = 'bs-tree'; treeEl.setAttribute('aria-label', 'The conversation as a tree');
@@ -1453,6 +1457,11 @@ window.BoldConversations = (function(){
       if (project) {
         watch(col().where('project', '==', project.id).where('private', '==', false), 'open');
         if (slackId) watch(col().where('project', '==', project.id).where('readers', 'array-contains', slackId), 'mine');
+        return;
+      }
+      // One conversation, followed alone (an item's comments: opts.alone).
+      if (opts.alone) {
+        unwatch.push(col().doc(opts.thread).onSnapshot(function(d){ if (version !== accessVersion) return; parts.open = d.exists ? [Object.assign({ id: d.id }, d.data())] : []; merge(); }, fail));
         return;
       }
       watch(col().where('private', '==', false), 'open');

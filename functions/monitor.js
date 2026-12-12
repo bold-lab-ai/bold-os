@@ -38,6 +38,8 @@ function usesOf(path, d){
     (Array.isArray(d.parents) ? d.parents : []).forEach((p) => out.push({ thing: 'project:' + p, project, did: 'part-of', at }));
   } else if (seg[0] === 'conversations' && seg[2] === 'messages' && seg.length === 4) {
     if (d.createdBy) out.push({ thing: 'conversation:' + seg[1], who: lower(d.createdBy), did: 'replied', at: d.at });
+    const it = T.itemOfPost(seg[1]);   // an item's comments: the item's too
+    if (it && d.createdBy) out.push({ thing: it, who: lower(d.createdBy), did: 'commented', at: d.at });
   } else if (seg[0] === 'branches' && seg.length === 2) {
     if (d.decidedBy && ['accepted', 'declined'].indexOf(d.status) >= 0) out.push({ thing: 'change:' + seg[1], who: lower(d.decidedBy), did: 'decided', at: d.decidedAt });
   }

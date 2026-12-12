@@ -74,6 +74,7 @@
     if (editing) { body.innerHTML = BACK + BoldLists.objectionHtml(editing.was) + formHtml(); return; }
     if (isNew) { body.innerHTML = BACK + '<h1>New event series</h1><p class="hero-note">' + esc(msg || 'Loading…') + '</p>'; return; }
     if (!loaded) return;
+    BoldLists.comments('eventSeries', s && s.id, s);
     if (!s) {
       document.title = 'Event series not found | BOLD Lab';
       body.innerHTML = BACK + '<h1>Event series not found</h1><p class="hero-note">It may have been deleted, or not be released yet.</p>';

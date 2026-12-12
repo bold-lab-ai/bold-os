@@ -29,6 +29,8 @@
     if (f.type === 'url') return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer">' + esc(String(v).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>';
     if (f.type === 'markdown') return '<div class="md-desc">' + BoldMarkdown.render(v) + '</div>';
     if (f.type === 'date') return esc(new Date(v + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
+    // A person's or a project's name comes after (names).
+    if (f.type === 'person' || f.type === 'project') return '<span class="li-named" data-type="' + f.type + '" data-id="' + esc(v) + '">…</span>';
     if (f.type === 'select') return esc((def.fields.length && f.options.map(optionOf).filter(function(o){ return o[0] === v; })[0] || [v, v])[1]);
     return esc(v);
   }
@@ -39,6 +41,7 @@
     if (f.type === 'check') return '<label class="jn-check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var name = esc(f.label) + (f.required ? '' : ' (optional)') + hint;
     if (f.type === 'markdown') return '<label>' + name + '<textarea class="md-field" rows="5"' + a + max + ' data-preview-class="md-desc">' + esc(v) + '</textarea></label>';
+    if (f.type === 'person' || f.type === 'project') return '<label>' + name + '<select' + a + ' data-choices="' + f.type + '"><option value="' + esc(v) + '">' + (v ? '…' : '') + '</option></select></label>';
     if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required && v ? '' : '<option value="">' + (f.required ? 'Choose…' : '') + '</option>') + f.options.map(optionOf).map(function(o){
       return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
     return '<label>' + name + '<input type="' + (f.type === 'url' ? 'url" spellcheck="false' : f.type === 'number' ? 'number" step="any' : f.type) + '"' + a + max + ' value="' + esc(v) + '"></label>';
@@ -60,6 +63,32 @@
     return out;
   }
 
+  // The people and projects named on the page, and those to choose from in its form, once they're loaded.
+  function names(){
+    Array.prototype.forEach.call(body.querySelectorAll('.li-named'), function(s){
+      var type = s.getAttribute('data-type'), v = s.getAttribute('data-id');
+      L.choices(type).then(function(l){
+        var o = l.filter(function(c){ return c[0] === v; })[0];
+        s.innerHTML = o ? '<a href="' + esc(L.choiceHref(type, o)) + '">' + esc(o[1]) + '</a>' : 'Someone or something that’s gone';
+      }, function(){ s.textContent = 'Couldn’t load the name'; });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('select[data-choices]'), function(s){
+      var now = s.value, type = s.getAttribute('data-choices');
+      L.choices(type).then(function(l){
+        s.innerHTML = '<option value=""></option>' + l.map(function(c){ return '<option value="' + esc(c[0]) + '"' + (c[0] === now ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('');
+      }, function(){ fail('Couldn’t load who or what to choose from. Reload the page.'); });
+    });
+  }
+
+  // The list's own sections of an item's page (lists.js extend): under its fields, or each in a tab.
+  var tab = '';
+  function tabsHtml(secs){
+    if (!secs.length) return '';
+    return '<div class="tabs" role="tablist" aria-label="' + esc(One) + '">' + [{ id: '', title: 'Overview' }].concat(secs).map(function(s){
+      return '<button type="button" class="tab li-tab' + (s.id === tab ? ' active' : '') + '" data-tab="' + esc(s.id) + '" role="tab" aria-selected="' + (s.id === tab) + '">' + esc(s.title) + '</button>'; }).join('') + '</div>';
+  }
+  window.addEventListener('hashchange', function(){ if (!form && loaded) render(); });
+
   function waitingHtml(){
     var on = mine(), list = waiting.filter(function(q){ return q !== on; });
     return (on ? '<p class="event-form-hint">' + (on.kind === 'delete' ? 'The proposed change you’re on removes it' : 'Shown as the proposed change you’re on makes it') + ': <a href="' + esc(BOLD.branchPage(on.id)) + '">see it</a>.</p>' : '') +
@@ -70,9 +99,11 @@
   function render(){
     if (!loaded) return;
     var why = off(), d = shown();
+    if (!isNew) L.comments(store, id, form ? null : x);
     if (isNew) {
       document.title = 'New ' + def.one + ' | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + '<h1>New ' + esc(def.one) + '</h1>' + (why ? '<p class="hero-note">' + esc(why) + '</p>' : '') + '</div>' + (why ? '' : '<main>' + L.objectionHtml(was) + formHtml(was ? was.data : {}) + '</main>');
+      names();
       return;
     }
     if (!d) {
@@ -84,22 +115,25 @@
     document.title = d.title + ' | BOLD Lab';
     var dis = why ? ' disabled title="' + esc(why) + '"' : '';
     var facts = def.fields.filter(function(f){ return f.type !== 'markdown'; }).map(function(f){ var v = valueHtml(f, d[f.key]); return v ? '<dt>' + esc(f.label) + '</dt><dd>' + v + '</dd>' : ''; }).join('');
+    var item = Object.assign({ id: id }, d), secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
+    tab = (tabbed.filter(function(s){ return '#' + s.id === location.hash; })[0] || { id: '' }).id;
     body.innerHTML = '<div class="hero">' + BACK + '<h1>' + esc(d.title) + '</h1>' + (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (x ? L.probationHtml(store, id, x) : '') + waitingHtml() +
       (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (atOnce() ? 'Edit' : 'Suggest a change') + '</button>' +
         '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (atOnce() ? 'Remove' : 'Propose removing it') + '</button>' + '</div>') + '</div><main>' +
-      (form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
+      (form ? '' : tabsHtml(tabbed)) + (tab && !form ? '<div id="liMore"></div>' : form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
         (facts ? '<dl class="li-fields">' + facts + '</dl>' : '') +
         (d.description ? '<div class="li-about md-desc">' + BoldMarkdown.render(d.description) + '</div>' : '') +
         def.fields.filter(function(f){ return f.type === 'markdown' && d[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, d[f.key]) + '</div>'; }).join('') + '<div id="liMore"></div>') + '</main>';
-    // What's this list's own about one of them (assets/js/lists/<key>.js `page`).
-    if (X.page && document.getElementById('liMore')) X.page(document.getElementById('liMore'), Object.assign({ id: id }, d), db);
+    names();
+    var more = document.getElementById('liMore');
+    if (more) secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }).forEach(function(s){ s.draw(more.appendChild(document.createElement('div')), item, db); });
     history();
   }
   // Its versions; restoring one is a change as any other.
   var panel = null;
   function history(){
     var wrap = document.getElementById('listItemHistory');
-    wrap.hidden = !x || !!form;
+    wrap.hidden = !x || !!form || !!tab;
     if (panel) { panel.refresh && panel.refresh(); return; }
     if (!x) return;
     var fields = { title: 'Title', description: 'Description' };
@@ -147,12 +181,14 @@
     if (!t || t.disabled || t.closest('.li-probation')) return;   // Keep it, Object: lists.js
     if (t.classList.contains('ev-save')) save();
     else if (t.classList.contains('ev-cancel')) { if (isNew) { location.href = def.page; return; } form = ''; render(); }
+    else if (t.classList.contains('li-tab')) { setHash(t.getAttribute('data-tab')); render(); }
     else if (t.classList.contains('li-edit') || t.classList.contains('li-remove')) {
       form = t.classList.contains('li-edit') ? 'edit' : 'remove'; notice = ''; render();
       var f = body.querySelector('.li-form input'); if (f) f.focus();
     }
   });
 
+  function setHash(h){ window.history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
   var stops = [];
   // Not over a form being filled in.
   function redraw(){ if (!body.querySelector('.li-form')) render(); }

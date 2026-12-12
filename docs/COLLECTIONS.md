@@ -2,7 +2,8 @@
 
 The inventory behind the shared collections (2026-12-12): every part a collection of BOLD.OS has, where it's shared today, and
 what each one does that the others don't. It's the checklist for moving them onto one base: nothing in the last two tables
-may be lost. How to add a collection is in AGENTS.md, Adding a list.
+may be lost. Moving goes from the simplest: Experimental, Partnerships, Service desk, servers, skills, tools, How to, Events,
+Problem Bank, Projects. How to add a collection is in AGENTS.md, Adding a list.
 
 **Vanilla** is what `functions/collections.js` gives a collection described by its `fields` alone (Clusters is one). An
 **extra** is what one collection adds to it. The aim: every collection is vanilla plus its extras, none a copy.
@@ -13,9 +14,9 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 
 | # | Part | State | What's missing |
 |---|---|---|---|
-| 1 | Description: one row says everything | ✅ | Extras are named in shared code instead of plugged in (`list-items.js` checks `events`, `eventSeries`, `guides`, `gpuServers` by name) |
+| 1 | Description: one row says everything | ✅ | Extras plug in: a subclass of `Item` on the server (`functions/item-kinds.js`), `BoldLists.extend` in the page. A test fails if the shared code names a collection |
 | 2 | The item's common fields (title, description, who and when) | 🟡 | `slug`, `name` or `id`; `name` for a title (servers, partnerships); emails with and without capitals |
-| 3 | Field types: text, Markdown, link, number, date, choice, tick | 🟡 | A person or people, a file, a date range, a group (who sees it, who's invited), code, a position in the list |
+| 3 | Field types: text, Markdown, link, number, date, choice, tick | 🟡 | People and projects are types now. Still to add, with the collection that first needs each: a file, a date range, a group, code, a position in the list |
 | 4 | Checking what's saved | 🟡 | Vanilla's on the server; Partnerships, Experimental, the Service desk and servers also have theirs in the rules |
 | 5 | Storage and its rule | 🟡 | One rule for `list_*`; each older collection has its own |
 | 6 | Who sees an item | 🟡 | By the page only. Events also by group (`visibleTo`), hidden until released, and public when signed out |
@@ -24,14 +25,14 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 | 9 | Changing and removing | 🟡 | Vanilla only. Seven others write from the page |
 | 10 | Proposals on a branch | 🟡 | Two engines: by parts (guides) and whole (skills, tools, vanilla) |
 | 11 | History, restoring, the changelog | 🟡 | Vanilla, guides, skills, tools. **None** for events, series, servers, the Service desk, Partnerships, Experimental |
-| 12 | Hooks: when one is added, changed, released or removed | ❌ | Each extra wires its own trigger |
-| 13 | Telling people | 🟡 | Vanilla tells of probation. Whoever made an item isn't told of a proposed change to it, as for guides, skills and tools |
+| 12 | Hooks: when one is added, changed, released or removed | 🟡 | `checked`, `added`, `remove`, `people`, `visible`, `openTo` on `Item`. A change and a release still go through their collection’s own code |
+| 13 | Telling people | ✅ | Whose it is hears of its comments and of changes proposed to it |
 | 14 | Tags in its text | ✅ | |
 | 15 | Search, the site's and the agents' | 🟡 | Vanilla has it. The Service desk and Experimental aren't searchable |
-| 16 | Agents: read, add, change | 🟡 | Vanilla adds and changes, but only search reads an item. Nothing for the Service desk or Experimental |
+| 16 | Agents: read, add, change | 🟡 | Vanilla is read (`read_page`), commented on, added and changed. Nothing yet for the Service desk or Experimental |
 | 17 | Viewed by, Used by | ✅ | Partnerships aren't counted |
-| 18 | The Network (who added, edited, commented on what) | ❌ | Skills, guides and events only: an item of a vanilla collection doesn't appear |
-| 19 | Comments, and a conversation made from one | ❌ | Guides and the BOLDiquette only |
+| 18 | The Network (who added, edited, commented on what) | ✅ | Skills, guides and events have their own code for it, until they’re moved |
+| 19 | Comments, and a conversation made from one | ✅ | One conversation about the item (`talk.js`), read by whoever sees it; also on events, series and servers. Guides keep theirs, on selected text. The others get it as they’re moved |
 
 ## 2. The list page
 
@@ -43,7 +44,7 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 | 23 | Views: list, grid | 🟡 | Problems add By objective and Graph |
 | 24 | A row: title, marks, grey line, text | 🟡 | No button on a row (Join, I'm funded by this), no controls (Edit, Move up), no folds, no live cells |
 | 25 | Groups, and the order | 🟡 | By title or by date; no order set by hand (the Service desk) |
-| 26 | Something above the list | ❌ | The tools' Connect box, the servers' totals, the projects' levels |
+| 26 | Something above the list | ✅ | `above`. The tools, servers and projects draw their own until they’re moved |
 | 27 | Loading, empty, failed, no access | ✅ | |
 | 28 | Where its rows come from | 🟡 | Firestore only. Projects and problems come from a server function (with a saved copy, and Load more); tools also from the API |
 
@@ -55,11 +56,11 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 | 30 | Probation, Keep it and Object | ✅ | |
 | 31 | What's proposed for it, and the page as the branch makes it | 🟡 | Three versions (vanilla, guides, skills and tools) |
 | 32 | Its fields and its text | 🟡 | Vanilla only |
-| 33 | Sections of its own | 🟡 | One (`page`, the clusters' servers), always last |
-| 34 | Tabs | ❌ | Guides, projects and problems |
+| 33 | Sections of its own | ✅ | `sections`, any number |
+| 34 | Tabs | ✅ | A section with `tab: true`. Guides, projects and problems have their own until they’re moved |
 | 35 | The form: checks, drafts kept, Markdown, images, errors by the button | 🟡 | One for vanilla; seven others |
 | 36 | History on the page | 🟡 | As 11 |
-| 37 | Linked from a project, or to one | ❌ | Events only |
+| 37 | Linked from a project, or to one | 🟡 | An item names a project (a `project` field). A project’s page doesn’t list the items that name it |
 
 ## 4. Around them
 
@@ -69,6 +70,8 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 | 39 | Mine | 🟡 | Events only, though vanilla knows who added each |
 | 40 | Links that keep working | ✅ | Every address below stays |
 | 41 | View as a group, the site on a branch | ✅ | |
+
+Conversation topics aren't moved (decided 2026-12-12): they stay part of Conversations.
 
 ## 5. What each one adds: its extras, all to be kept
 
@@ -83,7 +86,6 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 | **Service desk** (`serviceDesk`) | A card opens a page, a link or a file, kept in Storage with a short-lived link. An order set by hand. Get started and Coding agents fixed in the menu, with access of their own |
 | **Partnerships** (`partnerships`) | I'm funded by this. Acknowledgment wording, grant, LaTeX and BibTeX, used by projects' papers. Status tabs, My funding |
 | **Experimental** (`experiments`) | Opens inside the page. Those written in code listed with the added ones |
-| **Conversation topics** (`conversationTopics`) | An icon, suggested from the name. Made while starting a conversation. Its conversations, votes, pinned ones |
 | **Projects** (`projects`, `projectWorkspaces`, `boards/*/cards`) | Levels, status tabs, join and leave. In two places: its own, or a venue's board. Approval by compute asked for. Pitch, people, meetings, slides, notes, repository, Slack channel, board, talks, conversations, acknowledgments, map. Readable only in part below View |
 | **Problem Bank** (`problemBank`) | Closed to the browser: all through `benchmarkRegistry`, which keeps emails out. Stages from its verifiers, releases. By objective, Graph. Added by talking to Sofya. Reminders to its definer |
 

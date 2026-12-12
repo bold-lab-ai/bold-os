@@ -6,10 +6,12 @@ css: "series"
 permalink: "series.html"
 nav: "events.html"
 sdk: ["firestore", "functions"]
-scripts: ["local-time.js", "project-fields.js", "events-common.js", "markdown.js", "pages/series.js"]
+scripts: ["local-time.js", "project-fields.js", "events-common.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "pages/series.js"]
+styles: ["conversations", "list-item"]
 ---
 {# A recurring event (eventSeries/{id}): series.html?series=<id>; series.html?new adds one. #}
 <div class="hero" id="seriesBody">
   <a class="back-link" href="events.html">&larr; All events</a>
   <p class="hero-when">Loading…</p>
 </div>
+<main>{% include "partials/item-comments.njk" %}</main>

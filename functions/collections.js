@@ -17,7 +17,8 @@
 //
 //   title, one      the list's name, and one item's ("Events", "event"); `plural` if it isn't one + s
 //   note            the sentence under the title (HTML)
-//   fields          what an item has (types: text, markdown, url, number, date, select with `options`, check);
+//   fields          what an item has (types: text, markdown, url, number, date, select with `options`, check, person (one of the lab's, by
+//                   their Slack id), project);
 //                   `filter: true` (a select) filters the list by it; `hint`, `required`, `max`
 //   createLabel     its name in the + menu, if `one` alone doesn't say what it is
 //   area            its page in Who can do what: the key (only a list with pages of its own can name another). A new list is
@@ -29,6 +30,11 @@
 //   sort            'title' (default) or 'added' (oldest first)
 //   scripts         what's the list's own on its page (assets/js/lists/<key>.js, BoldLists.extend); itemScripts, on its items'
 //   search          the fields searched (default: title, description and the text ones)
+//
+// Every item is the same base, with the same features: its page, form, probation, history, comments, proposals, search,
+// notifications, the Network, Used by, and agents. What only one list's items do goes on top, never in the shared code:
+// on the server, a subclass of Item (functions/item-kinds.js); in the pages, BoldLists.extend in assets/js/lists/<key>.js
+// (sections and tabs of an item's page, what's above the list, what a row says).
 //
 // A list with pages of its own (Events, How to) names them instead of `fields`: `stores`: [{ store: its Firestore
 // collection, id: the field with its id (if it keeps one), name: the field with its name (default: title), open: an item's page, one, seen: 'event' (hidden and visibleTo apply), mine: the
@@ -90,7 +96,7 @@
   // Pure: whether item x is on probation at `now`: its days have started (one that's hidden waits for its release) and aren't over.
   function onProbation(x, now){ return !!(x && x.probation && x.probation.until && x.probation.until > now); }
 
-  var TYPES = ['text', 'markdown', 'url', 'number', 'date', 'select', 'check'];
+  var TYPES = ['text', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project'];
   var MAX = { text: 300, markdown: 10000, url: 1000 };
   function slugify(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
@@ -179,6 +185,7 @@
       if (x.length > max) return { error: 'Keep ' + f.label + ' under ' + max + ' characters.' };
       if (x && f.type === 'url' && !/^https?:\/\/[^\s]+$/.test(x)) return { error: f.label + ' starts with https://.' };
       if (x && f.type === 'date' && !isDay(x)) return { error: f.label + ' is a date.' };
+      if (x && (f.type === 'person' || f.type === 'project') && !/^[A-Za-z0-9_-]{1,80}$/.test(x)) return { error: f.label + ': choose one from the list.' };
       if (x && f.type === 'select' && f.options.map(optionKey).indexOf(x) < 0) return { error: f.label + ': choose one of its options.' };
       v[f.key] = x;
     }

@@ -50,6 +50,16 @@
   var lists = (typeof module === 'object' && module.exports ? require('./collections') : (typeof self !== 'undefined' && self.BoldCollections) || { all: [] }).all.filter(function(d){ return d.own; });
   lists.forEach(function(d){ TYPES[d.key] = { label: d.title, area: d.area, docs: [d.stores[0].store], href: to(d.itemPage, 'id') }; });
 
+  // Pure: the item a conversation is the comments of ('cm-item-<collection>-<id>': functions/item-kinds.js) → its thing, or ''.
+  function itemOfPost(pid){
+    var m = /^cm-item-(.+)$/.exec(String(pid || '')), out = '', by = '';
+    if (m) Object.keys(TYPES).forEach(function(t){
+      var c = (TYPES[t].docs || [])[0];
+      if (c && m[1].indexOf(c + '-') === 0 && m[1].length > c.length + 1 && c.length > by.length) { by = c; out = t + ':' + m[1].slice(c.length + 1); }
+    });
+    return out;
+  }
+
   // What someone did with a thing, as its list says it ("Ana: copied it").
   var DID = {
     copied: 'copied it', file: 'opened its files', slides: 'opened its slides', notes: 'opened its notes', code: 'opened its code',
@@ -128,6 +138,6 @@
     return 'How many people and projects ' + how.replace(/^explores/, 'explored') + '. Click to see who. Whoever made it isn’t counted.';
   }
 
-  return { TYPES: TYPES, DID: DID, BROWSER_DID: BROWSER_DID, NEVER: NEVER, pageThing: pageThing, parse: parse, valid: valid, areaOf: areaOf,
+  return { TYPES: TYPES, DID: DID, BROWSER_DID: BROWSER_DID, NEVER: NEVER, pageThing: pageThing, parse: parse, valid: valid, itemOfPost: itemOfPost, areaOf: areaOf,
     linkKind: linkKind, viewedTip: viewedTip, usedTip: usedTip };
 });

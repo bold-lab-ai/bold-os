@@ -1,0 +1,3 @@
+/* What every collection's items' pages share, whatever else they show: their comments (partials/item-comments.njk). */
+.li-comments{margin-top:48px; max-width:var(--article-max);}
+.li-comments[hidden]{display:none;}

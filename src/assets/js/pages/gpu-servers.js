@@ -466,6 +466,7 @@
     if (live && (editingId || document.querySelector('#gpuOneProbation .li-objecting'))) return;
     el('gpuOneProbation').innerHTML = e ? BoldLists.probationHtml('gpuServers', e.id, e.server) : '';
     msg.hidden = !!e; msg.textContent = 'It may have been removed.'; views.hidden = !e;
+    BoldLists.comments('gpuServers', e && e.id, e && e.server);
     if (!e) { listEl.innerHTML = ''; return; }
     var open = !!listEl.querySelector('.gpu-details[open]') || !listEl.children.length;
     listEl.innerHTML = '<li id="' + esc(e.id) + '" class="is-' + e.tone + '">' + (editingId === e.id ? serverFormHtml(e.server) : editingId === 'manual:' + e.id ? manualFormHtml(e.server) : serverRowHtml(e)) + '</li>';

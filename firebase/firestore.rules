@@ -1041,7 +1041,9 @@ service cloud.firestore {
     // its replies, PIs and admins included only if they're in it (slack-thread.js saveThread).
     function slackUid() { return request.auth.token.firebase.identities['oidc.slack'][0]; }
     // `private` is on every conversation (no default: a list must filter on it, or on readers, to be allowed).
-    function seesConversation(d) { return may('conversations', 'view') && (d.private == false || slackUid() in d.readers); }
+    // `area`: an item's comments, where fewer people see the item than Conversations (functions/comment-conversation.js
+    // fromItem): private, but to whoever sees that page. Only the server sets it.
+    function seesConversation(d) { return may('conversations', 'view') && (d.private == false || slackUid() in d.readers || ('area' in d && may(d.area, 'view'))); }
     function seesConversationId(pid) { return seesConversation(get(/databases/$(database)/documents/conversations/$(pid)).data); }
     // Who can read a conversation (conversations-forum.js, Who can read it › Change): its starter (or whoever brought
     // it in), a PI or an admin, among those who can read it now; open to whoever sees Conversations, or private to
@@ -1049,7 +1051,7 @@ service cloud.firestore {
     // (slack-thread.js onConversationAccess).
     function starterOf(d) { return d.get('createdBy', '') != '' ? d.get('createdBy', '') : d.get('broughtBy', {}).get('email', ''); }
     function changesWhoReads() {
-      return (starterOf(resource.data).lower() == email().lower() || hasFullWrite())
+      return !('area' in resource.data) && (starterOf(resource.data).lower() == email().lower() || hasFullWrite())
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['private', 'readers', 'accessBy', 'accessByName', 'accessAt', 'accessTell'])
         && request.resource.data.private is bool && request.resource.data.readers is list && request.resource.data.readers.size() <= 500
         && (request.resource.data.private == false || slackUid() in request.resource.data.readers)

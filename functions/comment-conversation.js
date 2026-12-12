@@ -12,6 +12,7 @@
 // cm-card-<project>-<card>, with `project` (its project's Conversations): the card itself, made when its page is first
 // opened (no `text`), any comments it had from before copied in as replies; asked again with `text`, that's added to it (agents' work tool).
 // A card has no field for it: the post existing is what closes the card's old comments (firestore.rules).
+// An item's comments, of any collection (functions/collections.js): { on: 'item/<collection>/<id>', text } → cm-item-<collection>-<id> (fromItem).
 // Who may: whoever may post in Conversations and see the page (the project). Only where everyone who sees
 // Conversations can see the page too, so nothing goes further than it was.
 
@@ -87,7 +88,8 @@ function pageOf(on, guideArea){
 
 const via = require('./agent-via');   // what an agent wrote, with its person's approval, says so
 
-module.exports = function({ db, onCall, HttpsError, signedInEmail, access, FieldValue, SITE_URL, rank, guideArea, projectPageUrl }){
+module.exports = function({ db, onCall, HttpsError, signedInEmail, access, isFullWrite, FieldValue, SITE_URL, rank, guideArea, projectPageUrl }){
+  const items = require('./item-kinds')({ access });
   const nameOf = async (email) => { const p = (await db.collection('people').where('email', '==', email).limit(1).get()).docs[0]; return String((p && p.data().name) || ''); };
   const by = (c) => ({ name: String((c.by && c.by.name) || (c.by && c.by.email) || 'Someone').slice(0, 200), createdBy: String((c.by && c.by.email) || '').toLowerCase() });
 
@@ -228,6 +230,35 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     return { id: c.id, title, existed: false };
   }
 
+  // An item's comments (a cluster's, a meeting room's: every collection's, functions/item-kinds.js): { on:
+  // 'item/<collection>/<id>', text } → conversations/cm-item-<collection>-<id>. The post is the item (its page shows what
+  // it is), by whoever added it; what's said are its replies. Its first comment makes it; after that, `text` is added.
+  async function fromItem(email, c, text){
+    text = String(text || '').trim().slice(0, 10000);
+    if (!text) throw new HttpsError('invalid-argument', 'Write something first.');
+    await access.requireAccess(email, 'conversations', 'edit');
+    const kind = items.of(c.store), snap = await db.collection(c.store).doc(c.id).get(), x = snap.data();
+    if (!x || !(await kind.visible(email, x, await isFullWrite(email)))) throw new HttpsError('not-found', 'It isn’t there any more.');
+    // Read by whoever sees it: listed in Conversations if all who see those do, else only on its page (`area`: firestore.rules).
+    const open = await kind.openTo(x), area = kind.def.area, page = await access.levelOf(area, 'view');
+    if (open === 'none') throw new HttpsError('failed-precondition', 'It isn’t released yet: comments open when it is.');
+    if (rank(open) > rank(page)) throw new HttpsError('failed-precondition', 'It’s for fewer people than ' + kind.def.title + ' is, so it can’t have comments.');
+    const within = rank(await access.levelOf('conversations', 'view')) < rank(open) ? { private: true, area } : { private: false };
+    const ref = db.collection('conversations').doc(c.post), title = kind.title(x, c.id).slice(0, 200), me = { email, name: await nameOf(email) || email.split('@')[0] };
+    const again = async () => { const had = await ref.get(); if (!had.exists) return null; await addTo(ref, email, text); return { id: c.post, title: had.data().title, existed: true }; };
+    const added = await again();
+    if (added) return added;
+    const adder = kind.people(x)[0] || '', now = Date.now(), batch = db.batch();
+    batch.create(ref, Object.assign({ title, body: '', at: now, source: 'comment', topicId: 'about-bold',
+      from: { kind: 'item', on: 'item/' + c.store + '/' + c.id, page: kind.def.title, part: title, one: kind.store.one, url: SITE_URL + kind.href(x, c.id) },
+      ...within, readers: [], votes: {}, replies: 1, commentReplies: 1, lastAt: now, broughtBy: me, broughtAt: FieldValue.serverTimestamp() },
+      adder ? { name: (x.probation || {}).by || await nameOf(adder) || adder.split('@')[0], createdBy: adder } : { name: me.name, createdBy: email }));
+    batch.set(ref.collection('messages').doc('cm-0'), Object.assign({ parent: c.post, body: text, at: now, source: 'comment', votes: {}, said: true }, via.field(), by({ by: me })));
+    try { await batch.commit(); }
+    catch (e) { const r = await again(); if (r) return r; throw e; }
+    return { id: c.post, title, existed: false };
+  }
+
   const commentConversation = onCall(async (request) => {
     const email = signedInEmail(request).toLowerCase();
     const data = request.data || {};
@@ -237,6 +268,8 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     if (ch) return fromChange(email, ch, data.text);
     const br = branchOf(data.on);
     if (br) return fromBranch(email, br, data.text);
+    const it = items.aboutItem(data.on);
+    if (it) return fromItem(email, it, data.text);
     const rv = reviewOf(data.on);
     if (rv) return fromReview(email, rv, data.text);
     const page = pageOf(data.on, guideArea), cid = String(data.id || '');

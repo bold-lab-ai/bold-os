@@ -7,6 +7,7 @@
 // Internal Review card's Discussion (audit-board/detail.js).
 // BoldTalk.create({ post: its conversation's id, on: commentConversation's `on`, old?: () => a query of the old
 //   comments ({ text, by, at }), or oldItems?: () => them as a list (kept on the thing itself), project?: { id },
+//   readers? () => who reads it, if not everyone who sees Conversations; alone? (its conversation is followed by itself),
 //   label? (false: none), heading? (a section's heading, not a small label), effects: what starting it does (BOLD.confirmAction) })
 // → { el, stop() }: el is kept between the page's redraws (what's being written stays).
 // BoldCardTalk.create(ref, o): a card's (ref: projectWorkspaces/<project>/work/<card>).
@@ -48,7 +49,7 @@ window.BoldTalk = (function(){
       if (exists) {
         // The thread: Conversations' forum, that one conversation (the page shows what it's about: no title).
         if (!forum && window.BoldConversations) {
-          forum = BoldConversations.create({ note: false, title: false, thread: o.post, placeholder: o.placeholder, above: o.above, toEnd: o.toEnd, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
+          forum = BoldConversations.create({ note: false, title: false, thread: o.post, alone: o.alone, placeholder: o.placeholder, above: o.above, toEnd: o.toEnd, project: o.project ? { id: o.project.id, title: function(){ return ''; } } : null });
           forumEl.appendChild(forum.el);
         }
         aheadEl.hidden = true; offEl.hidden = true;
@@ -64,7 +65,7 @@ window.BoldTalk = (function(){
       }).join('');
       aheadEl.hidden = false;
       // Who will read it: everyone who sees Conversations (it starts open).
-      aheadEl.querySelector('.bs-readers-static').innerHTML = (BoldConversations.eye || '') + esc(BOLD.whoCan ? BOLD.whoCan('conversations', 'view') : 'whoever sees Conversations');
+      aheadEl.querySelector('.bs-readers-static').innerHTML = (BoldConversations.eye || '') + esc(o.readers ? o.readers() : BOLD.whoCan ? BOLD.whoCan('conversations', 'view') : 'whoever sees Conversations');
       var can = BOLD.can('conversations', 'edit');
       offEl.hidden = can;
       if (!can) offEl.textContent = BOLD.cannotReason('conversations', 'edit');
@@ -110,7 +111,7 @@ window.BoldTalk = (function(){
       error.hidden = true;
       var effects = (o.effects || []).slice();
       if (old.length) effects[0] = (effects[0] || 'Start it in Conversations') + ', with the ' + (old.length === 1 ? 'comment' : old.length + ' comments') + ' before it, each by whoever wrote it';
-      return BOLD.confirmAction({ title: 'Start the conversation?', go: 'Post', effects: effects }).then(function(go){
+      return BOLD.confirmAction({ title: o.ask || 'Start the conversation?', go: 'Post', effects: effects }).then(function(go){
         if (!go) return false;
         busy = true;
         return firebase.app().functions('europe-west2').httpsCallable('commentConversation')({ on: o.on, text: text.slice(0, MAX) }).then(function(){ busy = false; });

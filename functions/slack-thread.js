@@ -362,6 +362,24 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
   // A reply's post keeps count of its replies (clients can't change it: firestore.rules).
   // Who's in a conversation: whoever started it (or brought it in), and whoever replied on BOLD.OS, or in the
   // comment thread it was made from (comment-conversation.js); a card's, its maker and assignees too.
+  // A conversation that's an item's comments (functions/item-kinds.js): whose the item is.
+  const items = require('./item-kinds')({});
+  async function itemPeople(post){
+    const it = items.aboutItem((post.from || {}).on);
+    return it ? items.of(it.store).people((await db.collection(it.store).doc(it.id).get()).data()) : [];
+  }
+  // Whoever a comment on an item tags and can see it (tags tell nobody in other conversations: index.js TAG_SILENT): on
+  // their Notifications page, linked to the comment. → their emails, not to be told twice.
+  async function tellTagged(post, d, href){
+    const it = items.aboutItem((post.from || {}).on), ids = Array.from(new Set((String(d.body || '').match(/\]\((U[A-Z0-9]+)\)/g) || []).map((t) => t.slice(2, -1))));
+    if (!it || !ids.length) return [];
+    const area = items.of(it.store).def.area, by = String(d.createdBy || '').toLowerCase(), to = [];
+    for (const e of await emailsOfSlackIds(ids)) if (e && e !== by && await access.can(e, area, 'view')) to.push(e);
+    if (to.length) await noteFor(to, { text: '🏷️ ' + (d.name || 'Someone') + ' tagged you in a comment on “' + String(post.title || '').replace(/[<>|]/g, '') + '”.', href, feature: 'tags', source: 'conversations', about: 'conversation:' + (post.id || it.post) });
+    return to;
+  }
+  // A message of an item's comments, on the item's page (conversations-forum.js opts.thread); else in Conversations.
+  const messageUrl = (pid, post, mid) => (post.from || {}).kind === 'item' && post.from.url ? post.from.url + '#msg=' + encodeURIComponent(mid) : PAGE + '#post=' + encodeURIComponent(pid) + '&msg=' + encodeURIComponent(mid);
   async function peopleIn(pid, post){
     const out = new Set([String(post.createdBy || (post.broughtBy || {}).email || '').toLowerCase()]);
     // A card's conversation: whoever made the card and whoever's on it, as its comments were told.
@@ -376,6 +394,7 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
       const c = (await db.collection('projectWorkspaces').doc(card[1]).collection('work').doc(card[2]).get()).data() || {};
       [(c.by || {}).email].concat(c.assigneeEmails || []).forEach((e) => out.add(String(e || '').toLowerCase()));
     }
+    for (const e of await itemPeople(post)) out.add(e);
     (await db.collection('conversations').doc(pid).collection('messages').where('source', 'in', ['site', 'comment']).get()).docs
       .forEach((m) => out.add(String(m.data().createdBy || '').toLowerCase()));
     // And whoever was invited to it (Invite; onConversationInvite).
@@ -401,19 +420,22 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
       const who = String(d.createdBy || '').toLowerCase();
       let to = (await peopleIn(pid, post)).filter((e) => e !== who);
       // A private one: only those who can still read it (its readers; who reads it can change, Who can read it).
-      if (post.private === true) {
+      // An item's comments that only whoever sees its page reads (`area`): those of them who still do.
+      if (post.area) to = (await Promise.all(to.map(async (e) => (await access.can(e, post.area, 'view')) ? e : ''))).filter(Boolean);
+      else if (post.private === true) {
         const readers = new Set(post.readers || []), ok = [];
         for (const e of to) if (readers.has(await slackIdForEmail(e).catch(() => ''))) ok.push(e);
         to = ok;
       }
+      // The reply itself (conversations.js: #post=<post>&msg=<message> opens it, its branches unfolded).
+      const url = messageUrl(pid, post, event.params.mid), tagged = await tellTagged(post, d, url);
+      to = to.filter((e) => tagged.indexOf(e) < 0);
       if (!to.length) return;
       // Whose message it answers (the post's, or a reply's): they're told it's a reply to theirs, a kind of
       // its own (conversation-reply-mine, notify-kinds.js); everyone else, that someone replied.
       const parent = String(d.parent || pid);
       const pm = parent === pid ? post : ((await ref.collection('messages').doc(parent).get()).data() || {});
       const mine = String(pm.createdBy || (parent === pid ? (post.broughtBy || {}).email : '') || '').toLowerCase();
-      // The reply itself (conversations.js: #post=<post>&msg=<message> opens it, its branches unfolded).
-      const url = PAGE + '#post=' + encodeURIComponent(pid) + '&msg=' + encodeURIComponent(event.params.mid);
       const title = String(post.title || 'a conversation').replace(/[<>|]/g, '');
       const tell = async (list, text, kind) => {
         if (!list.length) return;
@@ -437,6 +459,16 @@ module.exports = function({ db, onCall, onDocumentCreated, onDocumentUpdated, Ht
       if (d.private === true && d.source === 'site') return;
       // A board card's, made by its page being opened: nothing's been said; its replies are told as they come.
       if (d.opened === true) return;
+      // An item's first comment (functions/item-kinds.js): whose it is, not everyone who sees Conversations.
+      const it = d.from && d.from.kind === 'item' ? await itemPeople(d) : null;
+      if (it) {
+        const who = (d.broughtBy || {}).name || 'Someone', said = String((d.broughtBy || {}).email || '').toLowerCase();
+        const first = (await event.data.ref.collection('messages').doc('cm-0').get()).data() || {}, href = messageUrl(pid, d, 'cm-0');
+        const tagged = await tellTagged(d, first, href);
+        await noteFor(it.filter((e) => e !== said && tagged.indexOf(e) < 0), { text: '💬 ' + who + ' commented on your ' + (d.from.one || 'page') + ', “' + String(d.title || '').replace(/[<>|]/g, '') + '”.', href,
+          feature: 'item-comment', source: 'conversations', about: 'conversation:' + pid });
+        return;
+      }
       // About a project (its Conversations tab, or a card's comments): its people, not the whole lab, and its followers (told below).
       if (d.project && d.private !== true) {
         const w = (await db.collection('projectWorkspaces').doc(String(d.project)).get()).data() || {};

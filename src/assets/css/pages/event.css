@@ -14,3 +14,5 @@
 .event-proposals{margin-top:48px;}
 .event-proposals h2{font-family:var(--sans); font-size:11px; font-weight:400; letter-spacing:0.18em; text-transform:uppercase; color:var(--muted);}
 .event-proposals > p{font-family:var(--sans); font-size:14px;}
+/* What's under the header, in the page's column as everywhere. */
+main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}

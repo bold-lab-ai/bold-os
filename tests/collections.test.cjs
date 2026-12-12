@@ -125,3 +125,77 @@ test('events are asked for as the rules allow: the released ones and their own, 
     return page('pi@x.org', true).get(db, L.get('events'));
   }).then(() => assert.deepStrictEqual(asked.sort(), ['eventSeries ', 'events ']));
 });
+
+// ---------- the base item, and what only some collections' do (functions/item-kinds.js) ----------
+const kindsOf = require('../functions/item-kinds.js');
+const levels = { view: 'internal' };
+const fakeAccess = { can: async () => true, levelOf: async () => levels.view, groupFor: async () => 'internal', seesIt: async (e, x) => x.visibleTo !== 'exec' };
+
+test('a collection described by its fields alone is the base item, with everything it does', async () => {
+  const k = kindsOf({ access: fakeAccess }, L.make(ROOMS)).of('list_meeting-rooms');
+  assert.strictEqual(k.constructor, kindsOf.Item);
+  const r = await k.checked({ after: { title: 'Blue room', place: 'Floor 3' } });
+  assert.deepStrictEqual([r.id, r.value.place, r.next(2)], ['blue-room', 'Floor 3', 'blue-room-2']);
+  assert.match((await k.checked({ after: { title: 'Blue' } })).error, /Where is needed/);
+  assert.deepStrictEqual([k.title({ title: 'Blue' }, 'b'), k.href({}, 'b')], ['Blue', 'meeting-room.html?id=b']);
+  assert.deepStrictEqual(k.people({ createdBy: 'Ina@X.org' }), ['ina@x.org']);
+  assert.deepStrictEqual(k.people({ createdBy: 'import:clusters' }), [], 'what came with the site is nobody’s');
+  assert.strictEqual(await k.openTo({}), 'internal');
+});
+test('every other collection is that item, with its own on top', async () => {
+  const K = kindsOf({ access: fakeAccess });
+  ['events', 'eventSeries', 'guides', 'gpuServers', 'list_clusters'].forEach((s) => assert.ok(K.of(s) instanceof kindsOf.Item, s));
+  Object.keys(kindsOf.KINDS).forEach((s) => assert.ok(L.of(s), s + ' is a collection'));
+  assert.strictEqual(K.of('members'), null);
+  assert.deepStrictEqual(K.of('eventSeries').people({ createdBy: 'a@x', organisers: ['a@x', 'B@x'] }), ['a@x', 'b@x']);
+  assert.strictEqual(K.of('gpuServers').title({ name: 'node-1' }, 'n'), 'node-1');
+  assert.strictEqual(K.of('events').href({ page: 'event-festival.html' }, 'f'), 'event-festival.html');
+  assert.strictEqual((await K.of('events').checked({ after: { title: 'Party', startDate: '2027-07-01' } })).made.hidden, true);
+});
+test('a hidden event, or one for fewer people than its page, isn’t open to whoever sees the page', async () => {
+  const k = kindsOf({ access: fakeAccess }).of('events');
+  assert.strictEqual(await k.openTo({ hidden: true }), 'none');
+  assert.strictEqual(await k.openTo({ hidden: false, visibleTo: 'exec' }), 'exec');
+  assert.strictEqual(await k.openTo({ hidden: false, visibleTo: 'public' }), 'internal');
+  assert.strictEqual(await k.visible('z@x', { hidden: true, createdBy: 'a@x' }, false), false);
+  assert.strictEqual(await k.visible('a@x', { hidden: true, createdBy: 'a@x' }, false), true);
+  assert.strictEqual(await k.visible('z@x', { hidden: false, visibleTo: 'exec', createdBy: 'a@x' }, false), false);
+});
+test('any collection’s item has comments: one conversation, and the item’s use', () => {
+  assert.deepStrictEqual(kindsOf.aboutItem('item/list_clusters/flair'), { store: 'list_clusters', id: 'flair', post: 'cm-item-list_clusters-flair' });
+  ['item/members/a', 'item/list_clusters', 'item/list_clusters/../x', 'card/a/b', ''].forEach((on) => assert.strictEqual(kindsOf.aboutItem(on), null, on));
+  const T = require('../functions/monitor-things.js'), M = require('../functions/monitor.js')._internal;
+  assert.deepStrictEqual(['list_clusters-flair', 'events-party-1a2b', 'eventSeries-maths-1', 'gpuServers-node-1', 'nothing-x'].map((p) => T.itemOfPost('cm-item-' + p)), ['clusters:flair', 'event:party-1a2b', 'series:maths-1', 'gpu:node-1', '']);
+  assert.strictEqual(T.itemOfPost('cm-card-a-b'), '');
+  const uses = M.usesOf('conversations/cm-item-list_clusters-flair/messages/m1', { createdBy: 'A@x', at: 1 });
+  assert.deepStrictEqual(uses.map((u) => u.thing + ' ' + u.did), ['conversation:cm-item-list_clusters-flair replied', 'clusters:flair commented']);
+});
+test('the Network knows every collection’s items: who added, changed, and proposed and decided', async () => {
+  const { interactionsFor } = require('../functions/index.js')._internal, item = async () => ({ title: 'FLAIR' });
+  const kinds = async (p, d) => (await interactionsFor(p, d, item)).map((x) => [x.kind, x.from, x.to, x.title, x.thing].join('|'));
+  assert.deepStrictEqual(await kinds('list_clusters/flair', { title: 'FLAIR', createdBy: 'a@x', createdAt: 1 }), ['added|a@x||FLAIR|clusters:flair']);
+  assert.deepStrictEqual(await kinds('list_clusters/flair/versions/v', { kind: 'created', by: { email: 'a@x' }, at: 1 }), []);
+  assert.deepStrictEqual(await kinds('list_clusters/flair/versions/v', { kind: 'edited', by: { email: 'b@x' }, proposedBy: { email: 'a@x' }, at: 1 }), ['edited|a@x||FLAIR|clusters:flair']);
+  assert.deepStrictEqual(await kinds('list_clusters/flair/proposals/p', { status: 'accepted', by: { email: 'a@x' }, decidedBy: 'b@x', at: 1, decidedAt: 2 }), ['proposed|a@x||FLAIR|clusters:flair', 'decided|b@x|a@x|FLAIR|clusters:flair']);
+  assert.deepStrictEqual(await kinds('list_clusters/flair/proposals/p', { status: 'draft', by: { email: 'a@x' }, at: 1 }), []);
+  assert.deepStrictEqual(await kinds('guides/g/versions/v', { kind: 'edited', by: { email: 'b@x' }, at: 1 }), ['edited|b@x||FLAIR|guide:g'], 'a guide’s editor is in its version’s `by`');
+});
+test('a field can be a person or a project', () => {
+  const l = L.make({ kit: { title: 'Kit', one: 'thing', fields: [{ key: 'owner', type: 'person', required: true }, { key: 'for', type: 'project' }] } }).get('kit');
+  assert.strictEqual(L.check(l, { title: 'x', owner: 'U123' }).value.owner, 'U123');
+  assert.match(L.check(l, { title: 'x' }).error, /needed/);
+  assert.match(L.check(l, { title: 'x', owner: 'a b<' }).error, /choose one/);
+});
+// What keeps it a base and not a copy: the shared code asks an item's kind, and never names a collection.
+test('the shared code names no collection', () => {
+  ['functions/list-items.js', 'src/assets/js/pages/list.js', 'src/assets/js/pages/list-item.js'].forEach((f) => {
+    const code = read(f).replace(/\/\/.*$/gm, '');
+    L.all.forEach((d) => d.stores.map((s) => s.store).concat(d.key).forEach((n) => assert.ok(!new RegExp('[\'"]' + n + '[\'"]').test(code), f + ' names ' + n)));
+  });
+});
+test('every item’s page has its comments', () => {
+  ['src/pages/collection-items.njk', 'src/pages/events/event.njk', 'src/pages/events/series.njk', 'src/pages/gpu-server.njk'].forEach((p) => {
+    const s = read(p);
+    assert.match(s, /partials\/item-comments\.njk/, p); assert.match(s, /conversations/, p); assert.ok(/talk\.js|itemComments/.test(s), p);
+  });
+});

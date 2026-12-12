@@ -87,6 +87,7 @@
   function render(){
     if (!loaded) return;
     if (rest) rest.hidden = !x;
+    BoldLists.comments('events', slug, x);
     if (!x) {
       document.title = 'Event not found | BOLD Lab';
       body.innerHTML = BACK + '<h1>Event not found</h1><p class="hero-note">It may have been deleted, or not be released yet.</p>';
