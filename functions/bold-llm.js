@@ -10,7 +10,6 @@
 // homeLetter (callable): 'write', today's letter now if there's none yet; 'ask', an answer in Talking to
 // BOLD, which may read more through the agents' reading tools, as the person.
 'use strict';
-const Anthropic = require('@anthropic-ai/sdk');
 const HL = require('./home-letter');
 const Sofya = require('./sofya');
 const OsReport = require('./os-report');
@@ -53,7 +52,7 @@ const textOf = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.te
 
 module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, letterInputs, agentActions, toolSecrets }){
   const FieldValue = require('firebase-admin/firestore').FieldValue;
-  const client = async () => new Anthropic({ apiKey: await claudeKey() });
+  const client = async () => new (require('@anthropic-ai/sdk'))({ apiKey: await claudeKey() });
   const sofya = Sofya({ key: () => BOLD_LLM_KEY.value() });
   const SECRETS = [...keySecrets, BOLD_LLM_KEY];
   const ASK_SECRETS = SECRETS.concat(toolSecrets || []);   // and those its tools' callables read

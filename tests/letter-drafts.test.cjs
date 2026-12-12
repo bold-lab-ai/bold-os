@@ -140,7 +140,7 @@ function page(storage, data = {}){
   window.confirm = (text) => { asked.push(text); return confirmAnswer; };
   const lists = { requesterEmail: data.byMe || [], writerEmail: data.ofMe || [], drafterEmail: data.forMe || [] };
   const snapshot = (docs) => ({ metadata: { fromCache: false }, docs: docs.map((d) => ({ id: d.id, data: () => { const x = Object.assign({}, d); delete x.id; return x; } })) });
-  const firestore = () => ({ collection: (name) => ({ where: (field) => ({ onSnapshot: (next) => {
+  const firestore = () => ({ collection: (name) => ({ where: (field) => ({ onSnapshot: (a, b) => { const next = typeof a === "function" ? a : b;
     next(snapshot(name === 'letterRequests' ? lists[field] : field === 'drafterEmail' ? data.sent || [] : []));
     return () => {};
   } }) }) });

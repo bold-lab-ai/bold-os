@@ -474,9 +474,62 @@
     if (app) return app;
     try { app = firebase.apps.length ? firebase.app() : firebase.initializeApp(BOLD.firebaseConfig); } catch (e){ app = null; }
     if (window.BOLD_TEST && app) testEmulators(app);
+    if (app) keepCopy(app);
     viewAsCalls();
     return app;
   };
+
+  // What they've read is kept in this browser (Firestore's own copy, IndexedDB), so a page's live lists (onSnapshot)
+  // show at once from it, then as the server has them; a get() still asks the server. A listener that acts on what it
+  // gets (goes to another page, asks them something), rather than only drawing it, waits for the server's answer:
+  // { includeMetadataChanges: true }, and not snap.metadata.fromCache.
+  // Only for whoever is signed in, and theirs alone: wiped as they sign out, for someone else, and when their access
+  // changes (copyFor). localStorage boldCopy: whose it is.
+  var COPY = 'boldCopy', copyOf = '', leaving = false;
+  window.addEventListener('beforeunload', function(){ leaving = true; });
+  function keepCopy(a){
+    if (keepCopy.done) return;
+    keepCopy.done = true;
+    try {
+      if ((window.BOLD_PREVIEW && window.BOLD_PREVIEW.db) || !window.indexedDB || !firebase.firestore) return;
+      var h = JSON.parse(localStorage.getItem('boldAuthHint') || 'null'), was = localStorage.getItem(COPY), me = (h && h.e) || '';
+      var fs = firebase.firestore(a);
+      if (typeof fs.enablePersistence !== 'function') return;
+      // The browser deletes it before it's opened again, below: asked in that order.
+      if (was !== null && was !== me) { dropCopy(a); localStorage.removeItem(COPY); }
+      if (!me) return;
+      copyOf = me;
+      localStorage.setItem(COPY, me);
+      // One tab at a time has it: another, or a browser that keeps none (a private window), loads from the server alone.
+      // Not shared between tabs (synchronizeTabs): pages then sometimes waited 8 s for the one before to let go of it
+      // (2 of 64, 2026-12-12; none of 192 this way).
+      fs.enablePersistence().catch(function(){ copyOf = ''; });
+    } catch (e){ copyOf = ''; console.warn('[BOLD Lab] no copy kept in this browser', e); }
+  }
+  function dropCopy(a){ indexedDB.deleteDatabase('firestore/' + a.name + '/' + a.options.projectId + '/main'); }
+  // Signed out, or someone else: their copy goes, and the page starts again without it.
+  function copyFor(user){
+    if (!copyOf) {
+      // Another tab's, or one from before.
+      try { var was = localStorage.getItem(COPY); if (was !== null && was !== ((user && user.email) || '')) { localStorage.setItem(COPY, '-'); dropCopy(app); } } catch (e){}
+      return;
+    }
+    if (user && user.email === copyOf) return;
+    copyOf = '';
+    try { localStorage.setItem(COPY, '-'); } catch (e){}   // not gone by the next page: wiped there
+    var fs = firebase.firestore(app);
+    fs.terminate().then(function(){ return fs.clearPersistence(); }).then(function(){ localStorage.removeItem(COPY); })
+      .catch(function(err){ console.warn('[BOLD Lab] the copy goes with the next page', err && err.code); })
+      .then(function(){ if (!leaving) location.reload(); });
+  }
+  // Their access as the server has it: changed since the copy was made, the next page starts a new one.
+  function copyAccess(a){
+    try {
+      var sig = JSON.stringify([a.e, a.group, !!a.fullWrite, a.pages || {}]), was = localStorage.getItem('boldCopySig');
+      localStorage.setItem('boldCopySig', sig);
+      if (was && was !== sig && localStorage.getItem(COPY) !== null) localStorage.setItem(COPY, '-');   // whichever tab has it
+    } catch (e){}
+  }
 
   // The local test copy only (window.BOLD_TEST, set by a BOLD_TEST=1 build): Firestore and every
   // region's Functions in the emulators, before anything reads or calls.
@@ -509,6 +562,7 @@
         else localStorage.removeItem('boldAuthHint');
       } catch (e){}
       listeners.slice().forEach(function(fn){ fn(user); });
+      copyFor(user);
     });
     // Finishes a sign-in after Slack redirects back here (or linking an
     // account, BOLD.link); onAuthStateChanged above picks up the user, this
@@ -678,15 +732,15 @@
     };
   }
 
-  // The open proposals, for the Version pill (`branches`, kept a minute in this tab), and the
+  // The open proposals, for the Version pill (`branches`, kept ten minutes in this tab, a minute on a branch), and the
   // branch you're on brought up to date from them: gone (accepted, declined or withdrawn
   // meanwhile), you're back on main.
-  var branchList = null, branchError = false, branchLoading = false;
+  var branchList = null, branchError = false, branchLoading = false, branchesLater = 0;
   function loadBranches(){
     if (branchLoading || !access || !access.e) return;
     try {
       var c = JSON.parse(sessionStorage.getItem('boldBranches') || 'null');
-      var fresh = c && c.e === access.e && c.as === (viewAs || '') && Date.now() - c.t < 60000;
+      var fresh = c && c.e === access.e && c.as === (viewAs || '') && Date.now() - c.t < (branch ? 60000 : 10 * 60000);
       // Not without the branch you're on (one proposed since): asked again.
       if (fresh && (!branch || c.list.some(function(b){ return b.ref === branch.ref; }))) { gotBranches(c.list); return; }
     } catch (e){}
@@ -798,7 +852,7 @@
         if (c) BOLD.setTodoCount(c.n);
         if (c && Date.now() - c.t < 3 * 60 * 1000) return;
         if (/notifications\.html$/.test(location.pathname) || !firebase.functions) return;   // the page asks, and sets it
-        firebase.app().functions('europe-west2').httpsCallable('myRequests')().then(function(r){ BOLD.setTodoCount(((r.data || {}).forYou || []).length); })
+        firebase.app().functions('europe-west2').httpsCallable('myRequests')({ count: true }).then(function(r){ var n = (r.data || {}).forYou; BOLD.setTodoCount(Array.isArray(n) ? n.length : n); })
           .catch(function(err){ console.warn('[BOLD Lab] counting what waits on you failed', err); });
       });
     }
@@ -973,7 +1027,9 @@
     BOLD.onAccess(function(a){
       previewBar();
       // The open branches: for the one you're on, and the branch button's dot.
-      if (!branchList && a && a.e) loadBranches();
+      // Once the page has settled, unless you're on one.
+      if (branchList || !a || !a.e) return;
+      if (branch) loadBranches(); else if (!branchesLater) branchesLater = setTimeout(loadBranches, 3000);
     });
     measureMasthead();
     alignSearch();
@@ -1152,6 +1208,7 @@
           // Asked to view as a group but not a PI or admin: the server ignored it, and so do we.
           if (viewAs && !d.viewAs) { viewAs = null; try { sessionStorage.removeItem('boldViewAs'); } catch (e){} }
           setAccess(Object.assign({ e: user.email || '', group: d.group || r[1], pages: d.pages || r[0], fullWrite: !!d.fullWrite, tz: d.tz || '' }, d.viewAs ? { viewAs: d.viewAs } : {}));
+          if (!d.viewAs) copyAccess(access);
           if (!d.viewAs) groupChanged(user.email || '', d.group || r[1]);
         }).catch(function(){});
       });

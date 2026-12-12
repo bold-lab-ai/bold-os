@@ -7,7 +7,6 @@
 // whoever decides. On `block` it declines the proposal (decidedBy 'reviewer'; its
 // proposer and the PIs and admins hear of it as of any decision); on `concern` the PIs
 // and admins are told. It never accepts anything. Claude's key: Settings › BOLD Agent (functions/api-keys.js).
-const Anthropic = require('@anthropic-ai/sdk');
 
 const MODEL = 'claude-opus-5-5';
 const SYSTEM = `You review proposed tools for BOLD.OS's MCP server: the tools every AI agent in the BOLD lab can use with BOLD.OS (the lab's internal site: its handbook, guides, projects, people, calendar, letters and introductions).
@@ -83,7 +82,7 @@ module.exports = function({ db, onDocumentWritten, logger, claudeKey, keySecrets
     const cur = await db.collection('agentTools').doc(name).get();
     let r;
     try {
-      r = await review(new Anthropic({ apiKey: await claudeKey() }), changeText(q, name, cur.exists ? cur.data() : null));
+      r = await review(new (require('@anthropic-ai/sdk'))({ apiKey: await claudeKey() }), changeText(q, name, cur.exists ? cur.data() : null));
     } catch (err) {
       logger.error('reviewMcpChange failed', { name, error: String((err && err.message) || err) });
       r = { verdict: 'concern', summary: 'The reviewer couldn’t review this proposal (' + String((err && err.message) || err).slice(0, 120) + '), so whoever decides should look at it closely.', reasons: [], model: MODEL };

@@ -3791,14 +3791,30 @@ function allProjectsFromCards(boards, cards, unassigned, completedIds, startedId
 // Slack channel name ("#proj-x") → link that opens it in Slack, for the channels the bot
 // can see (public, or private with the bot in them). Best effort: {} if Slack can't be
 // reached, so the Projects list still loads, just without the links.
+// Their names and ids are kept in slackState/channels (server only; { names: JSON of { name: id }, team, at }), so a list
+// never waits for Slack: read from there, and read again from Slack when it's old, or (at most every few minutes) when a
+// channel isn't in it, for at most SLACK_WAIT; slower than that, the kept ones do.
+const SLACK_KEPT = 60 * 60000, SLACK_MISSING = 5 * 60000, SLACK_WAIT = 1500;
 async function slackLinksFor(names){
-  const out = {};
+  const out = {}, ref = db.collection('slackState').doc('channels'), now = Date.now();
   try {
-    const token = SLACK_BOT_TOKEN.value();
-    for (const name of names){
-      const id = await slackChannelId(token, name.replace(/^#/, ''));
-      if (id) out[name] = await slackChannelUrl(token, id);
+    const d = (await ref.get()).data() || {};
+    let kept = { names: new Map(Object.entries(JSON.parse(d.names || '{}'))), team: d.team || '' };
+    const age = now - (d.at || 0), plain = (n) => n.replace(/^#/, '');
+    if (age > SLACK_KEPT || (age > SLACK_MISSING && names.some((n) => !kept.names.has(plain(n))))) {
+      const fresh = (async () => {
+        const token = SLACK_BOT_TOKEN.value(), [auth, list] = await Promise.all([slackAuthInfo(token), listSlackChannels(token, 'public_channel,private_channel')]);
+        if (!auth) throw new Error('Slack didn’t say which workspace it is.');
+        await ref.set({ names: JSON.stringify(Object.fromEntries(list)), team: auth.teamId, at: Date.now() });
+        return { names: list, team: auth.teamId };
+      })();
+      let timer;
+      kept = await Promise.race([fresh, new Promise((ok) => { timer = setTimeout(() => ok(kept), SLACK_WAIT); })])
+        .catch((err) => { logger.warn('Slack channel links: the kept ones used', { error: err && err.message }); return kept; });
+      clearTimeout(timer);
+      fresh.catch(() => {});
     }
+    if (kept.team) names.forEach((n) => { const id = kept.names.get(plain(n)); if (id) out[n] = 'https://app.slack.com/client/' + kept.team + '/' + id; });
   } catch (err) {
     logger.warn('Slack channel links skipped', { error: err && err.message });
   }
@@ -3891,8 +3907,9 @@ async function requireSeesProject(email, pid){
   if (!(await seesProject(email, pid))) throw new HttpsError('permission-denied', 'Only its people see this project: join it from Projects.');
 }
 
+// minInstances: one always running, as a page waits for it (one call in eight started cold, 2-3 s, December 2026).
 exports.getAllProjects = onCall(
-  { secrets: [SLACK_BOT_TOKEN] },
+  { secrets: [SLACK_BOT_TOKEN], minInstances: 1 },
   async (request) => {
     const email = signedInEmail(request).toLowerCase();
     const full = await access.can(email, 'projects', 'view');
@@ -3938,7 +3955,7 @@ exports.getAllProjects = onCall(
       const owner = {};
       groups.ongoing.concat(groups.submission, groups.completed, groups.planned).forEach(function(i){ owner[i.pid] = { name: i.owner || '', email: i.ownerEmail || '' }; });
       const ids = {};
-      for (const e of Array.from(new Set(Object.values(owner).map(function(o){ return o.email; }).filter(Boolean)))) ids[e] = await slackIdForEmail(e);
+      await Promise.all(Array.from(new Set(Object.values(owner).map(function(o){ return o.email; }).filter(Boolean))).map(async function(e){ ids[e] = await slackIdForEmail(e); }));
       items.forEach(function(i){
         if (i.joined) return;
         delete i.ask; delete i.asked;
@@ -6111,7 +6128,7 @@ async function githubWork(repo, who){
 let workNamesCache = null;
 async function workNames(){
   if (workNamesCache && workNamesCache.at > Date.now() - 60000) return workNamesCache;
-  const [members, people] = await Promise.all([db.collection('members').get(), db.collection('people').get()]);
+  const [members, people] = await Promise.all([db.collection('members').select('name').get(), db.collection('people').select('name', 'email').get()]);
   const names = {}, ids = {};
   people.docs.forEach(function(d){ const p = d.data(), e = String(p.email || '').toLowerCase(); if (!e) return; ids[e] = d.id; if (p.name) names[e] = p.name; });
   members.docs.forEach(function(d){ const m = d.data(); if (m.name) names[d.id.toLowerCase()] = m.name; });
@@ -6140,25 +6157,31 @@ function proposalPlace(collection, slug, doc){
 
 // The site's proposed changes the caller can see (level 'view', the default) or propose on ('edit':
 // the Version pill's), open, or decided in the last 30 days.
-async function contentWork(email, person, level){
+async function contentWork(email, person, level, openOnly){
+  return [].concat.apply([], await Promise.all([proposalWork(email, person, level, openOnly), branchWork(email, person, level, openOnly)]));
+}
+// Those from before branches (2026-11-11), each on its page.
+async function proposalWork(email, person, level, openOnly){
   const after = Date.now() - WORK_DAYS * 86400000;
-  // All of them, filtered here: a few hundred at most, and no collection-group index needed.
-  const docs = (await db.collectionGroup('proposals').get()).docs.filter(function(d){
+  // All of them, filtered here: a few hundred at most, and no collection-group index needed. First only what says which
+  // are wanted, then those in full, with their pages.
+  const wanted = (await db.collectionGroup('proposals').select('branch', 'status', 'decidedAt').get()).docs.filter(function(d){
     const q = d.data();
-    // A branch's pages are listed as the branch, below.
-    return !q.branch && (q.status === 'open' || (q.decidedAt || 0) >= after);
+    // A branch's pages are listed as the branch (branchWork).
+    return !q.branch && (q.status === 'open' || (!openOnly && (q.decidedAt || 0) >= after));
   });
+  if (!wanted.length) return [];
+  const docs = (await db.getAll.apply(db, wanted.map(function(d){ return d.ref; }))).filter(function(d){ return d.exists; });
   const titles = {}, mayView = {};
   const items = [];
+  const parents = {};
+  docs.forEach(function(d){ const p = d.ref.parent.parent; if (p && !p.parent.parent) parents[p.path] = p; });
+  await Promise.all(Object.values(parents).map(async function(p){ const s = await p.get(); titles[p.path] = s.exists ? s.data() : null; }));
   for (const d of docs){
     const parent = d.ref.parent.parent;
     if (!parent || parent.parent.parent) continue;   // only {collection}/{slug}/proposals
     const collection = parent.parent.id, slug = parent.id;
     if (['handbook', 'guides', 'skills', 'agentTools'].indexOf(collection) < 0) continue;
-    if (!(parent.path in titles)){
-      const s = await parent.get();
-      titles[parent.path] = s.exists ? s.data() : null;
-    }
     const place = proposalPlace(collection, slug, titles[parent.path] || (d.data().after || null));
     if (!place) continue;
     if (!(place.page in mayView)) mayView[place.page] = await access.can(email, place.page, level === 'edit' ? 'edit' : 'view');
@@ -6173,8 +6196,12 @@ async function contentWork(email, person, level){
     else Object.assign(item, { column: 'done', state: q.status, since: q.decidedAt || 0, on: q.decidedBy ? [person(q.decidedBy, q.decidedByName)] : [] });
     items.push(item);
   }
-  // Branches (functions/branches.js): one each, seen by whoever can see every page it changes.
-  // Not drafts (Save draft): nobody's asked to look at them yet, nor one withdrawn as a draft.
+  return items;
+}
+// Branches (functions/branches.js): one each, seen by whoever can see every page it changes.
+// Not drafts (Save draft): nobody's asked to look at them yet, nor one withdrawn as a draft.
+async function branchWork(email, person, level, openOnly){
+  const after = openOnly ? Infinity : Date.now() - WORK_DAYS * 86400000, mayView = {}, items = [];
   const branches = (await db.collection('branches').get()).docs.filter((d) => { const b = d.data(); return b.status !== 'draft' && !(b.openedAsDraft && !b.readyAt) && (b.status === 'open' || (b.decidedAt || 0) >= after); });
   for (const d of branches){
     const b = d.data(), pages = b.pages || [];
@@ -6447,7 +6474,7 @@ exports.branches = onCall(
   async (request) => {
     const email = callerEmail(request);
     // Branches of the site only (functions/branches.js): every proposal is one since 2026-11-11.
-    const open = (await contentWork(email, workPerson(await workNames()), 'view')).filter((x) => x.state === 'open' && /^branches\//.test(x.ref));
+    const open = (await branchWork(email, workPerson(await workNames()), 'view', true)).filter((x) => x.state === 'open' && /^branches\//.test(x.ref));
     const nums = await numbersOf(open.map((x) => x.ref));
     const out = [];
     for (const x of open){
@@ -6469,9 +6496,12 @@ exports.myRequests = onCall(
   async (request) => {
     const email = callerEmail(request);
     await access.requireAccess(email, 'profile', 'view');   // Who can see what
-    const person = workPerson(await workNames()), full = await isFullWrite(email);
-    const [content, requests] = await Promise.all([contentWork(email, person), requestWork(email, full, person)]);
+    const [names, full] = await Promise.all([workNames(), isFullWrite(email)]), person = workPerson(names);
+    // count: only how many wait on them, for the bell on every page.
+    const count = !!(request.data || {}).count;
+    const [content, requests] = await Promise.all([contentWork(email, person, undefined, count), requestWork(email, full, person)]);
     const split = splitRequests(content.concat(requests), email, full);
+    if (count) return { forYou: split.forYou.length };
     const all = split.forYou.concat(split.byYou);
     const nums = await numbersOf(all.map(function(x){ return x.numKey || x.ref; }));
     const name = function(p){ return { name: (p && p.name) || '' }; };

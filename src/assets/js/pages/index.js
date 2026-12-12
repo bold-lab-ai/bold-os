@@ -684,7 +684,7 @@
     unsubs.push(db.collection('studies').onSnapshot(function(snap){
       set('studies')(snap.docs.map(function(d){ return Object.assign({ email: d.id }, d.data()); }));
     }, fail('the supervision meetings', function(){ set('studies')([]); })));
-    unsubs.push(db.collection('notifications').where('to', '==', me).onSnapshot(function(s){
+    unsubs.push(db.collection('notifications').where('to', '==', me).where('read', '==', false).onSnapshot(function(s){
       set('notes')(s.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }).sort(function(a, b){ return (b.at || 0) - (a.at || 0); }));
     }, fail('your notifications', function(){ set('notes')([]); })));
     // The lab's conversations (the open ones; firestore.rules), as the forum lists them.

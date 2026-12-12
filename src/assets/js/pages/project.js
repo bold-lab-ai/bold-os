@@ -35,6 +35,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // kept by the server (projectWorkspace in functions/index.js), followed live. The
   // project id is the card's projectId (a card submitted to another venue from here),
   // or the card's own id.
+  // wsSure, commitmentsSure: as the server has them, not only this browser's copy (bold.js keepCopy): before acting on them.
+  var wsSure = false, commitmentsSure = false;
   var ws = null, wsLoaded = false, wsUnsub = null, wsBusy = false, wsMsg = '', wsKey = '';
   var commitments = {}, commitmentsLoaded = false, commitmentsError = false, commitmentsUnsub = null;
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws
@@ -992,7 +994,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // A moment later, so someone joining has both their membership and their role in.
   var roleAsked = false;
   function needsRole(){
-    return !roleAsked && card && wsLoaded && commitmentsLoaded && !editing && !wsBusy && !(ws && ws.completedAt) && !BOLD.viewAs() &&
+    return !roleAsked && card && wsSure && commitmentsSure && !editing && !wsBusy && !(ws && ws.completedAt) && !BOLD.viewAs() &&
       !(card.proposal && card.proposal.status !== 'approved') && me && me.email && memberEmails().some(isMe) &&
       !commitments[me.email.toLowerCase()] && !document.querySelector('dialog[open]');
   }
@@ -1015,7 +1017,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // Once, and only for someone not on it yet; the address loses &join=1, so a reload doesn't join again.
   function maybeJoin(){
-    if (!joinRequested || !card || !wsLoaded) return;
+    if (!joinRequested || !card || !wsSure) return;
     joinRequested = false;
     try { history.replaceState(null, '', location.pathname + location.search + location.hash.replace(/&join=1(?=&|$)/, '')); } catch (e){}
     if (memberEmails().some(isMe)) { wsMsg = 'You\u2019re already on this project.'; return; }
@@ -1430,11 +1432,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     stopTalks();
     wsKey = key;
     if (commitmentsUnsub) commitmentsUnsub();
-    commitments = {}; commitmentsLoaded = false; commitmentsError = false;
-    commitmentsUnsub = db.collection('projectWorkspaces').doc(key).collection('commitments').onSnapshot(function(snap){
+    commitments = {}; commitmentsLoaded = false; commitmentsError = false; commitmentsSure = wsSure = false;
+    commitmentsUnsub = db.collection('projectWorkspaces').doc(key).collection('commitments').onSnapshot({ includeMetadataChanges: true }, function(snap){
+      var same = commitmentsLoaded && !snap.docChanges().length;
+      commitmentsSure = !snap.metadata.fromCache;
       commitments = Object.fromEntries(snap.docs.map(function(d){ return [d.id, d.data()]; }));
       commitmentsLoaded = true; commitmentsError = false;
-      if (card && !editing) render();
+      if (!same && card && !editing) render();
       askRole();
     }, function(err){
       console.error('[BOLD Lab] loading project commitments failed', err);
@@ -1442,19 +1446,21 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (card && !editing) render();
     });
     if (BOLD.monitor) BOLD.monitor.page('project:' + key);   // every venue's card is the one project
-    wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot(function(snap){
-      ws = snap.exists ? snap.data() : null;
-      wsLoaded = true;
+    wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot({ includeMetadataChanges: true }, function(snap){
+      var now = snap.exists ? snap.data() : null, same = wsLoaded && JSON.stringify(now) === JSON.stringify(ws);
+      ws = now;
+      wsLoaded = true; wsSure = !snap.metadata.fromCache;
       // An earlier venue's card: the project page is its latest one's.
-      if (ws && ws.cardId && (ws.cardId !== projectId || (ws.boardId || null) !== (boardId || null))) {
+      if (wsSure && ws && ws.cardId && (ws.cardId !== projectId || (ws.boardId || null) !== (boardId || null))) {
         location.replace('project.html#id=' + encodeURIComponent(ws.cardId) + (ws.boardId ? '&board=' + encodeURIComponent(ws.boardId) : '') +
           (tab !== 'overview' ? '&tab=' + tab : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
         location.reload();
         return;
       }
+      var joining = joinRequested;
       maybeJoin();
       askRole();
-      if (card && !editing) render();
+      if ((!same || joining) && card && !editing) render();
     }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
   }
   function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
@@ -1887,7 +1893,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!db) return card || show('Could not load the project.');
     loadVenueLabel();
     if (cardUnsub) cardUnsub();
-    cardUnsub = projectRef().onSnapshot(function(doc){
+    cardUnsub = projectRef().onSnapshot({ includeMetadataChanges: true }, function(doc){
+      if (!doc.exists && doc.metadata.fromCache) return;   // gone only once the server says so
       if (!doc.exists) {
         cacheDrop(projectId);
         card = null;

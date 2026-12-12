@@ -8,7 +8,6 @@
 // What an agent may read: the thread and what it's about; then Sofya, whatever the person who tagged it can (every tool
 // they have, as them: agent-actions.js); Claude, GPT and Gemini, only pages all of BOLD can see. None of those three in Internal
 // Review. Those three only answer; Sofya can also ask whoever tagged it to approve a change (the answer's `actions`). At most CHAT_DAY answers a person a day, with Talking to BOLD's.
-const Anthropic = require('@anthropic-ai/sdk');
 const Agents = require('./agent-list');
 const Sofya = require('./sofya');
 const { countChat } = require('./chat-count');
@@ -124,7 +123,7 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
     return Sofya({ key: () => keyFor(a.id), base: BASES[a.id], model: Agents.MODELS[a.id].chat, name: a.name, post, limit: a.id === 'gpt' ? 'max_completion_tokens' : 'max_tokens' }).chat(system, turns, t.tools, run, ROUNDS);
   }
   async function claude(a, system, turns, tools, run){
-    const client = anthropic ? anthropic() : new Anthropic({ apiKey: await claudeKey() }), messages = turns.slice();
+    const client = anthropic ? anthropic() : new (require('@anthropic-ai/sdk'))({ apiKey: await claudeKey() }), messages = turns.slice();
     for (let i = 0; i < ROUNDS; i++) {
       const r = await client.messages.create({ model: Agents.MODELS[a.id].chat, max_tokens: 16000, system, tools, messages });
       if (r.stop_reason === 'refusal') return 'That’s something I can’t help with.';

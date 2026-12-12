@@ -722,7 +722,7 @@
     render();
     // gone: the kind of draft to drop once the server says its request is no longer here.
     var listen = function(field, set, gone){
-      unsubs.push(db.collection('letterRequests').where(field, '==', me.email).onSnapshot(function(snap){
+      unsubs.push(db.collection('letterRequests').where(field, '==', me.email).onSnapshot({ includeMetadataChanges: !!gone }, function(snap){
         var list = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
         set(list);
         if (gone && store && snap.metadata && snap.metadata.fromCache === false) store.prune(gone, list.map(function(q){ return q.id; }));
