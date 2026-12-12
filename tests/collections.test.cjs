@@ -188,7 +188,7 @@ test('a field can be a person or a project', () => {
 });
 // What keeps it a base and not a copy: the shared code asks an item's kind, and never names a collection.
 test('the shared code names no collection', () => {
-  ['functions/list-items.js', 'src/assets/js/pages/list.js', 'src/assets/js/pages/list-item.js'].forEach((f) => {
+  ['functions/list-items.js', 'src/assets/js/pages/list.js', 'src/assets/js/item.js', 'src/assets/js/pages/list-item.js'].forEach((f) => {
     const code = read(f).replace(/\/\/.*$/gm, '');
     L.all.forEach((d) => d.stores.map((s) => s.store).concat(d.key).forEach((n) => assert.ok(!new RegExp('[\'"]' + n + '[\'"]').test(code), f + ' names ' + n)));
   });
