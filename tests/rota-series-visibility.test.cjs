@@ -256,7 +256,7 @@ test('an existing archive link opens the Archive tab', async () => {
   assert.match(p.body.innerHTML, /No past meetings yet/);
 });
 
-// Another rota's page (functions/rota-kinds.js): what pages/rotas.njk puts on #rota for the reading group.
+// Another rota's page (functions/rota-kinds.js): what pages/events/rotas.njk puts on #rota for the reading group.
 const READING = { rota: 'reading-group.html', one: 'reading group', the: 'the reading group', about: 'the reading group' };
 const click = (p, dataset) => p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? { disabled: false, dataset, closest: () => null } : null } });
 const plain = value => JSON.parse(JSON.stringify(value));

@@ -2,7 +2,7 @@
   'use strict';
   if (!BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
-  // Which rota this page is (functions/rota-kinds.js; pages/rotas.njk puts its row on #rota): its page, what
+  // Which rota this page is (functions/rota-kinds.js; pages/events/rotas.njk puts its row on #rota): its page, what
   // one of its meetings is called and how to speak of them. The group meetings' is the first: its calls name no rota.
   var rotaData = (document.getElementById('rota') || {}).dataset || {};
   var FIRST_PAGE = 'group-meetings.html', PAGE = rotaData.rota || FIRST_PAGE, IS_FIRST = PAGE === FIRST_PAGE || rotaData.first === 'true';

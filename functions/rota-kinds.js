@@ -1,7 +1,7 @@
 // The rotas (2026-12-12): who presents when, at a weekly meeting. Each is the page of one weekly event
 // series (`page` on its eventSeries doc, attached once by whoever has the Firebase project, never from
 // the series form), kept by functions/group-rota.js and drawn by pages/group-meetings.js. One file for the
-// server, the build (src/_data/rotas.js: its page, pages/rotas.njk, which hands the script its row) and the
+// server, the build (src/_data/rotas.js: its page, pages/events/rotas.njk, which hands the script its row) and the
 // pages (assets/js/rota-kinds.js, copied by eleventy.config.js). Plain ES5, no dependencies, as the other
 // tables they share (collections.js, monitor-things.js): require('./rota-kinds') here, BoldRotas in a page.
 //

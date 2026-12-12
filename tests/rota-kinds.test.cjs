@@ -67,7 +67,7 @@ test('each rota has a page, made from the one template with its row on #rota', (
     assert.ok(r.title && r.one && r.the && r.about, r.page + ' needs a title, what one meeting is called and how to speak of them');
   }
   assert.deepEqual(Rotas.all.filter(r => r.first).map(r => r.page), [Rotas.FIRST]);
-  const template = source('src/pages/rotas.njk');
+  const template = source('src/pages/events/rotas.njk');
   assert.match(template, /pagination: \{ data: "rotas", size: 1, alias: "rota" \}/);
   assert.match(template, /permalink: "\{\{ rota\.page \}\}"/);
   assert.match(template, /id="rota" data-rota="\{\{ rota\.page \}\}" data-one="\{\{ rota\.one \}\}" data-the="\{\{ rota\.the \}\}" data-about="\{\{ rota\.about \}\}"/);
