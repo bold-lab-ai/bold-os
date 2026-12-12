@@ -213,6 +213,23 @@ module.exports = function series(deps){
     return (await ref.get()).data();
   }
 
+  // A new series as proposed, checked: at once (branchCommit) and again as it's accepted (index.js acceptedOps).
+  // by: who proposes it, always an organiser. → its fields; throws.
+  async function newSeries(after, by){
+    const n = normalizeSeries(after, by);
+    if (n.error) throw new HttpsError('invalid-argument', n.error);
+    if (n.requiredFor && !(await isFullWrite(by))) throw new HttpsError('permission-denied', 'Only PIs and admins make one required.');
+    return n;
+  }
+  // Accepted: its organisers release it, so the ones who didn't propose it hear they're one (onBranchWritten).
+  async function tellOrganisers(id, by, who){
+    const s = (await db.collection('eventSeries').doc(id).get()).data();
+    const others = ((s && s.organisers) || []).filter((e) => e !== by);
+    if (!others.length) return;
+    await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + '’s new event series was accepted, with you as an organiser: ' + linkedTitle(slackText(s.title), seriesUrl(id)) + '. It stays hidden' +
+      (s.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
+  }
+
   // What the page gets: the series, without anyone's addresses but the caller's own place in it.
   function view(s, me, full){
     const out = {};
@@ -237,23 +254,8 @@ module.exports = function series(deps){
     const d = request.data || {};
     await access.requireAccess(email, 'events', d.action === 'join' || d.action === 'leave' ? 'view' : 'edit');
     const full = await isFullWrite(email);
-    if (d.action === 'save' && !d.id) {
-      const n = normalizeSeries(d, email);
-      if (n.error) throw new HttpsError('invalid-argument', n.error);
-      if (n.requiredFor && !full) throw new HttpsError('permission-denied', 'Only PIs and admins make one required.');
-      const stem = n.title.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'meeting';
-      const id = stem + '-' + crypto.randomBytes(3).toString('hex');
-      const now = Date.now();
-      await db.collection('eventSeries').doc(id).set(Object.assign({ id, hidden: true, joined: [], createdBy: email, createdAt: now, updatedAt: now, updatedBy: email }, n));
-      // Its organisers release it: the others hear they're one (whoever added it knows).
-      const others = (n.organisers || []).filter((e) => e !== email);
-      if (others.length) {
-        const who = ((await db.collection('people').where('email', '==', email).limit(1).get()).docs[0] || { data: () => ({}) }).data().name || email.split('@')[0];
-        await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + ' added ' + linkedTitle(n.title, seriesUrl(id)) + ', with you as an organiser. It stays hidden' +
-          (n.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
-      }
-      return { series: view((await db.collection('eventSeries').doc(id).get()).data(), email, full) };
-    }
+    // A new one is proposed (branchCommit, 'eventSeries/<id>'), as everything added to a list is.
+    if (d.action === 'save' && !d.id) throw new HttpsError('failed-precondition', 'A new event series is proposed now: reload the page, and propose it.');
     const id = String(d.id || '');
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new HttpsError('invalid-argument', 'No such recurring event.');
     const ref = db.collection('eventSeries').doc(id);
@@ -431,5 +433,5 @@ module.exports = function series(deps){
     }
   });
 
-  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
+  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
 };

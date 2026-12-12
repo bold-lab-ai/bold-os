@@ -829,11 +829,11 @@ service cloud.firestore {
           && email().lower() in get(/databases/$(database)/documents/eventSeries/$(id)).data.get('organisers', []);
       }
       function mine(d) { return addedByMe(d) || organisesIt(d); }
+      // One that's only proposed isn't there yet: its proposal's page looks for it.
+      allow get: if resource == null && may('events', 'view');
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || mine(resource.data)));
-      allow create: if hasFullWrite() || (may('events', 'edit') && request.resource.data.hidden == true && addedByMe(request.resource.data)
-        && request.resource.data.get('series', '') == ''
-        && request.resource.data.get('visibleTo', 'internal') in ['public', 'everyone', 'associate', 'internal', 'staff', 'exec']
-        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']);
+      // A new one is proposed (branches, functions/branches.js), as everything added to a list: made by the server once accepted.
+      allow create: if false;
       allow update: if hasFullWrite() || (may('events', 'edit') && mine(resource.data)
         && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
         && request.resource.data.get('series', '') == resource.data.get('series', '')
@@ -860,6 +860,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /eventSeries/{id} {
+      allow get: if resource == null && may('events', 'view');
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
     }
@@ -909,6 +910,18 @@ service cloud.firestore {
       }
     }
 
+    // The lists with the shared pages (functions/collections.js): list_<key>/{id}, read with the View of its page in Who can
+    // do what (<key>).
+    // Everything on them is proposed, and written by the server once accepted: a new list needs no rule.
+    match /{list}/{id} {
+      function aList() { return list.matches('^list_[a-z][a-z0-9-]*$'); }
+      function listPage() { return list.replace('^list_', ''); }
+      allow read: if aList() && may(listPage(), 'view');
+      match /{kept}/{doc} {
+        allow read: if list.matches('^list_[a-z][a-z0-9-]*$') && kept in ['versions', 'proposals'] && may(list.replace('^list_', ''), 'view');
+      }
+    }
+
     // How-to guides (guides/{slug}; see src/assets/js/guides-common.js).
     // Everyone, PIs and admins too, proposes a change (proposals/{id}, as
     // themselves, open), which a PI/admin other than whoever proposed it
@@ -922,8 +935,8 @@ service cloud.firestore {
       // A list (the sidebar's, the Guides page's) can't depend on each guide's id: whoever sees both.
       allow list: if may('guides', 'view') && may('get-started', 'view');
       // updatedBy is who the version history (functions/index.js) credits.
-      allow create: if hasFullWrite() && request.resource.data.slug == slug
-        && request.resource.data.updatedBy == email() && request.resource.data.parts.size() == 0;
+      // A new one is proposed, as everything added to a list (functions/collections.js).
+      allow create: if false;
       // Only who's about to delete it (pages/guide.js stamps that first).
       allow update: if hasFullWrite() && request.resource.data.updatedBy == email()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'updatedBy', 'changeNote', 'proposedBy']);

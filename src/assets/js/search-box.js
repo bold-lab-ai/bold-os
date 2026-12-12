@@ -22,6 +22,10 @@ window.BoldSearch = (function(){
     { key: 'conversations', label: 'Conversations', pages: /^conversations\.html$/ },
     { key: 'comments', label: 'Comments', pages: /^comments\.html$/ },
   ];
+  // The lists with the shared pages (collections.js), before Conversations and Comments.
+  SCOPES.splice.apply(SCOPES, [SCOPES.length - 2, 0].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){
+    return { key: d.key, label: d.title, pages: { test: function(p){ return p === d.page || p === d.itemPage; } } };
+  })));
   function scope(key){ return SCOPES.filter(function(s){ return s.key === key; })[0] || null; }
   // The section the page you're on belongs to, or null.
   function here(){

@@ -9,7 +9,10 @@
   var esc = BOLD.escapeHtml, db = null;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var list = null, guides = {}, error = '', me = '', tab = 'open', kind = '', mine = false;
-  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']];
+  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']]
+    .concat(BoldCollections.all.filter(function(d){ return d.key !== 'guides'; }).map(function(d){ return [d.key, d.title]; }));
+  // A page's kind: its collection, or the list it's in (Events has two collections).
+  function kindOf(p){ var c = p.split('/')[0], l = BoldCollections.of(c); return l ? l.def.key : c; }
   var STATE = { open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' };
   var live = function(b){ return b.status === 'open' || b.status === 'draft'; };
   try { var saved = JSON.parse(sessionStorage.getItem('boldProposalsView') || 'null'); if (saved) { tab = saved.tab || tab; kind = saved.kind || ''; mine = !!saved.mine; } } catch (e){}
@@ -17,6 +20,8 @@
 
   function pageName(p){
     var c = p.split('/')[0], s = p.slice(c.length + 1);
+    var l = BoldCollections.of(c);
+    if (l && c !== 'guides') return l.store.one.charAt(0).toUpperCase() + l.store.one.slice(1) + ' ' + s;
     return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? (guides[s] || s) : c === 'skills' ? 'Skill ' + s : 'Tool ' + s;
   }
   function ago(t){
@@ -27,7 +32,7 @@
   function isMine(b){ return (b.by && String(b.by.email || '').toLowerCase() === me) || (b.contributors || []).indexOf(me) >= 0; }
   function shown(){
     return (list || []).filter(function(b){
-      return (tab === 'open' ? live(b) : !live(b)) && (!kind || (b.pages || []).some(function(p){ return p.split('/')[0] === kind; })) && (!mine || isMine(b));
+      return (tab === 'open' ? live(b) : !live(b)) && (!kind || (b.pages || []).some(function(p){ return kindOf(p) === kind; })) && (!mine || isMine(b));
     });
   }
   function rowHtml(b){
@@ -44,7 +49,7 @@
   }
   function render(){
     var hero = '<div class="hero"><span class="eyebrow">BOLD.OS</span><h1>Proposed changes</h1>' +
-      '<p class="hero-note">Changes to the BOLDiquette, the guides, skills and tools.' +
+      '<p class="hero-note">Changes to the BOLDiquette, the guides, skills and tools, and what’s new on the lists.' +
       (BOLD.branch() ? ' You’re on <a href="' + esc(BOLD.branchPage(BOLD.branchId())) + '">' + esc((BOLD.branch().num ? '#' + BOLD.branch().num + ' ' : '') + (BOLD.branch().title || 'one')) + '</a>.' : ' You’re on main.') + '</p></div>';
     if (error) { root.innerHTML = hero + '<main><p class="ev-error">' + esc(error) + '</p></main>'; return; }
     if (!list) { root.innerHTML = hero + '<main><p class="pr-muted">Loading…</p></main>'; return; }

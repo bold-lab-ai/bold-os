@@ -1,3 +1,5 @@
+import lists from '../../functions/collections.js';
+
 // Site-wide constants. The one place the Firebase config, SDK version, repo URL
 // and navigation are defined — layouts and partials read these, pages never repeat them.
 // A local test copy (scripts/test-site.sh, BOLD_TEST=1): a demo project that only exists in the
@@ -5,6 +7,22 @@
 const TEST = process.env.BOLD_TEST === '1';
 // A pull request's preview (docs/PREVIEWS.md): BOLD_PREVIEW is { pr, db, functions }, as JSON; never set for the real build.
 const PREVIEW = process.env.BOLD_PREVIEW ? JSON.parse(process.env.BOLD_PREVIEW) : null;
+
+// The lists in the sidebar: each entry that is one takes its page and area from functions/collections.js and starts with
+// All <title>; one with no entry yet gets its own, after the one it names.
+function withLists(nav) {
+  const out = nav.slice();
+  for (const d of lists.all.filter((l) => l.menu !== 'none' && !nav.some((g) => g.list === l.key))) {
+    const at = out.findIndex((g) => g.label === (d.after || 'How to'));
+    out.splice(at < 0 ? out.length : at + 1, 0, { label: d.title, links: [], list: d.key });
+  }
+  return out.map((g) => {
+    const d = g.list && lists.get(g.list);
+    if (!d) return g;
+    const all = { label: 'All ' + d.plural, href: d.page, area: d.area };
+    return { ...g, href: d.page, area: d.area, list: d.menu === 'items' ? g.list : undefined, links: d.menu === 'items' ? [all] : [] };
+  });
+}
 
 export default {
   testMode: TEST,
@@ -43,15 +61,15 @@ export default {
   // sub-pages only opens and closes the group (bold.js, 2026-12-11), so its own page is one of them.
   // separatorAfter: a hairline under the group. `area`: its page in the BOLDiquette's
   // Who can see what (functions/access.js); shown only to whoever may view it.
-  nav: [
+  nav: withLists([
     // No sub-pages: its sections are tabs on its page.
     { label: 'BOLDiquette', href: 'boldiquette.html', links: [], area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], separatorAfter: true, area: 'conversations' },
     // What's on: a section of their own (2026-12-11).
     { label: 'Calendar', href: 'calendar.html', links: [], area: 'calendar' },
-    // Its sub-pages are the released events (Firestore), filled in by bold.js.
-    { label: 'Events', href: 'events.html', links: [{ label: 'All events', href: 'events.html', area: 'events' }], events: true, separatorAfter: true, area: 'events' },
+    // A list (functions/collections.js): its area, its page and its All link come from there, its items from bold.js.
+    { label: 'Events', href: 'events.html', links: [], list: 'events', separatorAfter: true },
     // Research: the projects and their papers' internal review. Shown with Projects (the
     // lower of the two; areaWhat titles: everyone signed in sees the projects' titles, and
     // below Projects' View and Edit asks to join one, 2026-11-02); Internal review has its own area.
@@ -82,8 +100,8 @@ export default {
       // Sofya and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
       { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
     ], separatorAfter: true },
-    // Its sub-pages are the how-to guides (Firestore), filled in by bold.js.
-    { label: 'How to', href: 'guides.html', links: [{ label: 'All guides', href: 'guides.html', area: 'guides' }], guides: true, area: 'guides' },
+    // The other lists go after the entry they name (`after`; How to, without one) by themselves.
+    { label: 'How to', links: [], list: 'guides' },
     // Its sub-pages are its cards (Firestore), filled in by bold.js after Get started, which stays
     // here for its own area (the sidebar shows it to whoever may read it, even without the Service desk).
     { label: 'Service desk', href: 'service-desk.html', area: 'service-desk', desk: true, links: [
@@ -100,5 +118,5 @@ export default {
     // The code ones (src/_data/experiments.js) are written in by the sidebar partial, from that data (not
     // imported here: the dev server would keep an old copy); the ones added on the site follow.
     // { label: 'Experimental', href: 'experimental.html', links: [], experiments: true, area: 'experimental' },
-  ],
+  ]),
 };

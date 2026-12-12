@@ -46,6 +46,10 @@
     page: { label: 'Pages', area: 'site', href: function(id, d, part){ return (/\.html$/.test(id) ? id : 'index.html') + (part ? '#' + part : ''); } }
   };
 
+  // The lists with the shared pages (functions/collections.js): each item counted as any other thing.
+  var lists = (typeof module === 'object' && module.exports ? require('./collections') : (typeof self !== 'undefined' && self.BoldCollections) || { all: [] }).all.filter(function(d){ return d.own; });
+  lists.forEach(function(d){ TYPES[d.key] = { label: d.title, area: d.area, docs: [d.stores[0].store], href: to(d.itemPage, 'id') }; });
+
   // What someone did with a thing, as its list says it ("Ana: copied it").
   var DID = {
     copied: 'copied it', file: 'opened its files', slides: 'opened its slides', notes: 'opened its notes', code: 'opened its code',
@@ -66,6 +70,7 @@
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
     'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };
+  lists.forEach(function(d){ BY_PARAM[d.itemPage] = [d.key, 'id']; });
   function param(s, name){
     var m = new RegExp('[?#&]' + name + '=([^&#]+)').exec(s || '');
     try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e){ return ''; }

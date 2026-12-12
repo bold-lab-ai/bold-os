@@ -11,7 +11,7 @@
   //   to their guests alone; once or every 1–4 weeks, changed by any guest in Google Calendar.
   // Events and recurring events not released yet show, greyed and marked Hidden, to whoever
   // sees them on Events (PIs and admins, their organisers, whoever added them): the same
-  // queries as pages/events.js. A hidden recurring event has no Google Calendar event yet.
+  // queries as lists.js. A hidden recurring event has no Google Calendar event yet.
   // A Week grid (a dated week, events across the top; the default) or a List
   // (upcoming events, then the meetings by weekday), filtered by kind; both choices kept in localStorage.
   // Clicking a meeting opens a card to join it: a project's at once (projectWorkspace

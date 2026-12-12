@@ -76,3 +76,8 @@ main{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 v
 .prl-icon.prl-draft{border-style:dashed; border-color:var(--muted);}
 .pr-reviewer{margin:6px 0 0;}
 .pr-reviewer.event-form{max-width:var(--article-max);}
+/* Something new on a list, as it would be. */
+.pr-new{margin:0; padding:14px 16px; display:grid; grid-template-columns:max-content 1fr; gap:6px 20px; font-family:var(--sans); font-size:15px;}
+.pr-new dt{color:var(--muted);}
+.pr-new dd{margin:0; min-width:0; overflow-wrap:anywhere;}
+@media (max-width:560px){ .pr-new{grid-template-columns:1fr; gap:0;} .pr-new dd{margin-bottom:8px;} }

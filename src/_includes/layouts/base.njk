@@ -24,7 +24,9 @@
 {% endif %}{% if site.preview %}<meta name="robots" content="noindex">
 <script>window.BOLD_PREVIEW = {{ site.preview | jsonScript | safe }};</script>
 <script src="assets/js/preview.js?v={{ build.stamp }}"></script>
-{% endif %}<script src="assets/js/bold.js?v={{ build.stamp }}"></script>
+{% endif %}<script src="assets/js/collections.js?v={{ build.stamp }}"></script>
+<script src="assets/js/bold.js?v={{ build.stamp }}"></script>
+<script src="assets/js/lists.js?v={{ build.stamp }}"></script>
 <script src="assets/js/agents.js?v={{ build.stamp }}"></script>
 <script src="assets/js/registry-links.js?v={{ build.stamp }}"></script>
 {% if site.testMode %}<script src="assets/js/test-mode.js?v={{ build.stamp }}"></script>

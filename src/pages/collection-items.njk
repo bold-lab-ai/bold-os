@@ -1,0 +1,18 @@
+---js
+{
+  // One item's page, for every list without pages of its own (functions/collections.js `fields`): pages/list-item.js.
+  pagination: { data: "lists", size: 1, alias: "list", before: (lists) => lists.filter((l) => l.own) },
+  permalink: "{{ list.itemPage }}",
+  sdk: ["firestore", "functions"],
+  styles: ["list"],
+  scripts: ["markdown.js", "history.js", "pages/list-item.js"],
+  eleventyComputed: {
+    title: (d) => d.list ? d.list.title + " | BOLD Lab" : "",
+    description: (d) => d.list ? d.list.about : "",
+    area: (d) => d.list ? d.list.area : "",
+    nav: (d) => d.list ? d.list.page : "",
+  },
+}
+---
+<div id="listItem" data-list="{{ list.key }}"><div class="hero"><a class="back-link" href="{{ list.page }}">&larr; All {{ list.plural }}</a><p class="hero-note">Loading&hellip;</p></div></div>
+<main id="listItemHistory" class="li-history" hidden><h2>History</h2><div></div></main>

@@ -277,12 +277,12 @@
         if (!b || b.status === 'draft' || (b.contributors || []).indexOf(me) >= 0) return true;
         return BOLD.confirmAction({ title: 'Commit to “' + (b.title || 'this proposal') + '”?', go: 'Commit',
           effects: ['Add your change to ' + ((b.by && b.by.name) || 'its author') + '’s proposed change', 'Tell ' + ((b.by && b.by.name) || 'them') + ' on Slack that you committed to it'], always: true });
-      }) : o.draft ? Promise.resolve(true) : BOLD.confirmProposal(o.restore ? 'restore' : 'propose');
+      }) : o.draft ? Promise.resolve(true) : BOLD.confirmProposal(o.restore ? 'restore' : 'propose', null, o.effects);
     return ask.then(function(ok){
       if (!ok) throw { cancelled: true };
       var data = { target: target, change: change };
       if (id) data.on = id;   // not `branch`: every call carries that (viewAsCalls), and the server takes it off
-      else if (o.draft) data.draft = true;
+      else { if (o.draft) data.draft = true; if (o.title) data.title = o.title; if (o.description) data.description = o.description; }
       return firebase.app().functions('europe-west2').httpsCallable('branchCommit')(data);
     }).then(function(r){
       var d = (r && r.data) || {};
@@ -409,10 +409,14 @@
   BOLD.branch = function(){ return branch; };
   // The id of the branch you're on, or ''.
   BOLD.branchId = function(){ return branch ? branch.ref.slice(9) : ''; };
-  // A page a branch changes ('collection/slug') → its address here.
+  // A page a branch changes ('collection/slug') → its address here. Something new on a list whose pages can't show it yet
+  // (an event): the list, at what's proposed.
   BOLD.targetPage = function(t){
     var m = /^(handbook|guides|skills|agentTools)\/(.+)$/.exec(String(t || ''));
-    if (!m) return '';
+    if (!m) {
+      var li = /^([^\/]+)\/(.+)$/.exec(String(t || '')), l = li && BoldCollections.of(li[1]);
+      return !l ? '' : l.def.own ? l.store.open + encodeURIComponent(li[2]) : l.def.page + '#proposed';
+    }
     if (m[1] === 'handbook') return 'boldiquette.html';
     if (m[1] === 'guides') return BOLD.GUIDE_PAGES[m[2]] || 'guide.html?guide=' + encodeURIComponent(m[2]);
     return (m[1] === 'skills' ? 'skill.html?skill=' : 'tool.html?tool=') + encodeURIComponent(m[2]);
@@ -785,8 +789,8 @@
     { label: 'Moonshot', href: 'projects-register.html#level=moonshot', can: may('projects', 'edit') },
     { label: 'Northstar', href: 'projects-register.html#level=northstar', can: may('projects', 'edit') },
     { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
-    { label: 'Event series', href: 'series.html?new', can: may('events', 'edit') },
-    { label: 'Guide', href: 'guide.html?new', can: pi },
+    // What's added to a list (collections.js): each a proposal.
+    { lists: true },
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
@@ -803,6 +807,9 @@
       return BOLD.can('ml-cycle', 'edit') || BOLD.can('projects', 'edit') ? '' : 'Requires editing access to Internal Review or Projects';
     } },
   ];
+  CREATE = [].concat.apply([], CREATE.map(function(c){
+    return !c.lists ? [c] : BoldCollections.all.map(function(d){ return { label: d.one.charAt(0).toUpperCase() + d.one.slice(1), href: d.add, can: may(d.area, 'edit') }; });
+  }));
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
   var ICON_BELL = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14a1.6 1.6 0 0 0 3 0"/></svg>';
@@ -1108,7 +1115,7 @@
     accessListeners.slice().forEach(function(fn){ fn(a); });
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
-  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
+  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return d.area; }));
   // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
   var INHERITS = { 'problem-bank': 'projects' };
   // A page's level for `what`: view, or edit (propose is edit).
@@ -1268,6 +1275,7 @@
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
     experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
+  BoldCollections.all.forEach(function(d){ if (!AREA_NAMES[d.area]) AREA_NAMES[d.area] = d.title; });
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){
@@ -1663,7 +1671,7 @@
     });
   }
 
-  /* ---------- sidebar: the events, the skills and the guides ---------- */
+  /* ---------- sidebar: the lists, the Service desk and the apps ---------- */
 
   // A group's sub-links come from Firestore: [data-nav-<key>] is filled from
   // load() → [{ title, href }]. The last list seen paints first (localStorage
@@ -1678,7 +1686,6 @@
       var label = group.querySelector('.nav-group-label');
       var anyActive = false;
       list.forEach(function(e){
-        if (key === 'guides' && document.querySelector('#sidebar .nav-sub:not([data-loaded])[href="' + e.href + '"]')) return;
         var a = document.createElement('a');
         a.className = 'nav-link nav-sub';
         a.setAttribute('data-loaded', '');
@@ -1709,31 +1716,13 @@
     });
   }
 
-  // The event series (eventSeries; series.html), by title, each to its own page; then the
-  // one-off events (events/{slug} with no series), newest first: an event with its own page
-  // links there, the rest to event.html?event=<slug>. The released ones for everyone; a new
-  // one, until it's released, for whoever sees it on Events (PIs and admins, its organisers,
-  // whoever added it), marked hidden. The same queries as pages/events.js.
-  function eventsNav(){
-    firestoreNav('events', 'boldNavEvents', 'events', function(db){
-      var me = String((access && access.e) || '').toLowerCase(), all = BOLD.isFullWrite();
-      var se = db.collection('eventSeries'), ev = db.collection('events');
-      var get = function(qs){
-        return Promise.all(qs.map(function(q){ return q.get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(){ return []; }); }))
-          .then(function(lists){ return [].concat.apply([], lists); });
-      };
-      return Promise.all([
-        get(all ? [se] : [se.where('hidden', '==', false).where('visibleTo', 'in', BOLD.visibleLevels())].concat(me ? [se.where('organisers', 'array-contains', me)] : [])),
-        get(all ? [ev] : [ev.where('hidden', '==', false).where('visibleTo', 'in', BOLD.visibleLevels())].concat(me ? [ev.where('createdBy', '==', me)] : [])),
-      ]).then(function(r){
-        var seen = {}, once = function(k){ if (seen[k]) return false; seen[k] = true; return true; };
-        var series = r[0].filter(function(x){ return x.id && x.title && once('s:' + x.id); })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); })
-          .map(function(x){ return { title: x.title, href: x.page || 'series.html?series=' + encodeURIComponent(x.id), hidden: !!x.hidden }; });
-        var single = r[1].filter(function(e){ return e.slug && e.title && !e.series && once('e:' + e.slug); })
-          .sort(function(a, b){ return a.startDate < b.startDate ? 1 : a.startDate > b.startDate ? -1 : 0; })
-          .map(function(e){ return { title: e.title, href: e.page || 'event.html?event=' + encodeURIComponent(e.slug), hidden: !!e.hidden }; });
-        return series.concat(single);
+  // The lists (collections.js): each entry's sub-links are the list's items, loaded and in the order of its page
+  // (lists.js BoldLists), a hidden one marked so for whoever sees it.
+  function listsNav(){
+    BoldCollections.all.forEach(function(d){
+      if (d.menu !== 'items') return;
+      firestoreNav(d.key, 'boldNav:' + d.key, d.area, function(db){
+        return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return { title: r.title, href: r.href, hidden: r.hidden }; }); });
       });
     });
   }
@@ -1770,35 +1759,6 @@
     });
   }
 
-  // The skills (skills/{name} — see skills-common.js), by title.
-  function skillsNav(){
-    firestoreNav('skills', 'boldNavSkills', 'skills', function(db){
-      return db.collection('skills').get().then(function(snap){
-        return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name; })
-          .map(function(x){ return { title: x.title || x.name, href: 'skill.html?skill=' + encodeURIComponent(x.name) }; })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); });
-      });
-    });
-  }
-
-  // The how-to guides (guides/{slug} — see guides-common.js), by title.
-  // One with a fixed link elsewhere in the sidebar (site.js: BOLD LLM, under Agents) isn't repeated.
-  function guidesNav(){
-    var page = location.pathname.split('/').pop() + location.search;
-    Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-sub[href^="guide.html?"]:not([data-loaded])'), function(a){
-      if (a.getAttribute('href') !== page) return;
-      a.classList.add('active');
-      Array.prototype.forEach.call(document.querySelectorAll('[data-nav-guides] .active'), function(how){ how.classList.remove('active'); });
-    });
-    firestoreNav('guides', 'boldNavGuides', 'guides', function(db){
-      return db.collection('guides').get().then(function(snap){
-        return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.slug && !BOLD.GUIDE_PAGES[x.slug]; })
-          .map(function(x){ return { title: x.title || x.slug, href: 'guide.html?guide=' + encodeURIComponent(x.slug) }; })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); });
-      });
-    });
-  }
-
   // The experiments (experiments/{id}, pages/experimental.js), by title, each to its page (experiment.html).
   function experimentsNav(){
     firestoreNav('experiments', 'boldNavExperiments', 'experimental', function(db){
@@ -1818,7 +1778,7 @@
 
     var shell = document.getElementById('shell');
     if (!shell) return;
-    if (BOLD.getAuth()) { sidebarAccess(); eventsNav(); skillsNav(); guidesNav(); deskNav(); appsNav(); experimentsNav(); }
+    if (BOLD.getAuth()) { sidebarAccess(); listsNav(); deskNav(); appsNav(); experimentsNav(); }
     var toggle = document.getElementById('navToggle');
     var collapse = document.getElementById('sidebarCollapse');
     var backdrop = document.getElementById('sidebarBackdrop');

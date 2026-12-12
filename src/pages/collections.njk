@@ -1,0 +1,54 @@
+---js
+{
+  // Every list's page (functions/collections.js): its title, "+ Propose", a search and its filters, two tabs (the list, and
+  // what's proposed for it) and its rows, as a list or a grid. pages/list.js fills it in.
+  pagination: { data: "lists", size: 1, alias: "list", addAllPagesToCollections: true },
+  permalink: "{{ list.page }}",
+  sdk: ["firestore", "functions"],
+  styles: ["list"],
+  eleventyComputed: {
+    title: (d) => d.list.title + " | BOLD Lab",
+    description: (d) => d.list.about,
+    area: (d) => d.list.area,
+    scripts: (d) => [...d.list.scripts, "pages/list.js"],
+  },
+}
+---
+<div class="hero">
+  <h1>{{ list.title }}</h1>
+  {% if list.note %}<p class="hero-note">{{ list.note | safe }}</p>{% endif %}
+</div>
+
+<main id="list" data-list="{{ list.key }}">
+
+  <div class="actions">
+    <div class="view-toggle" role="group" aria-label="View">
+      <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
+      <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
+    </div>
+    <a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Propose a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>
+  </div>
+
+  <div class="filters" role="search">
+    <input type="search" id="listSearch" placeholder="Search {{ list.plural }}" aria-label="Search {{ list.plural }}" autocomplete="off">
+    {%- if list.mine %}
+    <select class="list-mine" aria-label="Whose {{ list.plural }}"><option value="">All {{ list.plural }}</option><option value="mine">Mine</option></select>
+    {%- endif %}
+    {%- for f in list.fields or [] %}{% if f.filter and f.type == 'select' %}
+    <select class="list-filter" data-field="{{ f.key }}" aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option>
+      {%- for o in f.options %}<option value="{{ o if o is string else o[0] }}">{{ o if o is string else o[1] }}</option>{% endfor %}</select>
+    {%- endif %}{% endfor %}
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="{{ list.title }}">
+    <button class="tab active" type="button" id="tabAll" data-tab="all" role="tab" aria-selected="true" aria-controls="listAll">All<span class="proj-count" id="cntAll"></span></button>
+    <button class="tab" type="button" id="tabProposed" data-tab="proposed" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProposed">Proposed<span class="proj-count" id="cntProposed"></span></button>
+  </div>
+
+  <p class="proj-msg" id="listMsg">Loading&hellip;</p>
+  <div class="proj-views list-views" id="listViews" data-view="list">
+    <div role="tabpanel" id="listAll" aria-labelledby="tabAll"></div>
+    <div role="tabpanel" id="listProposed" aria-labelledby="tabProposed" hidden></div>
+  </div>
+
+</main>

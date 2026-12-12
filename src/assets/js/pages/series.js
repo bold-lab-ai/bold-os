@@ -1,7 +1,7 @@
 (function(){
   // A recurring event (eventSeries/{id}; functions/series.js): series.html?series=<id>,
-  // or series.html?new to add any event: Once makes a plain event (events/{slug}, hidden until
-  // released, as from any event's page); anything more often, a recurring one. It may have a recurring Google Calendar invite, at a
+  // or series.html?new to propose any event (lists.js; functions/branches.js): Once, a plain event (events/{slug}, hidden
+  // until released, as from any event's page); anything more often, a recurring one. It may have a recurring Google Calendar invite, at a
   // set day and time every 1–4 weeks, with its invitations (kind 'meeting'); without one,
   // each time (edition) is scheduled with its own dates (kind 'editions'). Read live from Firestore; every change goes through the
   // eventSeries callable, which keeps its Google Calendar event in line.
@@ -179,8 +179,8 @@
 
   // The end of the form when it's a one-off event: no invite, proposals or organisers.
   function onceEnd(){
-    return E.visibleSelectHtml('sr-visible', editing.visibleTo) + '<p class="ev-error"' + (editing.error ? '' : ' hidden') + '>' + esc(editing.error || '') + '</p>' +
-      '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Adding…' : 'Add') + '</button>' +
+    return E.visibleSelectHtml('sr-visible', editing.visibleTo) + whyHtml() + '<p class="ev-error"' + (editing.error ? '' : ' hidden') + '>' + esc(editing.error || '') + '</p>' +
+      '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : esc(BoldLists.proposeLabel('event'))) + '</button>' +
         '<button type="button" class="sr-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button></div></div>';
   }
   function formHtml(){
@@ -199,7 +199,7 @@
       '<label>Ends<input type="date" class="sr-end1" value="' + esc(e.end || '') + '"></label></div>' +
       '<label>Place<input type="text" class="sr-place" maxlength="200" value="' + esc(e.place || '') + '"></label>' +
       E.inviteSelectHtml('sr-invite-group', e.inviteGroup) +
-      '<p class="event-form-hint">It stays hidden — only you, PIs and admins see it — until you release it from its page.</p>' + onceEnd();
+      '<p class="event-form-hint">Once accepted it stays hidden — only you, PIs and admins see it — until you release it from its page.</p>' + onceEnd();
     return head +
         '<label class="sr-check"' + (weekly ? '' : ' title="A recurring invite needs a set day every 1–4 weeks"') + '>' +
           '<input type="checkbox" class="sr-has-invite"' + (invite ? ' checked' : '') + (weekly ? '' : ' disabled') + '> A recurring Google Calendar invite, at a set day and time</label>' +
@@ -222,9 +222,9 @@
           return '<li><span>' + esc(nameOf(m)) + '</span>' + (e.organisers.length > 1 ? '<button type="button" class="btn-text danger sr-org-remove" data-i="' + i + '">Remove</button>' : '') + '</li>';
         }).join('') + '</ul>' +
         '<select class="sr-pick" aria-label="Add an organiser"><option value="">' + (roster ? 'Add an organiser…' : 'Loading…') + '</option>' + opts + '</select>' +
-        (s ? '' : '<p class="event-form-hint">' + (ed ? 'It stays hidden until you release it from its page; then you schedule its editions.' : 'It stays hidden, and nobody is invited, until you release it from its page.') + '</p>') +
+        (s ? '' : '<p class="event-form-hint">' + (ed ? 'Once accepted it stays hidden until you release it from its page; then you schedule its editions.' : 'Once accepted it stays hidden, and nobody is invited, until you release it from its page.') + '</p>' + whyHtml()) +
         '<p class="ev-error"' + (e.error ? '' : ' hidden') + '>' + esc(e.error || '') + '</p>' +
-        '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : s ? 'Save' : 'Add') + '</button>' +
+        '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : s ? 'Save' : esc(BoldLists.proposeLabel('event series'))) + '</button>' +
           '<button type="button" class="sr-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button></div>' +
       '</div>' +
       (s && isEditions(s) ? '<div class="event-controls">' +
@@ -241,6 +241,7 @@
     if (q('.sr-invite')) editing.invite = q('.sr-invite').value;
     if (q('.sr-required')) editing.requiredFor = q('.sr-required').value;
     if (q('.sr-visible')) editing.visibleTo = q('.sr-visible').value;
+    if (q('.li-why')) editing.why = q('.li-why').value;
     if (q('.sr-often')) editing.often = q('.sr-often').value;
     if (q('.sr-has-invite') && !q('.sr-has-invite').disabled) editing.hasInvite = q('.sr-has-invite').checked;
     if (q('.sr-proposals')) editing.proposals = q('.sr-proposals').checked;
@@ -282,12 +283,11 @@
     var inv = e.invite.indexOf('group:') === 0 ? { mode: 'group', group: e.invite.slice(6) } : { mode: 'join' };
     var payload = { action: 'save', id: s ? s.id : undefined, kind: ed ? 'editions' : 'meeting', title: e.title.trim(), description: e.description.trim(), organisers: e.organisers, visibleTo: e.visibleTo || 'internal' };
     if (ed) { payload.cadence = { every: every, unit: weekly ? 'week' : 'month' }; payload.proposals = e.proposals; payload.inviteGroup = e.inviteGroup || 'none'; } else { payload.meeting = meeting; payload.invite = inv; payload.requiredFor = e.requiredFor || ''; }
+    if (!s) { delete payload.action; delete payload.id; payload.organiserNames = e.organisers.map(nameOf); proposeNew(e, 'eventSeries', 'event series', payload, e.organisers.length > 1 ? ['Tell its other organisers, once it’s accepted'] : []); return; }
     var send = function(){
       busy = true; e.error = ''; render();
       call(payload).then(function(r){
         busy = false; editing = null;
-        var out = r.data && r.data.series;
-        if (!s && out) { location.replace('series.html?series=' + encodeURIComponent(out.id)); return; }
         if (backTo) { location.href = backTo; return; }
         msg = 'Saved.'; render();
       }).catch(function(err){
@@ -300,23 +300,23 @@
       .then(function(ok){ if (ok) send(); });
   }
 
-  // A one-off event: events/{slug}, as the events page made them (hidden; firestore.rules).
-  function saveOnce(e){
-    var title = e.title.trim(), end = e.end || e.start;
-    if (!title) { e.error = 'Give it a title.'; render(); return; }
-    if (!e.start) { e.error = 'Set when it starts.'; render(); return; }
-    if (end < e.start) { e.error = 'It has to end on or after the day it starts.'; render(); return; }
-    var stem = title.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'event';
-    var slug = stem + '-' + Math.random().toString(16).slice(2, 8), now = Date.now();
+  // A new one, proposed: then its proposal's page. It's made hidden once accepted (functions/index.js acceptedOps).
+  function proposeNew(e, store, one, after, effects){
+    var slug = (BoldCollections.slugify(after.title) || 'event') + '-' + Math.random().toString(16).slice(2, 8);
     busy = true; e.error = ''; render();
-    db.collection('events').doc(slug).set({ slug: slug, hidden: true, title: title, startDate: e.start, endDate: end, place: e.place.trim(),
-      description: e.description.trim(), inviteGroup: e.inviteGroup || 'none', visibleTo: e.visibleTo || 'internal', createdAt: now, createdBy: me.email, updatedAt: now, updatedBy: me.email }).then(function(){
-      location.replace('event.html?event=' + encodeURIComponent(slug));
-    }).catch(function(err){
-      console.error('[BOLD Series] adding an event failed', err);
-      busy = false; e.error = 'Couldn’t add the event — try again.'; render();
+    BoldLists.propose({ store: store, id: slug, after: after, one: one, form: body, effects: effects }).then(function(b){ location.replace(BOLD.branchPage(b.id)); }, function(err){
+      busy = false;
+      if (!(err && err.cancelled)) { console.error('[BOLD Series] proposing an event failed', err); e.error = BoldLists.whyNot(err); }
+      render();
     });
   }
+  function saveOnce(e){
+    var r = BoldCollections.checkEvent({ title: e.title, startDate: e.start, endDate: e.end || e.start, place: e.place, description: e.description, inviteGroup: e.inviteGroup || 'none', visibleTo: e.visibleTo || 'internal' });
+    if (r.error) { e.error = r.error; render(); return; }
+    proposeNew(e, 'events', 'event', r.value);
+  }
+  // Why it's needed, kept as the form is drawn again.
+  function whyHtml(){ return BoldLists.whyHtml().replace('></textarea>', '>' + esc((editing && editing.why) || '') + '</textarea>'); }
 
   var EFFECTS = {
     release: function(){ return isEditions(s) ? ['Show it to the lab on Events'] : ['Make it on Google Calendar and invite ' + (s.invite.mode === 'group' ? inviteText(s.invite) : 'its organisers, and whoever joins') + ': Google emails them the invitation', 'Show it to the lab on Events and the Calendar']; },

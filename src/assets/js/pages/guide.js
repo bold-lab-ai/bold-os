@@ -82,6 +82,10 @@
   // The branch you're on (bold.js BOLD.branch): this page's part of it (proposals/<its id>, a batch of its
   // commits here), or null if it doesn't change this page (yet).
   var mine = null;
+  // The guide as main has it. One that's proposed and not there yet is shown on its branch, from an empty page (x).
+  var live = null;
+  function isNewGuide(q){ return !!q && q.kind === 'batch' && !!(q.changes || [])[0] && q.changes[0].kind === 'new'; }
+  function settle(){ x = live || (isNewGuide(branchQ()) ? { slug: slug, title: '', description: '', parts: [] } : null); }
   function branchQ(){ return mine && (mine.status === 'open' || mine.status === 'draft') ? mine : null; }
   // Changes on this page from before branches (a draft kept in this browser): offered once, to propose.
   var legacy = [], TARGET = { collection: COLLECTION, slug: slug };
@@ -399,8 +403,11 @@
       '<label>Name in its link<input type="text" class="gd-slug" spellcheck="false" autocapitalize="off" placeholder="e.g. write-a-rebuttal"></label>' +
       '<p class="event-form-hint">guide.html?guide=<em>name</em>: lowercase letters, numbers and hyphens. It can’t be changed later.</p>' +
       '<label>Description<textarea class="gd-description" rows="3"></textarea></label>' +
-      '<p class="event-form-hint">You add its parts on the guide’s page.</p>' +
-      '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">Add guide</button><button type="button" class="ev-cancel">Cancel</button></div></div>';
+      '<label>First part<input type="text" class="gd-part-title" maxlength="200" placeholder="e.g. Before you start"></label>' +
+      '<label>Its text<textarea class="gd-body md-field" rows="12" data-preview-class="guide-text"></textarea></label>' +
+      '<p class="event-form-hint">Save it as a draft to write more parts before anyone reviews it.</p>' + BoldLists.whyHtml() +
+      '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + esc(BoldLists.proposeLabel('guide')) + '</button>' +
+        (BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage gd-new-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';
   }
 
   // A part as a proposal records it.
@@ -523,19 +530,22 @@
     if (isNew) {
       document.title = 'New guide | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + EYEBROW_HTML + '<h1>New guide</h1>' +
-        (fullWrite ? '' : '<p class="hero-note">' + G.NOT_PI + '.</p>') + '</div>' + (fullWrite ? '<main>' + newFormHtml() + '</main>' : '');
-      if (fullWrite) bindNew();
+        (proposeOff() ? '<p class="hero-note">' + esc(proposeOff()) + '</p>' : '') + '</div>' + (proposeOff() ? '' : '<main>' + newFormHtml() + '</main>');
+      if (!proposeOff()) bindNew();
       return;
     }
     if (!x) {
+      // Proposed, and not accepted yet: where it's decided, and where to see it.
+      var asked = proposals.filter(isNewGuide);
       document.title = 'Not found | BOLD Lab';
-      body.innerHTML = '<div class="hero">' + BACK + '<h1>Not found</h1><p class="hero-note">It may have been deleted.</p></div>';
+      body.innerHTML = '<div class="hero">' + BACK + (asked.length ? '<h1>' + esc(asked[0].changes[0].after.title) + '</h1><p class="hero-note">Proposed by ' + esc((asked[0].by && asked[0].by.name) || 'someone') + ', and not accepted yet: <a href="' + esc(BOLD.branchPage(asked[0].id)) + '">see it</a>.</p></div>'
+        : '<h1>Not found</h1><p class="hero-note">It may have been deleted.</p></div>');
       return;
     }
-    document.title = x.title + ' | BOLD Lab';
+    document.title = doc().title + ' | BOLD Lab';
     if (viewing && !viewed()) viewing = null;
     if (viewing) { renderViewing(); return; }
-    var off = fullWrite ? '' : ' disabled title="' + G.NOT_PI + '"';
+    var off = fullWrite && live ? '' : ' disabled title="' + (live ? G.NOT_PI : 'It isn’t on the list yet') + '"';
     var hero = '<div class="hero">' + BACK + EYEBROW_HTML;
     if (form && form.kind === 'about') hero += aboutFormHtml();
     else hero += '<h1>' + esc(doc().title) + '</h1>' + (doc().description ? '<p class="hero-note">' + esc(doc().description) + '</p>' : '') +
@@ -842,24 +852,29 @@
     slugIn.addEventListener('input', function(){ touched = true; });
     title.addEventListener('input', function(){ if (!touched) slugIn.value = G.slugify(title.value); });
     el.querySelector('.ev-cancel').addEventListener('click', function(){ location.href = 'guides.html'; });
-    el.querySelector('.ev-save').addEventListener('click', function(){
+    Array.prototype.forEach.call(el.querySelectorAll('.ev-save'), function(save){ save.addEventListener('click', function(){
+      var draft = save.classList.contains('gd-new-draft'), all = el.querySelectorAll('.ev-save');
+      var busy = function(on){ Array.prototype.forEach.call(all, function(b){ b.disabled = on; }); };
       var t = title.value.trim(), s = slugIn.value.trim(), d = el.querySelector('.gd-description').value.trim();
       if (!t) { showError(el, 'Give the guide a title.'); return; }
       if (!G.SLUG.test(s) || s.length > 60) { showError(el, 'The name can only have lowercase letters, numbers and single hyphens.'); return; }
-      var save = el.querySelector('.ev-save');
-      save.disabled = true;
+      var pt = el.querySelector('.gd-part-title').value.trim(), pb = el.querySelector('.gd-body').value;
+      if (!!pt !== !!pb.trim() || (!draft && !pt)) { showError(el, 'Give its first part a title and its text' + (draft ? ', or leave both for later.' : '.')); return; }
+      busy(true);
       var newRef = db.collection('guides').doc(s);
       newRef.get().then(function(snap){
-        if (snap.exists) { showError(el, 'There’s already a guide called ' + s + '.'); save.disabled = false; return; }
-        var now = Date.now();
-        return newRef.set(Object.assign({ slug: s, title: t, description: d, parts: [], createdAt: now, createdBy: me.email }, stamp('Added the guide')))
-          .then(function(){ location.replace('guide.html?guide=' + encodeURIComponent(s)); });
+        if (snap.exists) { showError(el, 'There’s already a guide called ' + s + '.'); busy(false); return; }
+        var wasOn = !!BOLD.branch();
+        return BoldLists.propose({ store: 'guides', id: s, one: 'guide', form: el, draft: draft, after: { title: t, description: d, parts: pt ? [{ id: G.partId(), title: pt, body: pb }] : [] } })
+          // A draft, or one more page of the branch you're on: to the guide, as it would be, to go on with it.
+          .then(function(b){ location.replace(draft || wasOn ? 'guide.html?guide=' + encodeURIComponent(s) : BOLD.branchPage(b.id)); });
       }).catch(function(err){
-        console.error('[BOLD Guides] adding the guide failed', err);
-        showError(el, 'Couldn’t add the guide — try again.');
-        save.disabled = false;
+        busy(false);
+        if (err && err.cancelled) return;
+        console.error('[BOLD Guides] proposing the guide failed', err);
+        showError(el, BoldLists.whyNot(err));
       });
-    });
+    }); });
   }
 
   // Proposes swapping a part with the one before or after it on show (in its tab).
@@ -920,7 +935,7 @@
   });
 
   function drawHistory(){
-    var on = !!x && !isNew;
+    var on = !!live && !isNew;
     historyWrap.hidden = !on;
     if (on && histPanel) histPanel.refresh();
     if (!on || histPanel) return;
@@ -1057,11 +1072,12 @@
     G.access(function(ok){ if (asked === signIns) { fullWrite = ok; refresh(); } });
     unsubs.push(ref.onSnapshot(function(snap){
       loaded = true;
-      x = snap.exists ? Object.assign({}, snap.data(), { slug: slug }) : null;
+      live = snap.exists ? Object.assign({}, snap.data(), { slug: slug }) : null;
+      settle();
       refresh();
     }, function(err){
       console.error('[BOLD Guides] loading the guide failed', err);
-      loaded = true; x = null; render();
+      loaded = true; live = x = null; render();
     }));
     unsubs.push(ref.collection('proposals').where('status', '==', 'open').onSnapshot(function(snap){
       proposals = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })
@@ -1085,6 +1101,7 @@
         notice = 'The proposed change you were on has been ' + mine.status + ': you’re back on main.';
         BOLD.setBranch(null, { quiet: true }); mine = null;
       }
+      settle();
       refresh();
     }, function(err){ console.error('[BOLD Guides] loading the proposed change you’re on failed', err); });
     unsubs.push(function(){ if (branchUnsub) { branchUnsub(); branchUnsub = null; } });

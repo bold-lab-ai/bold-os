@@ -1799,6 +1799,7 @@ function proposalSummary(q){
   if (q.kind === 'about') return 'a change to the title and description';
   if (q.kind === 'skill') return 'a change to the skill';
   if (q.kind === 'tool') return 'a change to the tool';
+  if (q.kind === 'item') return 'a change to it';
   if (q.kind === 'new') return 'adding it';
   if (q.kind === 'delete') return 'removing it';
   // Who can see what: a row from a page's eye chip, or the part's rows that differ.
@@ -2000,6 +2001,10 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
       await tref.set({ replies: FieldValue.increment(1), lastAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
     }
     await sendEvent(token, { key: 'proposal-decided', emails: people, headline: icon + tag + by + ' ' + after.status + ' ' + link + '.' });
+    // A new event series: the organisers who didn't propose it hear they're one.
+    if (after.status === 'accepted') for (const p of after.pages || []) {
+      if (p.startsWith('eventSeries/') && (after.adds || []).some((a) => a.page === p)) await labSeries.tellOrganisers(p.split('/')[1], author, (after.by && after.by.name) || 'Someone');
+    }
     return;
   }
   // A preferred reviewer chosen or changed while it's open.
@@ -2071,12 +2076,16 @@ function eventUrl(slug, d){
 function tagPlace(path, data){
   const seg = path.split('/');
   if (TAG_SILENT.indexOf(seg[0]) !== -1 || seg.indexOf('versions') !== -1) return null;
+  // Something proposed for a list tells whoever it tags once it's accepted, and they can open it.
+  const listed = collectionsLib.of(seg[0]);
+  if (listed && seg[2] === 'proposals') return null;
   const d = data || {}, id = seg[1], q = encodeURIComponent(id);
   const named = (fallback) => String(d.title || d.label || d.name || fallback);
   if (seg[0] === 'boards' && seg[2] === 'cards' && seg.length === 4) return { title: named('a paper'), url: cardUrl(id, seg[3]) };
   if (seg.length > 2) return { title: named(seg[2]), url: SITE_URL };
   if (seg[0] === 'boards') return { title: named(id), url: venueUrl(id) };
   if (seg[0] === 'events') return { title: named(id), url: eventUrl(id, d) };
+  if (listed && listed.def.own && seg.length === 2) return { title: named(id), url: SITE_URL + listed.store.open + q };
   if (seg[0] === 'collabWeekSessions') return { title: named(id), url: SITE_URL + 'session.html?session=' + q };
   if (seg[0] === 'collabWeekTalks') return { title: named(id), url: SITE_URL + 'talk.html?talk=' + q };
   if (seg[0] === 'collabWeekProposals') return { title: named('a session proposal'), url: SITE_URL + 'event-collaboration-week.html' };
@@ -2390,6 +2399,8 @@ async function flushCardTalk(q){
 // data: { collection: 'guides' | 'handbook', slug, id, accept: bool } → { status }.
 
 const REVIEWED = ['guides', 'handbook', 'skills', 'agentTools'];
+// The lists of BOLD.OS (Events, How to…): something new on any of them is proposed (functions/collections.js).
+const collectionsLib = require('./collections');
 
 // Who can see what (functions/access.js): the BOLDiquette's table of who can view, edit
 // and propose on each page, by group, saved in settings/access when a change to it is accepted.
@@ -2426,8 +2437,15 @@ function appliedProposalFields(doc, q, ctx){
     return out;
   }
   // A skill (skills/{name}): its title, description, instructions and files, as proposed.
-  // A new skill or tool: the whole of it, as proposed (decideProposal makes the document).
-  if (q.kind === 'new') return Object.assign({}, q.after || {});
+  // Something new: the whole of it, as proposed (decideProposal, decideBranch make the document). A new guide's later
+  // commits on its branch add to it (a batch, above).
+  if (q.kind === 'new') {
+    const n = Object.assign({}, q.after || {}), by = String((q.by || {}).email || '').toLowerCase();
+    if (Array.isArray(n.parts)) n.parts = n.parts.map((p) => Object.assign({}, p, by ? { changedBy: by } : {}));
+    return n;
+  }
+  // An item of a list (functions/collections.js): the whole of it.
+  if (q.kind === 'item') return Object.assign({}, q.after || {});
   // A tool (agentTools/{name}): its title, description, inputs, whether it acts, and code.
   if (q.kind === 'tool') {
     const a = q.after || {}, out = {};
@@ -2519,6 +2537,14 @@ async function proposedTable(path){
   return was && JSON.stringify(accessLib.parseAccessTable(was.body)) === JSON.stringify(pages) ? null : pages;
 }
 
+// An item of a list with the shared pages (functions/collections.js list_<key>) changes only here, so its version and its
+// line in the changelog are written with it: no function of its own to watch it (recordVersions, for the others).
+function listVersionOps(collection, slug, data, kind, ctx){
+  const v = db.collection(collection).doc(slug).collection('versions').doc(), who = (email) => email ? { email, name: (ctx.names || {})[email] || '' } : null;
+  const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by) };
+  return [{ op: 'set', ref: v, data: Object.assign({ data }, brief) },
+    { op: 'set', ref: db.collection('changelog').doc(v.id), data: Object.assign({ collection, docId: slug, title: String(data.title || slug) }, brief) }];
+}
 // What accepting proposal q (on collection/slug, its document `snap`) writes, without writing it: [{ op: 'set' |
 // 'update' | 'delete', ref, data }]; throws if it can't be accepted. Shared by decideProposal and decideBranch (a
 // branch's pages, all in one transaction). ctx: { pages: the table in force (an 'access' row), email: who accepts,
@@ -2526,6 +2552,8 @@ async function proposedTable(path){
 async function acceptedOps(collection, slug, snap, q, ctx){
   const ref = db.collection(collection).doc(slug), ops = [];
   const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by };
+  const list = collectionsLib.of(collection), own = collectionsLib.changeable(list);
+  if (q.kind === 'delete' && own) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
   if (q.kind === 'delete') {
     // Its history credits whoever accepted it, then it goes.
     return [{ op: 'update', ref, data: stamp }, { op: 'delete', ref }];
@@ -2539,6 +2567,18 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     try { fields = agentApi.checkTool(slug, Object.assign({}, snap.exists ? snap.data() : {}, fields)); }
     catch (err) { throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + err.message); }
   }
+  // Something new on a list, checked again as it's made: the rules or the proposer's access may have changed since.
+  let made = {};
+  if (list) {
+    if (collection === 'eventSeries') { fields = await labSeries.newSeries(fields, ctx.by); made = { hidden: true, joined: [] }; }
+    else if (collection !== 'guides') {
+      const r = collection === 'events' ? collectionsLib.checkEvent(fields) : collectionsLib.check(list.def, fields);
+      if (r.error) throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + r.error);
+      fields = r.value;
+      // An event starts hidden: whoever proposed it releases it, which is what invites people.
+      if (collection === 'events') made = { hidden: true };
+    }
+  }
   // The BOLDiquette's Who can see what: only a table the site can read, proposed by whoever
   // can propose on the BOLDiquette; the site then enforces it (settings/access).
   if (collection === 'handbook' && slug === 'boldiquette') {
@@ -2546,8 +2586,9 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     const table = await access.checkTableChange(before, fields.parts || before, ctx.by);
     if (table) ops.push({ op: 'set', ref: db.collection('settings').doc('access'), data: { pages: table, updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by } });
   }
-  if (ctx.creating) ops.push({ op: 'set', ref, data: Object.assign(fields, { name: slug, createdAt: ctx.now, createdBy: ctx.by }, stamp) });
+  if (ctx.creating) ops.push({ op: 'set', ref, data: Object.assign(fields, made, { [list ? list.store.id : 'name']: slug, createdAt: ctx.now, createdBy: ctx.by }, stamp) });
   else ops.push({ op: 'update', ref, data: Object.assign(fields, stamp) });
+  if (own) ops.push(...listVersionOps(collection, slug, Object.assign({}, snap.exists ? snap.data() : {}, ops[ops.length - 1].data), ctx.creating ? 'created' : 'edited', ctx));
   return ops;
 }
 
@@ -2616,12 +2657,12 @@ exports.branchCommit = onCall(async (request) => {
     list.push({ page, c });
   }
   const pagesOf = list.map((x) => x.page).filter((p, i, all) => all.indexOf(p) === i);
+  // An event series is checked by its own module; its organisers' names are kept beside their addresses, to show.
+  for (const x of list) if (x.page.startsWith('eventSeries/')) {
+    const names = Array.isArray(x.c.after.organiserNames) ? x.c.after.organiserNames.slice(0, 10).map((n) => String(n).slice(0, 120)) : [];
+    x.c.after = Object.assign(await labSeries.newSeries(x.c.after, email), { organiserNames: names });
+  }
   const docs = await Promise.all(pagesOf.map((p) => db.doc(p).get()));
-  // Each page: there already, unless its first change here makes it (a new skill or tool).
-  pagesOf.forEach((p, k) => {
-    const isNew = list.filter((x) => x.page === p)[0].c.kind === 'new';
-    if (isNew ? docs[k].exists : !docs[k].exists) throw new HttpsError(isNew ? 'already-exists' : 'not-found', isNew ? 'It exists already: change it instead.' : 'That page isn’t there.');
-  });
   const id = String(data.on || '');
   if (id && !branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const bref = id ? db.collection('branches').doc(id) : db.collection('branches').doc();
@@ -2646,12 +2687,21 @@ exports.branchCommit = onCall(async (request) => {
         status === 'draft' ? { openedAsDraft: true } : {}));
     }
     const props = ps.map((p) => (p.exists ? p.data() : null));
+    // Each page: there already, unless its first change here makes it, or this branch already does (a new guide's parts).
+    pagesOf.forEach((p, k) => {
+      const isNew = list.filter((x) => x.page === p)[0].c.kind === 'new';
+      if (isNew && docs[k].exists) throw new HttpsError('already-exists', 'It exists already: change it instead.');
+      if (!isNew && !docs[k].exists && !branchLib.isNew(props[k])) throw new HttpsError('not-found', 'That page isn’t there.');
+    });
     props.forEach((p) => { if (p && p.status !== 'open' && p.status !== 'draft') throw new HttpsError('failed-precondition', 'That branch has been decided.'); });
     list.forEach((x, i) => {
       const k = pagesOf.indexOf(x.page);
       try { props[k] = branchLib.withCommit(props[k], x.page, bref.id, x.c, by, now + i, status); } catch (err) { branchErr(err); }
     });
     props.forEach((p, k) => tx.set(prefs[k], p));
+    // What it would add, for the lists' Proposed tabs (assets/js/lists.js).
+    const was = ((bs && bs.exists && bs.data().adds) || []).filter((a) => pagesOf.indexOf(a.page) < 0);
+    tx.update(bref, { adds: was.concat(props.map((p, k) => branchLib.addOf(pagesOf[k], p)).filter(Boolean)) });
   });
   // Its number (#12), as everything on BOLD.OS has one: kept on it too, for its page.
   let num = 0;
@@ -2764,10 +2814,10 @@ async function decideBranchAs(id, o){
       for (let i = 0; i < pages.length; i++){
         const q = props[i].exists ? props[i].data() : null;
         if (!q || q.status !== 'open') continue;
-        const [collection, slug] = pages[i].split('/'), creating = q.kind === 'new';
+        const [collection, slug] = pages[i].split('/'), creating = branchLib.isNew(q);
         if (creating ? docs[i].exists : !docs[i].exists) throw new HttpsError('failed-precondition', creating ? '“' + slug + '” exists already: this branch can’t make it.' : '“' + slug + '” has been deleted since.');
         try {
-          (await acceptedOps(collection, slug, docs[i], q, { pages: (acc.data() || {}).pages, email, by, note: b.title, now, creating })).forEach((x) => all.push(x));
+          (await acceptedOps(collection, slug, docs[i], q, { pages: (acc.data() || {}).pages, email, by, note: b.title, now, creating, names: { [by]: (b.by && b.by.name) || '', [email]: o.auto ? (b.by && b.by.name) || '' : o.name } })).forEach((x) => all.push(x));
         } catch (err) {
           const page = (docs[i].exists && docs[i].data().title) || slug;
           throw new HttpsError(err.code || 'failed-precondition', page + ': ' + (err.message || 'it can’t be accepted.'));

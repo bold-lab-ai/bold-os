@@ -35,9 +35,12 @@ const PAGES = [
   ['gpu-servers', 'GPU servers'],
   ['partnerships', 'Partnerships'],
 ];
+// A list of BOLD.OS with no row above (functions/collections.js: its `area`) is a page of its own.
+const lists = require('./collections');
+lists.all.forEach((d) => { if (!PAGES.some((p) => p[0] === d.area)) PAGES.push([d.area, d.title]); });
 const WHAT = ['view', 'edit'];
 // Pages where every change is a proposal (and commenting is part of it): editing them is proposing.
-const REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
+const REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(lists.all.filter((d) => d.own).map((d) => d.area));
 // A guide whose page is in another area than How to's (firestore.rules guideArea, bold.js BOLD.GUIDE_AREAS).
 const GUIDE_AREAS = { 'get-started-at-bold': 'get-started' };
 const guideArea = (slug) => GUIDE_AREAS[slug] || 'guides';

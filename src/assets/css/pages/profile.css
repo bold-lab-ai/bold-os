@@ -166,9 +166,7 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .jn-inviter-list li{padding:6px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
 .jn-inviter-list li.active, .jn-inviter-list li[data-id]:hover{background:var(--wash);}
 .jn-inviter-list li.jn-none{color:var(--muted); cursor:default;}
-/* Events (events.html), laid out as People */
 .proj-list .badge{margin-left:6px; vertical-align:2px;}
-.ev-series{margin-top:22px;}
 /* Pilots (join-requests.js): each feature, with its own testers while it's in pilot. */
 .jr-feature{margin:0 0 14px;}
 .jr-feature .jr-testers, .jr-feature > .proj-meta{margin-left:26px;}
@@ -188,10 +186,6 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .jr-pilot .md-group .jr-feature-group{font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:26px 0 8px;}
 /* Room between the testers of every pilot and the first group. */
 .jr-pilot fieldset > .jr-tester-add{margin-bottom:8px;}
-/* Events: the search and Whose events (All, Yours), side by side. */
-.ev-filter{display:flex; gap:10px;}
-.ev-filter input{flex:1 1 auto; min-width:0;}
-.ev-filter select{flex:0 0 auto; font-family:var(--sans); font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 /* Asking for another group (group-request.html, pages/group-request.js): the group's terms
    (its section of Who is BOLD), the tick that accepts them, then Send. */
 .gr-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 14px;}
