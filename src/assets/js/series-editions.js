@@ -69,7 +69,7 @@ window.SeriesEditions = (function(){
       if (t.classList.contains('ed-cancel')) { planning = null; draw(); return; }
       if (t.classList.contains('ed-release')) {
         BOLD.confirmAction({ title: 'Release ' + s.title + '?', go: 'Release', effects: ['Show the series to the lab on Events'], always: true }).then(function(ok){
-          if (ok) call({ action: 'release', id: id }).then(function(){ s.hidden = false; draw(); }).catch(function(err){ window.alert((err && err.message) || 'Couldn’t release it — try again.'); });
+          if (ok) BoldLists.call({ action: 'act', act: 'release', store: 'eventSeries', id: id }).then(function(){ s.hidden = false; draw(); }).catch(function(err){ window.alert((err && err.message) || 'Couldn’t release it — try again.'); });
         });
         return;
       }

@@ -82,6 +82,23 @@ const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return
   const patch = (who, f, v) => fetch('http://127.0.0.1:8080/v1/projects/demo-bold-os/databases/(default)/documents/events/' + ev + '?updateMask.fieldPaths=' + f, { method: 'PATCH', headers: { Authorization: 'Bearer ' + jwt(who), 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { [f]: v } }) }).then((r) => r.status);
   assert.equal(await patch(ANA, 'days', { arrayValue: { values: [] } }), 200, 'its programme, by its page'); assert.equal(await patch(ANA, 'hidden', { booleanValue: true }), 403, 'hiding it past the server'); assert.equal(await patch(PI, 'title', { stringValue: 'x' }), 403, 'a title past the server'); assert.equal(await patch(BEN, 'probation', { nullValue: null }), 403, 'its probation');
 
+  // An event series: its organisers', whoever added it. Its kinds swap what they have; its history hasn't what Google said or who joined.
+  const meets = { kind: 'meeting', title: 'Reading', visibleTo: 'internal', meeting: { day: 'TH', time: '15:00', minutes: 60, every: 1 }, invite: { mode: 'join' }, organisers: [BEN] };
+  const se = ok(await call(ANA, { action: 'add', store: 'eventSeries', after: meets }), 'add a series').id, sed = async () => (await db.doc('eventSeries/' + se).get()).data(), S = { store: 'eventSeries', id: se };
+  assert.deepEqual((await sed()).organisers, [BEN, ANA]); assert.equal((await db.collection('eventSeries/' + se + '/versions').get()).size, 1, 'its first version');
+  ok(await call(BEN, { action: 'save', ...S, after: { ...meets, title: 'Reading group' } }), 'an organiser saves it'); assert.equal((await sed()).title, 'Reading group');
+  no(await call(ANA, { action: 'save', ...S, after: meets }), /Only its organisers/, 'whoever added it, no longer an organiser');
+  no(await call(BEN, { action: 'save', ...S, after: { ...meets, requiredFor: 'internal' } }), /Only PIs and admins/, 'an organiser makes it required'); no(await call(BEN, { action: 'save', ...S, after: { ...meets, visibleTo: 'exec', invite: { mode: 'group', group: 'internal' } } }), /can’t see it|can.t see it/, 'invites who can’t see it');
+  ok(await call(BEN, { action: 'act', act: 'release', ...S }), 'release a series'); x = await sed(); assert.equal(x.hidden, false); assert.ok(x.probation.until > Date.now(), 'its days start'); assert.ok(x.error, 'Google Calendar was asked (none here)');
+  ok(await call(BEN, { action: 'act', act: 'pause', ...S }), 'pause'); assert.ok((await sed()).pausedAt); ok(await call(BEN, { action: 'act', act: 'resume', ...S }), 'resume'); assert.equal((await sed()).pausedAt, undefined);
+  await db.doc('eventSeries/' + se).update({ joined: [ANA], guests: [ANA] }); await db.doc('events/' + se + '-1').set({ slug: se + '-1', series: se, title: 'One', startDate: '2027-01-01', hidden: false, visibleTo: 'internal' });
+  ok(await call(BEN, { action: 'save', ...S, after: { kind: 'editions', title: 'Reading group', visibleTo: 'associate', cadence: { every: 1, unit: 'month' }, inviteGroup: 'none', organisers: [BEN] } }), 'becomes one with occurrences');
+  x = await sed(); assert.equal(x.meeting, undefined); assert.equal(x.cadence.unit, 'month'); assert.equal((await db.doc('events/' + se + '-1').get()).data().visibleTo, 'associate', 'its occurrences follow who sees it');
+  no(await call(BEN, { action: 'act', act: 'pause', ...S }), /Google Calendar invite is paused/, 'pause one without an invite');
+  for (const v of (await db.collection('eventSeries/' + se + '/versions').get()).docs) assert.ok(!['joined', 'guests', 'error', 'probation', 'eventId'].some((k) => k in v.data().data), 'its history');
+  assert.equal(await rules('eventSeries/' + se, 'PATCH', BEN, { title: { stringValue: 'z' } }), 403, 'a series past the server'); assert.equal(await rules('eventSeries/' + se, 'DELETE', PI), 403);
+  ok(await call(BEN, { action: 'remove', ...S }), 'remove a series'); assert.equal(await sed(), undefined); assert.equal((await db.doc('events/' + se + '-1').get()).data().series, undefined, 'its occurrences stay, as events of their own');
+
   // staff: PIs and admins; an order set by hand; a file.
   no(await call(ANA, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }), /Only PIs/, 'a member adds a card');
   no(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }, false), /./, 'without Slack');

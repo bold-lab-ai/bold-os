@@ -229,9 +229,34 @@ module.exports = function series(deps){
       (s.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
   }
 
+  // A change to series s as given, checked (item-kinds.js) → { value, drop: what its other kind had }; throws.
+  async function changeSeries(s, after, full){
+    const n = normalizeSeries(after, null), refuse = (m) => { throw new HttpsError('invalid-argument', m); };
+    if (n.error) refuse(n.error);
+    if (s.page === 'group-meetings.html' && (n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) refuse('Keep the rota weekly and without invitations.');
+    if (!n.organisers.length) refuse('Keep at least one organiser.');
+    if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
+    // The invite's Calendar series is cancelled by syncSeries.
+    return { value: n, drop: n.kind === 'meeting' ? ['cadence', 'proposals'] : ['meeting', 'invite', 'requiredFor', 'pausedAt', 'pausedBy'] };
+  }
+  // Once it's changed, released, hidden, paused or resumed (was: as it was): its Calendar event, its editions, its probation.
+  async function seriesChanged(id, was){
+    const s = (await db.collection('eventSeries').doc(id).get()).data();
+    if (!s) return;
+    // Its editions are seen by whoever sees it.
+    if ((was.visibleTo || 'internal') !== (s.visibleTo || 'internal')) {
+      const eds = await db.collection('events').where('series', '==', id).get(), b = db.batch();
+      eds.docs.forEach((x) => b.update(x.ref, { visibleTo: s.visibleTo || 'internal' }));
+      if (eds.size) await b.commit();
+    }
+    if (was.hidden && !s.hidden && onReleased) await onReleased('eventSeries', id).catch((err) => logger.warn('Starting its probation failed', { id, error: String(err && err.message || err) }));
+    await syncSeries(id);
+  }
+
   // Deletes a series, its Google Calendar event first: cancelled, as hiding it does.
   async function removeSeries(id){
     const ref = db.collection('eventSeries').doc(id);
+    if (((await ref.get()).data() || {}).page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'The rota series has meeting editions and assignments. Hide it instead.');
     await ref.set({ hidden: true }, { merge: true });
     const after = await syncSeries(id);
     if (after && after.eventId) throw new HttpsError('unavailable', 'Couldn’t cancel it in Google Calendar: try again.');
@@ -255,18 +280,15 @@ module.exports = function series(deps){
   }
 
   // data: { action, id?, … }
-  //   'save': { id? (none: a new one), title, description, meeting, invite, organisers }
-  //   'release' | 'hide' | 'pause' | 'resume' | 'join' | 'leave' | 'delete' | 'retry': { id }
+  //   'join' | 'leave' | 'retry': { id } (everything else that changes one: listItems, as for any item)
   //   'nextEdition': { id, startDate, endDate, inviteGroup? (else the series') } (an 'editions' series) → { slug }: a new hidden edition,
   //     its title, place and description from the series and its last edition
-  // → { series: view } ('delete': { ok }).
+  // → { series: view }
   const eventSeries = onCall({ secrets: [GOOGLE_OAUTH, SLACK_BOT_TOKEN], timeoutSeconds: 120 }, async (request) => {
     const email = callerEmail(request);
     const d = request.data || {};
     await access.requireAccess(email, 'events', d.action === 'join' || d.action === 'leave' ? 'view' : 'edit');
     const full = await isFullWrite(email);
-    // A new one is added as everything on a list is (functions/list-items.js): hidden, on probation once it's released.
-    if (d.action === 'save' && !d.id) throw new HttpsError('failed-precondition', 'The page has changed since you opened it: copy what you wrote, reload it, and add it again.');
     const id = String(d.id || '');
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new HttpsError('invalid-argument', 'No such recurring event.');
     const ref = db.collection('eventSeries').doc(id);
@@ -275,31 +297,10 @@ module.exports = function series(deps){
     const organiser = !!s && (s.organisers || []).indexOf(email) >= 0;
     if (!s || ((s.hidden || !(await access.seesIt(email, s))) && !full && !organiser)) throw new HttpsError('not-found', 'No such recurring event.');
     const change = organiser || full;
-    const stamp = { updatedAt: Date.now(), updatedBy: email };
     switch (d.action) {
-      case 'save': {
-        if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins change it.');
-        const n = normalizeSeries(d, null);
-        if (n.error) throw new HttpsError('invalid-argument', n.error);
-        if (s.page === 'group-meetings.html' && (n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) throw new HttpsError('invalid-argument', 'Keep the rota weekly and without invitations.');
-        if (!n.organisers.length) throw new HttpsError('invalid-argument', 'Keep at least one organiser.');
-        if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
-        // What the other kind had goes (the invite's Calendar series is cancelled by syncSeries).
-        const drop = n.kind === 'meeting' ? { cadence: FieldValue.delete(), proposals: FieldValue.delete() }
-          : { meeting: FieldValue.delete(), invite: FieldValue.delete(), pausedAt: FieldValue.delete(), pausedBy: FieldValue.delete() };
-        await ref.set(Object.assign(drop, n, stamp), { merge: true });
-        // Its editions are seen by whoever sees it.
-        if ((s.visibleTo || 'internal') !== n.visibleTo) {
-          const eds = await db.collection('events').where('series', '==', id).get();
-          const b = db.batch(); eds.docs.forEach((x) => b.update(x.ref, { visibleTo: n.visibleTo })); if (eds.size) await b.commit();
-        }
-        break;
-      }
-      case 'release': case 'hide':
-        if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins release and hide it.');
-        await ref.set(Object.assign({ hidden: d.action === 'hide' }, stamp), { merge: true });
-        if (d.action === 'release' && onReleased) await onReleased('eventSeries', id).catch((err) => logger.warn('Starting its probation failed', { id, error: String(err && err.message || err) }));
-        break;
+      // Changed as any item is (functions/list-items.js).
+      case 'save': case 'release': case 'hide': case 'pause': case 'resume': case 'delete':
+        throw new HttpsError('failed-precondition', 'The page has changed since you opened it: copy what you wrote, reload it, and try again.');
       case 'nextEdition': {
         if (s.kind !== 'editions') throw new HttpsError('invalid-argument', 'One with a Google Calendar invite takes its dates from the invite.');
         if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'Add group meetings from the rota page.');
@@ -319,11 +320,6 @@ module.exports = function series(deps){
         await ref.set({ nudgedFor: FieldValue.delete() }, { merge: true });
         return { slug };
       }
-      case 'pause': case 'resume':
-        if (s.kind === 'editions') throw new HttpsError('invalid-argument', 'Only one with a Google Calendar invite is paused.');
-        if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins pause it.');
-        await ref.set(Object.assign(d.action === 'pause' ? { pausedAt: Date.now(), pausedBy: email } : { pausedAt: FieldValue.delete(), pausedBy: FieldValue.delete() }, stamp), { merge: true });
-        break;
       case 'join': case 'leave':
         if (s.kind === 'editions') throw new HttpsError('invalid-argument', 'Only one with a Google Calendar invite is joined.');
         if (s.hidden) throw new HttpsError('failed-precondition', 'It isn’t released yet.');
@@ -334,11 +330,6 @@ module.exports = function series(deps){
       case 'retry':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins can do this.');
         break;
-      case 'delete':
-        if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins delete it.');
-        if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'The rota series has meeting editions and assignments. Hide it instead.');
-        await removeSeries(id);
-        return { ok: true };
       default:
         throw new HttpsError('invalid-argument', 'Unknown action.');
     }
@@ -442,5 +433,5 @@ module.exports = function series(deps){
     }
   });
 
-  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
+  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, changeSeries, seriesChanged, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
 };

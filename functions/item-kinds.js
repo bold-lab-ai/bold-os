@@ -27,8 +27,13 @@ class Item {
     const stem = lists.slugify(r.value[this.def.titled.key]);
     return stem ? { id: stem, value: r.value, made: {}, next: (n) => stem + '-' + n } : { error: 'Give it a ' + this.def.titled.label.toLowerCase() + ' with letters or numbers in it.' };
   }
-  // What's saved over item x: the fields given, but for what isn't its form's to change.
+  // ---------- changing ----------
+  // What's given over item x, checked → { value: its fields, drop?: the ones it no longer has }, or { error }.
+  async changing(x, after){ const r = lists.check(this.def, after); return r.error ? r : { value: this.keep(x, r.value) }; }
+  // Of its fields, what isn't its form's to change stays.
   keep(x, value){ return value; }
+  // What else follows, once it's changed, released or hidden (x: as it was).
+  async changed(){}
   // Whether the changelog, which more people read, says what happens to it.
   open(){ return true; }
   // Told as it's added, besides the PIs and admins (who hear as its probation starts).
@@ -99,11 +104,22 @@ class Event extends Gathering {
   get live(){ return super.live.concat(['days', 'venues']); }
 }
 class EventSeries extends Gathering {
+  // Its organisers' to change, whoever added it.
+  async cannotChange(x, email, full){ return full || ((x && x.organisers) || []).map(lower).indexOf(lower(email)) >= 0 ? '' : 'Only its organisers, PIs and admins change it.'; }
+  async changing(x, after, email, full){ return this.ctx.series().changeSeries(x, after, full); }
+  // Its Google Calendar event follows it.
+  async changed(id, x){ await this.ctx.series().seriesChanged(id, x); }
+  get acts(){
+    const FieldValue = this.ctx.FieldValue, invited = (f) => (x, d, now, email) => x.kind === 'editions' ? { error: 'Only one with a Google Calendar invite is paused.' } : f(now, email);
+    return Object.assign(super.acts, { pause: invited((now, email) => ({ pausedAt: now, pausedBy: email })), resume: invited(() => ({ pausedAt: FieldValue.delete(), pausedBy: FieldValue.delete() })) });
+  }
   async checked(d, email){ const v = await this.ctx.series().newSeries(d.after, email); return { id: this.newId(v.title), value: v, made: { hidden: true, joined: [] } }; }
   async added(id, x, me){ await this.ctx.series().tellOrganisers(id, me.email, me.name || me.email.split('@')[0]); }
   people(x){ return Array.from(new Set(super.people(x).concat(((x && x.organisers) || []).map(lower)))).filter(isEmail); }
   // Its Google Calendar event is cancelled with it, and made again if it's added again.
   get passing(){ return super.passing.concat(['eventId', 'eventLink', 'meetUrl', 'guests', 'joined']); }
+  // What Google Calendar said, and who's in it: not its history's.
+  get live(){ return super.live.concat(['eventId', 'eventLink', 'meetUrl', 'eventMeeting', 'eventPausedAt', 'eventStart', 'guests', 'meetOpenCode', 'eventMoved', 'meetingMoved', 'joined', 'error', 'calendarLimitAt', 'nudgedFor', 'pausedAt', 'pausedBy']); }
   async remove(id){ await this.ctx.series().removeSeries(id); return true; }
 }
 class Guide extends Item {

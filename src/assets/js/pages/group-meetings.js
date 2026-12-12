@@ -3,7 +3,7 @@
   if (!BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
   var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(data || {}); };
-  var seriesCall = function(action, id){ return firebase.app().functions('europe-west2').httpsCallable('eventSeries')({ action: action, id: id }); };
+  var seriesCall = function(action, id){ return BoldLists.call({ action: 'act', act: action, store: 'eventSeries', id: id }); };
   var moveCall = function(date){ return firebase.app().functions('europe-west2').httpsCallable('moveMeeting')({ kind: 'series', id: access.seriesId, scope: 'once', date: date, to: { cancelled: true } }); };
   var esc = BOLD.escapeHtml, msg = document.getElementById('rotaMessage'), body = document.getElementById('rotaBody');
   var user = null, access = null, meetings = [], slots = [], members = [], people = [], seasons = [], projects = [], busy = false;

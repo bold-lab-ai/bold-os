@@ -81,7 +81,12 @@
       about: 'Where BOLD gathers: its event series, and what’s on.',
       search: ['title', 'place', 'description'],
       stores: [
-        { store: 'eventSeries', id: 'id', one: 'event series', open: 'series.html?series=', seen: 'event', mine: 'organisers' },
+        { store: 'eventSeries', id: 'id', one: 'event series', open: 'series.html?series=', seen: 'event', mine: 'organisers',
+          thing: 'series', extra: 'series', changes: 'own', release: true,
+          text: { key: 'description', label: 'What it’s for', type: 'markdown', max: 5000 },
+          // How often, the meeting, whom it invites and its organisers depend on one another: its own form's (pages/series.js),
+          // checked by functions/series.js.
+          fields: [{ key: 'visibleTo', label: 'Who can see it', type: 'select', required: true, shown: false, options: VISIBLE_TO }] },
         { store: 'events', id: 'slug', one: 'event', open: 'event.html?event=', seen: 'event', mine: 'createdBy', group: 'Once', under: { store: 'eventSeries', field: 'series' },
           thing: 'event', extra: 'event', changes: 'own', release: true,
           text: { key: 'description', label: 'Description', type: 'markdown', max: 5000 },

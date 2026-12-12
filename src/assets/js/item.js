@@ -5,7 +5,7 @@
 // its form; #<a section's id>, that tab.
 //
 // BoldItem.mount({ body, store: its Firestore collection, id, isNew?, db?, header?: only that, `body` being the page's .hero, with
-//   the form and the text in it, public?: read signed out too (public-db.js), onItem?(item or null) }) → { redraw(), item() }.
+//   the form and the text in it, public?: read signed out too (public-db.js), onItem?(item or null), false to draw nothing: it's leaving for another page }) → { redraw(), item() }.
 window.BoldItem = { mount: function(o){
   var body = o.body, def = BoldCollections.of(o.store).def, esc = BOLD.escapeHtml, L = window.BoldLists, X = L.extra(def.extra || def.key), store = o.store, db = o.db || firebase.firestore(BOLD.getApp());
   var params = new URLSearchParams(location.search), isNew = !!o.isNew, id = o.id || '';
@@ -27,10 +27,10 @@ window.BoldItem = { mount: function(o){
     if (def.changes === 'edit') return true;
     if (def.changes === 'staff') return BOLD.isFullWrite();
     if (def.changes === 'review') return false;
-    return (def.changes === 'own' || !BOLD.branch()) && !!x && !!L.mail() && (BOLD.isFullWrite() || String(x.createdBy || '').toLowerCase() === L.mail() || !!(X.isOwner && X.isOwner(x)));
+    return (def.changes === 'own' || !BOLD.branch()) && !!x && !!L.mail() && (BOLD.isFullWrite() || (X.owns ? X.owns(x) : String(x.createdBy || '').toLowerCase() === L.mail()));
   }
   // Why this person can't change it, or add one, or ''.
-  function off(){ return isNew ? L.cannotAdd(def) : !BOLD.can(def.area, 'edit') ? BOLD.cannotReason(def.area, 'edit') : def.changes === 'staff' && !BOLD.isFullWrite() ? 'Only PIs and admins change ' + def.title : def.changes === 'own' && x && !atOnce() ? 'Only PIs and admins, and whoever added it, can change this ' + def.one : ''; }
+  function off(){ return isNew ? L.cannotAdd(def) : !BOLD.can(def.area, 'edit') ? BOLD.cannotReason(def.area, 'edit') : def.changes === 'staff' && !BOLD.isFullWrite() ? 'Only PIs and admins change ' + def.title : def.changes === 'own' && x && !atOnce() ? 'Only PIs and admins, and ' + (X.whose || 'whoever added it') + ', can change this ' + def.one : ''; }
 
   function optionOf(o){ return Array.isArray(o) ? o : [o, o]; }
   function valueHtml(f, v){
@@ -167,7 +167,7 @@ window.BoldItem = { mount: function(o){
   function aboutHtml(v){ return v[TEXT] ? '<div class="' + (o.header ? 'hero-note' : 'li-about') + (def.text.type === 'markdown' ? ' md-desc' : '') + '">' + valueHtml(def.text, v[TEXT]) + '</div>' : ''; }
   function render(){
     if (!loaded) return;
-    if (o.onItem) o.onItem(x);
+    if (o.onItem && o.onItem(x) === false) return;
     // The open proposed changes, and the draft you're on.
     waiting = known.filter(function(q){ return q.status === 'open' || q.id === BOLD.branchId(); });
     var why = off(), d = shown();
@@ -196,19 +196,22 @@ window.BoldItem = { mount: function(o){
     var set = def.fields.filter(function(f){ return f.shown !== false && !(f.when && !v[f.when]); });
     var facts = set.filter(function(f){ return ['markdown', 'lines', 'file'].indexOf(f.type) < 0; }).map(function(f){ var h = valueHtml(f, v[f.key]); return h ? '<dt>' + esc(f.label) + '</dt><dd>' + h + '</dd>' : ''; }).join('');
     // Hidden until it's released (`release`): its own page says so, and has the button.
-    var hid = def.release && x && x.hidden ? '<p class="event-hidden-note">Hidden: only ' + (atOnce() ? 'you, ' : 'whoever added it, ') + 'PIs and admins can see it until ' + (atOnce() ? 'you release it' : 'it’s released') + '.</p>' : '';
+    var hid = def.release && x && x.hidden ? '<p class="event-hidden-note">Hidden: only ' + (X.whose ? X.whose + ', ' : atOnce() ? 'you, ' : 'whoever added it, ') + 'PIs and admins can see it until ' + (atOnce() ? 'you release it' : 'it’s released') + '.</p>' : '';
     put(top, hero(esc(name) + (x ? [] : ['Proposed']).concat(X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
       (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (X.lines ? X.lines(item) : '') + (x ? L.probationHtml(store, id, x) : '') + hid + waitingHtml() + (o.header && !form ? aboutHtml(v) : '') +
       (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' : 'Suggest a change') + '</button>' +
         (def.release ? '<button type="button" class="btn-text li-release"' + dis + '>' + (d.hidden ? 'Release' : 'Hide') + '</button>' : '') +
+        (X.controls ? X.controls(item, dis) : '') +
         '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (now ? 'Remove' : 'Propose removing it') + '</button></div>' + (X.after ? X.after(item) : '')), X.over ? X.over(item) : ''));
-    put(mid, form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
+    put(mid, form === 'edit' && X.edit ? '<div class="li-own-form"></div>' : form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
       tabsHtml(tabbed) + (tab ? '' :
         FILES.map(function(f){ return fileHtml(f, d[f.key]); }).join('') +
         (facts || def.ids ? '<dl class="li-fields">' + (def.ids ? '<dt>' + esc(def.ids.label) + '</dt><dd><code>' + esc(id) + '</code></dd>' : '') + facts + '</dl>' : '') +
         (o.header ? '' : aboutHtml(v)) +
         set.filter(function(f){ return (f.type === 'markdown' || f.type === 'lines') && v[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, v[f.key]) + '</div>'; }).join('')));
     names(); whens(); if (form === 'edit') extra();
+    var own = form === 'edit' && mid.querySelector('.li-own-form');
+    if (own && !own.firstChild) X.edit(own, item, function(said){ form = ''; notice = said || ''; render(); });
     sections(form ? [] : secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }), item);
     history();
   }
@@ -224,8 +227,9 @@ window.BoldItem = { mount: function(o){
     if (!x) return;
     var fields = {};
     def.asked.forEach(function(f){ fields[f.key] = f.label; });
+    Object.assign(fields, X.labels);
     panel = BoldHistory.mount(wrap.querySelector('div'), { ref: ref, fields: fields, canRestore: function(){ return !off(); },
-      restore: function(v){ return commit('item', side(v.data), 'Restore the version of ' + BoldHistory.when(v.at), { restore: true }).catch(function(err){ if (!(err && err.cancelled)) throw err; }); } });
+      restore: function(v){ return commit('item', X.edit ? v.data : side(v.data), 'Restore the version of ' + BoldHistory.when(v.at), { restore: true }).catch(function(err){ if (!(err && err.cancelled)) throw err; }); } });
   }
   function commit(kind, after, note, o){
     if (atOnce()) return L.call({ action: kind === 'delete' ? 'remove' : 'save', store: store, id: id, after: after, note: note });
@@ -259,7 +263,13 @@ window.BoldItem = { mount: function(o){
     } else if (isNew) {
       if (!BoldCollections.slugify(after[TITLE])) { fail('Give it a ' + def.titled.label.toLowerCase() + ' with letters or numbers in it.'); return; }
       job = L.add({ store: store, id: slug || undefined, after: after, one: def.one, form: el });
-    } else job = same ? Promise.resolve({}) : commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim(), { draft: draft });
+    } else {
+      // What else it sets off (Google Calendar's emails), asked first.
+      var effects = !atOnce() ? [] : form === 'remove' ? (X.removeEffects ? X.removeEffects(x) : []) : X.saveEffects && !same ? X.saveEffects(x, after) : [], kind = form === 'remove' ? 'delete' : 'item';
+      var go = function(){ return same ? {} : commit(kind, after, note.value.trim(), { draft: draft }); };
+      job = !effects.length ? Promise.resolve(go()) : BOLD.confirmAlways({ title: (form === 'remove' ? 'Remove' : 'Save') + ' “' + x[TITLE] + '”?', go: form === 'remove' ? 'Remove it' : 'Save it', effects: effects })
+        .then(function(ok){ if (!ok) throw { cancelled: true }; return go(); });
+    }
     if (files.any) job = job.then(function(b){ return files.go(isNew ? b.id : id).then(function(){ return b; }); });
     var now = atOnce(), removing = form === 'remove';
     busy = true; el.querySelector('.ev-save').disabled = true;
@@ -277,8 +287,10 @@ window.BoldItem = { mount: function(o){
   }
   body.addEventListener('click', function(e){
     var t = e.target.closest('button');
-    if (!t || t.disabled || t.closest('.li-probation, .li-section')) return;   // Keep it, Object: lists.js; a section's own
+    if (!t || t.disabled || t.closest('.li-probation, .li-section') || (t.closest('.li-own-form') && !/li-(release|remove)/.test(t.className))) return;   // Keep it, Object: lists.js; a section's own
     if (t.classList.contains('li-get')) { get(t); return; }
+    // Its own form's alone: a section's, or a collection's own form's, are theirs.
+    if (/(^| )ev-(save|cancel)( |$)/.test(t.className) && !t.closest('.li-form')) return;
     if (t.classList.contains('ev-save')) save(t.classList.contains('li-draft'));
     else if (t.classList.contains('ev-cancel')) { if (isNew) { location.href = def.page; return; } form = ''; render(); }
     else if (t.classList.contains('li-release')) {
@@ -305,7 +317,7 @@ window.BoldItem = { mount: function(o){
   function setHash(h){ window.history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
   var stops = [];
   // Not over a form being filled in.
-  function redraw(){ if (!body.querySelector('.li-form')) render(); }
+  function redraw(){ if (!body.querySelector('.li-form, .li-own-form')) render(); }
   BOLD.onAccess(function(){ if (!isNew) redraw(); else if (!loaded) L.removed(db).then(function(r){ was = r; loaded = true; redraw(); }); });
   BOLD.onUser(function(user){
     stops.forEach(function(f){ f(); }); stops = []; x = null; waiting = known = [];

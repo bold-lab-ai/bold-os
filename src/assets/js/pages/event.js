@@ -57,8 +57,9 @@
     onChange: redraw
   }) : null;
 
+  function invites(v){ return !!v.inviteGroup && v.inviteGroup !== 'none' && !E.isPast(v); }
   BoldLists.extend('event', {
-    isOwner: organises,
+    owns: function(v){ return String(v.createdBy || '').toLowerCase() === BoldLists.mail() || organises(); },
     over: function(){ return '<div><span class="eyebrow">' + (E.isPast(x) ? 'Past' : 'Upcoming') + '</span></div>'; },
     lines: function(v){
       return '<p class="hero-when">' + esc(E.when(v.startDate, v.endDate)) + (v.place ? ' &middot; ' + esc(v.place) : '') + '</p>' +
@@ -68,6 +69,12 @@
     },
     after: function(){ return links && !projectsEl ? links.lineHtml() : ''; },
     releaseEffects: E.visibilityEffects,
+    removeEffects: function(v){ return invites(v) ? ['Cancel its Google Calendar invitation: Google emails ' + E.inviteText(v.inviteGroup) + ' the cancellation'] : []; },
+    // Google says so when its days or who's invited change (functions/series.js syncOccurrence).
+    saveEffects: function(v, to){
+      var moved = v.startDate !== to.startDate || (v.endDate || v.startDate) !== to.endDate || (v.inviteGroup || 'none') !== to.inviteGroup;
+      return v.hidden || !moved || !(invites(v) || invites(to)) ? [] : ['Change its Google Calendar invitation: Google emails ' + E.inviteText(invites(to) ? to.inviteGroup : v.inviteGroup) + (invites(to) ? '' : ' the cancellation')];
+    },
     // Who sees an occurrence is its series' to say.
     form: function(f){ var s = f.querySelector('[data-key="visibleTo"]'); if (s && x && x.series) { s.disabled = true; s.title = 'Set on its series: its editions follow it'; } },
   });
@@ -75,7 +82,7 @@
   item = BoldItem.mount({ body: body, store: 'events', id: slug, db: db, header: true, public: true, onItem: function(now){
     // One with a page of its own reached at event.html?event=<slug>, e.g. from the Network or a tag: that page, on this one.
     if (now && now.page && !body.getAttribute('data-event') && /^[a-z0-9-]+\.html(\?edition=[a-z0-9-]+)?$/.test(now.page)) {
-      location.replace(now.page.split('?')[0] + '?edition=' + encodeURIComponent(slug) + location.hash); return;
+      location.replace(now.page.split('?')[0] + '?edition=' + encodeURIComponent(slug) + location.hash); return false;
     }
     x = now;
     if (rest) rest.hidden = !x;

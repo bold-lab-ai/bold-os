@@ -41,7 +41,6 @@ async function page(seriesHidden, admin, options = {}) {
     app: () => ({ functions: () => ({ httpsCallable: name => async data => {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
-      if (name === 'eventSeries') return { data: { series: { hidden: false } } };
       if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
@@ -53,10 +52,11 @@ async function page(seriesHidden, admin, options = {}) {
     confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
     switchTab: (_bar, _container, change) => change(),
   };
+  const BoldLists = { call: async data => { calls.push({ name: 'listItems', data }); return { ok: true }; } };
   const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
   const location = { search: options.search || '', href: 'https://example.org/group-meetings.html' + (options.search || ''), pathname: '/group-meetings.html' };
   const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
-  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldLists, BoldMarkdown, URL, URLSearchParams,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
   return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons };
@@ -72,8 +72,8 @@ test('an organiser can release the hidden series from the rota', async () => {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(p.confirms.length, 1);
   assert.equal(p.confirms[0].always, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'eventSeries').data)),
-    { action: 'release', id: 'group-meetings-afb58e' });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'listItems').data)),
+    { action: 'act', act: 'release', store: 'eventSeries', id: 'group-meetings-afb58e' });
 });
 
 test('a non-organiser has no Organisers tab or rota management panel', async () => {
@@ -93,8 +93,8 @@ test('an organiser can hide a released series with the same confirmation', async
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(p.confirms[0].always, true);
   assert.ok(p.confirms[0].effects.some(e => /every meeting/.test(e)), 'says every meeting follows the series');
-  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'eventSeries').data)),
-    { action: 'hide', id: 'group-meetings-afb58e' });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.find(c => c.name === 'listItems').data)),
+    { action: 'act', act: 'hide', store: 'eventSeries', id: 'group-meetings-afb58e' });
 });
 
 test('the Info tab shows site-edited series text and its edit control', async () => {

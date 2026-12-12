@@ -820,9 +820,6 @@ service cloud.firestore {
       }
     }
 
-    // Recurring lab meetings (eventSeries/{id}; functions/series.js), written only by the
-    // eventSeries function: the released ones for whoever can view Events, a hidden one
-    // for PIs and admins and its organisers.
     // An occurrence's Google Calendar invitation (functions/series.js syncOccurrence): its page
     // shows when it couldn't be sent. Only the server writes it.
     match /eventInvites/{slug} {
@@ -835,9 +832,15 @@ service cloud.firestore {
       allow read: if isSignedIn() && may('calendar', 'view') && email().lower() in resource.data.get('guests', []);
       allow write: if false;
     }
+    // Event series (functions/series.js), written by the server alone: the released ones for whoever can view Events, a hidden
+    // one for PIs and admins and its organisers.
     match /eventSeries/{id} {
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
+      // What it said before: for whoever changes it, as it may have been hidden then.
+      match /versions/{version} {
+        allow read: if isSignedIn() && (hasFullWrite() || email().lower() in get(/databases/$(database)/documents/eventSeries/$(id)).data.get('organisers', []));
+      }
     }
 
 

@@ -27,7 +27,7 @@ function cannotJudge(x, email, full, group, now){
 
 module.exports = function listItems({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series, files, FieldValue, SITE_URL, secrets }){
   const bad = (m) => new HttpsError('invalid-argument', m);
-  const itemKinds = require('./item-kinds')({ db, access, series });
+  const itemKinds = require('./item-kinds')({ db, access, series, FieldValue });
   const entry = (store) => { const k = itemKinds.of(store); if (!k) throw bad('That isn’t one of the lists.'); return k; };
   const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
 
@@ -147,7 +147,10 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       await access.requireAccess(email, e.def.area, 'edit');
       const no = await e.cannotChange(x, email, full);
       if (no) throw new HttpsError('permission-denied', no);
-      await ref.update(Object.assign(act(x, d, now), { updatedAt: now, updatedBy: email }));
+      const set = act(x, d, now, email);
+      if (set.error) throw bad(set.error);
+      await ref.update(Object.assign(set, { updatedAt: now, updatedBy: email }));
+      await e.changed(id, x);
       return { ok: true };
     }
     // Its place on a list whose order is set by hand: one up or down. All are numbered afresh, so equal or missing ones can't stick.
@@ -172,14 +175,17 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       const no = await e.cannotChange(x, email, full);
       if (no) throw new HttpsError('permission-denied', no);
       const batch = db.batch(), note = String(d.note || '').trim().slice(0, 300);
-      if (d.action === 'remove') { batch.delete(ref); version(batch, ref, x, 'deleted', me, note); }
+      if (d.action === 'remove') { if (!(await e.remove(id, x))) batch.delete(ref); version(batch, ref, x, 'deleted', me, note); }
       else {
-        const r = lists.check(e.def, d.after);
+        const r = await e.changing(x, d.after, email, full);
         if (r.error) throw bad(r.error);
-        const up = Object.assign(e.keep(x, r.value), { updatedAt: now, updatedBy: email, changeNote: note });
-        batch.update(ref, up); version(batch, ref, Object.assign({}, x, up), 'edited', me, note);
+        const up = Object.assign(r.value, { updatedAt: now, updatedBy: email, changeNote: note });
+        const gone = {}, whole = Object.assign({}, x, up);
+        (r.drop || []).forEach((k) => { gone[k] = FieldValue.delete(); delete whole[k]; });
+        batch.update(ref, Object.assign(gone, up)); version(batch, ref, whole, 'edited', me, note);
       }
       await batch.commit();
+      if (d.action === 'save') await e.changed(id, x);
       if (d.action === 'remove' && e.files.length) await files.forget(x, e.files);
       return { ok: true };
     }

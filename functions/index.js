@@ -9861,7 +9861,7 @@ const INTERACTION_GROUPS = {
   presented: 'related', 'part-of': 'related',
 };
 const INTERACTION_TOP = ['joinRequests', 'members', 'studies', 'projects', 'projectWorkspaces', 'studyRequests', 'introRequests', 'letterRequests',
-  'guides', 'events', 'collabWeekSessions', 'groupRequests', 'groupMoves'];
+  'guides', 'collabWeekSessions', 'groupRequests', 'groupMoves'];
 // A move between groups, as its interaction's title: 'PAN-BOLD → BOLD-associate', or the new group alone.
 const groupMoveTitle = (from, to) => (GROUP_LABELS[from] ? GROUP_LABELS[from] + ' → ' : '') + (GROUP_LABELS[to] || to);
 
@@ -9940,16 +9940,19 @@ async function interactionsFor(path, d, lookup){
   } else if (n === 2 && top === 'letterRequests'){
     add('letter', d.requesterEmail, d.writerEmail, d.at, 'A recommendation letter', letterUrl(seg[1]));
     if (d.drafterEmail) add('letter', d.requesterEmail, d.drafterEmail, d.at, 'A first draft of a recommendation letter', letterUrl(seg[1]));
-  } else if (n === 2 && ['guides', 'events', 'collabWeekSessions'].indexOf(top) >= 0){
+  } else if (n === 2 && ['guides', 'collabWeekSessions'].indexOf(top) >= 0){
     const href = top === 'guides' ? guideUrl(seg[1])
-      : top === 'events' ? eventUrl(seg[1], d) : SITE_URL + 'session.html?session=' + encodeURIComponent(seg[1]);
+      : SITE_URL + 'session.html?session=' + encodeURIComponent(seg[1]);
     add('added', d.createdBy, '', d.createdAt, d.title || d.name || seg[1], href);
     // A session belongs to its event.
     if (top === 'collabWeekSessions' && d.eventSlug) await related('part-of', d.createdAt || d.updatedAt, d.title || seg[1], href, d.eventSlug);
   } else if (itemList(top)){
     // An item of a list with the shared pages: who added it, changed it, and proposed and decided changes to it.
     const l = itemList(top), item = n === 2 ? d : (await lookup(top + '/' + seg[1])) || d.data || {};
-    const title = item[l.store.name] || seg[1], href = SITE_URL + l.store.open + encodeURIComponent(seg[1]);
+    // The whole lab reads these: nothing of one that's hidden, or for a few, until it's open to them.
+    const kind = plainKinds.of(top);
+    if (!kind.open(item)) return out;
+    const title = item[l.store.name] || seg[1], href = SITE_URL + kind.href(item, seg[1]);
     if (n === 2) add('added', d.createdBy, '', d.createdAt, title, href);
     else if (seg[2] === 'versions' && d.kind === 'edited') add('edited', d.proposedBy || d.by, '', d.at, title, href);
     else if (seg[2] === 'proposals' && d.status !== 'draft'){
@@ -9994,6 +9997,7 @@ async function interactionsFor(path, d, lookup){
 // those between people only (joining, supervision, introductions, letters). Every card of
 // a project is the project.
 // The list with the shared pages a collection is, or null (functions/collections.js).
+const plainKinds = require('./item-kinds')({});
 function itemList(collection){ const e = collectionsLib.of(collection); return e && e.def.own ? e : null; }
 function thingOf(path, d){
   const seg = path.split('/'), id = seg[1] || '';

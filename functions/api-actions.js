@@ -680,7 +680,7 @@ module.exports = function(ctx){
     throw httpError(400, 'Unknown action.');
   }
 
-  // Recurring events every few weeks (eventSeries of kind 'meeting'; functions/series.js), through its callable.
+  // Recurring events every few weeks (eventSeries of kind 'meeting'; functions/series.js), changed as any item is.
   async function labMeetings(who, a){
     const full = await isFullWrite(who.email);
     const pool = (await lab.seriesFor(who.email)).filter((x) => x.kind !== 'editions' && (x.hidden === false || full || (x.organisers || []).indexOf(who.email) >= 0))
@@ -695,12 +695,14 @@ module.exports = function(ctx){
       const s = (await lab.seriesFor(who.email)).find((x) => x._id === id);
       const m = Object.assign({}, s.meeting, a.day ? { day: String(a.day).toUpperCase() } : {}, a.time ? { time: a.time } : {}, a.minutes ? { minutes: Number(a.minutes) } : {},
         a.every ? { every: Number(a.every) } : {}, a.until !== undefined ? { until: a.until } : {}, a.link !== undefined ? { link: a.link } : {});
-      return act(who, 'eventSeries', { action: 'save', id, title: a.title || s.title, description: a.description !== undefined ? a.description : s.description,
+      return act(who, 'listItems', { action: 'save', store: 'eventSeries', id, after: { kind: 'meeting', title: a.title || s.title, description: a.description !== undefined ? a.description : s.description,
         meeting: m, invite: a.invite ? invite() : s.invite, organisers: s.organisers,
         // What it doesn't change stays: who sees it, and who must join it.
-        visibleTo: a.visible || s.visibleTo || 'internal', requiredFor: s.requiredFor || '' });
+        visibleTo: a.visible || s.visibleTo || 'internal', requiredFor: s.requiredFor || '' } });
     }
-    if (['join', 'leave', 'pause', 'resume', 'release', 'hide', 'delete'].indexOf(a.action) >= 0) return act(who, 'eventSeries', { action: a.action, id });
+    if (a.action === 'join' || a.action === 'leave') return act(who, 'eventSeries', { action: a.action, id });
+    if (['pause', 'resume', 'release', 'hide'].indexOf(a.action) >= 0) return act(who, 'listItems', { action: 'act', act: a.action, store: 'eventSeries', id });
+    if (a.action === 'delete') return act(who, 'listItems', { action: 'remove', store: 'eventSeries', id });
     throw httpError(400, 'Unknown action.');
   }
 
