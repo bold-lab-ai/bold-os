@@ -11,14 +11,15 @@ function reply(id, parent, name = 'River Day') {
 }
 const initial = [reply('a', 'tea'), reply('b', 'a'), reply('c', 'b'), reply('sibling', 'tea', 'Robin')];
 
-function openThread(storage, uid, hash = '#post=tea') {
+function openThread(storage, uid, hash = '#post=tea', from = null) {
   const { document, window } = parseHTML('<html><body></body></html>');
   const snapshot = items => ({ docs: items.map(item => ({ id: item.id, data: () => item })) });
-  const receivers = new Map();
+  const receivers = new Map(), docs = new Map(), written = [];
   function collection(name, parent) {
     const key = parent ? parent + '/' + name : name;
     const query = {
-      doc: id => ({ collection: child => collection(child, id) }), where: () => query,
+      doc: id => ({ collection: child => collection(child, id), update: async d => { written.push([key + '/' + id, d]); },
+        onSnapshot: listener => { docs.set(key + '/' + id, listener); return () => docs.delete(key + '/' + id); } }), where: () => query,
       get: async () => snapshot(name === 'people' ? [{ id: 'URIVER', name: 'River Day', email: 'river@example.test' }] : []),
       onSnapshot: listener => { receivers.set(key, listener); return () => receivers.delete(key); },
     };
@@ -34,7 +35,7 @@ function openThread(storage, uid, hash = '#post=tea') {
     getComputedStyle: () => ({ lineHeight: '20px' }),
     localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
     firebase: {
-      firestore: () => ({ collection }), auth: () => ({ currentUser: { uid } }),
+      firestore: () => ({ collection }), auth: () => ({ currentUser: { uid, email: uid + '@example.test' } }),
       app: () => ({ functions: () => ({ httpsCallable: () => async () =>
         ({ data: { URIVER: { state: 'active', url: '/fictional-portrait.png' } } }) }) }),
     },
@@ -60,7 +61,7 @@ function openThread(storage, uid, hash = '#post=tea') {
   document.body.appendChild(context.BoldConversations.create({}).el);
   userChanged({ uid, displayName: uid });
   accessChanged({ e: uid + '@example.test' });
-  receivers.get('conversations')(snapshot([post]));
+  receivers.get('conversations')(snapshot([from ? { ...post, source: 'comment', from } : post]));
   const update = items => receivers.get('tea/messages')(snapshot(items));
   if (hash.includes('post=')) update(initial);
   const row = id => document.getElementById('m-' + id);
@@ -71,7 +72,7 @@ function openThread(storage, uid, hash = '#post=tea') {
     context.location.hash = hash;
     windowEvents.get('hashchange')({ oldURL });
   }
-  return { row, toggle, expanded, update, document, location: context.location, navigate, scrolls,
+  return { row, toggle, expanded, update, document, location: context.location, navigate, scrolls, written, sendDoc: (path, d) => docs.get(path)({ exists: !!d, data: () => d }),
     publish: (key, items) => receivers.get(key)(snapshot(items)) };
 }
 
@@ -246,4 +247,36 @@ test('All conversations includes every visible topic and preserves the chosen or
   const back = forum.document.querySelector('.back-link');
   assert.equal(back.textContent, '← All conversations');
   assert.equal(back.getAttribute('href'), '#view=all&sort=new');
+});
+
+test('a conversation made from a comment on a page is resolved, and reopened, from its own page', () => {
+  const from = { kind: 'comment', on: 'handbook/boldiquette', commentId: 'c1', page: 'BOLDiquette' };
+  const forum = openThread(new Map(), 'river', '#post=tea', from), at = 'boldiquette/comments/c1';
+  const button = () => forum.document.querySelector('.bs-resolve');
+  assert.equal(button(), null, 'nothing until the comment is there');
+  forum.sendDoc(at, { text: 'x', by: { email: 'river@example.test' } });
+  assert.equal(button().textContent, 'Resolve');
+  button().click();
+  assert.equal(forum.written[0][0], at);
+  assert.deepEqual({ ...forum.written[0][1], resolvedAt: 0 }, { resolved: true, resolvedBy: 'river@example.test', resolvedByName: 'river', resolvedAt: 0 });
+  forum.sendDoc(at, { text: 'x', by: { email: 'river@example.test' }, resolved: true, resolvedByName: 'River Day' });
+  assert.equal(button().textContent, 'Reopen');
+  assert.match(forum.document.querySelector('.bs-resolved').textContent, /River Day/);
+  button().click();
+  assert.equal(forum.written[1][1].resolved, false);
+  // Someone else's comment, for neither a PI nor an admin: greyed out, with why.
+  forum.sendDoc(at, { text: 'x', by: { email: 'sam@example.test' } });
+  assert.ok(button().hasAttribute('disabled'));
+  // The comment deleted: nothing to resolve.
+  forum.sendDoc(at, null);
+  assert.equal(button(), null);
+  assert.equal(openThread(new Map(), 'river').document.querySelector('.bs-resolve'), null, 'not on any other conversation');
+});
+
+test('pages that check who you are keep what they asked for (guide.js lost it, 2026-11-11: no PI was one there)', () => {
+  const dir = path.join(__dirname, '../src/assets/js/pages');
+  fs.readdirSync(dir).filter(f => f.endsWith('.js')).forEach(f => {
+    fs.readFileSync(path.join(dir, f), 'utf8').split('var mine = ++').slice(1).forEach(rest =>
+      assert.doesNotMatch(rest.slice(0, rest.indexOf('mine ===')), /\bmine = /, f));
+  });
 });

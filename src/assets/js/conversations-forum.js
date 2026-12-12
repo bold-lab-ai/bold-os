@@ -751,12 +751,41 @@ window.BoldConversations = (function(){
       return '<a class="back-link" href="' + esc(listHref()) + '">&larr; ' + esc(label) + '</a>';
     }
     // Its topic and Pin: not on a thread shown where it's about (a card's, a proposal's), which has no topic page around it.
+    // Made from a comment on the BOLDiquette or a guide (comments.js): resolved, or opened again, from here too. It's the
+    // comment that's resolved, so its page and this agree: by whoever wrote it, a PI or an admin (firestore.rules).
+    var asked = { on: '', stop: null, comment: null };
+    function watchComment(p){
+      var f = (p && !opts.thread && !opts.peek && p.source === 'comment' && p.from) || {};
+      var on = f.kind === 'comment' && f.on && f.commentId ? f.on + '/comments/' + f.commentId : '';
+      if (on === asked.on) return;
+      if (asked.stop) asked.stop();
+      var mine = asked = { on: on, stop: null, comment: null };
+      if (!on) return;
+      mine.ref = firebase.firestore(BOLD.getApp()).collection(f.on.split('/')[0]).doc(f.on.split('/')[1]).collection('comments').doc(f.commentId);
+      mine.stop = mine.ref.onSnapshot(function(d){
+        if (asked !== mine) return;
+        mine.comment = d.exists ? d.data() : null;
+        var slot = threadEl.querySelector('.bs-resolve-slot'), post = postOf(openId);
+        if (slot && post) slot.innerHTML = resolveHtml(post);
+      }, function(err){ console.error('[BOLD Lab] loading the comment it was made from failed', err); });
+    }
+    function resolveHtml(p){
+      var c = asked.comment;
+      if (!c) return '';
+      var slug = p.from.on.split('/')[1], area = /^handbook\//.test(p.from.on) ? 'boldiquette' : (BOLD.GUIDE_AREAS || {})[slug] || 'guides';
+      var mine = String((c.by && c.by.email) || '').toLowerCase() === me.email;
+      var why = !BOLD.can(area, 'edit') ? BOLD.cannotReason(area, 'edit') : mine || full ? '' : 'Only whoever wrote the comment, PIs and admins can';
+      return (c.resolved ? '<span class="bs-resolved">Resolved by ' + esc(c.resolvedByName || c.resolvedBy || 'someone') + '</span> ' : '') +
+        '<button type="button" class="btn-text bs-resolve"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + (c.resolved ? 'Show the comment on its page again' : 'Close the comment on its page; it stays in the history') + '"') + '>' +
+        (c.resolved ? 'Reopen' : 'Resolve') + '</button>';
+    }
     function topicControls(p){
+      watchComment(p);
       var t = groupOf(p);
       var why = t === unassigned ? 'Only a conversation in a topic can be pinned' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
       return '<div class="bs-topic-tools"><a class="bs-open-topic" href="conversations.html' + topicHref(t.id) + '">' + esc(t.icon + ' ' + t.name) + '</a>' +
         '<button type="button" class="btn-text bs-pin" aria-pressed="' + !!p.pinned + '"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' +
-        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button></div>';
+        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button><span class="bs-resolve-slot">' + resolveHtml(p) + '</span></div>';
     }
     function matchingReplies(p, query){
       var rank = window.BoldSearchRank;
@@ -971,6 +1000,7 @@ window.BoldConversations = (function(){
     function watchThread(id){
       if (stopMsgs) { stopMsgs(); stopMsgs = null; }
       openId = id;
+      if (!id) watchComment(null);
       childrenByParent.clear(); messageById.clear(); parkedForm = null;
       loadFolds();
       if (!id) return;
@@ -1197,6 +1227,13 @@ window.BoldConversations = (function(){
         if (post && canPost) col().doc(openId).update({ pinned: !post.pinned }).catch(oops('Updating pin'));
         return;
       }
+      if (b.classList.contains('bs-resolve')) {
+        if (!asked.comment) return;
+        b.disabled = true;
+        asked.ref.update({ resolved: !asked.comment.resolved, resolvedBy: firebase.auth().currentUser.email, resolvedByName: me.name, resolvedAt: Date.now() })
+          .catch(function(err){ b.disabled = false; oops('Resolving')(err); });
+        return;
+      }
       // Copy (its text, as written) and Copy link, from its ⋯ menu: the menu's button says it's done.
       if (b.classList.contains('bs-link') || b.classList.contains('bs-copy')) {
         var cm = id === pid ? postOf(pid) : msgOf(pid, id);
@@ -1374,6 +1411,7 @@ window.BoldConversations = (function(){
       var version = ++accessVersion;
       unwatch.splice(0).forEach(function(stop){ stop(); });
       if (stopMsgs) { stopMsgs(); stopMsgs = null; }
+      watchComment(null);
       openId = ''; posts = null; messages = {}; topics = []; topicsReady = false; syncReplySearch(); topicNav.hidden = true;
       threadEl.replaceChildren(); postsEl.replaceChildren(); drawTree(null);
       postPicker.update(topics); slackPicker.update(topics);

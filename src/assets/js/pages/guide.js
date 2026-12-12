@@ -1046,7 +1046,7 @@
   window.addEventListener('hashchange', navigateFromUrl);
   window.addEventListener('popstate', navigateFromUrl);
   BOLD.onUser(function(user){
-    var mine = ++signIns;
+    var asked = ++signIns;   // not `mine`: that's the branch you're on, reset below
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: user.email || '', name: user.displayName || '' } : null;
     loadLegacy(); mine = null;
@@ -1054,7 +1054,7 @@
     if (readPoint) readPoint.start(user);
     if (comments) comments.start(user);
     if (!user) return;
-    G.access(function(ok){ if (mine === signIns) { fullWrite = ok; refresh(); } });
+    G.access(function(ok){ if (asked === signIns) { fullWrite = ok; refresh(); } });
     unsubs.push(ref.onSnapshot(function(snap){
       loaded = true;
       x = snap.exists ? Object.assign({}, snap.data(), { slug: slug }) : null;
