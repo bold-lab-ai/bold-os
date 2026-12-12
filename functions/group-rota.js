@@ -103,13 +103,20 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const requireAdmin = a => { if (!a.admin) error('permission-denied', 'Only a rota administrator can do this.'); };
   const pending = s => !!s.pendingActionId;
   const discussion = s => s.slotType === 'discussion';
-  const untouchedSlot = v => !discussion(v) && v.origin === 'site' && v.revision === 0 && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !v.topic && !v.projectId && !v.slidesUrl && v.outcome === 'unconfirmed' && !pending(v);
+  const untouchedSlot = v => !discussion(v) && v.origin === 'site' && v.revision === 0 && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !v.topic && !v.projectId && !v.slidesUrl && !hasPaper(v) && v.outcome === 'unconfirmed' && !pending(v);
   const packageOf = s => ({ presenterSlackId: s.presenterSlackId || '', legacyMemberId: s.legacyMemberId || '', legacyName: s.legacyName || '', topic: s.topic || '', projectId: s.projectId || '', slidesUrl: s.slidesUrl || '' });
+  // A paper rota's slots carry the paper too (rota-kinds.js): with the presenter in a swap, cleared when the
+  // slot opens. Nothing for the group meetings', whose slots stay as they were.
+  const paperOf = (series, s) => Rotas.paperOf(series.page, s);
+  const noPaper = series => Rotas.paperOf(series.page, {});
+  const hasPaper = v => Rotas.PAPER_FIELDS.some(k => !!v[k]);
   function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note }; }
   async function details(request) {
     const a = await actor(request); const data = request.data || {};
     const ref = slotRef(data.slotId); const topic = clean(data.topic), projectId = clean(data.projectId), slidesUrl = clean(data.slidesUrl);
-    if (topic.length > 140 || projectId.length > 100 || !url(slidesUrl)) error('invalid-argument', 'Check the topic, project and HTTPS slides URL.');
+    const paper = a.series.rota.paper ? Object.fromEntries(Rotas.PAPER_FIELDS.map(k => [k, clean(data[k])])) : null;
+    if (paper) { const problem = Rotas.paperProblem({ topic, ...paper }); if (problem) error('invalid-argument', problem); }
+    if ((!paper && topic.length > 140) || projectId.length > 100 || !url(slidesUrl)) error('invalid-argument', 'Check the topic, project and HTTPS slides URL.');
     if (projectId) {
       const ws = await db.collection('projectWorkspaces').doc(projectId).get();
       if (!ws.exists) error('invalid-argument', 'That project is unavailable.');
@@ -125,7 +132,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const auditNote = clean(data.auditNote);
       if (correction && (!auditNote || auditNote.length > 300)) error('invalid-argument', 'An administrator correction needs an audit note (up to 300 characters).');
       if (v.revision !== data.revision || pending(v)) error('aborted', 'This slot changed. Reload it first.');
-      tx.update(ref, { topic, projectId, slidesUrl, revision: v.revision + 1, ...stamp(a, correction ? 'Administrator correction: ' + auditNote : 'Talk details updated') });
+      tx.update(ref, { topic, projectId, slidesUrl, ...(paper || {}), revision: v.revision + 1, ...stamp(a, correction ? 'Administrator correction: ' + auditNote : paper ? 'Paper details updated' : 'Talk details updated') });
     });
     return { ok: true };
   }
@@ -138,7 +145,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const peers = await tx.get(slotsOn(a.seriesId, v.meetingId));
       if (v.seriesId !== a.seriesId || discussion(v) || !m.exists || !upcoming(m.data(), a.series) || v.presenterSlackId || v.legacyMemberId || v.legacyName || pending(v)) error('failed-precondition', 'This slot is not open for claims.');
       if (peers.docs.some(d => d.data().presenterSlackId === a.slackId)) error('failed-precondition', 'You already present at this meeting.');
-      tx.update(ref, { presenterSlackId: a.slackId, legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Open slot claimed') });
+      tx.update(ref, { presenterSlackId: a.slackId, legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series), outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Open slot claimed') });
     });
     return { ok: true };
   }
@@ -151,8 +158,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const v = s.data(), m = await tx.get(meetingRef(a.seriesId, v.meetingId));
       if (v.seriesId !== a.seriesId || v.presenterSlackId !== a.slackId) error('permission-denied', 'This is not your assigned slot.');
       if (!m.exists || !upcoming(m.data(), a.series) || v.revision !== d.revision || pending(v)) error('aborted', 'This slot cannot be declined now. Reload it first.');
-      tx.create(declineRef, { bySlackId: a.slackId, byEmail: a.email, slotId: ref.id, original: packageOf(v), reason, at: now(), resolution: 'open' });
-      tx.update(ref, { presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Slot opened') });
+      tx.create(declineRef, { bySlackId: a.slackId, byEmail: a.email, slotId: ref.id, original: { ...packageOf(v), ...paperOf(a.series, v) }, reason, at: now(), resolution: 'open' });
+      tx.update(ref, { presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series), outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Slot opened') });
     });
     return { ok: true };
   }
@@ -199,8 +206,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const valid = x.seriesId === series.id && y.seriesId === series.id && !discussion(x) && !discussion(y) && x.revision === s.slotRevision && y.revision === s.otherRevision && x.pendingActionId === id && y.pendingActionId === id && x.presenterSlackId === s.requesterSlackId && y.presenterSlackId === s.recipientSlackId && requester.registered && recipient.registered && mx.exists && my.exists && upcoming(mx.data(), series) && upcoming(my.data(), series) && now() < s.expiresAt;
       result = valid ? decision : now() >= s.expiresAt ? 'expired' : 'invalidated';
       if (result === 'confirmed') {
-        tx.update(lref, { ...packageOf(y), revision: x.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
-        tx.update(rref, { ...packageOf(x), revision: y.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
+        tx.update(lref, { ...packageOf(y), ...paperOf(series, y), revision: x.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
+        tx.update(rref, { ...packageOf(x), ...paperOf(series, x), revision: y.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
       } else {
         if (x.pendingActionId === id) tx.update(lref, { pendingActionId: '' });
         if (y.pendingActionId === id) tx.update(rref, { pendingActionId: '' });
@@ -316,7 +323,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
           let added = 0;
           for (let number = 1; number <= 12 && added < difference; number++) {
             if (used.has(number)) continue;
-            tx.create(slots.doc(Rotas.slotId(a.series.page, a.seriesId, date, number)), { seriesId: a.seriesId, meetingId: date, date, slotNumber: number, presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', outcome: 'unconfirmed', revision: 0, origin: 'site', createdAt: now(), ...stamp(a, 'Open slot created') });
+            tx.create(slots.doc(Rotas.slotId(a.series.page, a.seriesId, date, number)), { seriesId: a.seriesId, meetingId: date, date, slotNumber: number, presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series), outcome: 'unconfirmed', revision: 0, origin: 'site', createdAt: now(), ...stamp(a, 'Open slot created') });
             added++;
           }
           if (added !== difference) error('failed-precondition', 'This meeting has no available slot numbers.');
@@ -333,7 +340,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data(), m = await tx.get(meetingRef(a.seriesId, v.meetingId));
       if (v.seriesId !== a.seriesId || !m.exists || !upcoming(m.data(), a.series) || pending(v) || v.revision !== d.revision) error('failed-precondition', 'This slot changed or its meeting is no longer upcoming.');
-      if (!discussion(v) && (v.presenterSlackId || v.legacyMemberId || v.legacyName || v.topic || v.projectId || v.slidesUrl)) error('failed-precondition', 'Only an empty, unassigned presentation slot can become a BOLD discussion.');
+      if (!discussion(v) && (v.presenterSlackId || v.legacyMemberId || v.legacyName || v.topic || v.projectId || v.slidesUrl || hasPaper(v))) error('failed-precondition', 'Only an empty, unassigned presentation slot can become a BOLD discussion.');
       if (type === 'presentation' && !discussion(v)) error('failed-precondition', 'This is already a presentation slot.');
       tx.update(ref, { slotType: type, topic: type === 'discussion' ? title : '', revision: v.revision + 1, ...stamp(a, type === 'discussion' ? 'BOLD discussion configured' : 'Presentation slot restored') });
     });
@@ -347,7 +354,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const [m, s] = await Promise.all([tx.get(mRef), tx.get(ref)]);
       if (!m.exists || !upcoming(m.data(), a.series) || when(m.data(), a.series).status !== 'scheduled') error('failed-precondition', 'This meeting cannot take that slot.');
       if (s.exists) error('already-exists', 'That slot already exists.');
-      tx.create(ref, { seriesId: a.seriesId, meetingId: date, date, slotNumber: number, presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', outcome: 'unconfirmed', revision: 0, origin: 'site', createdAt: now(), ...stamp(a, 'Open slot created') });
+      tx.create(ref, { seriesId: a.seriesId, meetingId: date, date, slotNumber: number, presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series), outcome: 'unconfirmed', revision: 0, origin: 'site', createdAt: now(), ...stamp(a, 'Open slot created') });
     });
     return { id };
   }
@@ -460,7 +467,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return {
       meetings: visible,
       slots: slotDocs.docs.filter(doc => doc.data().seriesId === a.seriesId && dates.has(doc.data().meetingId)).map(doc => pick(doc.id, doc.data(),
-        ['meetingId', 'date', 'slotNumber', 'slotType', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', 'outcome', 'revision', 'pendingActionId', 'origin'])),
+        ['meetingId', 'date', 'slotNumber', 'slotType', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', ...Rotas.PAPER_FIELDS, 'outcome', 'revision', 'pendingActionId', 'origin'])),
       members: projectId ? [] : a.people.filter(p => siteRole(p.email, admins, pis) || internalCategory((byEmail.get(p.email) || {}).category))
         .map(p => ({ id: p.slackId, active: !bySlack.has(p.slackId) || bySlack.get(p.slackId).active !== false })),
       seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState']))

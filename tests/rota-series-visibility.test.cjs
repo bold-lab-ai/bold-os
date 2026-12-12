@@ -328,3 +328,71 @@ test('a rota’s History lists its own slots’ changes, linked to its own page'
   assert.match(group, /From before/);
   assert.doesNotMatch(group, /Reading change|reading-group\.html/);
 });
+
+// A paper rota's page (rota-kinds.js `paper`: the reading group): a slot is a paper.
+const PAPER_PAGE = { ...READING, paper: 'true' };
+const paperDay = '2099-03-02';
+const paperSnapshot = slots => ({ meetings: [{ date: paperDay, startTime: '15:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [],
+  slots: slots.map((s, i) => ({ id: 'slot-' + (i + 1), meetingId: paperDay, date: paperDay, slotNumber: i + 1, revision: 1, outcome: 'unconfirmed', ...s })) });
+const FULL = { topic: 'A paper title', paperUrl: 'https://example.org/paper', abstract: 'What it finds.', why: 'It bears on our work.' };
+
+test('a paper rota shows each slot’s paper: its link, why it was chosen and its abstract', async () => {
+  const p = await page(false, false, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U2', ...FULL }]) });
+  const html = p.body.innerHTML;
+  assert.match(html, /<p class="rota-topic">A paper title<\/p>/);
+  assert.match(html, /<a data-rota-paper-link href="https:\/\/example\.org\/paper" target="_blank" rel="noopener">Paper /);
+  assert.match(html, /<p class="rota-why">It bears on our work\.<\/p>/);
+  assert.match(html, /<details class="rota-abstract"><summary>Abstract<\/summary><div class="md-desc"><p>What it finds\.<\/p><\/div><\/details>/);
+  assert.doesNotMatch(html, /Slides|Project|data-action="edit"/);
+});
+
+test('someone else’s slot with no paper yet says so, and offers nothing to fill in', async () => {
+  const p = await page(false, false, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U2' }]) });
+  assert.match(p.body.innerHTML, /<p class="rota-topic">Paper to come<\/p>/);
+  assert.doesNotMatch(p.body.innerHTML, /rota-why|rota-abstract|Add link|Add abstract|Topic to come/);
+});
+
+test('the presenter is asked for what’s missing of their paper, each opening its field', async () => {
+  const p = await page(false, false, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U1' }]) });
+  const html = p.body.innerHTML;
+  for (const [field, label] of [['topic', 'Add paper title'], ['paperUrl', 'Add link'], ['why', 'Add why you chose it'], ['abstract', 'Add abstract']])
+    assert.match(html, new RegExp('class="rota-field-button is-missing" data-action="edit" data-focus="' + field + '" data-id="slot-1" aria-label="' + label + '">' + label + '<'), field);
+  assert.doesNotMatch(html, /Add slides|Add project|Add title</);
+  // Once given, each is shown, and the presenter's own title and reason still open the form.
+  const q = await page(false, false, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U1', ...FULL }]) });
+  assert.match(q.body.innerHTML, /data-focus="topic" data-id="slot-1" aria-label="Edit title">A paper title</);
+  assert.match(q.body.innerHTML, /data-focus="why" data-id="slot-1" aria-label="Edit reason">It bears on our work\.</);
+  assert.doesNotMatch(q.body.innerHTML, /is-missing/);
+});
+
+test('a paper rota’s form asks for the paper: title, link, abstract and why, and no project or slides', async () => {
+  const p = await page(false, false, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U1', ...FULL }]) });
+  click(p, { action: 'edit', id: 'slot-1' });
+  const form = p.panel.innerHTML;
+  assert.match(form, /<h2>Edit paper<\/h2><form id="rotaForm" data-submit="Edit" data-id="slot-1"/);
+  assert.match(form, /<input name="topic" maxlength="300" value="A paper title">/);
+  assert.match(form, /<input name="paperUrl" type="url" maxlength="2000" value="https:\/\/example\.org\/paper"/);
+  // The abstract is a Markdown field; neither it nor the reason takes @ tags, as both go into the announcement.
+  assert.match(form, /<textarea name="abstract" class="md-field no-tags" maxlength="5000" rows="6">What it finds\.<\/textarea>/);
+  assert.match(form, /<textarea name="why" class="no-tags rota-short" maxlength="600" rows="2" placeholder="1–2 sentences that explain why you like this paper">It bears on our work\.<\/textarea>/);
+  assert.doesNotMatch(form, /name="projectId"|name="slidesUrl"|name="auditNote"/);
+  // An organiser correcting someone else's gives a note, as for a talk.
+  const o = await page(false, true, { dataset: PAPER_PAGE, snapshot: paperSnapshot([{ presenterSlackId: 'U2', ...FULL }]) });
+  assert.match(o.body.innerHTML, /data-action="edit" data-id="slot-1">Edit paper</);
+  click(o, { action: 'edit', id: 'slot-1' });
+  assert.match(o.panel.innerHTML, /<h2>Edit paper<\/h2>.*name="auditNote" required/);
+});
+
+test('the group meetings’ slots and form are as they were, whatever a slot carries', async () => {
+  // Even a slot that somehow had a paper's fields shows none of them here.
+  const p = await page(false, false, { snapshot: paperSnapshot([{ presenterSlackId: 'U1', topic: 'A talk', ...{ paperUrl: FULL.paperUrl, abstract: 'x', why: 'y' } }, { presenterSlackId: 'U2' }]) });
+  const html = p.body.innerHTML;
+  assert.match(html, /data-focus="slidesUrl" data-id="slot-1" aria-label="Add slides">Add slides</);
+  assert.match(html, /data-focus="projectId" data-id="slot-1" aria-label="Add project">Add project</);
+  assert.match(html, /data-focus="topic" data-id="slot-1" aria-label="Edit title">A talk</);
+  assert.match(html, /<p class="rota-topic">Topic to come<\/p>/);
+  assert.doesNotMatch(html, /rota-why|rota-abstract|data-rota-paper-link|Paper/);
+  click(p, { action: 'edit', id: 'slot-1' });
+  assert.match(p.panel.innerHTML, /<h2>Edit talk<\/h2>.*<input name="topic" maxlength="140" value="A talk">.*name="projectId".*name="slidesUrl"/);
+  assert.doesNotMatch(p.panel.innerHTML, /name="paperUrl"|name="abstract"|name="why"/);
+});

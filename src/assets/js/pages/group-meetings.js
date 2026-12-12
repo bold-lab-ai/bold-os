@@ -7,6 +7,8 @@
   var rotaData = (document.getElementById('rota') || {}).dataset || {};
   var FIRST_PAGE = 'group-meetings.html', PAGE = rotaData.rota || FIRST_PAGE, IS_FIRST = PAGE === FIRST_PAGE || rotaData.first === 'true';
   var ONE = rotaData.one || 'group meeting', THE = rotaData.the || 'the group meetings', ABOUT = rotaData.about || 'group meetings';
+  // A paper rota (the reading group): a slot is a paper, with its link, abstract and why it was chosen.
+  var PAPER = rotaData.paper === 'true';
   var forRota = function(data){ return IS_FIRST ? data || {} : Object.assign({ rota: PAGE }, data); };
   var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(forRota(data)); };
   var seriesCall = function(action, id){ return firebase.app().functions('europe-west2').httpsCallable('eventSeries')({ action: action, id: id }); };
@@ -114,31 +116,40 @@
     var swapReason = !s.presenterSlackId ? 'This slot has no presenter' : !future(m) ? 'Only upcoming slots can be swapped' : s.pendingActionId ? 'A change is already pending' : !swapSources.length ? 'You need your own upcoming slot' : access && access.reason || 'An active eligible rota registration is required';
     var swapReady = !!s.presenterSlackId && future(m) && !s.pendingActionId && !!swapSources.length && !!access && (access.registered && access.eligible || access.preview);
     var editAllowed = can || admin && assigned && !s.pendingActionId;
-    var editButton = function(field, label, missing){ return '<button type="button" class="rota-field-button' + (missing ? ' is-missing' : '') + '" data-action="edit" data-focus="' + field + '" data-id="' + esc(s.id) + '" aria-label="' + esc(missing ? label : 'Edit ' + (field === 'topic' ? 'title' : field === 'projectId' ? 'project' : 'slides')) + '"' + disabled(editAllowed, why) + '>' + esc(label) + '</button>'; };
+    var editButton = function(field, label, missing){ return '<button type="button" class="rota-field-button' + (missing ? ' is-missing' : '') + '" data-action="edit" data-focus="' + field + '" data-id="' + esc(s.id) + '" aria-label="' + esc(missing ? label : 'Edit ' + ({ topic: 'title', projectId: 'project', paperUrl: 'paper link', abstract: 'abstract', why: 'reason' }[field] || 'slides')) + '"' + disabled(editAllowed, why) + '>' + esc(label) + '</button>'; };
     var slide = s.slidesUrl ? '<a data-rota-slides-link href="' + esc(s.slidesUrl) + '" target="_blank" rel="noopener">Slides <span class="rota-resource-arrow" aria-hidden="true">↗</span></a>' : own ? editButton('slidesUrl', 'Add slides', true) : '';
     var projectLink = s.projectId ? '<a href="' + (project ? projectHref(project) : 'project.html#id=' + encodeURIComponent(s.projectId) + '&tab=presentations') + '" title="' + esc(project && project.title || 'Project') + '">Project <span class="rota-resource-arrow" aria-hidden="true">↗</span></a>' : own ? editButton('projectId', 'Add project', true) : '';
     var topic = own ? editButton('topic', s.topic || 'Add title', !s.topic) : esc(s.topic || 'Topic to come');
+    var paperHtml = '';
+    if (PAPER) {
+      // The paper in place of the project and slides: its link beside the title, then why and the abstract.
+      topic = own ? editButton('topic', s.topic || 'Add paper title', !s.topic) : esc(s.topic || 'Paper to come');
+      slide = s.paperUrl ? '<a data-rota-paper-link href="' + esc(s.paperUrl) + '" target="_blank" rel="noopener">Paper <span class="rota-resource-arrow" aria-hidden="true">↗</span></a>' : own ? editButton('paperUrl', 'Add link', true) : '';
+      projectLink = '';
+      paperHtml = (s.why ? '<p class="rota-why">' + (own ? editButton('why', s.why, false) : esc(s.why)) + '</p>' : own ? '<p class="rota-why">' + editButton('why', 'Add why you chose it', true) + '</p>' : '') +
+        (s.abstract ? '<details class="rota-abstract"><summary>Abstract</summary><div class="md-desc">' + BoldMarkdown.render(s.abstract) + '</div></details>' : own ? '<p class="rota-why">' + editButton('abstract', 'Add abstract', true) + '</p>' : '');
+    }
     var presenter = name(s.presenterSlackId, s.legacyName);
     var profileId = s.presenterSlackId || (s.legacyMemberId && (members.filter(function(x){ return x.legacyMemberId === s.legacyMemberId; })[0] || {}).id) || '';
     var hasProfile = !!profileId && people.some(function(p){ return p.slackId === profileId; });
     var presenterHtml = hasProfile ? '<a href="person.html?id=' + encodeURIComponent(profileId) + '">' + esc(presenter) + '</a>' : esc(presenter);
     var sharedPhoto = assigned && !!s.presenterSlackId && !!BOLD.photo;
     var outcome = assigned && !future(m) ? (s.outcome === 'presented' ? 'Presented' : s.outcome === 'did-not-present' ? 'Did not present' : 'Unconfirmed') : '';
-    var menuControls = (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
+    var menuControls = (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
       (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
       (!own && !future(m) && admin ? '<button type="button" class="btn-text" data-action="outcome" data-id="' + esc(s.id) + '">Set outcome</button>' : '') +
       (s.origin === 'site' && s.revision === 0 && !assigned && admin ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '">Remove slot</button>' : '') +
-      (!assigned && admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && !s.pendingActionId && !s.topic && !s.projectId && !s.slidesUrl, 'Only an empty upcoming slot can become a BOLD discussion') + '>Set as BOLD discussion</button>' : '');
+      (!assigned && admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && !s.pendingActionId && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why, 'Only an empty upcoming slot can become a BOLD discussion') + '>Set as BOLD discussion</button>' : '');
     var slotActions = (own ? declineHtml(s, can, why) : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3>' + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
       '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
-      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
+      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
   }
   function meetingHtml(m, index){
     var rows = slots.filter(function(s){ return s.meetingId === m.date; }).sort(function(a,b){ return a.slotNumber - b.slotNumber; });
-    var removable = m.origin === 'site' && rows.every(function(s){ return s.origin === 'site' && s.revision === 0 && !s.presenterSlackId && !s.legacyMemberId && !s.legacyName && !s.topic && !s.projectId && !s.slidesUrl && !s.pendingActionId && s.outcome === 'unconfirmed'; });
+    var removable = m.origin === 'site' && rows.every(function(s){ return s.origin === 'site' && s.revision === 0 && !s.presenterSlackId && !s.legacyMemberId && !s.legacyName && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why && !s.pendingActionId && s.outcome === 'unconfirmed'; });
     var controls = access && access.admin ? '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' +
       '<button type="button" class="btn-text" data-action="skipMeeting" data-date="' + esc(m.date) + '"' + disabled(!past(m) && m.status !== 'skipped', m.status === 'skipped' ? 'This meeting is already skipped' : 'Only upcoming meetings can be skipped') + '>Skip meeting</button>' +
       '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(removable, 'Only a new meeting with untouched open slots can be removed') + '>Remove meeting</button>' : '';
@@ -270,6 +281,15 @@
   function openAction(action, s, focusField){
     if (action === 'configureSlot') {
       showPanel('<h2>Configure ' + esc(slotLabel(s)) + '</h2><form id="rotaForm" data-submit="ConfigureSlot" data-id="' + esc(s.id) + '" data-draft-scope="rota:ConfigureSlot:' + esc(s.id) + '"><label>Slot type <select name="slotType"><option value="presentation"' + (isDiscussion(s) ? '' : ' selected') + '>Presenter</option><option value="discussion"' + (isDiscussion(s) ? ' selected' : '') + '>BOLD group discussion</option></select></label><label>Discussion title <input name="topic" maxlength="140" value="' + esc(s.topic || '') + '" placeholder="e.g. Outer Loop"></label><p class="event-form-hint">BOLD discussions have no assigned presenter and cannot be claimed or swapped. Choosing Presenter again clears the discussion title.</p><button type="submit">Save slot</button></form>');
+      return;
+    }
+    if (action === 'edit' && PAPER) {
+      showPanel('<h2>Edit paper</h2><form id="rotaForm" data-submit="Edit" data-id="' + esc(s.id) + '" data-draft-scope="rota:Edit:' + esc(s.id) + '"><label>Paper title <input name="topic" maxlength="300" value="' + esc(s.topic || '') + '"></label>' +
+        '<label>Link to the paper <input name="paperUrl" type="url" maxlength="2000" value="' + esc(s.paperUrl || '') + '" placeholder="https://…"></label>' +
+        '<label>Abstract <textarea name="abstract" class="md-field no-tags" maxlength="5000" rows="6">' + esc(s.abstract || '') + '</textarea></label>' +
+        '<label>Why this paper <textarea name="why" class="no-tags rota-short" maxlength="600" rows="2" placeholder="1–2 sentences that explain why you like this paper">' + esc(s.why || '') + '</textarea></label>' +
+        (access.admin && !mine(s) ? '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
+      if (['topic', 'paperUrl', 'abstract', 'why'].includes(focusField)) document.getElementById('rotaForm').elements[focusField].focus({ preventScroll: true });
       return;
     }
     if (action === 'edit') {

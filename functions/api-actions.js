@@ -803,7 +803,7 @@ module.exports = function(ctx){
     }
     const table = {
       register: ['Register', []], leave: ['Leave', []],
-      edit: ['Edit', ['slotId', 'revision', 'topic', 'projectId', 'slidesUrl', 'auditNote']],
+      edit: ['Edit', ['slotId', 'revision', 'topic', 'projectId', 'slidesUrl', 'paperUrl', 'abstract', 'why', 'auditNote']],
       claim: ['Claim', ['slotId']], recuse: ['Recuse', ['slotId', 'revision', 'reason']],
       request_swap: ['RequestSwap', ['slotId', 'otherSlotId']],
       cancel_swap: ['CancelSwap', ['id']], retry_swap: ['RetrySwap', ['id']],
@@ -835,7 +835,7 @@ module.exports = function(ctx){
   }
   async function listGroupRota(who, a){
     const [seasons, meetings, slots, people, seriesList] = await Promise.all([lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people(), lab.series()]);
-    const page = rotaPage(a), series = seriesList.find((s) => s.page === page);
+    const page = rotaPage(a), rota = Rotas.rotaOf(page), series = seriesList.find((s) => s.page === page);
     const manager = series && ((series.organisers || []).includes(who.email) || await isFullWrite(who.email));
     if (!series || (!manager && (series.hidden || !(await seesEvent(who.email, series))))) return { url: url(page), seasons: [], meetings: [], slots: [] };
     const published = new Set(seasons.filter((s) => Rotas.ownsSeason(page, series._id, s) && (manager || s.publicationState === 'published')).map((s) => s._id));
@@ -850,7 +850,7 @@ module.exports = function(ctx){
           status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url(page + '?date=' + m.date) }; }),
       slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, slot_type: s.slotType === 'discussion' ? 'discussion' : 'presentation',
         presenter: s.slotType === 'discussion' ? 'BOLD' : names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: s.slotType === 'discussion' ? false : !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
-        topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
+        topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', ...(rota.paper ? { paper: s.paperUrl || '', abstract: s.abstract || '', why: s.why || '' } : {}), outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
         url: url(page + '?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
   }
 
@@ -894,7 +894,7 @@ module.exports = function(ctx){
       inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
-        topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),
+        topic: str('Talk topic, up to 140 characters (a paper’s title, up to 300, on a paper rota).'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), paperUrl: str('A paper rota’s slot (the reading group): the paper’s HTTPS link.'), abstract: str('A paper rota’s slot: the paper’s abstract, up to 5,000 characters.'), why: str('A paper rota’s slot: why this paper, one or two sentences.'), auditNote: str('Administrator correction note.'),
         reason: str('Private recusal reason.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
         date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),

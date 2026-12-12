@@ -10,6 +10,8 @@
 //   the: how the page speaks of them ("Information about the reading group…"); about: its Info tab's
 //     heading, after "About" (the group meetings' kept as it was);
 //   search: its section in Search (search-box.js SCOPES, the agents' search tool's scope);
+//   paper: its presenters present a paper: a slot has its link, abstract and why it was chosen (PAPER
+//     below) beside its title, where the group meetings' has a project and slides;
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -20,7 +22,7 @@
   'use strict';
   var ROTAS = {
     'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', search: 'rota', first: true },
-    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group' },
+    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group', paper: true },
   };
   var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
 
@@ -47,8 +49,28 @@
   // Each rota with its page, in the table's order: what the build makes their pages from.
   var all = Object.keys(ROTAS).map(function(page){
     var r = ROTAS[page];
-    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, first: !!r.first };
+    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, paper: !!r.paper, first: !!r.first };
   });
+  // A paper rota's slot: its fields beyond the title, and how long each may be (the title's too).
+  var PAPER = { title: 300, paperUrl: 2000, abstract: 5000, why: 600 };
+  var PAPER_FIELDS = ['paperUrl', 'abstract', 'why'];
+  // Pure: a slot's paper (each field, '' where it has none), for a paper rota; nothing for any other,
+  // whose slots are left exactly as they were.
+  function paperOf(page, slot){
+    var rota = rotaOf(page), out = {};
+    if (rota && rota.paper) PAPER_FIELDS.forEach(function(k){ out[k] = (slot && slot[k]) || ''; });
+    return out;
+  }
+  // Pure: what's wrong with a paper as entered ('' if nothing): its title, HTTPS link, abstract and reason.
+  function paperProblem(d){
+    d = d || {};
+    var s = function(k){ return String(d[k] || ''); };
+    if (s('topic').length > PAPER.title) return 'Keep the title to ' + PAPER.title + ' characters.';
+    if (s('paperUrl') && (s('paperUrl').length > PAPER.paperUrl || !/^https:\/\/[^\s]+$/i.test(s('paperUrl')))) return 'Give the paper’s link as an HTTPS address.';
+    if (s('abstract').length > PAPER.abstract) return 'Keep the abstract to ' + PAPER.abstract + ' characters.';
+    if (s('why').length > PAPER.why) return 'Keep why you chose it to ' + PAPER.why + ' characters.';
+    return '';
+  }
   // Pure: "group meeting" → "Group meeting".
   function capital(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -62,9 +84,10 @@
       .concat((slots || []).map(function(s){
         var person = (names || {})[s.presenterSlackId] || s.legacyName || 'Open slot', date = s.date || s.meetingId;
         return { title: s.topic || person, label: capital(rota.one) + ' · ' + date + ' · Slot ' + s.slotNumber,
-          text: [person, s.topic, s.format].join(' '), href: page + '?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(s.slotNumber) };
+          text: [person, s.topic, s.format].concat(PAPER_FIELDS.map(function(k){ return k !== 'paperUrl' && s[k]; }).filter(Boolean)).join(' '), href: page + '?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(s.slotNumber) };
       }));
   }
 
-  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems };
+  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
+    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem };
 });

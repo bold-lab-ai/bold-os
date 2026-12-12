@@ -179,3 +179,15 @@ test('the agents’ search has each rota’s section, scoped to its own series',
   assert.match(api, /s\.seriesId === series\._id && dates\.has\(s\.meetingId\)/);
   assert.match(api, /item\(rota\.search, x\.title, x\.label, x\.text, x\.href\)/);
 });
+
+test('the agents read and give a paper on a paper rota, and never on the group meetings’', async () => {
+  const lab = { ...LAB, slots: LAB.slots.map((s) => ({ ...s, paperUrl: 'https://example.org/p', abstract: 'An abstract', why: 'A reason' })) };
+  const reading = (await tools(lab).tool('list_group_rota').run(who, { rota: READING })).slots[0];
+  assert.deepEqual([reading.topic, reading.paper, reading.abstract, reading.why], ['A paper', 'https://example.org/p', 'An abstract', 'A reason']);
+  const group = (await tools(lab).tool('list_group_rota').run(who, {})).slots[0];
+  for (const k of ['paper', 'abstract', 'why']) assert.equal(k in group, false, k);
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'edit', slotId: 's', revision: 1, topic: 'T', paperUrl: 'https://example.org/p', abstract: 'A', why: 'W' });
+  assert.deepEqual(t.calls, [{ name: 'groupRotaEdit', payload: { slotId: 's', revision: 1, topic: 'T', paperUrl: 'https://example.org/p', abstract: 'A', why: 'W', rota: READING } }]);
+  assert.ok(['paperUrl', 'abstract', 'why'].every((k) => t.tool('group_rota').inputSchema.properties[k]));
+});

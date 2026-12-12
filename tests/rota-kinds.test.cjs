@@ -90,3 +90,37 @@ test('the table loads in a page as BoldRotas', () => {
   assert.equal(sandbox.self.BoldRotas.rotaOf('reading-group.html').title, 'Reading group');
   assert.equal(sandbox.self.BoldRotas.rotaOf('events.html'), null);
 });
+
+// ---------- a paper rota's slots ----------
+test('only a paper rota’s slots carry a paper; the group meetings’ are left as they were', () => {
+  assert.equal(Rotas.rotaOf('reading-group.html').paper, true);
+  assert.ok(!Rotas.rotaOf('group-meetings.html').paper);
+  assert.deepEqual(Rotas.all.map((r) => r.paper), [false, true]);
+  assert.deepEqual(Rotas.paperOf('group-meetings.html', { paperUrl: 'https://example.org', abstract: 'a', why: 'w' }), {});
+  assert.deepEqual(Rotas.paperOf('nothing.html', { why: 'w' }), {});
+  assert.deepEqual(Rotas.paperOf('reading-group.html', { paperUrl: 'https://example.org', why: 'w', topic: 'not part of it' }), { paperUrl: 'https://example.org', abstract: '', why: 'w' });
+  assert.deepEqual(Rotas.paperOf('reading-group.html', {}), { paperUrl: '', abstract: '', why: '' });
+  assert.deepEqual(Rotas.paperOf('reading-group.html', null), { paperUrl: '', abstract: '', why: '' });
+});
+
+test('a paper is checked: its title, an HTTPS link, its abstract and why, each within its length', () => {
+  const ok = { topic: 'T'.repeat(300), paperUrl: 'https://example.org/p', abstract: 'a'.repeat(5000), why: 'w'.repeat(600) };
+  assert.equal(Rotas.paperProblem(ok), '');
+  assert.equal(Rotas.paperProblem({}), '', 'nothing is required: a presenter fills it in over time');
+  assert.equal(Rotas.paperProblem(undefined), '');
+  assert.match(Rotas.paperProblem({ ...ok, topic: 'T'.repeat(301) }), /title to 300/);
+  assert.match(Rotas.paperProblem({ ...ok, abstract: 'a'.repeat(5001) }), /abstract to 5000/);
+  assert.match(Rotas.paperProblem({ ...ok, why: 'w'.repeat(601) }), /why you chose it to 600/);
+  for (const bad of ['http://example.org/p', 'example.org/p', 'https://exa mple.org', 'javascript:alert(1)', 'https://' + 'x'.repeat(2000)])
+    assert.match(Rotas.paperProblem({ ...ok, paperUrl: bad }), /HTTPS/, bad);
+});
+
+test('Search finds a paper by its abstract and why, and a talk as before', () => {
+  const slot = { presenterSlackId: 'U1', topic: 'A paper', date: '2026-01-15', slotNumber: 1, paperUrl: 'https://example.org/p', abstract: 'Wombats', why: 'Quokkas' };
+  assert.equal(Rotas.searchItems('reading-group.html', '', [], [slot], { U1: 'Test Person' })[1].text, 'Test Person A paper  Wombats Quokkas');
+  assert.equal(Rotas.searchItems('group-meetings.html', '', [], [{ presenterSlackId: 'U1', topic: 'A talk', format: 'long', date: '2026-01-12', slotNumber: 1 }], { U1: 'Test Person' })[1].text, 'Test Person A talk long');
+});
+
+test('the rota template tells the page script when its rota is a paper rota', () => {
+  assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.paper %\} data-paper="true"\{% endif %\}/);
+});
