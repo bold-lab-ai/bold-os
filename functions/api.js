@@ -459,7 +459,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
       name: 'search',
@@ -739,13 +739,6 @@ module.exports = function(deps){
       const p = profile(x.email || x._id);
       item('people', x.name || 'A member', [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns].join(' '), p ? p.slice(SITE_URL.length) : 'people.html');
     })));
-    if (want('gpu-servers') && await access.can(who.email, 'gpu-servers', 'view')) jobs.push(db.collection('gpuServers').get().then((s) => {
-      s.docs.forEach((d) => {
-        const x = d.data();
-        item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
-          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-server.html?id=' + encodeURIComponent(d.id));
-      });
-    }));
     const approved = async () => {
       const boards = {};
       (await lab.boards()).forEach((b) => { if ((b.status || 'approved') === 'approved') boards[b._id] = b.label || b._id; });

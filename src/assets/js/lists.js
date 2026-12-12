@@ -10,9 +10,11 @@ window.BoldLists = (function(){
   // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
   // loaded(db, rows, redraw) → loads more for its rows (counts…); above(el, rows, docs, db) → draws something over the list.
   // also() → Promise of more rows that aren't its collection's; line(row) → HTML under a row; aside(row) → HTML on its right, whose
-  // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`.
+  // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`; inTab(row, tab) → for `tabs` that
+  // are its own; order(rows) → them in its own order; choice(field, value, rows) → what a filter's option says; row(row, 'list' |
+  // 'grid') → a row of its own (an <li>), under head(view), on a list with listClass; open(id) → a link names that row.
   // On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
-  // whether it has it, draw(el, item, db) }]. ctx: { all: every document, by collection }.
+  // whether it has it, first: true (above them), draw(el, item, db) }]. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }
   function extra(key){ return extras[key] || {}; }
 
@@ -163,8 +165,13 @@ window.BoldLists = (function(){
     project: function(){ return firebase.firestore(BOLD.getApp()).collection('projectTitles').get().then(function(s){
       return s.docs.map(function(d){ return [d.id, String(d.data().title || ''), d.data()]; }).filter(function(p){ return p[1]; }).sort(function(a, b){ return a[1].localeCompare(b[1]); }); }); },
   }, named = {};
-  function choices(type){ return named[type] = named[type] || NAMED[type]().catch(function(err){ named[type] = null; throw err; }); }
+  // of: the list, for an `item`.
+  function choices(type, of){
+    if (type === 'item') { NAMED['item:' + of] = function(){ return get(firebase.firestore(BOLD.getApp()), C.get(of)).then(function(l){ return l.map(function(r){ return [r.id, r.title, r]; }); }); }; type = 'item:' + of; }
+    return named[type] = named[type] || NAMED[type]().catch(function(err){ named[type] = null; throw err; });
+  }
   function choiceHref(type, o){
+    if (type === 'item') return o[2].page;
     return type === 'person' ? 'person.html?id=' + encodeURIComponent(o[0]) : 'project.html#id=' + encodeURIComponent((o[2] || {}).cardId || o[0]) + ((o[2] || {}).boardId ? '&board=' + encodeURIComponent(o[2].boardId) : '');
   }
   // What was taken off a list, to whoever added it (PIs and admins see everyone's). cb([{ _id, title, reason… }]). → stop.

@@ -70,7 +70,7 @@ test('anyone BOLD-internal keeps it or objects, but not whoever added it', () =>
 
 test('nobody skips the probation: the rules refuse a direct addition, PIs’ and admins’ too', () => {
   const rules = read('firebase/firestore.rules');
-  ['events/{slug}', 'guides/{slug}', 'gpuServers/{serverId}'].forEach((m) => {
+  ['events/{slug}', 'guides/{slug}'].forEach((m) => {
     const at = rules.indexOf('match /' + m + ' {');
     assert.match(rules.slice(at, at + 2600).match(/allow create[^;]*;/)[0], /^allow create: if false;$/, m);
   });
@@ -194,7 +194,7 @@ test('the shared code names no collection', () => {
   });
 });
 test('every item’s page has its comments', () => {
-  ['src/pages/collection-items.njk', 'src/pages/events/event.njk', 'src/pages/events/series.njk', 'src/pages/gpu-server.njk'].forEach((p) => {
+  ['src/pages/collection-items.njk', 'src/pages/events/event.njk', 'src/pages/events/series.njk'].forEach((p) => {
     const s = read(p);
     assert.match(s, /partials\/item-comments\.njk/, p); assert.match(s, /conversations/, p); assert.ok(/talk\.js|itemComments/.test(s), p);
   });

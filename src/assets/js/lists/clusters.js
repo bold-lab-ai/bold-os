@@ -28,7 +28,7 @@
             return '<li><div class="proj-main"><a class="proj-title" href="gpu-server.html?id=' + encodeURIComponent(e.id) + '">' + esc(e.name) + '</a><span class="proj-meta">' +
               esc([e.gpuModel + ' × ' + e.gpusTotal, e.online ? e.gpusFree + ' free' : e.label].join(' · ')) + '</span></div></li>';
           }).join('') + '</ul>' : '<p class="proj-empty">No servers added yet.</p>') +
-          '<p class="cl-links"><a class="btn-text' + (can ? '' : ' is-off') + '"' + (can ? ' href="gpu-servers.html?cluster=' + encodeURIComponent(item.id) + '#new"' : ' title="' + esc(BOLD.cannotReason('gpu-servers', 'edit')) + '"') + '>+ Add a server</a> ' +
+          '<p class="cl-links"><a class="btn-text' + (can ? '' : ' is-off') + '"' + (can ? ' href="gpu-server.html?new&cluster=' + encodeURIComponent(item.id) + '"' : ' title="' + esc(BOLD.cannotReason('gpu-servers', 'edit')) + '"') + '>+ Add a server</a> ' +
             '<a class="btn-text" href="gpu-servers.html">All servers, live</a></p></div>';
       };
       follow(db, draw); draw();

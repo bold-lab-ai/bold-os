@@ -57,6 +57,17 @@ const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return
   no(await call(PAN, { action: 'save', store: 'partnerships', id: p.id, after }), /and above/, 'below its Edit');
   ok(await call(BEN, { action: 'remove', store: 'partnerships', id: p.id }), 'remove');
 
+  // A server: its id asked for, its numbers its own, a manual status.
+  const srv = { name: 'Node 1', gpuModel: 'A40', expectedGpus: 8, staleMinutes: 10, overloadPct: 90 };
+  no(await call(ANA, { action: 'add', store: 'gpuServers', id: 'Bad Id', after: srv }), /lowercase/, 'a bad id'); no(await call(ANA, { action: 'add', store: 'gpuServers', after: { ...srv, expectedGpus: 99 } }), /between 1 and 64/, 'too many GPUs');
+  ok(await call(ANA, { action: 'add', store: 'gpuServers', id: 'node-1', after: srv }), 'add a server'); no(await call(BEN, { action: 'add', store: 'gpuServers', id: 'node-1', after: srv }), /already/, 'the same id');
+  no(await call(BEN, { action: 'save', store: 'gpuServers', id: 'node-1', after: { ...srv, telemetry: {} } }), /has no “telemetry”/, 'telemetry given'); no(await call(PAN, { action: 'act', act: 'status', store: 'gpuServers', id: 'node-1', state: 'ok' }), /and above/, 'a status, below Edit');
+  ok(await call(BEN, { action: 'act', act: 'status', store: 'gpuServers', id: 'node-1', state: 'ok', free: 3 }), 'a manual status'); no(await call(BEN, { action: 'act', act: 'constructor', store: 'gpuServers', id: 'node-1' }), /Unknown/, 'no such act');
+  x = (await db.doc('gpuServers/node-1').get()).data(); assert.equal(x.telemetry.gpus.filter((g) => !g.processes).length, 3); assert.equal(x.telemetry.source, 'manual');
+  ok(await call(BEN, { action: 'save', store: 'gpuServers', id: 'node-1', after: { ...srv, maintenance: true, maintenanceNote: 'Drivers' } }), 'maintenance'); x = (await db.doc('gpuServers/node-1').get()).data(); assert.equal(x.maintenance, true); assert.ok(x.telemetry, 'a save keeps its numbers');
+  assert.ok((await db.collection('gpuServers/node-1/versions').get()).docs.every((d) => !d.data().data.telemetry), 'its history hasn’t its numbers');
+  await db.doc('gpuTokens/abc').set({ label: 'k' }); assert.equal(await rules('gpuTokens/abc', 'GET', PI), 403, 'a PI reads a key’s hash');
+
   // staff: PIs and admins; an order set by hand; a file.
   no(await call(ANA, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }), /Only PIs/, 'a member adds a card');
   no(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }, false), /./, 'without Slack');

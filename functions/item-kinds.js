@@ -7,7 +7,6 @@
 // kinds({ access, series }).of(store) → that collection's, or null if it isn't one.
 
 const lists = require('./collections');
-const { validateServer } = require('./gpu-model');
 const lower = (e) => String((e && typeof e === 'object' ? e.email : e) || '').trim().toLowerCase();
 const isEmail = (e) => /^[^\s@]+@[^\s@]+$/.test(e);
 
@@ -22,8 +21,9 @@ class Item {
   // What's given ({ id?, after }), by whom → { id, value: its fields, made: what it starts with besides, next?: (n) → the
   // id to try if that one's taken }, or { error }.
   async checked(d){
-    const r = lists.check(this.def, d.after);
+    const r = lists.check(this.def, d.after), asked = this.def.ids ? String(d.id || '').trim() : '';
     if (r.error) return r;
+    if (asked) return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(asked) && asked.length <= (this.def.ids.max || 60) ? { id: asked, value: r.value, made: {} } : { error: this.def.ids.label + ' is lowercase letters, digits and hyphens.' };
     const stem = lists.slugify(r.value[this.def.titled.key]);
     return stem ? { id: stem, value: r.value, made: {}, next: (n) => stem + '-' + n } : { error: 'Give it a ' + this.def.titled.label.toLowerCase() + ' with letters or numbers in it.' };
   }
@@ -32,6 +32,10 @@ class Item {
   // ---------- removing ----------
   // Not kept when it's objected to: what only the one that was there had.
   get passing(){ return ['probation', 'order'].concat(this.files); }
+  // What it has that isn't what people wrote: not kept in its history.
+  get live(){ return ['probation', 'order']; }
+  // What else is done to one, by whoever changes it: { name: (item, what's given, now) → the fields to set }.
+  get acts(){ return {}; }
   // Its fields that are files (functions/item-files.js).
   get files(){ return (this.def.fields || []).filter((f) => f.type === 'file').map((f) => f.key); }
   // Takes it away → true, or false for the shared code to delete its document.
@@ -93,8 +97,16 @@ class Guide extends Item {
   credit(email, now, note){ return { updatedBy: email, updatedAt: now, changeNote: note }; }
 }
 class GpuServer extends Item {
-  async checked(d){ const c = validateServer(Object.assign({}, d.after, { id: d.id || (d.after || {}).id })); return c.ok ? { id: c.id, value: c.data, made: {} } : { error: c.error }; }
   get passing(){ return super.passing.concat(['telemetry']); }
+  // Its numbers come every minute from its reporter (gpu-servers.js): not its history's.
+  get live(){ return super.live.concat(['telemetry']); }
+  // Manual status: for one with no reporter. The next heartbeat replaces it.
+  get acts(){ return { status: (x, d, now) => {
+    const up = d.state !== 'error', n = Math.max(1, Math.round(Number(x.expectedGpus || 1))), busy = n - Math.min(n, Math.max(0, Math.round(Number(d.free) || 0)));
+    const note = String(d.note || '').trim().slice(0, 300), mb = Math.round((Number(x.vramPerGpuGb) || 80) * 1024);
+    return { telemetry: { reportedAt: now, source: 'manual', agentStatus: up ? 'ok' : 'error', error: up ? '' : note || 'Marked offline manually',
+      gpus: up ? Array.from({ length: n }, (_, i) => ({ index: i, name: x.gpuModel || 'GPU', utilPct: i < busy ? 85 : 0, memUsedMb: i < busy ? Math.round(mb * 0.85) : 0, memTotalMb: mb, tempC: i < busy ? 65 : 32, processes: i < busy ? 1 : 0 })) : [] } };
+  } }; }
 }
 
 const KINDS = { events: Event, eventSeries: EventSeries, guides: Guide, gpuServers: GpuServer };

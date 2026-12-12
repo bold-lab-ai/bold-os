@@ -34,6 +34,8 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
   // Its versions, for the lists with the shared pages: written with each change, as only this changes them (index.js
   // listVersionOps, as for an accepted proposal). The others' are their collection's own (recordVersions).
   function version(batch, ref, data, kind, by, note){
+    data = Object.assign({}, data);
+    entry(ref.parent.id).live.forEach((k) => { delete data[k]; });
     const v = ref.collection('versions').doc(), brief = { at: Date.now(), by, note: note || '', kind, proposedBy: null };
     batch.set(v, Object.assign({ data }, brief));
     batch.set(db.collection('changelog').doc(v.id), Object.assign({ collection: ref.parent.id, docId: ref.id, title: entry(ref.parent.id).title(data, ref.id) }, brief));
@@ -137,6 +139,16 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
         if (d.action === 'unfile') return await files.remove(store, id, field, me);
         return await files.upload(store, id, field, d.name, d.file, me);
       } catch (err) { if (err && err.deskCode) throw new HttpsError(err.deskCode, err.message); throw err; }
+    }
+    // Something only its kind does (item-kinds.js `acts`): a server's manual status.
+    if (d.action === 'act') {
+      const act = Object.prototype.hasOwnProperty.call(e.acts, String(d.act)) && e.acts[d.act];
+      if (!act) throw bad('Unknown action.');
+      await access.requireAccess(email, e.def.area, 'edit');
+      const no = e.cannotChange(x, email, full);
+      if (no) throw new HttpsError('permission-denied', no);
+      await ref.update(Object.assign(act(x, d, now), { updatedAt: now, updatedBy: email }));
+      return { ok: true };
     }
     // Its place on a list whose order is set by hand: one up or down. All are numbered afresh, so equal or missing ones can't stick.
     if (d.action === 'move') {

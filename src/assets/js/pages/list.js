@@ -36,8 +36,11 @@
       return f.type === 'number' ? f.label + ': ' + v : f.type === 'date' ? f.label + ': ' + day(Date.parse(v)) : v;
     }).join(' · ');
   }
+  var view = function(){ return el('listViews').getAttribute('data-view') || 'list'; };
+  function inTab(r){ return tab === 'all' || (X.inTab ? X.inTab(r, tab) : r.data[def.tabs] === tab); }
   function rowHtml(row){
-    var t = def.tabs && BoldLists.optionsOf(def, def.tabs).filter(function(o){ return o[0] === row.data[def.tabs]; })[0];
+    if (X.row && !row.also) return X.row(row, view());
+    var t = typeof def.tabs === 'string' && BoldLists.optionsOf(def, def.tabs).filter(function(o){ return o[0] === row.data[def.tabs]; })[0];
     return liHtml({ id: row.id, dot: t ? BoldLists.dot(t) : '', aside: X.aside ? X.aside(row) : '',
       // Its own page, when its title opens something else; its place, while they're being put in order.
       more: (X.line ? X.line(row) : '') + (row.href !== row.page && !row.also ? '<a class="li-page" href="' + esc(row.page) + '">Details and comments</a>' : '') + (ordering && !row.also ? movesHtml(row) : ''),
@@ -49,7 +52,17 @@
     return '<div class="li-moves"><button type="button" class="btn-text" data-move="up" data-id="' + esc(row.id) + '"' + (i === 0 ? ' disabled' : '') + '>Move up</button>' +
       '<button type="button" class="btn-text" data-move="down" data-id="' + esc(row.id) + '"' + (i === rows.length - 1 ? ' disabled' : '') + '>Move down</button></div>';
   }
-  function listHtml(items){ return '<ul class="proj-list">' + items.join('') + '</ul>'; }
+  function listHtml(items, own){ return '<ul class="proj-list' + (own && X.listClass ? ' ' + X.listClass : '') + '">' + (own && X.head ? X.head(view()) : '') + items.join('') + '</ul>'; }
+  // A text field's filter: what its items have.
+  function choices(){
+    filters.forEach(function(f){
+      var k = f.getAttribute('data-field'), seen = {};
+      if (!f.hasAttribute('data-values')) return;
+      rows.forEach(function(r){ if (r.data[k]) seen[r.data[k]] = true; });
+      var now = f.value, html = f.options[0].outerHTML + Object.keys(seen).sort().map(function(v){ return '<option value="' + esc(v) + '"' + (v === now ? ' selected' : '') + '>' + esc(X.choice ? X.choice(k, v, rows) : v) + '</option>'; }).join('');
+      if (f.getAttribute('data-drawn') !== html) { f.setAttribute('data-drawn', html); f.innerHTML = html; }
+    });
+  }
   function none(t){ return listHtml(['<li class="proj-none"><p class="proj-empty">' + esc(t) + '</p></li>']); }
 
   function render(){
@@ -61,19 +74,20 @@
     msg.hidden = !failed && rows !== null; msg.textContent = failed || 'Loading…';
     if (rows === null) { all.innerHTML = prop.innerHTML = ''; return; }
     if (X.above) X.above(el('listAbove'), rows, docs, db);
+    choices();
     var q = search.value, yours = mineSel && mineSel.value === 'mine';
     var picked = filters.filter(function(f){ return f.value; });
-    var shown = rows.concat(also).filter(function(r){
+    var shown = (X.order ? X.order(rows) : rows).concat(also).filter(function(r){
       return BoldLists.matches(def, r, q) && (!yours || BoldLists.isMine(def, r, me)) && picked.every(function(f){ return r.data[f.getAttribute('data-field')] === f.value; });
     });
     var narrowed = !!(q.trim() || yours || picked.length), groups = [], every = shown;
     if (clear) clear.hidden = !narrowed;
     // A tab's own: those of its option.
-    if (def.tabs && tab !== 'all' && tab !== 'probation') shown = shown.filter(function(r){ return r.data[def.tabs] === tab; });
+    if (def.tabs && tab !== 'all' && tab !== 'probation') shown = shown.filter(inTab);
     shown.forEach(function(r){ if (groups.indexOf(r.group) < 0) groups.push(r.group); });
     all.innerHTML = !shown.length ? none(narrowed || every.length ? 'Nothing matches.' : 'No ' + def.plural + ' yet.') : groups.map(function(g){
       var items = shown.filter(function(r){ return r.group === g; }).map(rowHtml);
-      return g ? '<div class="proj-group"><h3>' + esc(g) + '<span class="proj-count">' + items.length + '</span></h3>' + listHtml(items) + '</div>' : listHtml(items);
+      return g ? '<div class="proj-group"><h3>' + esc(g) + '<span class="proj-count">' + items.length + '</span></h3>' + listHtml(items, true) + '</div>' : listHtml(items, true);
     }).join('');
     // Those on probation, soonest over first; then what was taken off, with why, for whoever added it to add again.
     var on = every.filter(function(r){ return BoldCollections.onProbation(r.data, Date.now()); }).sort(function(a, b){ return a.data.probation.until - b.data.probation.until; });
@@ -83,7 +97,7 @@
     tabs.forEach(function(b){
       var t = b.getAttribute('data-tab'), c = b.querySelector('.proj-count');
       if (t === 'all') c.textContent = rows.length ? every.length : '';
-      else if (t !== 'probation') c.textContent = every.filter(function(r){ return r.data[def.tabs] === t; }).length || '';
+      else if (t !== 'probation') c.textContent = every.filter(function(r){ return X.inTab ? X.inTab(r, t) : r.data[def.tabs] === t; }).length || '';
     });
     el('cntProbation').textContent = on.length || '';
   }
@@ -100,7 +114,8 @@
   function known(h){ return tabs.some(function(b){ return b.getAttribute('data-tab') === h; }); }
   function fromHash(){
     var h = decodeURIComponent(location.hash.slice(1));
-    if (h === 'new') { location.replace(def.add); return; }
+    // With what the address says of it (?cluster=flair#new): its form takes it.
+    if (h === 'new') { location.replace(def.add + (location.search ? '&' + location.search.slice(1) : '')); return; }
     if (mineSel) mineSel.value = h === 'mine' ? 'mine' : '';
     showTab(known(h) ? h : 'all'); render();
   }
@@ -108,6 +123,7 @@
   function toItem(){
     var h = decodeURIComponent(location.hash.slice(1)), e = new URLSearchParams(location.search).get('edit');
     var r = (rows || []).filter(function(x){ return x.id === (e || h); })[0];
+    if (r && !e && X.open) { X.open(r.id); setTimeout(function(){ var n = document.getElementById(r.id); if (n) n.scrollIntoView({ block: 'center' }); }, 100); setHash(''); return; }
     if (r && (e || !known(h))) location.replace(r.page + (e ? '#edit' : ''));
   }
   tabs.forEach(function(b, i){
@@ -136,6 +152,7 @@
     }
   });
   BOLD.mountViewToggle(main.querySelector('.view-toggle'), el('listViews'), 'bold' + def.key.charAt(0).toUpperCase() + def.key.slice(1) + ':view');
+  main.querySelector('.view-toggle').addEventListener('click', function(){ if (X.row) render(); });
   if (BOLD.onTimeZone) BOLD.onTimeZone(render);
 
   // Loaded for what this person may see, and again if that changes.

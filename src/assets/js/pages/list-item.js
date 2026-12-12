@@ -32,7 +32,8 @@
 
   function optionOf(o){ return Array.isArray(o) ? o : [o, o]; }
   function valueHtml(f, v){
-    if (f.type === 'check') return v ? 'Yes' : 'No';
+    if (f.type === 'check') return v ? 'Yes' : '';
+    if (f.type === 'number' && !v && !f.required) return '';
     if (v === undefined || v === null || v === '') return '';
     if (f.type === 'url') return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer">' + esc(String(v).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>';
     if (f.type === 'markdown') return '<div class="md-desc">' + BoldMarkdown.render(v) + '</div>';
@@ -40,26 +41,27 @@
     if (f.type === 'select') { var o = f.options.map(optionOf).filter(function(c){ return c[0] === v; })[0] || [v, v]; return L.dot(o) + esc(o[1]); }
     if (f.type === 'date') return esc(new Date(v + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
     // A person's or a project's name comes after (names).
-    if (f.type === 'person' || f.type === 'project') return '<span class="li-named" data-type="' + f.type + '" data-id="' + esc(v) + '">…</span>';
+    if (f.type === 'person' || f.type === 'project' || f.type === 'item') return '<span class="li-named" data-type="' + f.type + '" data-of="' + esc(f.of || '') + '" data-key="' + esc(f.key) + '" data-id="' + esc(v) + '">…</span>';
     return esc(v);
   }
   function inputHtml(f, v){
-    var a = ' data-key="' + esc(f.key) + '"', max = f.max ? ' maxlength="' + f.max + '"' : '';
+    var a = ' data-key="' + esc(f.key) + '"', max = f.max && f.type !== 'number' ? ' maxlength="' + f.max + '"' : '';
     v = v === undefined || v === null ? '' : v;
     var hint = f.hint ? '<span class="event-form-hint">' + esc(f.hint) + '</span>' : '';
     if (f.type === 'check') return '<label class="jn-check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var name = esc(f.label) + (f.required ? '' : ' (optional)') + hint;
     if (f.type === 'lines') return '<label>' + name + '<textarea rows="3" class="no-tags' + (f.code ? ' no-emoji" spellcheck="false' : '') + '"' + a + max + '>' + esc(v) + '</textarea></label>';
     if (f.type === 'markdown') return '<label>' + name + '<textarea class="md-field" rows="5"' + a + max + ' data-preview-class="md-desc">' + esc(v) + '</textarea></label>';
-    if (f.type === 'person' || f.type === 'project') return '<label>' + name + '<select' + a + ' data-choices="' + f.type + '"><option value="' + esc(v) + '">' + (v ? '…' : '') + '</option></select></label>';
+    if (f.type === 'person' || f.type === 'project' || f.type === 'item') return '<label>' + name + '<select' + a + ' data-choices="' + f.type + '" data-of="' + esc(f.of || '') + '"><option value="' + esc(v) + '">' + (v ? '…' : '') + '</option></select></label>';
     if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required && v ? '' : '<option value="">' + (f.required ? 'Choose…' : '') + '</option>') + f.options.map(optionOf).map(function(o){
       return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
-    return '<label>' + name + '<input type="' + (f.type === 'url' ? 'url" spellcheck="false' : f.type === 'number' ? 'number" step="any' : f.type) + '"' + a + max + ' value="' + esc(v) + '"></label>';
+    return '<label>' + name + '<input type="' + (f.type === 'url' ? 'url" spellcheck="false' : f.type === 'number' ? 'number" step="' + (f.whole ? 1 : 'any') + (f.min !== undefined ? '" min="' + f.min : '') + (f.max !== undefined ? '" max="' + f.max : '') : f.type) + '"' + a + max + ' value="' + esc(v) + '"></label>';
   }
   function formHtml(d){
     return '<div class="event-form li-form" data-draft-scope="' + esc(store + ':' + (id || 'new')) + '">' +
       (function(v){ return def.asked.map(function(f){ return f.when ? '<div data-when="' + esc(f.when) + '">' + inputHtml(f, v[f.key]) + '</div>' : inputHtml(f, v[f.key]); }).join(''); })(side(d)) +
       FILES.map(function(f){ return fileInputHtml(f, d[f.key]); }).join('') +
+      (isNew && def.ids ? '<label>' + esc(def.ids.label) + ' (optional)<span class="event-form-hint">' + esc(def.ids.hint || '') + '</span><input type="text" class="li-id no-tags no-emoji" spellcheck="false" maxlength="' + (def.ids.max || 60) + '"></label>' : '') +
       (isNew ? L.whyHtml() : noteHtml(atOnce() ? 'What you changed (optional)' : 'What you changed, and why')) + endHtml(isNew ? 'Add the ' + def.one : atOnce() ? 'Save' : 'Propose the change');
   }
   // A file (functions/item-files.js): chosen here, saved after the rest.
@@ -106,14 +108,17 @@
   function names(){
     Array.prototype.forEach.call(body.querySelectorAll('.li-named'), function(s){
       var type = s.getAttribute('data-type'), v = s.getAttribute('data-id');
-      L.choices(type).then(function(l){
+      L.choices(type, s.getAttribute('data-of')).then(function(l){
         var o = l.filter(function(c){ return c[0] === v; })[0];
         s.innerHTML = o ? '<a href="' + esc(L.choiceHref(type, o)) + '">' + esc(o[1]) + '</a>' : 'Someone or something that’s gone';
+        // The page goes back to what it's in (`within`).
+        var back = o && def.within === s.getAttribute('data-key') && body.querySelector('.back-link');
+        if (back) { back.href = L.choiceHref(type, o); back.textContent = '← ' + o[1]; }
       }, function(){ s.textContent = 'Couldn’t load the name'; });
     });
     Array.prototype.forEach.call(body.querySelectorAll('select[data-choices]'), function(s){
       var now = s.value, type = s.getAttribute('data-choices');
-      L.choices(type).then(function(l){
+      L.choices(type, s.getAttribute('data-of')).then(function(l){
         s.innerHTML = '<option value=""></option>' + l.map(function(c){ return '<option value="' + esc(c[0]) + '"' + (c[0] === now ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('');
       }, function(){ fail('Couldn’t load who or what to choose from. Reload the page.'); });
     });
@@ -144,7 +149,7 @@
     Object.keys(slots).forEach(function(k){ slots[k].hidden = true; });
     list.forEach(function(s){
       var el = slots[s.id];
-      if (!el) { el = slots[s.id] = document.createElement('div'); el.className = 'li-section'; mid.parentNode.appendChild(el); }
+      if (!el) { el = slots[s.id] = document.createElement('div'); el.className = 'li-section'; body.insertBefore(el, s.first ? mid : null); }
       el.hidden = false; s.draw(el, item, db);
     });
   }
@@ -155,7 +160,7 @@
     if (isNew) {
       document.title = 'New ' + def.one + ' | BOLD Lab';
       put(top, hero('New ' + esc(def.one), why ? '<p class="hero-note">' + esc(why) + '</p>' : ''));
-      put(mid, why ? '' : L.objectionHtml(was) + formHtml(was ? was.data : {}));
+      put(mid, why ? '' : L.objectionHtml(was) + formHtml(was ? was.data : start()));
       names(); whens();
       return;
     }
@@ -205,6 +210,8 @@
     return BOLD.commit({ collection: store, slug: id }, { kind: kind, before: side(shown()), after: after, note: note }, o);
   }
 
+  // A new one's fields to start with: what they start as, and what the address says (?new&cluster=flair).
+  function start(){ var o = {}; def.asked.forEach(function(f){ if (f.initial !== undefined) o[f.key] = f.initial; if (params.get(f.key)) o[f.key] = params.get(f.key); }); return o; }
   function fail(text){ var e = body.querySelector('.ev-error'); if (e) { e.textContent = text; e.hidden = false; } }
   function save(){
     if (busy) return;
@@ -220,7 +227,7 @@
     if (same && !files.any) { fail('Nothing has changed.'); return; }
     if (isNew) {
       if (!BoldCollections.slugify(after[TITLE])) { fail('Give it a ' + def.titled.label.toLowerCase() + ' with letters or numbers in it.'); return; }
-      job = L.add({ store: store, after: after, one: def.one, form: el });
+      job = L.add({ store: store, id: (el.querySelector('.li-id') || {}).value || undefined, after: after, one: def.one, form: el });
     } else job = same ? Promise.resolve({}) : commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim());
     if (files.any) job = job.then(function(b){ return files.go(isNew ? b.id : id).then(function(){ return b; }); });
     var now = atOnce(), removing = form === 'remove';

@@ -1,11 +1,5 @@
-/* GPU servers monitoring page (gpu-servers.html). Uses bold.css colour roles only
+/* The GPU servers' own (assets/js/lists/gpu-servers.js): totals, live rows, reporter keys. Uses bold.css colour roles only
    so light and dark themes remain balanced and high-contrast. */
-#gpuMsg[hidden], #gpuViews[hidden], #gpuClear[hidden], #gpuKeysPanel[hidden]{display:none;}
-
-main{font-family:var(--sans); font-size:16px; line-height:1.55; max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
-main button{font-family:inherit;}
-.hero{max-width:var(--content-max); margin:0 auto; padding:64px var(--gutter) 10px;}
-.hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
 
 /* ---------- fleet summary strip ---------- */
 .gpu-summary{
@@ -50,57 +44,18 @@ main button{font-family:inherit;}
 .gpu-badge.is-danger{color:var(--danger-text); background:var(--danger-bg); border-color:var(--danger-line);}
 .gpu-badge.is-neutral{color:var(--neutral-text); background:var(--neutral-bg); border-color:var(--line);}
 
-/* ---------- actions, filters, tabs: Projects' own (projects.css), so the pages match ---------- */
-.actions{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:28px;}
-.btn{
-  font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
-  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
-  padding:9px 16px; cursor:pointer; white-space:nowrap;
-}
-.btn:hover{border-color:var(--accent); color:var(--link);}
-.btn:disabled{color:var(--muted); opacity:.5; cursor:default;}
-.btn:disabled:hover{border-color:var(--line); color:var(--muted);}
-.btn-primary{background:var(--accent); color:var(--on-fill); border-color:var(--accent);}
-.btn-primary:hover{background:var(--accent-hover); border-color:var(--accent-hover); color:var(--on-fill);}
-.btn-primary:disabled{background:var(--surface); color:var(--muted); border-color:var(--line); opacity:.5;}
-.btn-primary:disabled:hover{background:var(--surface); border-color:var(--line); color:var(--muted);}
-a.btn{display:inline-block; text-decoration:none;}
-main .btn-text{
-  font-family:var(--sans); font-size:13px; color:var(--link); background:none; border:none; padding:0;
-  cursor:pointer; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;
-}
-main .btn-text:hover{text-decoration-color:currentColor;}
-/* ---------- search and filters ---------- */
-.filters{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:20px;}
-.filters input[type="search"], .filters select{
-  font-family:var(--sans); font-size:14px; color:var(--ink);
-  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;
-}
-.filters input[type="search"]{flex:1 1 240px; min-width:0;}
-.filters select{flex:0 1 200px; min-width:0; max-width:100%;}
-.filters [hidden]{display:none;}
-/* ---------- tabs (same as the Collaboration Week page's) ---------- */
-.tabs{display:flex; gap:28px; border-bottom:1px solid var(--line); margin-top:20px;}
-.tab{
-  font-family:var(--sans); font-size:14px; font-weight:500; color:var(--muted);
-  background:none; border:none; border-bottom:2px solid transparent;
-  padding:10px 2px; margin-bottom:-1px; cursor:pointer;
-}
-.tab:hover{color:var(--ink);}
-.tab.active{color:var(--ink); font-weight:600; border-bottom-color:var(--accent);}
-.gpu-action-group{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
-main .btn-text:disabled{color:var(--muted); text-decoration:none; opacity:.55; cursor:default;}
-main .btn-text.is-danger{color:var(--danger-text);}
+/* ---------- reporter keys, by the totals ---------- */
+.gpu-keys-open{margin-top:12px;}
+main .btn-text:disabled, .li-section .btn-text:disabled{color:var(--muted); text-decoration:none; opacity:.55; cursor:default;}
 
 /* ---------- server list & cards ---------- */
-.gpu-list{margin-top:14px;}
-.gpu-list li{
+.is-live{margin-top:14px;}
+.is-live li{
   display:block; padding:18px 0; border-bottom:1px solid var(--rule);
 }
-.gpu-list li.is-danger{border-left:3px solid var(--danger-text); padding-left:14px;}
-.gpu-list li.is-warn{border-left:3px solid var(--warn-text); padding-left:14px;}
-.gpu-list li.is-neutral{opacity:.85;}
-.gpu-list li.gpu-editing{padding:14px 0; border-left:none;}
+.is-live li.is-danger{border-left:3px solid var(--danger-text); padding-left:14px;}
+.is-live li.is-warn{border-left:3px solid var(--warn-text); padding-left:14px;}
+.is-live li.is-neutral{opacity:.85;}
 
 .gpu-row-head{
   display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;
@@ -185,14 +140,14 @@ main .btn-text.is-danger{color:var(--danger-text);}
 }
 
 /* ---------- List view: one line per server ---------- */
-.proj-views[data-view="list"] .gpu-list li{padding:0; border-bottom:1px solid var(--rule);}
-.gpu-line-sum, .gpu-list li.gpu-line-head{
+.proj-views[data-view="list"] .is-live li{padding:0; border-bottom:1px solid var(--rule);}
+.gpu-line-sum, .is-live li.gpu-line-head{
   display:grid; grid-template-columns:minmax(0, 2.2fr) minmax(0, 1.6fr) minmax(0, 1.6fr) 52px 70px 72px;
   align-items:center; gap:12px; padding:9px 0; cursor:pointer; list-style:none;
   font-size:14px; color:var(--ink-soft); font-variant-numeric:tabular-nums;
 }
 .gpu-line-sum::-webkit-details-marker{display:none;}
-.proj-views[data-view="list"] .gpu-list li.gpu-line-head{padding:0 0 6px; border-bottom:1px solid var(--line); cursor:default;
+.proj-views[data-view="list"] .is-live li.gpu-line-head{padding:0 0 6px; border-bottom:1px solid var(--line); cursor:default;
   font-size:12px; font-weight:500; color:var(--muted); font-variant-numeric:normal;}
 .gpu-line-head span:nth-child(n+4){text-align:right;}
 .gpu-line-sum:hover .gpu-line-name strong{color:var(--link);}
@@ -214,17 +169,16 @@ main .btn-text.is-danger{color:var(--danger-text);}
 .gpu-line-body .gpu-table-wrap, .gpu-line-body .gpu-host-line, .gpu-line-body .gpu-notes-body{margin-top:10px;}
 
 /* ---------- grid view ---------- */
-.proj-views[data-view="grid"] .gpu-list{
+.proj-views[data-view="grid"] .is-live{
   display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:16px;
 }
-.proj-views[data-view="grid"] .gpu-list li{
+.proj-views[data-view="grid"] .is-live li{
   display:flex; flex-direction:column; justify-content:space-between;
   padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
 }
-.proj-views[data-view="grid"] .gpu-list li.is-danger{border-left:3px solid var(--danger-text);}
-.proj-views[data-view="grid"] .gpu-list li.is-warn{border-left:3px solid var(--warn-text);}
-.proj-views[data-view="grid"] .gpu-list li.proj-none{grid-column:1 / -1; padding:0; background:none; border:none;}
-.proj-views[data-view="grid"] .gpu-list li.gpu-editing{grid-column:1 / -1;}
+.proj-views[data-view="grid"] .is-live li.is-danger{border-left:3px solid var(--danger-text);}
+.proj-views[data-view="grid"] .is-live li.is-warn{border-left:3px solid var(--warn-text);}
+.proj-views[data-view="grid"] .is-live li.proj-none{grid-column:1 / -1; padding:0; background:none; border:none;}
 .proj-empty{margin:0; font-size:14px; color:var(--muted);}
 
 /* ---------- forms & reporter keys panel ---------- */
@@ -256,7 +210,6 @@ main .btn-text.is-danger{color:var(--danger-text);}
 .gpu-token-reveal p{margin:0 0 8px; font-size:13.5px; color:var(--warn-text);}
 
 @media (max-width:820px){
-  .hero{padding:44px var(--gutter) 8px;}
   .gpu-summary{grid-template-columns:repeat(2, minmax(0, 1fr));}
   .gpu-line-sum{grid-template-columns:minmax(0, 1fr) auto 52px;}
   .gpu-line-model, .gpu-line-sum .gpu-line-num + .gpu-line-num, .gpu-line-seen,
@@ -265,11 +218,6 @@ main .btn-text.is-danger{color:var(--danger-text);}
 @media (max-width:620px){
   .gpu-summary{grid-template-columns:1fr;}
   .gpu-form-grid{grid-template-columns:1fr;}
-  .proj-views[data-view="grid"] .gpu-list{grid-template-columns:1fr;}
+  .proj-views[data-view="grid"] .is-live{grid-template-columns:1fr;}
 }
-/* ---------- one server (gpu-server.html): the list's parts without what's about all of them ---------- */
-.is-one .gpu-summary, .is-one .actions, .is-one .filters, .is-one .tabs{display:none;}
-.is-one .gpu-list li{border:none;}
-.is-one .gpu-name{display:none;}
-#gpuOneProbation{max-width:var(--article-max);}
 .gpu-name a{color:inherit;}

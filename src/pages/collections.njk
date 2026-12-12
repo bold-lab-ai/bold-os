@@ -2,19 +2,21 @@
 {
   // Every list's page (functions/collections.js): its title, "+ Add", a search and its filters, two tabs (the list, and
   // what's on probation) and its rows, as a list or a grid. pages/list.js fills it in.
-  pagination: { data: "lists", size: 1, alias: "list", before: (lists) => lists.filter((l) => !l.custom) },
+  pagination: { data: "lists", size: 1, alias: "list" },
   permalink: "{{ list.page }}",
   sdk: ["firestore", "functions"],
-  styles: ["list"],
   eleventyComputed: {
     title: (d) => d.list.title + " | BOLD Lab",
     description: (d) => d.list.about,
     area: (d) => d.list.area,
+    styles: (d) => ["list", ...d.list.styles],
+    nav: (d) => d.list.nav || "",
     scripts: (d) => [...d.list.scripts, "pages/list.js"],
   },
 }
 ---
 <div class="hero">
+  {% if list.nav %}<a class="back-link" href="{{ list.nav }}">&larr; Back</a>{% endif %}
   <h1>{{ list.title }}</h1>
   {% if list.note %}<p class="hero-note">{{ list.note | safe }}</p>{% endif %}
 </div>
@@ -39,15 +41,19 @@
     {%- for f in list.fields or [] %}{% if f.filter and f.type == 'select' %}
     <select class="list-filter" data-field="{{ f.key }}" aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option>
       {%- for o in f.options %}<option value="{{ o if o is string else o[0] }}">{{ o if o is string else o[1] }}</option>{% endfor %}</select>
+    {%- elif f.filter %}
+    <select class="list-filter" data-field="{{ f.key }}" data-values aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option></select>
     {%- endif %}{% endfor %}
     <button type="button" class="btn-text" id="listClear" hidden>Clear filters</button>
   </div>
 
   <div class="tabs" role="tablist" aria-label="{{ list.title }}">
     <button class="tab active" type="button" id="tabAll" data-tab="all" role="tab" aria-selected="true" aria-controls="listAll">All<span class="proj-count" id="cntAll"></span></button>
-    {%- if list.tabs %}{% for f in list.fields %}{% if f.key == list.tabs %}{% for o in f.options %}
+    {%- if list.tabs %}{% for f in list.fields %}{% if list.tabs is string and f.key == list.tabs %}{% for o in f.options %}
     <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{% if o[2] %}<span class="tl-dot is-{{ o[2] }}" aria-hidden="true"></span>{% endif %}{{ o[1] }}<span class="proj-count"></span></button>
-    {%- endfor %}{% endif %}{% endfor %}{% endif %}
+    {%- endfor %}{% endif %}{% endfor %}{% if list.tabs is not string %}{% for o in list.tabs %}
+    <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{{ o[1] }}<span class="proj-count"></span></button>
+    {%- endfor %}{% endif %}{% endif %}
     <button class="tab" type="button" id="tabProbation" data-tab="probation" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">On probation<span class="proj-count" id="cntProbation"></span></button>
   </div>
 

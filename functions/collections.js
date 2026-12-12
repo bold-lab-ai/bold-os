@@ -18,13 +18,18 @@
 //   title, one      the list's name, and one item's ("Events", "event"); `plural` if it isn't one + s
 //   note            the sentence under the title (HTML)
 //   fields          what an item has (types: text, lines (plain, several lines; `code: true`, to copy), markdown, url, number, date, select with
-//                   `options` ([value, label, tone?]: ok, warn or off, its dot), check, person (one of the lab's, by their Slack id), project, file);
-//                   `filter: true` (a select) filters the list by it; `hint`, `required`, `max`, `pattern` with `say` (what's wrong), `https`
+//                   `options` ([value, label, tone?]: ok, warn or off, its dot), check, person (one of the lab's, by their Slack id), project, item
+//                   (of another list, `of`: its key), file);
+//                   `filter: true` filters the list by it (a text's values are what its items have); a number's `min`, `max`, `whole`; `initial`; `hint`, `required`, `max`, `pattern` with `say` (what's wrong), `https`
 //                   (a url), `when`: another field that has to be set for it to be asked
 //   titled, text    the two fields every item has, where they aren't `title` and `description`: { key, label, max, type, required }
 //   changes         who changes an item at once: 'owner' (whoever added it, PIs and admins; anyone else proposes it; the default), 'edit'
 //                   (whoever has the page's Edit) or 'staff' (PIs and admins, who alone add to it too)
-//   tabs            a select: a tab for each of its options, and #<value> opens it
+//   tabs            a select: a tab for each of its options, and #<value> opens it; or [[key, label]], which the list's own inTab decides
+//   ids             an item's id is asked for when it's added: { label, hint, max }
+//   within          an `item` field: an item's page goes back to that one
+//   nav             the menu's link its pages are under, if not its own
+//   styles          stylesheets of its own (assets/css/<name>.css)
 //   store, itemPage, param   its Firestore collection, its items' page and that page's parameter, if it had them before it was a list
 //   thing           its items' type for the monitor and the Network (functions/monitor-things.js), if it had one
 //   to              (item) → the address its title opens instead of its page, or ''
@@ -33,7 +38,6 @@
 //   area            its page in Who can do what: the key (only a list with pages of its own can name another). A new list is
 //                   for BOLD-internal and above until the table says otherwise
 //   page            its address (default: <key>.html)
-//   custom          its page is its own (src/pages), which uses the shared parts itself (GPU servers: live numbers)
 //   all             what the menu calls its page (default: All <plural>)
 //   menu            how it shows in the side menu: 'items' (its own entry, listing its items; the default), 'link' (its own
 //                   entry only) or 'none'; `after`: the label of the entry it comes after (default: How to)
@@ -155,12 +159,28 @@
       to: function(x){ return x.file && x.file.path ? '' : x.href || ''; },
       scripts: ['lists/service-desk.js'],
     },
-    // The servers of the clusters we run, each with its live numbers (pages/gpu-servers.js), reached from their cluster.
+    // The servers of the clusters we run, each with its live numbers (lists/gpu-servers.js), reached from their cluster.
     'gpu-servers': {
-      title: 'GPU servers', one: 'server', createLabel: 'GPU server', area: 'gpu-servers', custom: true, menu: 'none',
-      search: ['title', 'name', 'hostname', 'location', 'gpuModel', 'notes'],
-      stores: [{ store: 'gpuServers', name: 'name', one: 'server', open: 'gpu-server.html?id=' }],
-      add: 'gpu-servers.html#new',
+      title: 'GPU servers', one: 'server', createLabel: 'GPU server', store: 'gpuServers', itemPage: 'gpu-server.html', thing: 'gpu', menu: 'none', changes: 'edit',
+      nav: 'clusters.html', within: 'cluster',
+      about: 'Live status and available capacity across the lab’s GPU servers.',
+      ids: { label: 'Server ID', hint: 'What its reporter sends (--server-id): lowercase letters, digits and hyphens. Made from its name if left empty.', max: 63 },
+      titled: { key: 'name', label: 'Name', max: 80 }, text: { key: 'notes', label: 'Notes', max: 5000, hint: 'How to get on it, quotas, quirks.' },
+      tabs: [['issues', 'Issues'], ['available', 'Available'], ['overloaded', 'Overloaded'], ['offline', 'Offline']],
+      fields: [
+        { key: 'cluster', label: 'Cluster', type: 'item', of: 'clusters' },
+        { key: 'gpuModel', label: 'GPU model', required: true, max: 80, filter: true, hint: 'Such as NVIDIA H100 80GB.' },
+        { key: 'location', label: 'Location', max: 120 },
+        { key: 'hostname', label: 'Hostname', max: 160 },
+        { key: 'expectedGpus', label: 'GPUs', type: 'number', whole: true, min: 1, max: 64, initial: 8, required: true },
+        { key: 'vramPerGpuGb', label: 'VRAM per GPU (GB)', type: 'number', min: 0, max: 2048, hint: 'Until its first heartbeat says.' },
+        { key: 'staleMinutes', label: 'Offline after (minutes)', type: 'number', whole: true, min: 1, max: 1440, initial: 10, hint: 'With no heartbeat for this long.' },
+        { key: 'overloadPct', label: 'Overloaded at (%)', type: 'number', whole: true, min: 50, max: 100, initial: 90, hint: 'Its average GPU use or VRAM.' },
+        { key: 'maintenance', label: 'In maintenance', type: 'check' },
+        { key: 'maintenanceNote', label: 'Maintenance note', max: 300, when: 'maintenance', hint: 'Why, and until when.' },
+      ],
+      refine: function(v){ var r = model('./gpu-model', 'BoldGpuServers').validateServer(fill(v, { id: 'x' })); return r.ok ? { value: r.data } : { error: r.error }; },
+      scripts: ['gpu-model.js', 'lists/gpu-servers.js'], itemScripts: ['gpu-model.js', 'lists/gpu-servers.js'], styles: ['lists/gpu-servers'],
     },
   };
 
@@ -171,7 +191,7 @@
   // A module of the server's and the pages' that a list's `refine` uses, read when it's needed.
   function model(file, name){ return typeof module === 'object' && module.exports ? require(file) : self[name]; }
 
-  var TYPES = ['text', 'lines', 'file', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project'];
+  var TYPES = ['text', 'lines', 'file', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project', 'item'];
   var MAX = { text: 300, lines: 2000, markdown: 10000, url: 1000 };
   function slugify(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
@@ -191,6 +211,7 @@
     out.menu = d.menu || 'items';
     out.sort = d.sort || 'title';
     out.scripts = d.scripts || [];
+    out.styles = d.styles || [];
     out.itemScripts = d.itemScripts || [];
     out.flat = d.flat || function(x){ return x; };
     out.note = d.note || '';
@@ -217,7 +238,8 @@
       out.asked = [out.titled, out.text].concat(out.fields.filter(function(f){ return f.type !== 'file'; }));
       var keys = out.asked.map(function(f){ return f.key; });
       keys.forEach(function(k, i){ if (keys.indexOf(k) !== i) throw new Error(key + ': two fields are called ' + k + '.'); });
-      [out.tabs, ['title', 'added', 'order'].indexOf(out.sort) < 0 && out.sort].forEach(function(k){
+      if (d.within && !out.fields.some(function(f){ return f.key === d.within && f.type === 'item'; })) throw new Error(key + ': ' + d.within + ' isn’t an item of another list.');
+      [typeof out.tabs === 'string' && out.tabs, ['title', 'added', 'order'].indexOf(out.sort) < 0 && out.sort].forEach(function(k){
         if (k && !out.fields.some(function(f){ return f.key === k && f.type === 'select'; })) throw new Error(key + ': ' + k + ' isn’t one of its selects.');
       });
       if (out.itemPage === out.page) throw new Error(key + ': the list and one item need different pages.');
@@ -265,7 +287,10 @@
       if (f.type === 'number') {
         if (x === undefined || x === null || x === '') { if (f.required) return { error: f.label + ' is needed.' }; v[f.key] = null; continue; }
         if (!isFinite(Number(x))) return { error: f.label + ' is a number.' };
-        v[f.key] = Number(x); continue;
+        x = Number(x);
+        if (f.whole) x = Math.round(x);
+        if ((f.min !== undefined && x < f.min) || (f.max !== undefined && x > f.max)) return { error: f.label + ' is between ' + f.min + ' and ' + f.max + '.' };
+        v[f.key] = x; continue;
       }
       x = String(x === undefined || x === null ? '' : x).trim();
       if (!x && f.required) return { error: f === def.titled ? 'Give it a ' + f.label.toLowerCase() + '.' : f.label + ' is needed.' };
@@ -274,7 +299,7 @@
       if (x && f.type === 'url' && !(f.https ? /^https:\/\/[^\s]+$/ : /^https?:\/\/[^\s]+$/).test(x)) return { error: f.label + ' starts with https://.' };
       if (x && f.pattern && !f.pattern.test(x)) return { error: f.say };
       if (x && f.type === 'date' && !isDay(x)) return { error: f.label + ' is a date.' };
-      if (x && (f.type === 'person' || f.type === 'project') && !/^[A-Za-z0-9_-]{1,80}$/.test(x)) return { error: f.label + ': choose one from the list.' };
+      if (x && (f.type === 'person' || f.type === 'project' || f.type === 'item') && !/^[A-Za-z0-9_-]{1,80}$/.test(x)) return { error: f.label + ': choose one from the list.' };
       if (x && f.type === 'select' && f.options.map(optionKey).indexOf(x) < 0) return { error: f.label + ': choose one of its options.' };
       v[f.key] = x;
     }
