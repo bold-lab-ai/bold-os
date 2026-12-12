@@ -68,12 +68,6 @@
     guides: function(){
       return parts('guides', function(id){ return BOLD.guideHref(id); }, 'p-', 'How to');
     },
-    skills: function(){
-      return db.collection('skills').get().then(function(s){
-        return s.docs.map(function(d){ var x = d.data();
-          return item(x.title || x.name || d.id, 'Skill', [x.name, x.description, x.body].join(' '), 'skill.html?skill=' + encodeURIComponent(d.id)); });
-      });
-    },
     events: function(){
       var talk = function(x){ return [x.abstract, x.speaker, x.affiliation, x.description, x.summary].filter(Boolean).join(' '); };
       return Promise.all([

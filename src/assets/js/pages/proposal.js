@@ -19,31 +19,29 @@
   var me = null, b = null, loaded = false, error = '', num = 0, tab = 'conversation', editing = false, busy = false, notice = '';
   var pages = {}, props = {}, unsubs = [], open = {}, talk = null;
   var TABS = [['conversation', 'Conversation'], ['commits', 'Commits'], ['changes', 'Changes']];
-  var SKILL = { title: 'Title', description: 'Description', body: 'Instructions (SKILL.md)', files: 'File' };
-  var TOOL = { title: 'Title', description: 'Description', acting: 'Acts', input: 'Inputs', code: 'Code' };
   var STATE = { behind: 'Main has changed since: accepting it merges the two, as shown.', conflict: 'Main has changed in the same lines since: it can’t be accepted until it’s rebased on main.', gone: 'A part it changes has since been removed from main.' };
 
   // A page it changes, by name and address.
   function pageName(p){
     var d = pages[p], c = p.split('/')[0], s = p.slice(c.length + 1), q = props[p];
-    var t = (d && d.title) || (q && q.after && q.after.title) || s;
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : BoldCollections.of(c) ? t : 'Tool: ' + t;
+    var l = BoldCollections.of(c), k = l && l.def.own ? l.store.name : 'title';
+    var t = (d && d[k]) || (q && q.after && q.after[k]) || s;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' || !l ? t : l.store.one.charAt(0).toUpperCase() + l.store.one.slice(1) + ': ' + t;
   }
   var isWhole = function(p){ return !/^(handbook|guides)\//.test(p); };
   // An item of a list (collections.js), by its fields.
   function listContent(def, d){
     var o = {}, put = function(k, v){ o[k] = v === undefined || v === null ? '' : String(v); };
-    d = d || {};
-    put('Title', d.title); put('Description', d.description);
-    def.fields.forEach(function(f){ put(f.label, f.type === 'check' ? (d[f.key] ? 'Yes' : 'No') : d[f.key]); });
+    d = def.flat(d || {});
+    def.asked.forEach(function(f){
+      if (f.type === 'files') o[f.label] = d[f.key] || [];
+      else put(f.label, f.type === 'check' ? (d[f.key] ? 'Yes' : 'No') : f.type === 'json' ? JSON.stringify(d[f.key] || {}, null, 2) : d[f.key]);
+    });
     return o;
   }
   function wholeContent(p, d){
     var l = BoldCollections.of(p.split('/')[0]);
-    if (l) return listContent(l.def, d);
-    var o = {}, f = /^skills\//.test(p) ? SKILL : TOOL;
-    Object.keys(f).forEach(function(k){ var v = (d || {})[k]; o[f[k]] = v === undefined ? (k === 'files' ? [] : k === 'acting' ? 'No' : '') : k === 'acting' ? (v ? 'Yes' : 'No') : v; });
-    return o;
+    return l ? listContent(l.def, d) : {};
   }
   // Page p as main has it, and as this branch would leave it.
   function mainOf(p){ return pages[p] || {}; }

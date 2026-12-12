@@ -28,8 +28,6 @@
     guide: { label: 'How to', area: 'guides', docs: ['guides'], href: function(id, d, part){
       return (id === 'get-started-at-bold' ? 'get-started.html' : id === 'bold-llm' ? 'bold-llm.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
     change: { label: 'Proposed changes', area: 'guides', docs: ['branches'], href: to('proposal.html', 'b') },
-    skill: { label: 'Agent skills', area: 'skills', docs: ['skills'], href: to('skill.html', 'skill') },
-    tool: { label: 'Agent tools', area: 'tools', docs: ['agentTools'], href: to('tool.html', 'tool') },
     event: { label: 'Events', area: 'events', docs: ['events'], href: function(id, d){ return d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page + '?edition=' + q(id) : 'event.html?event=' + q(id); } },
     series: { label: 'Event series', area: 'events', docs: ['eventSeries'], href: to('series.html', 'series') },
     session: { label: 'Sessions', area: 'events', docs: ['collabWeekSessions'], href: to('session.html', 'session') },
@@ -73,7 +71,7 @@
     'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'used.html', '404.html'];
 
   // Pages of one kind of content: the type, and the parameter that says which.
-  var BY_PARAM = { 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
+  var BY_PARAM = { 'problem.html': ['problem', 'problem'], 
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'] };
   lists.forEach(function(d){ BY_PARAM[d.itemPage] = [d.thing, d.param || 'id']; });

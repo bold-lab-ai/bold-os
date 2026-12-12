@@ -47,8 +47,12 @@ class Item {
   people(x){ return Array.from(new Set([lower(x && x.createdBy)])).filter(isEmail); }
   // Why this person can't add one, or change this one at once ('' if they can; `changes`: functions/collections.js). They have
   // the page's Edit already. full: a PI or admin.
-  cannotAdd(email, full){ return this.def.changes === 'staff' && !full ? 'Only PIs and admins add to ' + this.def.title + '.' : ''; }
+  cannotAdd(email, full){
+    if (this.def.changes === 'review') return 'A new ' + this.store.one + ' is proposed, on its page.';
+    return this.def.changes === 'staff' && !full ? 'Only PIs and admins add to ' + this.def.title + '.' : '';
+  }
   cannotChange(x, email, full){
+    if (this.def.changes === 'review') return 'A change to it is proposed, on its page.';
     if (full || this.def.changes === 'edit') return '';
     if (this.def.changes === 'staff') return 'Only PIs and admins change ' + this.def.title + '.';
     return lower(x && x.createdBy) === lower(email) ? '' : 'Only whoever added it, PIs and admins change it at once: propose a change instead.';

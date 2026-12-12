@@ -2085,7 +2085,6 @@ function tagPlace(path, data){
   if (seg[0] === 'collabWeekSessions') return { title: named(id), url: SITE_URL + 'session.html?session=' + q };
   if (seg[0] === 'collabWeekTalks') return { title: named(id), url: SITE_URL + 'talk.html?talk=' + q };
   if (seg[0] === 'collabWeekProposals') return { title: named('a session proposal'), url: SITE_URL + 'event-collaboration-week.html' };
-  if (seg[0] === 'skills') return { title: named(id), url: SITE_URL + 'skill.html?skill=' + q };
   if (seg[0] === 'projects') return { title: named('a project'), url: projectPageUrl(id) };
   if (seg[0] === 'introOffers') return { title: 'an introduction offer at ' + String(d.org || 'an organisation'), url: introUrl() };
   return { title: named(seg[0]), url: SITE_URL };
@@ -2544,7 +2543,7 @@ async function acceptedOps(collection, slug, snap, q, ctx){
   const ref = db.collection(collection).doc(slug), ops = [];
   const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by };
   const list = collectionsLib.of(collection), own = !!(list && list.def.own);
-  if (q.kind === 'delete' && own) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
+  if (q.kind === 'delete' && own && !list.def.tracked) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
   if (q.kind === 'delete') {
     // Its history credits whoever accepted it, then it goes.
     return [{ op: 'update', ref, data: stamp }, { op: 'delete', ref }];
@@ -2559,10 +2558,16 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     catch (err) { throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + err.message); }
   }
   if (own) {
-    const r = collectionsLib.check(list.def, fields);
+    // Over what it has: a change from before tools were a list named only what it changed.
+    const was = snap.exists ? list.def.flat(snap.data()) : {}, whole = {};
+    list.def.asked.forEach((f) => { const v = fields[f.key] !== undefined ? fields[f.key] : was[f.key]; if (v !== undefined) whole[f.key] = v; });
+    const r = collectionsLib.check(list.def, 'ack' in fields ? fields : whole);
     if (r.error) throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + r.error);
     fields = r.value;
     const up = Object.assign({}, fields, stamp);
+    // Its history is written by its own trigger (recordVersions), as a new one's is.
+    if (ctx.creating) return [{ op: 'set', ref, data: Object.assign(up, list.store.id ? { [list.store.id]: slug } : {}, { createdAt: ctx.now, createdBy: ctx.by }) }].concat(list.def.tracked ? [] : listVersionOps(collection, slug, up, 'created', ctx));
+    if (list.def.tracked) return [{ op: 'update', ref, data: up }];
     return [{ op: 'update', ref, data: up }].concat(listVersionOps(collection, slug, Object.assign({}, snap.data(), up), 'edited', ctx));
   }
   // The BOLDiquette's Who can see what: only a table the site can read, proposed by whoever
@@ -2572,8 +2577,7 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     const table = await access.checkTableChange(before, fields.parts || before, ctx.by);
     if (table) ops.push({ op: 'set', ref: db.collection('settings').doc('access'), data: { pages: table, updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by } });
   }
-  if (ctx.creating) ops.push({ op: 'set', ref, data: Object.assign(fields, { name: slug, createdAt: ctx.now, createdBy: ctx.by }, stamp) });
-  else ops.push({ op: 'update', ref, data: Object.assign(fields, stamp) });
+  ops.push({ op: 'update', ref, data: Object.assign(fields, stamp) });
   return ops;
 }
 
@@ -6153,6 +6157,8 @@ function proposalPlace(collection, slug, doc){
   if (collection === 'guides') return { page: require('./access').guideArea(slug), title, url: guideUrl(slug) };
   if (collection === 'skills') return { page: 'skills', title: 'Skill ' + title, url: skillUrl(slug) };
   if (collection === 'agentTools') return { page: 'tools', title: 'Tool ' + title, url: toolUrl(slug) };
+  const l = collectionsLib.of(collection);
+  if (l && l.def.own) return { page: l.def.area, title: l.def.title + ' › ' + title, url: SITE_URL + l.store.open + encodeURIComponent(slug) };
   return null;
 }
 
@@ -6182,7 +6188,8 @@ async function proposalWork(email, person, level, openOnly){
     const parent = d.ref.parent.parent;
     if (!parent || parent.parent.parent) continue;   // only {collection}/{slug}/proposals
     const collection = parent.parent.id, slug = parent.id;
-    if (['handbook', 'guides', 'skills', 'agentTools'].indexOf(collection) < 0) continue;
+    const listed = collectionsLib.of(collection);
+    if (['handbook', 'guides'].indexOf(collection) < 0 && !(listed && listed.def.own)) continue;
     const place = proposalPlace(collection, slug, titles[parent.path] || (d.data().after || null));
     if (!place) continue;
     if (!(place.page in mayView)) mayView[place.page] = await access.can(email, place.page, level === 'edit' ? 'edit' : 'view');
@@ -9854,7 +9861,7 @@ const INTERACTION_GROUPS = {
   presented: 'related', 'part-of': 'related',
 };
 const INTERACTION_TOP = ['joinRequests', 'members', 'studies', 'projects', 'projectWorkspaces', 'studyRequests', 'introRequests', 'letterRequests',
-  'skills', 'guides', 'events', 'collabWeekSessions', 'groupRequests', 'groupMoves'];
+  'guides', 'events', 'collabWeekSessions', 'groupRequests', 'groupMoves'];
 // A move between groups, as its interaction's title: 'PAN-BOLD → BOLD-associate', or the new group alone.
 const groupMoveTitle = (from, to) => (GROUP_LABELS[from] ? GROUP_LABELS[from] + ' → ' : '') + (GROUP_LABELS[to] || to);
 
@@ -9933,8 +9940,8 @@ async function interactionsFor(path, d, lookup){
   } else if (n === 2 && top === 'letterRequests'){
     add('letter', d.requesterEmail, d.writerEmail, d.at, 'A recommendation letter', letterUrl(seg[1]));
     if (d.drafterEmail) add('letter', d.requesterEmail, d.drafterEmail, d.at, 'A first draft of a recommendation letter', letterUrl(seg[1]));
-  } else if (n === 2 && ['skills', 'guides', 'events', 'collabWeekSessions'].indexOf(top) >= 0){
-    const href = top === 'skills' ? SITE_URL + 'skill.html?skill=' + encodeURIComponent(seg[1]) : top === 'guides' ? guideUrl(seg[1])
+  } else if (n === 2 && ['guides', 'events', 'collabWeekSessions'].indexOf(top) >= 0){
+    const href = top === 'guides' ? guideUrl(seg[1])
       : top === 'events' ? eventUrl(seg[1], d) : SITE_URL + 'session.html?session=' + encodeURIComponent(seg[1]);
     add('added', d.createdBy, '', d.createdAt, d.title || d.name || seg[1], href);
     // A session belongs to its event.
@@ -9958,22 +9965,22 @@ async function interactionsFor(path, d, lookup){
       const project = 'project:' + ((card && card.projectId) || cardId);
       await related('presented', Date.parse(d.date) || d.createdAt || d.at, (card && card.title) || ws.title || d.title || 'A project', projectPageUrl(cardId, ws.boardId), o.id, project, seg[3]);
     }
-  } else if (n === 4 && (top === 'guides' || top === 'handbook' || top === 'skills')){
-    const page = top === 'guides' ? guideUrl(seg[1]) : top === 'handbook' ? handbookUrl(seg[1]) : SITE_URL + 'skill.html?skill=' + encodeURIComponent(seg[1]);
+  } else if (n === 4 && (top === 'guides' || top === 'handbook')){
+    const page = top === 'guides' ? guideUrl(seg[1]) : handbookUrl(seg[1]);
     const parent = await lookup(top + '/' + seg[1]);
     const title = (parent && (parent.title || parent.name)) || seg[1];
     if (seg[2] === 'versions'){
       // By whoever proposed the change, if it was proposed. Its first version is its being added, above.
       if (d.kind !== 'created') add('edited', d.proposedBy || d.by || d.updatedBy, '', d.at || d.updatedAt, title, page);
-    } else if (seg[2] === 'readers' && top !== 'skills'){
+    } else if (seg[2] === 'readers'){
       add('read', d.email, '', d.readAt || d.at, title, page);
-    } else if (seg[2] === 'comments' && top !== 'skills'){
+    } else if (seg[2] === 'comments'){
       const href = page + '#c=' + encodeURIComponent(seg[3]);
       add('commented', d.by, '', d.at, title, href);
       tags(d.by && d.by.email, d.text, d.at, title, href);
       const to = d.parent ? await lookup(top + '/' + seg[1] + '/comments/' + d.parent) : d.proposalId ? await lookup(top + '/' + seg[1] + '/proposals/' + d.proposalId) : null;
       if (to) add('replied', d.by, to.by, d.at, title, href);
-    } else if (seg[2] === 'proposals' && top !== 'skills'){
+    } else if (seg[2] === 'proposals'){
       add('proposed', d.by, '', d.at, title, page);
       if ((d.status === 'accepted' || d.status === 'declined') && d.decidedBy) add('decided', d.decidedBy, d.by, d.decidedAt, title, page);
       tags(d.by && d.by.email, [d.after, d.note].concat((d.changes || []).map(function(c){ return c.after; })), d.at, title, page);
@@ -9992,7 +9999,7 @@ function thingOf(path, d){
   const seg = path.split('/'), id = seg[1] || '';
   if (seg[0] === 'boards' && seg[2] === 'cards' && seg[3]) return 'project:' + ((seg.length === 4 && d && d.projectId) || seg[3]);
   if (seg[0] === 'projects') return 'project:' + ((seg.length === 2 && d && d.projectId) || id);
-  const types = { projectWorkspaces: 'project', guides: 'guide', handbook: 'handbook', skills: 'skill', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk' };
+  const types = { projectWorkspaces: 'project', guides: 'guide', handbook: 'handbook', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk' };
   // An item of a list with the shared pages: its list's key (functions/monitor-things.js has the same).
   const list = itemList(seg[0]);
   return types[seg[0]] && id ? types[seg[0]] + ':' + id : list && id ? list.def.thing + ':' + id : '';
@@ -10005,7 +10012,7 @@ function isInteractionSource(path){
   if (seg.length === 2) return INTERACTION_TOP.indexOf(seg[0]) >= 0;
   if (seg.length === 4 && seg[0] === 'boards' && seg[2] === 'cards') return true;
   if (seg.length === 4 && seg[0] === 'projectWorkspaces' && seg[2] === 'presentations') return true;
-  return seg.length === 4 && ['guides', 'handbook', 'skills'].indexOf(seg[0]) >= 0 && ['versions', 'readers', 'comments', 'proposals'].indexOf(seg[2]) >= 0;
+  return seg.length === 4 && ['guides', 'handbook'].indexOf(seg[0]) >= 0 && ['versions', 'readers', 'comments', 'proposals'].indexOf(seg[2]) >= 0;
 }
 
 function interactionId(source, x){

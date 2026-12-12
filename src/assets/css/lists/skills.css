@@ -1,0 +1,38 @@
+/* The skills' and tools' own (assets/js/lists/skills.js, tools.js): their files and code, inputs, and how to connect. */
+/* ---------- files ---------- */
+.skill-files{list-style:none; margin:0; padding:0;}
+.skill-file{border-top:1px solid var(--line);}
+.skill-file:last-child{border-bottom:1px solid var(--line);}
+.skill-file-head{display:flex; align-items:baseline; gap:14px; padding:12px 0;}
+.skill-file-name{
+  flex:1 1 auto; min-width:0; text-align:left; background:none; border:none; padding:0; cursor:pointer;
+  font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace; font-size:14px; color:var(--ink); overflow-wrap:anywhere;
+}
+.skill-file-name::before{content:'▸'; display:inline-block; width:1.2em; color:var(--muted);}
+.skill-file.is-open .skill-file-name::before{content:'▾';}
+.skill-file-name:hover{color:var(--link);}
+.skill-file-size{font-family:var(--sans); font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap;}
+.skill-file-head .btn-text{font-size:13px;}
+.skill-file-body{margin:0 0 14px; max-height:70vh; overflow:auto; font-size:13px;}
+
+/* ---------- a form with files in it (assets/js/files-field.js) ---------- */
+.sk-import{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; margin:0 0 14px; padding-bottom:12px; border-bottom:1px solid var(--line); color:var(--muted); font-family:var(--sans); font-size:14px;}
+.sk-import label.btn-text, .sk-file-add label.btn-text{display:inline; margin:0; color:var(--link); font-size:13px;}
+.sk-file{border-top:1px solid var(--line); padding:10px 0;}
+.sk-file-head{display:flex; align-items:center; gap:12px;}
+.sk-file-head input{flex:1 1 auto; margin-top:0;}
+.sk-file .sk-content{margin-top:8px;}
+.sk-file-add{display:flex; gap:18px; margin:10px 0 6px;}
+.sk-path, .li-code, .sk-content{font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace; font-size:13px;}
+.tl-inputs{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
+.tl-inputs li{padding:8px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
+.tl-type{color:var(--muted); margin-left:6px;}
+.tl-desc{display:block; color:var(--ink-soft); margin-top:2px;}
+/* ---------- MCP server (tools.html): how to connect, above its tools ---------- */
+.mcp-connect{margin-top:8px; padding:18px 20px; border:1px solid var(--line); background:var(--surface);}
+.mcp-head{margin:0 0 6px; font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.mcp-steps{margin:0 0 10px; padding-left:20px; font-size:15px; line-height:1.55; color:var(--ink-soft);}
+.mcp-steps li{margin:3px 0;}
+.mcp-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}
+.mcp-connect .btn{display:inline-block; margin-top:12px; text-decoration:none;}
+.sk-import input[hidden], .sk-file-add input[hidden]{display:none;}

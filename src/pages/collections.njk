@@ -30,7 +30,7 @@
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    {% if list.sort == 'order' %}<div class="list-does"><button type="button" class="btn" id="listOrder" disabled>Reorder</button>{% endif %}<a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Add a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>{% if list.sort == 'order' %}</div>{% endif %}
+    {% if list.sort == 'order' %}<div class="list-does"><button type="button" class="btn" id="listOrder" disabled>Reorder</button>{% endif %}<a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ {{ 'Propose' if list.changes == 'review' else 'Add' }} a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>{% if list.sort == 'order' %}</div>{% endif %}
   </div>
 
   <div class="filters" role="search">
@@ -54,7 +54,7 @@
     {%- endfor %}{% endif %}{% endfor %}{% if list.tabs is not string %}{% for o in list.tabs %}
     <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{{ o[1] }}<span class="proj-count"></span></button>
     {%- endfor %}{% endif %}{% endif %}
-    <button class="tab" type="button" id="tabProbation" data-tab="probation" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">On probation<span class="proj-count" id="cntProbation"></span></button>
+    <button class="tab" type="button" id="tabProbation" data-tab="{{ 'proposed' if list.changes == 'review' else 'probation' }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">{{ 'Proposed' if list.changes == 'review' else 'On probation' }}<span class="proj-count" id="cntProbation"></span></button>
   </div>
 
   <p class="proj-msg" id="listMsg">Loading&hellip;</p>

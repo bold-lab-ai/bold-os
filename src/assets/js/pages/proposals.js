@@ -9,7 +9,7 @@
   var esc = BOLD.escapeHtml, db = null;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var list = null, guides = {}, error = '', me = '', tab = 'open', kind = '', mine = false;
-  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']]
+  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to']]
     .concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return [d.key, d.title]; }));
   // A page's kind: its collection, or the list it's in.
   function kindOf(p){ var c = p.split('/')[0], l = BoldCollections.of(c); return l ? l.def.key : c; }
@@ -22,7 +22,7 @@
     var c = p.split('/')[0], s = p.slice(c.length + 1);
     var l = BoldCollections.of(c);
     if (l && l.def.own) return l.def.title + ' › ' + s;
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? (guides[s] || s) : c === 'skills' ? 'Skill ' + s : 'Tool ' + s;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? (guides[s] || s) : s;
   }
   function ago(t){
     var m = Math.round((Date.now() - (t || 0)) / 60000);

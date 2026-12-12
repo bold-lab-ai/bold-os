@@ -19,14 +19,19 @@
 //   note            the sentence under the title (HTML)
 //   fields          what an item has (types: text, lines (plain, several lines; `code: true`, to copy), markdown, url, number, date, select with
 //                   `options` ([value, label, tone?]: ok, warn or off, its dot), check, person (one of the lab's, by their Slack id), project, item
-//                   (of another list, `of`: its key), file);
+//                   (of another list, `of`: its key), file (kept apart: functions/item-files.js), files (text files with it: { path, content }),
+//                   json); `shown: false`, left to a section of the list's own; `rows`, a longer box;
 //                   `filter: true` filters the list by it (a text's values are what its items have); a number's `min`, `max`, `whole`; `initial`; `hint`, `required`, `max`, `pattern` with `say` (what's wrong), `https`
 //                   (a url), `when`: another field that has to be set for it to be asked
 //   titled, text    the two fields every item has, where they aren't `title` and `description`: { key, label, max, type, required }
 //   changes         who changes an item at once: 'owner' (whoever added it, PIs and admins; anyone else proposes it; the default), 'edit'
-//                   (whoever has the page's Edit) or 'staff' (PIs and admins, who alone add to it too)
+//                   (whoever has the page's Edit), 'staff' (PIs and admins, who alone add to it too) or 'review' (nobody: adding one,
+//                   changing it and removing it are all proposed, and there's no probation)
+//   tracked         its history is written by a trigger of its own (functions/index.js TRACKED), from before it was a list
+//   reviews         each proposed change is reviewed by Claude too (functions/reviewer.js)
+//   idField         the field its id is kept in too
 //   tabs            a select: a tab for each of its options, and #<value> opens it; or [[key, label]], which the list's own inTab decides
-//   ids             an item's id is asked for when it's added: { label, hint, max }
+//   ids             an item's id is asked for when it's added: { label, hint, max, required, pattern, say }
 //   within          an `item` field: an item's page goes back to that one
 //   nav             the menu's link its pages are under, if not its own
 //   styles          stylesheets of its own (assets/css/<name>.css)
@@ -159,6 +164,35 @@
       to: function(x){ return x.file && x.file.path ? '' : x.href || ''; },
       scripts: ['lists/service-desk.js'],
     },
+    // Claude skills: what each does and when to use it, its instructions (SKILL.md) and its files. Its name is its folder's
+    // (functions/index.js skillPackage serves it as a .zip).
+    skills: {
+      title: 'Agent skills', one: 'skill', plural: 'agent skills', createLabel: 'Agent skill', store: 'skills', idField: 'name', param: 'skill', thing: 'skill', menu: 'none', changes: 'review', tracked: true,
+      note: 'Claude skills for BOLD work. Install one and Claude uses it whenever a task calls for it.', about: 'Claude skills for BOLD work.',
+      ids: { label: 'Name', required: true, max: 64, pattern: /^(?!.*(anthropic|claude))[a-z0-9]+(-[a-z0-9]+)*$/, say: 'Its name is lowercase letters, numbers and single hyphens, without “claude” or “anthropic”, which Claude doesn’t accept.', hint: 'Its folder’s name, such as bold-presenting. It can’t be changed later.' },
+      text: { key: 'description', label: 'Description', type: 'lines', max: 1024, required: true, pattern: /^[^<>]*$/, say: 'Claude doesn’t accept < or > in a description.', hint: 'What it does and when to use it: Claude reads only this to decide when to load it.' },
+      search: ['title', 'description', 'name', 'body'],
+      fields: [
+        { key: 'body', label: 'Instructions (SKILL.md)', type: 'lines', max: 300000, rows: 18, code: true, exact: true, shown: false, hint: 'After its name and description. Point Claude to the other files by their path, such as assets/template.html: it opens them only when it needs them.' },
+        { key: 'files', label: 'Other files', type: 'files', shown: false, hint: 'Text files only (Markdown, HTML, code, …).' },
+      ],
+      scripts: ['lists/skills.js'], itemScripts: ['skill-import.js', 'files-field.js', 'lists/skills.js'], styles: ['lists/skills'],
+    },
+    // The tools the lab adds for AI agents (functions/api-tools.js), listed with BOLD.OS's own, under how to connect one.
+    tools: {
+      title: 'MCP server', one: 'tool', createLabel: 'Agent tool', all: 'MCP server', store: 'agentTools', idField: 'name', param: 'tool', thing: 'tool', menu: 'none', changes: 'review', tracked: true, reviews: true,
+      note: 'Claude Code, or any agent that speaks MCP, reads BOLD.OS as you and, once a PI or admin approves, acts for you. Its tools are below: BOLD.OS&rsquo;s own, and those the lab adds.',
+      about: 'BOLD.OS’s MCP server: how to connect an agent, and its tools.',
+      ids: { label: 'Name', required: true, max: 41, pattern: /^[a-z][a-z0-9_]{2,40}$/, say: 'Its name is lowercase letters, digits and _, 3 to 41 characters.', hint: 'How agents call it, such as overdue_letters. It can’t be changed later.' },
+      text: { key: 'description', label: 'Description', type: 'lines', max: 1500, required: true, hint: 'What it does and when to use it: agents read only this to decide.' },
+      search: ['title', 'description', 'name'],
+      fields: [
+        { key: 'acting', label: 'It acts: it writes, or calls the site’s functions (only tokens allowed to act get it)', type: 'check', shown: false },
+        { key: 'input', label: 'Inputs', type: 'json', rows: 5, shown: false, hint: 'JSON: { name: { type, description, required } }.' },
+        { key: 'code', label: 'Code', type: 'lines', max: 50000, rows: 18, code: true, exact: true, required: true, hint: 'The body of an async function (input, bold) returning JSON. It runs in a sandbox as whoever calls it, under the site’s rules: bold.read(path), bold.query(collection, { where, orderBy, limit, group }), and for a tool that acts bold.write(op, path, data) and bold.call(name, data).' },
+      ],
+      scripts: ['lists/tools.js'], itemScripts: ['lists/tools.js'], styles: ['lists/skills'],
+    },
     // The servers of the clusters we run, each with its live numbers (lists/gpu-servers.js), reached from their cluster.
     'gpu-servers': {
       title: 'GPU servers', one: 'server', createLabel: 'GPU server', store: 'gpuServers', itemPage: 'gpu-server.html', thing: 'gpu', menu: 'none', changes: 'edit',
@@ -191,7 +225,7 @@
   // A module of the server's and the pages' that a list's `refine` uses, read when it's needed.
   function model(file, name){ return typeof module === 'object' && module.exports ? require(file) : self[name]; }
 
-  var TYPES = ['text', 'lines', 'file', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project', 'item'];
+  var TYPES = ['text', 'lines', 'file', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project', 'item', 'files', 'json'];
   var MAX = { text: 300, lines: 2000, markdown: 10000, url: 1000 };
   function slugify(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
@@ -219,7 +253,7 @@
     out.about = d.about || String(out.note).replace(/<[^>]*>/g, '') || d.title + ' at BOLD.';
     if (own && !d.store && out.area !== key) throw new Error(key + ': a list with the shared pages is its own page in Who can do what (firestore.rules).');
     if (own) {
-      if (['owner', 'edit', 'staff'].indexOf(d.changes || 'owner') < 0) throw new Error(key + ': changes is owner, edit or staff.');
+      if (['owner', 'edit', 'staff', 'review'].indexOf(d.changes || 'owner') < 0) throw new Error(key + ': changes is owner, edit, staff or review.');
       out.changes = d.changes || 'owner';
       out.thing = d.thing || key;
       out.titled = fill({ key: 'title', label: 'Title', type: 'text', required: true, max: 120 }, d.titled);
@@ -243,7 +277,7 @@
         if (k && !out.fields.some(function(f){ return f.key === k && f.type === 'select'; })) throw new Error(key + ': ' + k + ' isn’t one of its selects.');
       });
       if (out.itemPage === out.page) throw new Error(key + ': the list and one item need different pages.');
-      out.stores = [{ store: d.store || 'list_' + key, id: d.store ? '' : 'id', name: out.titled.key, text: out.text.key, one: d.one, open: out.itemPage + '?' + (d.param || 'id') + '=', to: d.to }];
+      out.stores = [{ store: d.store || 'list_' + key, id: d.idField || (d.store ? '' : 'id'), name: out.titled.key, text: out.text.key, one: d.one, open: out.itemPage + '?' + (d.param || 'id') + '=', to: d.to }];
       out.add = out.itemPage + '?new';
     }
     out.search = d.search || (out.asked || []).filter(function(f){ return ['text', 'lines', 'markdown', 'select'].indexOf(f.type) >= 0; }).map(function(f){ return f.key; });
@@ -292,8 +326,14 @@
         if ((f.min !== undefined && x < f.min) || (f.max !== undefined && x > f.max)) return { error: f.label + ' is between ' + f.min + ' and ' + f.max + '.' };
         v[f.key] = x; continue;
       }
-      x = String(x === undefined || x === null ? '' : x).trim();
-      if (!x && f.required) return { error: f === def.titled ? 'Give it a ' + f.label.toLowerCase() + '.' : f.label + ' is needed.' };
+      if (f.type === 'files' || f.type === 'json') {
+        var r = f.type === 'files' ? checkFiles(x) : checkJson(f, x);
+        if (r.error) return r;
+        v[f.key] = r.value; continue;
+      }
+      x = String(x === undefined || x === null ? '' : x);
+      if (!f.exact) x = x.trim();
+      if (!x.trim() && f.required) return { error: f === def.titled ? 'Give it a ' + f.label.toLowerCase() + '.' : f.label + ' is needed.' };
       var max = f.max || MAX[f.type] || 300;
       if (x.length > max) return { error: 'Keep ' + f.label + ' under ' + max + ' characters.' };
       if (x && f.type === 'url' && !(f.https ? /^https:\/\/[^\s]+$/ : /^https?:\/\/[^\s]+$/).test(x)) return { error: f.label + ' starts with https://.' };
@@ -304,6 +344,25 @@
       v[f.key] = x;
     }
     return def.refine ? def.refine(v) : { value: v };
+  }
+  // Text files kept with an item (a skill's), each at a path of its own.
+  function checkFiles(list){
+    var out = [], seen = {};
+    if (list === undefined || list === null || list === '') list = [];
+    if (!Array.isArray(list)) return { error: 'Its files are a list.' };
+    for (var i = 0; i < list.length; i++) {
+      var path = String((list[i] || {}).path || '').trim().replace(/^\.?\/+/, '');
+      if (!path) return { error: 'Give every file a path.' };
+      if (path.split('/').some(function(p){ return !p || p === '.' || p === '..'; }) || /\\/.test(path)) return { error: 'A path like ' + path + ' won’t work; use folders/and/a-name.ext.' };
+      if (seen[path]) return { error: 'There are two files called ' + path + '.' };
+      seen[path] = true; out.push({ path: path, content: String(list[i].content || '') });
+    }
+    return { value: out };
+  }
+  function checkJson(f, x){
+    if (typeof x === 'string') { try { x = JSON.parse(x.trim() || '{}'); } catch (e){ return { error: f.label + ' isn’t valid JSON.' }; } }
+    x = x === undefined || x === null ? {} : x;
+    return typeof x !== 'object' || Array.isArray(x) ? { error: f.label + ' is an object: { name: { … } }.' } : { value: x };
   }
   function optionKey(o){ return Array.isArray(o) ? o[0] : o; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }

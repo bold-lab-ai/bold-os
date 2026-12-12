@@ -790,9 +790,6 @@
     { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
     // What's added to a list (collections.js).
     { lists: true },
-    // Skills and tools are both for agents (MCP): side by side, named so.
-    { label: 'Agent skill', href: 'skill.html?new', can: pi },
-    { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
@@ -1112,7 +1109,7 @@
     accessListeners.slice().forEach(function(fn){ fn(a); });
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
-  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own && d.changes === 'owner'; }).map(function(d){ return d.area; }));
+  var REVIEWED = ['boldiquette', 'guides', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own && (d.changes === 'owner' || d.changes === 'review'); }).map(function(d){ return d.area; }));
   // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
   var INHERITS = { 'problem-bank': 'projects', clusters: 'gpu-servers' };
   // A page's level for `what`: view, or edit (propose is edit).

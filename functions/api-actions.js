@@ -241,7 +241,7 @@ module.exports = function(ctx){
       });
       (a.remove_files || []).forEach((path) => { after.files = after.files.filter((x) => x.path !== path); });
       if (JSON.stringify(after) === JSON.stringify(cur)) throw httpError(400, 'That changes nothing.');
-      return commitAs(who, a, { collection: 'skills', slug: name }, { kind: 'skill', before: cur, after, note });
+      return commitAs(who, a, { collection: 'skills', slug: name }, { kind: 'item', before: cur, after, note });
     }
     return decideBranchAs(who, a);
   }
@@ -272,10 +272,8 @@ module.exports = function(ctx){
     if (a.input !== undefined) proposed.input = a.input;
     // Checked as it would be accepted: name, inputs, code that compiles.
     const checked = checkTool(name, Object.assign({}, cur || {}, proposed));
-    const after = {};
-    Object.keys(checked).forEach((k) => { if (!cur || JSON.stringify(cur[k]) !== JSON.stringify(checked[k])) after[k] = checked[k]; });
-    if (cur && !Object.keys(after).length) throw httpError(400, 'That changes nothing.');
-    const r = await commitAs(who, a, { collection: 'agentTools', slug: name }, { kind: cur ? 'tool' : 'new', before: null, after: cur ? after : checked, note });
+    if (cur && Object.keys(checked).every((k) => JSON.stringify(cur[k]) === JSON.stringify(checked[k]))) throw httpError(400, 'That changes nothing.');
+    const r = await commitAs(who, a, { collection: 'agentTools', slug: name }, { kind: cur ? 'item' : 'new', before: null, after: checked, note });
     return Object.assign(r, { reviewed: 'Claude reviews it meanwhile; once accepted, every agent gets it.' });
   }
 
@@ -805,16 +803,14 @@ module.exports = function(ctx){
   }
 
   async function skills(who, a){
-    const name = need(a.name, 'the skill’s name');
-    const now = Date.now(), stamp = { updatedAt: now, updatedBy: who.email, changeNote: String(a.change_note || '').trim() };
-    const s = await db.collection('skills').doc(name).get();
+    const name = need(a.name, 'the skill’s name'), s = await db.collection('skills').doc(name).get();
     switch (a.action) {
+      // Proposed, as every change to the skills is.
       case 'add':
         if (s.exists) throw httpError(409, 'There’s already a skill called ' + name + '.');
-        await asUser(who, 'create', 'skills', Object.assign({ name, title: a.title || name, description: need(a.description, 'a description'), body: need(a.body, 'its SKILL.md body'), files: [], createdAt: now, createdBy: who.email }, stamp), name);
-        return { url: url('skill.html?skill=' + encodeURIComponent(name)) };
+        return newSkill(who, { action: 'propose', title: a.title || name, description: a.description, body: a.body, note: a.change_note || 'A new skill' }, name);
       case 'update': throw httpError(400, 'A change to a skill is proposed: use proposals with page "skill:' + name + '".');
-      case 'delete': if (!s.exists) throw httpError(404, 'No skill called ' + name + '.'); await asUser(who, 'delete', 'skills/' + name); return { ok: true };
+      case 'delete': if (!s.exists) throw httpError(404, 'No skill called ' + name + '.'); return commitAs(who, { action: 'propose' }, { collection: 'skills', slug: name }, { kind: 'delete', before: null, after: null, note: a.change_note || 'Remove it' });
     }
     throw httpError(400, 'Unknown action.');
   }
@@ -1023,7 +1019,7 @@ module.exports = function(ctx){
       description: 'PIs and admins: requests to join BOLD and to change group (the Requests page): list the open ones, approve or decline them (a request to join only if it names you as inviting them, or names nobody; a change of group, any), propose changes to a request to join instead (ask_join_changes, with a note saying what to change: the lab’s Google account emails it to them with a link to their form; tell your person first), or set someone’s group.',
       inputSchema: S({ action: ACTIONS(['list', 'approve_join', 'decline_join', 'ask_join_changes', 'approve_group', 'decline_group', 'set_group']), request_id: str(''), note: str('ask_join_changes: what they should change'), member: str('set_group: their name'), group: ACTIONS(['exec', 'staff', 'internal', 'associate', 'pan']) }) },
     { name: 'skills', run: skills,
-      description: 'PIs and admins: add a new Claude skill, or delete one. Changing a skill is a proposal, by anyone (proposals, page "skill:<name>").',
+      description: 'Propose a new Claude skill, or removing one; someone else BOLD-internal accepts it. Changing one: proposals, page "skill:<name>".',
       inputSchema: S({ action: ACTIONS(['add', 'delete']), name: str('The skill’s name.'), title: str(''), description: str(''), body: str('SKILL.md body'), change_note: str('What changed') }, ['action', 'name']) },
   ];
   WRITE.forEach((t) => { t.write = true; if (t.name === 'group_rota' || t.name === 'comments' || t.name === 'events' || t.name === 'lab_meetings' || t.name === 'skills' || t.name === 'projects' || t.name === 'presentations') t.destructive = true; });

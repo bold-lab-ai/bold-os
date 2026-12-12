@@ -10,7 +10,7 @@
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var params = new URLSearchParams(location.search), isNew = params.has('new'), id = params.get(def.param || 'id') || '';
   var ref = !isNew && /^[A-Za-z0-9_-]{1,80}$/.test(id) ? db.collection(store).doc(id) : null;
-  var x = null, was = null, loaded = false, waiting = [], form = isNew ? 'new' : '', busy = false, notice = '';
+  var x = null, was = null, loaded = false, waiting = [], known = [], form = isNew ? 'new' : '', busy = false, notice = '';
   var One = def.one.charAt(0).toUpperCase() + def.one.slice(1);
   var BACK = '<a class="back-link" href="' + def.page + '">&larr; ' + esc(def.all ? def.title : 'All ' + def.plural) + '</a>';
   var KEYS = def.asked.map(function(f){ return f.key; }), FILES = def.fields.filter(function(f){ return f.type === 'file'; });
@@ -19,12 +19,14 @@
   function side(d){ var o = {}, v = def.flat(d || {}); KEYS.forEach(function(k){ if (v[k] !== undefined) o[k] = v[k]; }); return o; }
   function mine(){ return waiting.filter(function(q){ return q.id === BOLD.branchId(); })[0] || null; }
   // The item as shown: as the branch you're on makes it.
-  function shown(){ var q = mine(); return q && q.after && q.kind !== 'delete' ? Object.assign({}, x, q.after) : x; }
+  function fresh(){ return x ? null : waiting.filter(function(q){ return q.kind === 'new'; })[0] || null; }   // proposed, not yet on the list
+  function shown(){ var q = mine() || fresh(); return q && q.after && q.kind !== 'delete' ? Object.assign({}, x, q.after) : x; }
   // Changed at once, rather than proposed (`changes`): by whoever added it, a PI or an admin, and not while on a branch; on
   // some lists by whoever has the page's Edit, or by PIs and admins alone.
   function atOnce(){
     if (def.changes === 'edit') return true;
     if (def.changes === 'staff') return BOLD.isFullWrite();
+    if (def.changes === 'review') return false;
     return !BOLD.branch() && !!x && (BOLD.isFullWrite() || String(x.createdBy || '').toLowerCase() === L.mail());
   }
   // Why this person can't change it, or add one, or ''.
@@ -50,7 +52,9 @@
     var hint = f.hint ? '<span class="event-form-hint">' + esc(f.hint) + '</span>' : '';
     if (f.type === 'check') return '<label class="jn-check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var name = esc(f.label) + (f.required ? '' : ' (optional)') + hint;
-    if (f.type === 'lines') return '<label>' + name + '<textarea rows="3" class="no-tags' + (f.code ? ' no-emoji" spellcheck="false' : '') + '"' + a + max + '>' + esc(v) + '</textarea></label>';
+    if (f.type === 'files') return '<div class="li-files"' + a + '><p class="event-form-head">' + name + '</p>' + BoldFilesField.html(v || []) + '</div>';
+    if (f.type === 'json') { v = typeof v === 'string' ? v : JSON.stringify(v || {}, null, 2); }
+    if (f.type === 'lines' || f.type === 'json') return '<label>' + name + '<textarea rows="' + (f.rows || 3) + '" class="no-tags' + (f.code || f.type === 'json' ? ' no-emoji li-code" spellcheck="false' : '') + '"' + a + max + '>' + esc(v) + '</textarea></label>';
     if (f.type === 'markdown') return '<label>' + name + '<textarea class="md-field" rows="5"' + a + max + ' data-preview-class="md-desc">' + esc(v) + '</textarea></label>';
     if (f.type === 'person' || f.type === 'project' || f.type === 'item') return '<label>' + name + '<select' + a + ' data-choices="' + f.type + '" data-of="' + esc(f.of || '') + '"><option value="' + esc(v) + '">' + (v ? '…' : '') + '</option></select></label>';
     if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required && v ? '' : '<option value="">' + (f.required ? 'Choose…' : '') + '</option>') + f.options.map(optionOf).map(function(o){
@@ -61,8 +65,8 @@
     return '<div class="event-form li-form" data-draft-scope="' + esc(store + ':' + (id || 'new')) + '">' +
       (function(v){ return def.asked.map(function(f){ return f.when ? '<div data-when="' + esc(f.when) + '">' + inputHtml(f, v[f.key]) + '</div>' : inputHtml(f, v[f.key]); }).join(''); })(side(d)) +
       FILES.map(function(f){ return fileInputHtml(f, d[f.key]); }).join('') +
-      (isNew && def.ids ? '<label>' + esc(def.ids.label) + ' (optional)<span class="event-form-hint">' + esc(def.ids.hint || '') + '</span><input type="text" class="li-id no-tags no-emoji" spellcheck="false" maxlength="' + (def.ids.max || 60) + '"></label>' : '') +
-      (isNew ? L.whyHtml() : noteHtml(atOnce() ? 'What you changed (optional)' : 'What you changed, and why')) + endHtml(isNew ? 'Add the ' + def.one : atOnce() ? 'Save' : 'Propose the change');
+      (isNew && def.ids ? '<label>' + esc(def.ids.label) + (def.ids.required ? '' : ' (optional)') + '<span class="event-form-hint">' + esc(def.ids.hint || '') + '</span><input type="text" class="li-id no-tags no-emoji" spellcheck="false" maxlength="' + (def.ids.max || 60) + '"></label>' : '') +
+      (isNew && !REVIEW ? L.whyHtml() : noteHtml(isNew ? 'What it’s for, for whoever reviews it' : atOnce() ? 'What you changed (optional)' : 'What you changed, and why')) + endHtml(isNew && !REVIEW ? 'Add the ' + def.one : atOnce() ? 'Save' : go(isNew ? 'Propose it' : 'Propose the change'), !atOnce() && (!isNew || REVIEW));
   }
   // A file (functions/item-files.js): chosen here, saved after the rest.
   function size(n){ return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
@@ -95,12 +99,15 @@
   }
   body.addEventListener('change', whens);
   function noteHtml(label){ return '<label>' + label + '<input type="text" class="li-note" maxlength="300"></label>'; }
-  function endHtml(go){
-    return '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + esc(go) + '</button><button type="button" class="ev-cancel">Cancel</button></div></div>';
+  var REVIEW = def.changes === 'review';
+  function go(text){ var b = BOLD.branch(); return b ? 'Commit to ' + (b.num ? '#' + b.num : 'the change you’re on') : text; }
+  // drafts: it's a proposal, so it can be saved as a draft, for nobody to review yet (not onto a branch that's open already).
+  function endHtml(go, drafts){
+    return '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + esc(go) + '</button>' + (drafts && !BOLD.branch() ? '<button type="button" class="ev-save ev-stage li-draft">Save draft</button>' : '') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';
   }
   function read(){
     var out = {};
-    Array.prototype.forEach.call(body.querySelectorAll('.li-form [data-key]'), function(i){ out[i.getAttribute('data-key')] = i.type === 'checkbox' ? i.checked : i.value; });
+    Array.prototype.forEach.call(body.querySelectorAll('.li-form [data-key]'), function(i){ out[i.getAttribute('data-key')] = i.classList.contains('li-files') ? BoldFilesField.read(i) : i.type === 'checkbox' ? i.checked : i.value; });
     return out;
   }
 
@@ -137,13 +144,17 @@
     var on = mine(), list = waiting.filter(function(q){ return q !== on; });
     return (on ? '<p class="event-form-hint">' + (on.kind === 'delete' ? 'The proposed change you’re on removes it' : 'Shown as the proposed change you’re on makes it') + ': <a href="' + esc(BOLD.branchPage(on.id)) + '">see it</a>.</p>' : '') +
       list.map(function(q){
-        return '<p class="event-form-hint">' + esc((q.by && q.by.name) || 'Someone') + ' proposed ' + (q.kind === 'delete' ? 'removing' : 'changing') + ' it: <a href="' + esc(BOLD.branchPage(q.id)) + '">' + esc(q.note || 'see it') + '</a>.</p>';
+        return '<p class="event-form-hint">' + esc((q.by && q.by.name) || 'Someone') + ' proposed ' + (q.kind === 'delete' ? 'removing' : q.kind === 'new' ? 'adding' : 'changing') + ' it: <a href="' + esc(BOLD.branchPage(q.id)) + '">' + esc(q.note || 'see it') + '</a>.' +
+          // Claude's review of it, on a list that has them (functions/reviewer.js).
+          (!def.reviews ? '' : q.review && q.review.of === (q.editedAt || q.at) ? ' <strong>Reviewer: ' + esc(q.review.verdict) + '.</strong> ' + esc(q.review.summary) : ' Claude is reviewing it…') + '</p>';
       }).join('');
   }
   // The page's parts, each redrawn only when it changes: the header, its fields, and a place for each section of the list's
   // own, which stays as it is between redraws (one may hold a page of its own: an experiment's).
   var top = document.createElement('div'), mid = document.createElement('main'), slots = {}, drawn = {};
   function put(el, html){ if (drawn[el === top ? 't' : 'm'] !== html) { drawn[el === top ? 't' : 'm'] = html; el.innerHTML = html; } if (el.parentNode !== body) { if (el === top) body.textContent = ''; body.appendChild(el); } }
+  // A list's own addition to its form, once for each time it's drawn.
+  function extra(){ var f = body.querySelector('.li-form'); if (f && !f.hasAttribute('data-extra')) { f.setAttribute('data-extra', ''); if (window.BoldFilesField) BoldFilesField.bind(f); if (X.form) X.form(f); } }
   function hero(h, rest){ return '<div class="hero">' + BACK + '<h1>' + h + '</h1>' + rest + '</div>'; }
   function sections(list, item){
     Object.keys(slots).forEach(function(k){ slots[k].hidden = true; });
@@ -155,13 +166,15 @@
   }
   function render(){
     if (!loaded) return;
+    // The open proposed changes, and the draft you're on.
+    waiting = known.filter(function(q){ return q.status === 'open' || q.id === BOLD.branchId(); });
     var why = off(), d = shown();
     if (!isNew) L.comments(store, id, form ? null : x);
     if (isNew) {
       document.title = 'New ' + def.one + ' | BOLD Lab';
-      put(top, hero('New ' + esc(def.one), why ? '<p class="hero-note">' + esc(why) + '</p>' : ''));
+      put(top, hero('New ' + esc(def.one), why ? '<p class="hero-note">' + esc(why) + '</p>' : REVIEW ? '<p class="hero-note">Someone else BOLD-internal accepts it' + (def.reviews ? '; Claude reviews it meanwhile' : '') + '.</p>' : ''));
       put(mid, why ? '' : L.objectionHtml(was) + formHtml(was ? was.data : start()));
-      names(); whens();
+      names(); whens(); extra();
       return;
     }
     if (!d) {
@@ -172,24 +185,25 @@
     }
     var v = def.flat(d), name = v[TITLE] || id;
     document.title = name + ' | BOLD Lab';
-    var dis = why ? ' disabled title="' + esc(why) + '"' : '', now = atOnce() || def.changes !== 'owner';
+    if (!x && !mine()) why = why || 'It’s proposed: see it on its page, where it’s accepted or declined';
+    var dis = why ? ' disabled title="' + esc(why) + '"' : '', now = atOnce() || (def.changes !== 'owner' && !REVIEW);
     var row = { id: id, store: store, title: name, data: d }, item = Object.assign({ id: id }, d);
     var secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
     if (location.hash === '#edit' && !form && !why) { form = 'edit'; setHash(''); }
     tab = (tabbed.filter(function(s){ return '#' + s.id === location.hash; })[0] || { id: '' }).id;
-    var set = def.fields.filter(function(f){ return !(f.when && !v[f.when]); });
+    var set = def.fields.filter(function(f){ return f.shown !== false && !(f.when && !v[f.when]); });
     var facts = set.filter(function(f){ return ['markdown', 'lines', 'file'].indexOf(f.type) < 0; }).map(function(f){ var h = valueHtml(f, v[f.key]); return h ? '<dt>' + esc(f.label) + '</dt><dd>' + h + '</dd>' : ''; }).join('');
-    put(top, hero(esc(name) + (X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
+    put(top, hero(esc(name) + (x ? [] : ['Proposed']).concat(X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
       (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (x ? L.probationHtml(store, id, x) : '') + waitingHtml() +
       (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' : 'Suggest a change') + '</button>' +
         '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (now ? 'Remove' : 'Propose removing it') + '</button></div>')));
     put(mid, form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
       tabsHtml(tabbed) + (tab ? '' :
         FILES.map(function(f){ return fileHtml(f, d[f.key]); }).join('') +
-        (facts ? '<dl class="li-fields">' + facts + '</dl>' : '') +
+        (facts || def.ids ? '<dl class="li-fields">' + (def.ids ? '<dt>' + esc(def.ids.label) + '</dt><dd><code>' + esc(id) + '</code></dd>' : '') + facts + '</dl>' : '') +
         (v[TEXT] ? '<div class="li-about' + (def.text.type === 'markdown' ? ' md-desc' : '') + '">' + valueHtml(def.text, v[TEXT]) + '</div>' : '') +
         set.filter(function(f){ return (f.type === 'markdown' || f.type === 'lines') && v[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, v[f.key]) + '</div>'; }).join('')));
-    names(); whens();
+    names(); whens(); if (form === 'edit') extra();
     sections(form ? [] : secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }), item);
     history();
   }
@@ -213,7 +227,7 @@
   // A new one's fields to start with: what they start as, and what the address says (?new&cluster=flair).
   function start(){ var o = {}; def.asked.forEach(function(f){ if (f.initial !== undefined) o[f.key] = f.initial; if (params.get(f.key)) o[f.key] = params.get(f.key); }); return o; }
   function fail(text){ var e = body.querySelector('.ev-error'); if (e) { e.textContent = text; e.hidden = false; } }
-  function save(){
+  function save(draft){
     if (busy) return;
     var el = body.querySelector('.li-form'), note = el.querySelector('.li-note'), job, after = null, files = filesOf(el);
     if (files.error) { fail(files.error); return; }
@@ -221,14 +235,23 @@
       var r = BoldCollections.check(def, read());
       if (r.error) { fail(r.error); return; }
       after = r.value;
+      var bad = X.check && X.check(r.value);
+      if (bad) { fail(bad); return; }
     }
-    if (note && !note.value.trim() && !atOnce()) { fail(form === 'remove' ? 'Say why, for whoever reviews it.' : 'Say what you changed and why, for whoever reviews it.'); return; }
+    if (note && !note.value.trim() && !atOnce()) { fail(isNew ? 'Say what it’s for, for whoever reviews it.' : form === 'remove' ? 'Say why, for whoever reviews it.' : 'Say what you changed and why, for whoever reviews it.'); return; }
     var same = form === 'edit' && JSON.stringify(after) === JSON.stringify((BoldCollections.check(def, side(shown())) || {}).value);
     if (same && !files.any) { fail('Nothing has changed.'); return; }
-    if (isNew) {
+    var slug = ((el.querySelector('.li-id') || {}).value || '').trim();
+    if (isNew && def.ids && (slug || def.ids.required) && def.ids.pattern && !def.ids.pattern.test(slug)) { fail(def.ids.say); return; }
+    if (isNew && REVIEW) {
+      job = db.collection(store).doc(slug).get().then(function(s){
+        if (s.exists) throw { code: 'functions/already-exists', message: 'There’s already ' + BoldCollections.an(def.one) + ' called ' + slug + ': propose a change to it instead.' };
+        return BOLD.commit({ collection: store, slug: slug }, { kind: 'new', before: null, after: after, note: note.value.trim() }, { draft: draft });
+      }).then(function(b){ return { href: def.stores[0].open + encodeURIComponent(slug) }; });
+    } else if (isNew) {
       if (!BoldCollections.slugify(after[TITLE])) { fail('Give it a ' + def.titled.label.toLowerCase() + ' with letters or numbers in it.'); return; }
-      job = L.add({ store: store, id: (el.querySelector('.li-id') || {}).value || undefined, after: after, one: def.one, form: el });
-    } else job = same ? Promise.resolve({}) : commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim());
+      job = L.add({ store: store, id: slug || undefined, after: after, one: def.one, form: el });
+    } else job = same ? Promise.resolve({}) : commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim(), { draft: draft });
     if (files.any) job = job.then(function(b){ return files.go(isNew ? b.id : id).then(function(){ return b; }); });
     var now = atOnce(), removing = form === 'remove';
     busy = true; el.querySelector('.ev-save').disabled = true;
@@ -236,8 +259,8 @@
       busy = false;
       if (isNew) { location.replace(b.href); return; }
       if (now) { if (removing) { location.href = def.page; return; } form = ''; notice = 'Saved.'; render(); return; }
-      if (b.opened) { location.href = BOLD.branchPage(b.id); return; }
-      form = ''; notice = 'Added to the proposed change you’re on.'; render();
+      if (b.opened && !draft) { location.href = BOLD.branchPage(b.id); return; }
+      form = ''; notice = draft ? 'Saved as a draft. You’re on it now: mark it ready for review on its page.' : 'Added to the proposed change you’re on.'; render();
     }, function(err){
       busy = false; var s = body.querySelector('.ev-save'); if (s) s.disabled = false;
       if (err && err.cancelled) return;
@@ -248,7 +271,7 @@
     var t = e.target.closest('button');
     if (!t || t.disabled || t.closest('.li-probation, .li-section')) return;   // Keep it, Object: lists.js; a section's own
     if (t.classList.contains('li-get')) { get(t); return; }
-    if (t.classList.contains('ev-save')) save();
+    if (t.classList.contains('ev-save')) save(t.classList.contains('li-draft'));
     else if (t.classList.contains('ev-cancel')) { if (isNew) { location.href = def.page; return; } form = ''; render(); }
     else if (t.classList.contains('li-tab')) { setHash(t.getAttribute('data-tab')); render(); }
     else if (t.classList.contains('li-edit') || t.classList.contains('li-remove')) {
@@ -270,13 +293,13 @@
   function redraw(){ if (!body.querySelector('.li-form')) render(); }
   BOLD.onAccess(function(){ if (!isNew) redraw(); else if (!loaded) L.removed(db).then(function(r){ was = r; loaded = true; redraw(); }); });
   BOLD.onUser(function(user){
-    stops.forEach(function(f){ f(); }); stops = []; x = null; waiting = [];
+    stops.forEach(function(f){ f(); }); stops = []; x = null; waiting = known = [];
     if (!user || isNew) return;
     if (!ref) { loaded = true; render(); return; }
     var fail = function(err){ if (!BOLD.getAuth().currentUser) return; if (BOLD.can(def.area, 'view')) console.error('[BOLD List] loading it failed', err); loaded = true; redraw(); };
     stops.push(ref.onSnapshot(function(s){ loaded = true; x = s.exists ? s.data() : null; redraw(); }, fail));
     stops.push(ref.collection('proposals').where('status', 'in', ['open', 'draft']).onSnapshot(function(s){
-      waiting = s.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }).filter(function(q){ return q.status === 'open' || q.id === BOLD.branchId(); });
+      known = s.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
       redraw();
     }, fail));
   });

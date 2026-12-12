@@ -128,7 +128,7 @@ module.exports = function({ db, onDocumentWritten, onDocumentUpdated, onDocument
   // changed it. One trigger for every such list: a new one needs none of its own.
   const items = require('./item-kinds')({});
   const onItemProposalNotify = onDocumentWritten('{store}/{id}/proposals/{pid}', safe('a proposal on an item', async (event) => {
-    const of = items.of(event.params.store), kind = of && of.def.own ? of : null;
+    const of = items.of(event.params.store), kind = of && of.def.own && !of.def.tracked ? of : null;   // a skill's and a tool's: onMadeNotify, above
     const b = event.data.before.exists ? event.data.before.data() : null, d = event.data.after.exists ? event.data.after.data() : null;
     if (!kind || !d || d.status !== 'open' || (b && b.status === 'open')) return;   // open now, and it wasn't (a draft isn't yet)
     const x = (await db.collection(event.params.store).doc(event.params.id).get()).data() || {};

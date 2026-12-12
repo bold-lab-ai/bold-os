@@ -13,7 +13,7 @@ window.BoldLists = (function(){
   // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`; inTab(row, tab) → for `tabs` that
   // are its own; order(rows) → them in its own order; choice(field, value, rows) → what a filter's option says; row(row, 'list' |
   // 'grid') → a row of its own (an <li>), under head(view), on a list with listClass; open(id) → a link names that row.
-  // On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
+  // form(el) → more for its form, once it's drawn; check(fields) → what's wrong with them, or ''. On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
   // whether it has it, first: true (above them), draw(el, item, db) }]. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }
   function extra(key){ return extras[key] || {}; }
@@ -54,8 +54,7 @@ window.BoldLists = (function(){
       (docs[s.store] || []).forEach(function(d){
         var id = d[s.id] || d._id;
         var title = d[s.name || 'title'];
-        if (!title && def.own) return;
-        if (!title && def.key !== 'guides') return;
+        if (!title && !def.own && def.key !== 'guides') return;
         // One of another item (an occurrence of a series): under it, unless this person can't see that one.
         if (s.under && d[s.under.field] && (docs[s.under.store] || []).some(function(p){ return p._id === d[s.under.field]; })) return;
         // A guide with a page of its own elsewhere (Get started, BOLD LLM).
@@ -74,7 +73,7 @@ window.BoldLists = (function(){
   function matches(def, row, q){
     q = String(q || '').trim().toLowerCase();
     if (!q) return true;
-    var v = def.flat(row.data), hay = [row.title].concat(def.search.map(function(k){
+    var v = def.flat(row.data), hay = [row.title, row.also ? row.text : ''].concat(def.search.map(function(k){
       var f = (def.fields || []).filter(function(x){ return x.key === k && x.type === 'select'; })[0];
       return f ? (optionsOf(def, k).filter(function(o){ return o[0] === v[k]; })[0] || [])[1] : v[k];
     })).join(' ').toLowerCase();
@@ -174,6 +173,17 @@ window.BoldLists = (function(){
     if (type === 'item') return o[2].page;
     return type === 'person' ? 'person.html?id=' + encodeURIComponent(o[0]) : 'project.html#id=' + encodeURIComponent((o[2] || {}).cardId || o[0]) + ((o[2] || {}).boardId ? '&board=' + encodeURIComponent(o[2].boardId) : '');
   }
+  // New ones proposed for a list that's all proposals (`changes: 'review'`): once, cb(rows). Their pages show them until they're
+  // decided. Unfiltered (a filter across collections needs its own index): there are few.
+  function proposed(db, def){
+    var s = def.stores[0];
+    return db.collectionGroup('proposals').get().then(function(snap){
+      return snap.docs.filter(function(d){ var x = d.data(), p = d.ref.parent.parent; return p && p.parent.id === s.store && x.kind === 'new' && x.status === 'open'; }).map(function(d){
+        var x = d.data(), id = d.ref.parent.parent.id, a = x.after || {}, page = s.open + encodeURIComponent(id);
+        return { id: id, store: s.store, title: a[s.name] || id, text: a[s.text] || '', href: page, page: page, hidden: false, group: '', data: a, by: (x.by && x.by.name) || 'someone', at: x.at };
+      });
+    });
+  }
   // What was taken off a list, to whoever added it (PIs and admins see everyone's). cb([{ _id, title, reason… }]). → stop.
   function watchRemoved(db, def, cb){
     var q = db.collection('listRemoved');
@@ -234,6 +244,6 @@ window.BoldLists = (function(){
     }
   });
 
-  return { optionsOf: optionsOf, dot: dot, cannotAdd: cannotAdd, mail: function(){ return mail().toLowerCase(); }, comments: comments, choices: choices, choiceHref: choiceHref, extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
+  return { proposed: proposed, optionsOf: optionsOf, dot: dot, cannotAdd: cannotAdd, mail: function(){ return mail().toLowerCase(); }, comments: comments, choices: choices, choiceHref: choiceHref, extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
     call: call, add: add, removed: removed, again: again, againHref: againHref, objectionHtml: objectionHtml, watchRemoved: watchRemoved, removedHtml: removedHtml, whyHtml: whyHtml, whyNot: whyNot, probationHtml: probationHtml };
 })();

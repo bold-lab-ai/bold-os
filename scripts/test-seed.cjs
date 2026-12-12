@@ -62,6 +62,11 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('partnerships/demo-institute', PARTNER({ name: 'Demo Institute', status: 'discussion', contributionType: 'research', contribution: 'A joint project.' }));
   // Demo clusters (clusters.html): one we run, with the servers below, and one we don't.
   const CLUSTER = (o) => Object.assign({ description: '', provider: '', gpus: '', contact: '', access: '', rules: '', docs: '', createdAt: 1, createdBy: 'pi@example.com', updatedAt: 1, updatedBy: 'pi@example.com' }, o);
+  // Demo skills and tools for agents (skills.html, tools.html).
+  const MADE = { createdAt: Date.now(), createdBy: 'pi@example.com', updatedAt: Date.now(), updatedBy: 'pi@example.com' };
+  set('skills/demo-figures', Object.assign({ name: 'demo-figures', title: 'Figures', description: 'Draws a figure in the lab’s style. Use it for a plot in a paper.', body: '# Figures\n\nRead `references/style.md` first.',
+    files: [{ path: 'references/style.md', content: 'One idea a figure.' }, { path: 'assets/template.html', content: '<h1>Template</h1>' }] }, MADE));
+  set('agentTools/demo_count', Object.assign({ name: 'demo_count', title: 'Count the projects', description: 'How many projects there are.', acting: false, input: { status: { type: 'string', description: 'Only these', required: false } }, code: 'return { n: 1 };' }, MADE));
   set('list_clusters/demo-cluster', CLUSTER({ id: 'demo-cluster', title: 'Demo cluster', description: 'Our own machines.', managed: 'us', contact: 'Pat PI', access: 'Ask for an account.', rules: 'Leave room for others.' }));
   set('list_clusters/demo-national', CLUSTER({ id: 'demo-national', title: 'Demo national facility', description: 'A shared national cluster.', managed: 'partner', provider: 'Demo University', gpus: '10 nodes of 4 GPUs', docs: 'https://example.com/docs' }));
   // Demo GPU servers (gpu-servers.html): available, overloaded, offline (stale), and GPU fault.

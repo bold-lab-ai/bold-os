@@ -22,7 +22,7 @@ test('a commit needs a note and a kind its page has', () => {
   assert.throws(() => B.validChange('guides/setup', { kind: 'skill', note: 'x' }), /Unknown kind/);
   assert.throws(() => B.validChange('guides/setup', { kind: 'access', note: 'x' }), /Unknown kind/);
   assert.throws(() => B.validChange('guides/setup', { kind: 'edit', note: 'x' }), /Which part/);
-  assert.throws(() => B.validChange('skills/a', { kind: 'skill', note: 'x', after: { title: 't', code: 'no' } }), /isn’t a skill/);
+  assert.throws(() => B.validChange('skills/a', { kind: 'skill', note: 'x', after: { title: 't', code: 'no' } }), /no “code”/);
   assert.deepStrictEqual(B.validChange('guides/setup', { kind: 'edit', partId: 'p1', before: { title: 'A', body: 'x' }, after: { title: 'A', body: 'y' }, note: ' Clearer ', extra: 1 }),
     { kind: 'edit', partId: 'p1', before: { title: 'A', body: 'x' }, after: { title: 'A', body: 'y' }, note: 'Clearer' });
   assert.deepStrictEqual(B.validChange('handbook/boldiquette', { kind: 'access', area: 'events', before: { view: 'a', edit: 'b' }, after: { view: 'c', edit: 'd' }, note: 'x' }).partId, 'access');
@@ -48,15 +48,15 @@ test('commits on a page of parts: a batch, each commit with who and when', () =>
 
 test('commits on a skill or tool: the whole of it as last committed, from what it was', () => {
   const was = { title: 'T', code: 'return 1' };
-  const q1 = B.withCommit(null, 'agentTools/t', 'br', B.validChange('agentTools/t', { kind: 'tool', before: was, after: { title: 'T', code: 'return 2' }, note: 'a' }), ana, 1);
-  const q2 = B.withCommit(q1, 'agentTools/t', 'br', B.validChange('agentTools/t', { kind: 'tool', before: { title: 'T', code: 'return 2' }, after: { title: 'T2', code: 'return 2' }, note: 'b' }), ben, 2);
+  const q1 = B.withCommit(null, 'agentTools/t', 'br', B.validChange('agentTools/t', { kind: 'tool', before: was, after: { title: 'T', description: 'd', code: 'return 2' }, note: 'a' }), ana, 1);
+  const q2 = B.withCommit(q1, 'agentTools/t', 'br', B.validChange('agentTools/t', { kind: 'tool', before: { title: 'T', description: 'd', code: 'return 2' }, after: { title: 'T2', description: 'd', code: 'return 2' }, note: 'b' }), ben, 2);
   assert.deepStrictEqual(q2.before, was);
-  assert.deepStrictEqual(q2.after, { title: 'T2', code: 'return 2' });
-  assert.strictEqual(q2.kind, 'tool');
+  assert.deepStrictEqual(q2.after, { title: 'T2', description: 'd', acting: false, input: {}, code: 'return 2' });
+  assert.strictEqual(q2.kind, 'item');
   assert.deepStrictEqual(q2.commits.map((c) => c.note), ['a', 'b']);
   // A new one stays new; a removal is the last word.
-  const n1 = B.withCommit(null, 'skills/s', 'br', B.validChange('skills/s', { kind: 'new', after: { title: 'S', body: 'x' }, note: 'a' }), ana, 1);
-  assert.strictEqual(B.withCommit(n1, 'skills/s', 'br', B.validChange('skills/s', { kind: 'skill', after: { title: 'S', body: 'y' }, note: 'b' }), ana, 2).kind, 'new');
+  const n1 = B.withCommit(null, 'skills/s', 'br', B.validChange('skills/s', { kind: 'new', after: { title: 'S', description: 'd', body: 'x' }, note: 'a' }), ana, 1);
+  assert.strictEqual(B.withCommit(n1, 'skills/s', 'br', B.validChange('skills/s', { kind: 'skill', after: { title: 'S', description: 'd', body: 'y' }, note: 'b' }), ana, 2).kind, 'new');
   assert.strictEqual(B.withCommit(q2, 'agentTools/t', 'br', B.validChange('agentTools/t', { kind: 'delete', note: 'c' }), ana, 3).kind, 'delete');
 });
 
@@ -86,7 +86,7 @@ test('who decides, and who withdraws', () => {
 test('a branch’s commits across its pages, in order', () => {
   const g = B.withCommit(null, 'guides/a', 'b', B.validChange('guides/a', { kind: 'remove', partId: 'p', note: 'g1' }), ana, 10);
   const g2 = B.withCommit(g, 'guides/a', 'b', B.validChange('guides/a', { kind: 'remove', partId: 'q', note: 'g2' }), ben, 30);
-  const s = B.withCommit(null, 'skills/s', 'b', B.validChange('skills/s', { kind: 'skill', after: { body: 'x' }, note: 's1' }), ana, 20);
+  const s = B.withCommit(null, 'skills/s', 'b', B.validChange('skills/s', { kind: 'skill', after: { title: 'S', description: 'd', body: 'x' }, note: 's1' }), ana, 20);
   assert.deepStrictEqual(B.commitsOf({ 'guides/a': g2, 'skills/s': s }).map((c) => [c.page, c.note, c.by.name]),
     [['guides/a', 'g1', 'Ana'], ['skills/s', 's1', 'Ana'], ['guides/a', 'g2', 'Ben']]);
 });

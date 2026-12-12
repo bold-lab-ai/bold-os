@@ -459,7 +459,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
+  const SCOPES = ['boldiquette', 'guides', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'people', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
       name: 'search',
@@ -700,7 +700,6 @@ module.exports = function(deps){
       if (!(await access.can(who.email, d.area, 'view'))) return;
       docs(await db.collection(d.stores[0].store).get()).forEach((x) => { const v = d.flat(x); item(d.key, x[d.titled.key] || x._id, d.title, d.search.filter((k) => k !== d.titled.key).map((k) => v[k]).filter(Boolean).join(' '), d.stores[0].open + encodeURIComponent(x._id)); });
     })()); });
-    if (want('skills')) jobs.push(lab.skills().then((l) => l.forEach((x) => item('skills', x.title || x.name || x._id, 'Skill', [x.name, x.description, x.body].join(' '), 'skill.html?skill=' + encodeURIComponent(x._id)))));
     if (want('events')) jobs.push(Promise.all([lab.eventsFor(who.email), lab.sessions(), lab.talks()]).then(([evs, ss, ts]) => {
       const talk = (x) => [x.abstract, x.speaker, x.affiliation, x.description, x.summary].filter(Boolean).join(' ');
       evs.filter((x) => x.page !== 'group-meetings.html' && !isHidden(x, full)).forEach((x) => item('events', x.title, 'Event' + (x.place ? ' · ' + x.place : ''), [x.description, x.place].join(' '), x.page || 'event.html?event=' + encodeURIComponent(x._id)));

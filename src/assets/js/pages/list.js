@@ -13,7 +13,9 @@
   var all = el('listAll'), prop = el('listProbation'), msg = el('listMsg'), add = el('listAdd'), search = el('listSearch');
   var mineSel = main.querySelector('.list-mine'), filters = Array.prototype.slice.call(main.querySelectorAll('.list-filter'));
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
-  var rows = null, also = [], docs = {}, removed = [], failed = '', me = '', tab = 'all', ordering = false;
+  var rows = null, also = [], docs = {}, removed = [], failed = '', me = '', tab = 'all', ordering = false, asked = [];
+  // The last tab: what's on probation, or, on a list that's all proposals, the new ones proposed.
+  var REVIEW = def.changes === 'review', LAST = REVIEW ? 'proposed' : 'probation';
   var clear = el('listClear'), order = el('listOrder');
 
   function badge(t){ return '<span class="badge">' + esc(t) + '</span>'; }
@@ -83,23 +85,27 @@
     var narrowed = !!(q.trim() || yours || picked.length), groups = [], every = shown;
     if (clear) clear.hidden = !narrowed;
     // A tab's own: those of its option.
-    if (def.tabs && tab !== 'all' && tab !== 'probation') shown = shown.filter(inTab);
+    if (def.tabs && tab !== 'all' && tab !== LAST) shown = shown.filter(inTab);
     shown.forEach(function(r){ if (groups.indexOf(r.group) < 0) groups.push(r.group); });
     all.innerHTML = !shown.length ? none(narrowed || every.length ? 'Nothing matches.' : 'No ' + def.plural + ' yet.') : groups.map(function(g){
       var items = shown.filter(function(r){ return r.group === g; }).map(rowHtml);
       return g ? '<div class="proj-group"><h3>' + esc(g) + '<span class="proj-count">' + items.length + '</span></h3>' + listHtml(items, true) + '</div>' : listHtml(items, true);
     }).join('');
     // Those on probation, soonest over first; then what was taken off, with why, for whoever added it to add again.
-    var on = every.filter(function(r){ return BoldCollections.onProbation(r.data, Date.now()); }).sort(function(a, b){ return a.data.probation.until - b.data.probation.until; });
-    prop.innerHTML = (on.length ? listHtml(on.map(function(r){
+    if (REVIEW) {
+      var news = asked.filter(function(r){ return BoldLists.matches(def, r, q); });
+      prop.innerHTML = news.length ? listHtml(news.map(function(r){ return liHtml({ href: r.page, title: r.title, text: plain(r.text), badges: [], meta: 'Proposed by ' + r.by + (r.at ? ' · ' + day(r.at) : '') }); })) : none(narrowed ? 'Nothing matches.' : 'Nothing new proposed.');
+    }
+    var on = REVIEW ? [] : every.filter(function(r){ return BoldCollections.onProbation(r.data, Date.now()); }).sort(function(a, b){ return a.data.probation.until - b.data.probation.until; });
+    if (!REVIEW) prop.innerHTML = (on.length ? listHtml(on.map(function(r){
       return liHtml({ href: r.page, title: r.title, text: plain(r.text), badges: [], meta: 'Added by ' + (r.data.probation.by || 'someone') + ' · until ' + day(r.data.probation.until) });
     })) : none(narrowed ? 'Nothing matches.' : 'Nothing on probation.')) + BoldLists.removedHtml(def, removed);
     tabs.forEach(function(b){
       var t = b.getAttribute('data-tab'), c = b.querySelector('.proj-count');
       if (t === 'all') c.textContent = rows.length ? every.length : '';
-      else if (t !== 'probation') c.textContent = every.filter(function(r){ return X.inTab ? X.inTab(r, t) : r.data[def.tabs] === t; }).length || '';
+      else if (t !== LAST) c.textContent = every.filter(function(r){ return X.inTab ? X.inTab(r, t) : r.data[def.tabs] === t; }).length || '';
     });
-    el('cntProbation').textContent = on.length || '';
+    el('cntProbation').textContent = (REVIEW ? asked.length : on.length) || '';
   }
 
   function showTab(t){
@@ -108,7 +114,7 @@
       var on = b.getAttribute('data-tab') === t;
       b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
     });
-    all.hidden = t === 'probation'; prop.hidden = t !== 'probation';
+    all.hidden = t === LAST; prop.hidden = t !== LAST;
   }
   function setHash(h){ try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e){} }
   function known(h){ return tabs.some(function(b){ return b.getAttribute('data-tab') === h; }); }
@@ -157,7 +163,7 @@
 
   // Loaded for what this person may see, and again if that changes.
   var stops = [], as = null;
-  function stop(){ stops.forEach(function(f){ f(); }); stops = []; rows = null; also = []; removed = []; docs = {}; failed = ''; }
+  function stop(){ stops.forEach(function(f){ f(); }); stops = []; rows = null; also = []; asked = []; removed = []; docs = {}; failed = ''; }
   function load(){
     var u = BOLD.getAuth().currentUser, key = !u ? '' : [u.email, BOLD.isFullWrite(), BOLD.visibleLevels().length, BOLD.can(def.area, 'view')].join();
     if (key === as) { render(); return; }
@@ -170,7 +176,8 @@
       };
       stops.push(BoldLists.watch(db, def, function(r, d){ rows = r; docs = d; failed = ''; if (X.loaded) X.loaded(db, r, render); toItem(); render(); }, fail));
       if (X.also) X.also().then(function(r){ also = r.map(function(x){ return Object.assign({ also: true, page: x.href, text: '', data: {}, group: '' }, x); }); render(); }, function(err){ console.error('[BOLD List] loading the rest of ' + def.key + ' failed', err); });
-      stops.push(BoldLists.watchRemoved(db, def, function(r){ removed = r; render(); }));
+      if (REVIEW) BoldLists.proposed(db, def).then(function(r){ asked = r; render(); }, function(err){ console.error('[BOLD List] loading what’s proposed failed', err); });
+      else stops.push(BoldLists.watchRemoved(db, def, function(r){ removed = r; render(); }));
     }
     render();
   }

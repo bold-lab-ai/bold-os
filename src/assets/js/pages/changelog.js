@@ -22,8 +22,6 @@
   // Where a content change can be read, if its document still exists.
   function pageOf(e){
     if (e.kind === 'deleted') return '';
-    if (e.collection === 'skills') return 'skill.html?skill=' + encodeURIComponent(e.docId);
-    if (e.collection === 'agentTools') return 'tool.html?tool=' + encodeURIComponent(e.docId);
     if (e.collection === 'guides') return BOLD.guideHref(e.docId);
     if (e.collection === 'handbook' && e.docId === 'boldiquette') return 'boldiquette.html';
     var l = BoldCollections.of(e.collection);

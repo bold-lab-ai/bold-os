@@ -116,7 +116,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
           const credit = e.credit(email, now, 'Objected to while on probation'), batch = db.batch();
           if (credit) await ref.update(credit);
           batch.delete(ref);
-          if (e.def.own) version(batch, ref, x, 'deleted', me, 'Objected to while on probation');
+          if (e.def.own && !e.def.tracked) version(batch, ref, x, 'deleted', me, 'Objected to while on probation');
           await batch.commit();
           if (e.files.length) await files.forget(x, e.files);
         }

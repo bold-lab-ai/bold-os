@@ -184,7 +184,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, isFul
     const b = bSnap.data(), convView = await access.levelOf('conversations', 'view');
     for (const p of (b.pages || [])){
       const [collection, slug] = p.split('/');
-      const area = collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : collection === 'skills' ? 'skills' : 'tools';
+      const area = collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : (items.of(collection) || { def: { area: 'tools' } }).def.area;
       await access.requireAccess(email, area, 'view');
       const pageView = await access.levelOf(area, 'view');
       if (pageView === 'none' || rank(convView) < rank(pageView)) throw new HttpsError('failed-precondition', 'More people see Conversations than the pages it changes, so its discussion stays on its page.');
