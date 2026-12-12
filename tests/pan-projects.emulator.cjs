@@ -79,6 +79,8 @@ const records=[];
  await db.doc('projectWorkspaces/'+ids.target).update({joined:[people[3]]}); await api.sync(ids.target);
  const normal={operation:'update',id:ids.target,kind:'normal'};
  const preview=await call({action:'preview',...normal});assert.deepEqual(preview.removedProjects,[ids.two]);assert.deepEqual(preview.remove,[people[1],people[2]]);
+ assert.deepEqual(preview.names.map(x=>x.email),[people[1],people[2]],'whoever it removes is named, to confirm it with');
+ assert.deepEqual((await call({action:'snapshot',id:ids.target})).linked.map(x=>x.title),[ids.two],'its links come with their titles');
  const noChange=(await db.doc('projects/'+ids.target).get()).data();await call({action:'snapshot',id:ids.target});assert.deepEqual((await db.doc('projects/'+ids.target).get()).data(),noChange,'not applying preview cancels without changes');
  denyRename=true;const kicks=calls.filter(c=>c.method==='conversations.kick').length;
  await assert.rejects(call({action:'apply',...normal,confirmation:preview.confirmation}));assert.equal(calls.filter(c=>c.method==='conversations.kick').length,kicks,'rename failure never removes people');

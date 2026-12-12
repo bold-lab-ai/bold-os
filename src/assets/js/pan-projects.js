@@ -8,8 +8,8 @@
   }
   function selected(at){return Array.from(at.querySelectorAll('[data-pan-link]:checked')).map(function(x){return x.value;});}
   function error(at,e){var x=at.querySelector('[data-pan-error]');x.textContent=e.message || 'Could not finish. Try again.';x.hidden=false;}
-  async function confirm(plan,choices){
-    var name=function(e){var p=choices.people.find(function(p){return p.email===e;});return p?p.name:e;};
+  async function confirm(plan){
+    var name=function(e){var p=(plan.names || []).find(function(p){return p.email===e;});return p?p.name:e;};
     var channelEffect=plan.create && !plan.channelId ? 'Create the private Slack channel #'+plan.name
       : plan.currentName!==plan.name ? 'Rename the existing channel to #'+plan.name+'; keep its channel ID, history and existing project data'
       : 'Update the linked projects for #'+plan.name+'; keep the same channel and history';
@@ -20,58 +20,67 @@
     if(plan.kind==='pan' && plan.links.length)effects.push('Keep membership in sync with linked projects: future joins and leaves change shared-channel access automatically');
     return BOLD.confirmAlways({title:plan.create?'Create this pan-project?':plan.kind!==plan.oldKind?'Switch to '+(plan.kind==='pan'?'a pan-project':'a normal project')+'?':plan.currentName!==plan.name?'Change the Slack channel?':'Update linked projects?',go:!plan.create && plan.kind===plan.oldKind && plan.currentName!==plan.name?'Save':'Confirm',effects:effects});
   }
-  async function save(at,data,choices){
+  async function save(at,data){
     var p=await call(Object.assign({action:'preview'},data));
-    if(!await confirm(p,choices))return null;
+    if(!await confirm(p))return null;
     var result=await call(Object.assign({action:'apply',confirmation:p.confirmation},data));
     clearCache();return result;
   }
+  // The propose form's links: the projects to choose from, loaded once it's a pan-project (load()).
   function mountProposalLinks(at){
-    var loaded=false;
+    var loaded=false,wanted=false,user=null,turn=0;
     at.classList.add('pan-controls');
-    BOLD.onUser(function(user){
-      loaded=false;at.innerHTML='<p class="field-hint">Loading linked projects…</p>';
-      if(!user)return;
+    function load(){
+      wanted=true;
+      if(loaded || !user)return;
+      var mine=++turn;
+      at.innerHTML='<p class="field-hint">Loading linked projects…</p>';
       call({action:'choices'}).then(function(choices){
+        if(mine!==turn)return;
         at.innerHTML=linkedPicker(choices,[],null)+'<p class="field-hint">Invite additional people through People → Invite someone, as for any project.</p>';loaded=true;
-      }).catch(function(e){at.textContent=e.message;});
-    });
-    return {ready:function(){return loaded;},read:function(){return selected(at);}};
+      }).catch(function(e){if(mine===turn)at.textContent=e.message;});
+    }
+    BOLD.onUser(function(u){user=u;loaded=false;turn++;at.innerHTML='';if(wanted)load();});
+    return {load:load,ready:function(){return loaded;},read:function(){return selected(at);}};
   }
-  function mountLinked(at,id,s,choices){
+  function mountLinked(at,id,s){
     if(!at || s.kind!=='pan')return;
     at.classList.add('pan-controls');
     function show(){
-      at.innerHTML=(s.links.length ? s.links.map(function(id){var p=choices.projects.find(function(p){return p.id===id;});return '<a href="project.html#id='+encodeURIComponent(id)+'">'+esc(p?p.title:'Unavailable project')+'</a>';}).join('<br>') : '<span class="detail-muted">Not set</span>')+
+      at.innerHTML=(s.links.length ? (s.linked || s.links.map(function(x){return {id:x};})).map(function(p){return '<a href="project.html#id='+encodeURIComponent(p.id)+'">'+esc(p.title || 'Unavailable project')+'</a>';}).join('<br>') : '<span class="detail-muted">Not set</span>')+
         ' <span class="detail-act">'+BOLD.pencilButton(' data-pan-edit',s.canEdit?'':'Only project editors can change linked projects.','the linked projects')+'</span>';
       at.querySelector('[data-pan-edit]').onclick=edit;
     }
-    function edit(){
+    // The projects to choose from are loaded only here.
+    async function edit(){
+      at.innerHTML='<p class="field-hint">Loading the projects to link…</p>';
+      var choices;
+      try{choices=await call({action:'choices'});}catch(e){show();at.insertAdjacentHTML('beforeend','<p class="field-error" role="alert">'+esc(e.message)+'</p>');return;}
+      if(!at.isConnected)return;
       at.innerHTML=linkedPicker(choices,s.links,id)+'<div class="field-error" data-pan-error role="alert" hidden></div><button type="button" class="btn" data-pan-links-save>Review linked projects</button> <button type="button" class="btn-text" data-pan-links-cancel>Cancel</button>';
       at.querySelector('[data-pan-links-cancel]').onclick=show;
       at.querySelector('[data-pan-links-save]').onclick=async function(){
         var b=this;b.disabled=true;
-        try{var r=await save(at,{id:id,operation:'update',kind:'pan',linkedProjectIds:selected(at)},choices);if(r)location.reload();}
+        try{var r=await save(at,{id:id,operation:'update',kind:'pan',linkedProjectIds:selected(at)});if(r)location.reload();}
         catch(e){error(at,e);}finally{b.disabled=false;}
       };
     }
     show();
   }
-  // Loaded once per project while the page is open: the project page redraws on every workspace
-  // update, and a change here reloads the page anyway.
+  // A pan-project's links and how its last change went (snapshot), loaded once while the page is open: the project page
+  // redraws on every workspace update, and a change here reloads the page anyway. An ordinary project loads nothing.
   var loads={};
   function load(id){
-    return loads[id] || (loads[id]=Promise.all([call({action:'snapshot',id:id}),call({action:'choices'})]).catch(function(e){delete loads[id];throw e;}));
+    return loads[id] || (loads[id]=call({action:'snapshot',id:id}).catch(function(e){delete loads[id];throw e;}));
   }
-  // opts.badge: shown as a badge (the project page's head), which opens its editor.
+  // opts.badge: shown as a badge (the project page's head), which opens its editor. opts.kind, opts.canEdit: what the page
+  // already knows of it, so it shows at once.
   async function mountProject(at,id,linkedAt,opts){
     if(!at)return;
-    var badge=!!(opts&&opts.badge);
+    var badge=!!(opts&&opts.badge), known=opts&&opts.kind?{kind:opts.kind,canEdit:!!opts.canEdit,error:''}:null, s=known;
     at.classList.add('pan-controls');
-    if(!loads[id])at.innerHTML=badge?'':'<p class="field-hint">Loading project kind…</p>';
+    if(!known && !loads[id])at.innerHTML=badge?'':'<p class="field-hint">Loading project kind…</p>';
     try{
-      var loaded=await load(id),s=loaded[0],choices=loaded[1];
-      if(!at.isConnected)return;
       function showKind(){
         at.classList.remove('is-editing');
         if(badge){
@@ -98,17 +107,22 @@
         at.querySelector('[data-pan-kind-cancel]').onclick=showKind;
         button.onclick=async function(){
           button.disabled=true;at.querySelector('[data-pan-error]').hidden=true;
-          try{var r=await save(at,{id:id,operation:'update',kind:select.value},choices);if(r)location.reload();}
+          try{var r=await save(at,{id:id,operation:'update',kind:select.value});if(r)location.reload();}
           catch(e){error(at,e);}finally{button.disabled=select.value===s.kind;}
         };
       }
-      showKind();
-      mountLinked(linkedAt,id,s,choices);
-    }catch(e){at.innerHTML='<p class="field-hint">'+esc(e.message)+'</p>';if(linkedAt)linkedAt.textContent=e.message;}
+      if(known){
+        showKind();
+        if(known.kind!=='pan')return;
+      }
+      s=await load(id);
+      if(!at.isConnected)return;
+      if(!at.classList.contains('is-editing'))showKind();
+      mountLinked(linkedAt,id,s);
+    }catch(e){if(!known)at.innerHTML='<p class="field-hint">'+esc(e.message)+'</p>';if(linkedAt)linkedAt.textContent=e.message;}
   }
   async function rename(id,name){
-    var choices=await call({action:'choices'});
-    return save(null,{id:id,operation:'update',kind:'pan',channelName:name},choices);
+    return save(null,{id:id,operation:'update',kind:'pan',channelName:name});
   }
   root.BoldPanProjects={mountProposalLinks:mountProposalLinks,mountProject:mountProject,rename:rename};
 })(window);

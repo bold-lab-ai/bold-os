@@ -39,7 +39,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var commitments = {}, commitmentsLoaded = false, commitmentsError = false, commitmentsUnsub = null;
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws
   // Its presentations, projectWorkspaces/{id}/presentations, newest first.
-  var talks = [], talksUnsub = null, groupTalks = [], groupUnsub = null;
+  // Followed from the first time its tab is opened (needTalks).
+  var talks = [], talksUnsub = null, talksFor = '', talksLoaded = false, groupTalks = [];
   // Where each was given (`occasion`): one of the site's events, a venue on the board,
   // or another occasion, named. Group meetings come later, from the meetings rota.
   // Presentations saved before had a `kind` instead; they still show by it.
@@ -124,19 +125,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Removing is the submitter's, or a PI's/admin's (what the Firestore rules allow).
   function canRemove(){ return fullWrite || isMe(card.submittedBy && card.submittedBy.email); }
 
-  // Clients can't read `roles`, so ask the function; kept per person like the project.
-  function loadAccess(){
-    var email = (me && me.email || '').toLowerCase();
-    var cached = cacheGet('access');
-    if (cached && cached.email === email && cached.fullWrite !== fullWrite) { fullWrite = cached.fullWrite; if (card && !editing) render(); }
-    try {
-      firebase.app().functions('europe-west2').httpsCallable('getMyAccess')().then(function(r){
-        var v = !!(r.data && r.data.fullWrite);
-        try { localStorage.setItem(CACHE_PREFIX + 'access', JSON.stringify({ email: email, fullWrite: v })); } catch (e){}
-        if (v !== fullWrite) { fullWrite = v; if (card && !editing) render(); }
-      }).catch(function(err){ console.error('[BOLD Lab] access check failed', err); });
-    } catch (e){}
-  }
+  // PIs and admins edit every project: what the page already asked (bold.js getMyAccess), not asked again here.
+  BOLD.onAccess(function(){
+    var v = BOLD.isFullWrite();
+    if (v !== fullWrite) { fullWrite = v; if (card && !editing) render(); }
+  });
 
   // The channel as plain text, then a link to it in Slack once the function has
   // found it (a private channel, or a failed lookup, stays plain text). The link is
@@ -493,7 +486,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     el('detailMsg').hidden = true;
     document.title = card.title + ' | BOLD Lab';
     linkSlackChannel();
-    if (window.BoldPanProjects) BoldPanProjects.mountProject(el('panProjectControls'), wsKey || projectId, el('panLinkedControls'), { badge: true });
+    if (window.BoldPanProjects) BoldPanProjects.mountProject(el('panProjectControls'), wsKey || projectId, el('panLinkedControls'), { badge: true, kind: card.projectKind === 'pan' ? 'pan' : 'normal', canEdit: canEdit() });
     wireAbstract();
     wireManage();
     if (el('panKindItem')) el('panKindItem').addEventListener('click', function(){
@@ -792,6 +785,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
+    needPeople();
     var list = team().map(function(a){ return { name: a.name, email: a.email, commitment: a.email ? commitments[a.email.toLowerCase()] : null }; });
     teamShown = list;
     function names(people){
@@ -1361,11 +1355,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function typeLabel(k){ var x = PRES_TYPES.filter(function(p){ return p[0] === k; })[0]; return x ? x[1] : ''; }
 
   function presentationsHtml(){
+    needTalks();
     var off = canTalk() ? '' : ' disabled title="' + NOT_MEMBER + '"';
     var html = '<div class="detail-abstract-label">Presentations' +
       (editing === 'talk:new' ? '' : act('<button class="btn-text detail-inline-edit" type="button" data-talk="new"' + off + '>+ Add presentation</button>')) + '</div>';
     if (editing === 'talk:new') html += talkFormHtml();
-    if (!talks.length && editing !== 'talk:new') return html + (groupTalks.length ? groupTalksHtml() : missing());
+    if (!talks.length && editing !== 'talk:new') return html + (groupTalks.length ? groupTalksHtml() : talksLoaded ? missing() : '<span class="detail-muted">Loading\u2026</span>');
     html += '<ul class="talk-list">' + talks.map(function(t){
       if (editing === 'talk:' + t.id) return '<li>' + talkFormHtml(t) + '</li>';
       t = shown(t);
@@ -1431,7 +1426,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function watchWorkspace(){
     var key = card && (card.projectId || projectId);
     if (!db || !key || !me || key === wsKey) return;
-    if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); }
+    if (wsUnsub) wsUnsub();
+    stopTalks();
     wsKey = key;
     if (commitmentsUnsub) commitmentsUnsub();
     commitments = {}; commitmentsLoaded = false; commitmentsError = false;
@@ -1458,22 +1454,27 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       }
       maybeJoin();
       askRole();
-      // Members show by name.
-      loadPeople().then(function(){ if (card && !editing) render(); });
       if (card && !editing) render();
     }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
+  }
+  function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
+  // Its presentations, and its group meetings' talks: loaded once the Meetings tab is open.
+  function needTalks(){
+    if (!wsKey || talksFor === wsKey) return;
+    stopTalks();
+    talksFor = wsKey;
     talksUnsub = talksRef().onSnapshot(function(snap){
+      talksLoaded = true;
       talks = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })
         .sort(function(a, b){ return (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0); });
       loadLiveTalks();
       if (card && !editing) render();
       var target = presWanted && document.getElementById('pres-' + presWanted);
       if (target && !presScrolled) { presScrolled = true; target.scrollIntoView({ block: 'center' }); }
-    }, function(err){ console.error('[BOLD Lab] loading the presentations failed', err); });
-    var groupProject = key;
-    groupUnsub = function(){};
+    }, function(err){ talksLoaded = true; console.error('[BOLD Lab] loading the presentations failed', err); if (card && !editing) render(); });
+    var groupProject = wsKey;
     firebase.app().functions('europe-west2').httpsCallable('groupRotaSnapshot')({ projectId: groupProject }).then(function(result){
-      if (key !== groupProject) return;
+      if (talksFor !== groupProject) return;
       groupTalks = (result.data.slots || []).filter(function(slot){ return slot.projectId === groupProject; })
         .sort(function(a,b){ return (b.date || '').localeCompare(a.date || ''); });
       if (card && !editing) render();
@@ -1788,6 +1789,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // The roster, for the author picker: loaded when editing authors, then kept like the project itself.
   var peoplePromise = null;
+  // The roster, for its people's names and pages: once the team is shown.
+  function needPeople(){
+    if (!wsKey || peoplePromise) return;
+    loadPeople().then(function(){ if (card && !editing) render(); });
+  }
   function loadPeople(){
     if (peoplePromise) return peoplePromise;
     if (!state.people.length) {
@@ -1923,8 +1929,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var hint = BOLD.authHint(), hit = projectId && hint && hint.e ? cacheGet(projectId) : null;
     if (hit && hit.card && hit.s === BOLD.accessSig('projects') && !card) {
       me = { email: hint.e };
-      var access = cacheGet('access');
-      fullWrite = !!(access && access.email === hint.e.toLowerCase() && access.fullWrite);
+      fullWrite = BOLD.isFullWrite();
       card = hit.card;
       slack = hit.slack || slack;
       venueLabel = hit.venueLabel || '';
@@ -1943,7 +1948,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     me = user;
     if (!user) {
       if (cardUnsub) { cardUnsub(); cardUnsub = null; }
-      if (wsUnsub) { wsUnsub(); talksUnsub(); if (groupUnsub) groupUnsub(); wsUnsub = talksUnsub = groupUnsub = null; wsKey = ''; }
+      if (wsUnsub) { wsUnsub(); wsUnsub = null; wsKey = ''; }
+      stopTalks();
       if (commitmentsUnsub) commitmentsUnsub();
       commitmentsUnsub = null; commitments = {}; commitmentsLoaded = false; commitmentsError = false;
       return cacheClear();
@@ -1951,7 +1957,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // The Edit buttons depend on who's signed in; already right if the first paint used the same person.
     if (card && !editing && was !== (user.email || '').toLowerCase()) render();
     load();
-    loadAccess();
     watchWorkspace();
     if (window.BoldProjectInvite) BoldProjectInvite.banner(el('projectInviteBanner'));
   });

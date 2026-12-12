@@ -172,28 +172,31 @@ module.exports = function createPanProjects(d) {
   async function snapshot(email,id) {
     const c=(await record(id)).data();await d.requireSees(email,id);
     const w=(await wsRef(id).get()).data() || {}, s=(await stateRef(id).get()).data() || {};
-    const containers=[];
+    const containers=[], sees=x=>d.requireSees(email,x).then(()=>true,()=>false);
+    // Its linked projects by name, for whoever sees them: the page shows them without the whole list (choices).
+    const linked=await Promise.all((s.links || []).map(async x=>{const p=await sees(x) && (await db.collection('projects').doc(x).get()).data();return {id:x,title:p?p.title || 'Untitled':''};}));
     for(const x of (await db.collection('panProjects').where('links','array-contains',id).get()).docs){try{await d.requireSees(email,x.id);const p=await record(x.id);containers.push({id:x.id,title:p.data().title});}catch{}}
-    return {containers,id,kind:c.projectKind==='pan'?'pan':'normal',channel:c.slackChannel || '',channelId:s.channelId || w.slackChannelId || '',links:s.links || [],
+    return {containers,linked,id,kind:c.projectKind==='pan'?'pan':'normal',channel:c.slackChannel || '',channelId:s.channelId || w.slackChannelId || '',links:s.links || [],
       explicit:emails(d.projectMembers(c,w.joined)),members:w.members || [],sources:s.sources || {},error:s.error || '',canEdit:await d.canEdit(email,c)};
   }
+  // What a pan-project may link to: read only when its links are being chosen. Each looked up at the same time.
   async function choices(email) {
-    const list=[];
-    for(const r of (await db.collection('projects').get()).docs) {
+    const open=(await db.collection('projects').get()).docs.filter(r=>{
       const c=r.data();
       // Older projects predate proposals and are already registered, as in linksFor.
-      if(c.projectKind==='pan' || c.proposal && c.proposal.status!=='approved')continue;
-      try{await d.requireSees(email,r.id);}catch{continue;}
-      list.push({id:r.id,title:r.data().title || 'Untitled',canLink:await d.canEdit(email,r.data())});
-    }
-    // The page's People permission still governs its roster picker.
-    const people=[], seen=new Set();
-    if(await d.canSeePeople(email))for(const r of (await db.collection('people').get()).docs){
-      const p=r.data(), e=String(p.email || '').toLowerCase();if(!e || seen.has(e))continue;
-      const m=await db.collection('members').doc(e).get();if(!m.exists || m.data().disabled || m.data().deactivated)continue;
-      seen.add(e);people.push({email:e,name:m.data().name || p.name || e});
-    }
-    return {projects:list.sort((a,b)=>a.title.localeCompare(b.title)),people:people.sort((a,b)=>a.name.localeCompare(b.name))};
+      return c.projectKind!=='pan' && !(c.proposal && c.proposal.status!=='approved');
+    });
+    const list=(await Promise.all(open.map(async r=>{
+      try{await d.requireSees(email,r.id);}catch{return null;}
+      return {id:r.id,title:r.data().title || 'Untitled',canLink:await d.canEdit(email,r.data())};
+    }))).filter(Boolean);
+    // people: for pages open from before 2026-12-12; preview names whoever it adds and removes (names).
+    return {projects:list.sort((a,b)=>a.title.localeCompare(b.title)),people:[]};
+  }
+  // The names of whoever a change adds or removes, to confirm it with: only for whoever may see People.
+  async function names(email,list) {
+    if(!list.length || !await d.canSeePeople(email))return [];
+    return (await Promise.all(list.map(async e=>({email:e,name:((await db.collection('members').doc(e).get()).data() || {}).name || ''})))).filter(x=>x.name);
   }
   async function call(request) {
     const email=d.signedIn(request), a=request.data || {};
@@ -202,7 +205,7 @@ module.exports = function createPanProjects(d) {
     if(a.action==='choices')return choices(email);
     if(a.action==='snapshot')return snapshot(email,idOf(a.id));
     if(a.operation==='create' && !await d.canCreate(email))fail('permission-denied','A BOLD-internal member, PI or admin must create this collaboration space.');
-    if(a.action==='preview')return prepare(email,a);
+    if(a.action==='preview'){const p=await prepare(email,a);return {...p,names:await names(email,p.add.concat(p.remove))};}
     if(a.action==='apply')return apply(email,a);
     fail('invalid-argument','Choose snapshot, choices, preview or apply.');
   }

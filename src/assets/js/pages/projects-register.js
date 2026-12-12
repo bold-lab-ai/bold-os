@@ -109,6 +109,7 @@
     form.setAttribute('data-level', level);
     el('prHeading').textContent = HEADINGS[level];
     el('panCreate').hidden = level !== 'pan';
+    if (level === 'pan') panCreate.load();
     document.querySelector('.hero-note').textContent = 'Once it’s approved, its channel, meeting, slides, notes and repository are made.';
     var previousChannel = channelInput.value, kind = level === 'pan' ? 'pan' : 'normal';
     el('channelEntry').innerHTML = channelEntryHtml(previousChannel.replace(/^#?(proj-|pan-)/, ''), kind);
