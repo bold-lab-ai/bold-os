@@ -1663,7 +1663,7 @@
     });
   }
 
-  /* ---------- sidebar: BOLDiquette's sections, the events, the skills and the guides ---------- */
+  /* ---------- sidebar: the events, the skills and the guides ---------- */
 
   // A group's sub-links come from Firestore: [data-nav-<key>] is filled from
   // load() → [{ title, href }]. The last list seen paints first (localStorage
@@ -1810,21 +1810,6 @@
     });
   }
 
-  // BOLDiquette's sections (handbook/boldiquette — see pages/guide.js), in
-  // order, each linking to its heading on the page.
-  function handbookNav(){
-    firestoreNav('handbook', 'boldNavHandbook', 'boldiquette', function(db){
-      return db.collection('handbook').doc('boldiquette').get().then(function(snap){
-        var out = [];
-        ((snap.exists && snap.data().parts) || []).forEach(function(p){
-          if (p.section && !out.some(function(e){ return e.title === p.section; }))
-            out.push({ title: p.section, href: 'boldiquette.html?section=' + encodeURIComponent(BOLD.slugify(p.section)) });
-        });
-        return out;
-      });
-    });
-  }
-
   /* ---------- behaviour: gate button, sidebar collapse, mobile drawer ---------- */
 
   document.addEventListener('DOMContentLoaded', function(){
@@ -1833,7 +1818,7 @@
 
     var shell = document.getElementById('shell');
     if (!shell) return;
-    if (BOLD.getAuth()) { sidebarAccess(); handbookNav(); eventsNav(); skillsNav(); guidesNav(); deskNav(); appsNav(); experimentsNav(); }
+    if (BOLD.getAuth()) { sidebarAccess(); eventsNav(); skillsNav(); guidesNav(); deskNav(); appsNav(); experimentsNav(); }
     var toggle = document.getElementById('navToggle');
     var collapse = document.getElementById('sidebarCollapse');
     var backdrop = document.getElementById('sidebarBackdrop');

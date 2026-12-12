@@ -44,8 +44,8 @@ export default {
   // separatorAfter: a hairline under the group. `area`: its page in the BOLDiquette's
   // Who can see what (functions/access.js); shown only to whoever may view it.
   nav: [
-    // Its sub-pages are BOLDiquette's sections (Firestore), filled in by bold.js.
-    { label: 'BOLDiquette', href: 'boldiquette.html', links: [{ label: 'Overview', href: 'boldiquette.html', area: 'boldiquette' }], handbook: true, area: 'boldiquette' },
+    // No sub-pages: its sections are tabs on its page.
+    { label: 'BOLDiquette', href: 'boldiquette.html', links: [], area: 'boldiquette' },
     // Reddit-like threads (conversations.html, 2026-11-04; was an experiment).
     { label: 'Conversations', href: 'conversations.html', links: [], separatorAfter: true, area: 'conversations' },
     // What's on: a section of their own (2026-12-11).
