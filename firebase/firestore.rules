@@ -829,18 +829,17 @@ service cloud.firestore {
           && email().lower() in get(/databases/$(database)/documents/eventSeries/$(id)).data.get('organisers', []);
       }
       function mine(d) { return addedByMe(d) || organisesIt(d); }
-      // One that's only proposed isn't there yet: its proposal's page looks for it.
-      allow get: if resource == null && may('events', 'view');
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || mine(resource.data)));
-      // A new one is proposed (branches, functions/branches.js), as everything added to a list: made by the server once accepted.
+      // Added as everything on a list is (listItems, functions/list-items.js), so its probation is never skipped.
       allow create: if false;
-      allow update: if hasFullWrite() || (may('events', 'edit') && mine(resource.data)
+      // Its probation is the server's alone.
+      allow update: if request.resource.data.get('probation', null) == resource.data.get('probation', null) && (hasFullWrite() || (may('events', 'edit') && mine(resource.data)
         && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
         && request.resource.data.get('series', '') == resource.data.get('series', '')
         && request.resource.data.hidden is bool
         && request.resource.data.get('visibleTo', 'internal') in ['public', 'everyone', 'associate', 'internal', 'staff', 'exec']
         && (request.resource.data.get('series', '') == '' || request.resource.data.get('visibleTo', 'internal') == resource.data.get('visibleTo', 'internal'))
-        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']);
+        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']));
       allow delete: if hasFullWrite() || (may('events', 'edit') && mine(resource.data));
     }
 
@@ -860,7 +859,6 @@ service cloud.firestore {
       allow write: if false;
     }
     match /eventSeries/{id} {
-      allow get: if resource == null && may('events', 'view');
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
     }
@@ -910,9 +908,15 @@ service cloud.firestore {
       }
     }
 
+    // What someone objected to while it was on probation (functions/list-items.js): its content and why, for whoever
+    // added it, to fix it and add it again, and for PIs and admins.
+    match /listRemoved/{id} {
+      allow read: if isSignedIn() && (resource.data.by.email == email().lower() || hasFullWrite());
+      allow write: if false;
+    }
     // The lists with the shared pages (functions/collections.js): list_<key>/{id}, read with the View of its page in Who can
     // do what (<key>).
-    // Everything on them is proposed, and written by the server once accepted: a new list needs no rule.
+    // Everything on them is written by the server (listItems, decideBranch): a new list needs no rule.
     match /{list}/{id} {
       function aList() { return list.matches('^list_[a-z][a-z0-9-]*$'); }
       function listPage() { return list.replace('^list_', ''); }
@@ -935,7 +939,7 @@ service cloud.firestore {
       // A list (the sidebar's, the Guides page's) can't depend on each guide's id: whoever sees both.
       allow list: if may('guides', 'view') && may('get-started', 'view');
       // updatedBy is who the version history (functions/index.js) credits.
-      // A new one is proposed, as everything added to a list (functions/collections.js).
+      // Added as everything on a list is (listItems, functions/list-items.js), on probation.
       allow create: if false;
       // Only who's about to delete it (pages/guide.js stamps that first).
       allow update: if hasFullWrite() && request.resource.data.updatedBy == email()
@@ -1311,13 +1315,10 @@ service cloud.firestore {
           && d.updatedBy == email().lower() && d.updatedAt is number;
       }
       allow read: if may('gpu-servers', 'view');
-      allow create: if may('gpu-servers', 'edit')
-        && serverId.matches('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
-        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'createdAt', 'updatedBy', 'updatedAt'])
-        && request.resource.data.createdAt is number
-        && validGpuServer(request.resource.data);
+      // Added as everything on a list is (listItems, functions/list-items.js), on probation.
+      allow create: if false;
       allow update: if may('gpu-servers', 'edit')
-        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'createdAt', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'createdAt', 'createdBy', 'probation', 'updatedBy', 'updatedAt'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'hostname', 'location', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'updatedBy', 'updatedAt'])
         && validGpuServer(request.resource.data)
         && (!('telemetry' in request.resource.data.diff(resource.data).affectedKeys())

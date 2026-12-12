@@ -1,18 +1,4 @@
----
-area: "gpu-servers"
-title: "GPU servers | BOLD Lab"
-description: "Live status and available capacity across the lab's GPU servers."
-css: "gpu-servers"
-sdk: ["firestore", "functions"]
-scripts: ["gpu-model.js", "pages/gpu-servers.js"]
-permalink: "gpu-servers.html"
-nav: "gpu-servers.html"
----
-<div class="hero">
-  <h1>GPU servers</h1>
-</div>
-
-<main id="gpuServers">
+<main id="gpuServers"{% if one %} class="is-one"{% endif %}>
 
   <div class="gpu-summary" id="gpuSummary" aria-label="Fleet capacity summary">
     <div class="gpu-stat">
@@ -71,5 +57,6 @@ nav: "gpu-servers.html"
   <div class="proj-views" id="gpuViews" data-view="list" hidden>
     <ul class="proj-list gpu-list" id="gpuList"></ul>
   </div>
+  <div id="gpuRemoved"></div>
 
 </main>

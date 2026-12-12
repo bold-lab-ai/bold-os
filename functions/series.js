@@ -38,7 +38,7 @@ module.exports = function series(deps){
   const { db, onCall, onDocumentWritten, HttpsError, logger, callerEmail, isFullWrite, access, rolesEmails,
     googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
     normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL,
-    GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople } = deps;
+    GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople, onReleased } = deps;
   const { rank, VISIBILITY, VIS_RANK, VISIBILITY_NAMES } = require('./access');
   const INVITE_GROUPS = ['everyone', 'associate', 'internal', 'staff', 'exec'];
   const seriesUrl = (id) => SITE_URL + 'series.html?series=' + encodeURIComponent(id);
@@ -213,21 +213,32 @@ module.exports = function series(deps){
     return (await ref.get()).data();
   }
 
-  // A new series as proposed, checked: at once (branchCommit) and again as it's accepted (index.js acceptedOps).
-  // by: who proposes it, always an organiser. → its fields; throws.
+  // A new series as given, checked (list-items.js). by: who adds it, always an organiser. → its fields; throws.
   async function newSeries(after, by){
     const n = normalizeSeries(after, by);
     if (n.error) throw new HttpsError('invalid-argument', n.error);
     if (n.requiredFor && !(await isFullWrite(by))) throw new HttpsError('permission-denied', 'Only PIs and admins make one required.');
     return n;
   }
-  // Accepted: its organisers release it, so the ones who didn't propose it hear they're one (onBranchWritten).
+  // Its organisers release it, so the ones who didn't add it hear they're one.
   async function tellOrganisers(id, by, who){
     const s = (await db.collection('eventSeries').doc(id).get()).data();
     const others = ((s && s.organisers) || []).filter((e) => e !== by);
     if (!others.length) return;
-    await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + '’s new event series was accepted, with you as an organiser: ' + linkedTitle(slackText(s.title), seriesUrl(id)) + '. It stays hidden' +
+    await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + ' added ' + linkedTitle(slackText(s.title), seriesUrl(id)) + ', with you as an organiser' + '. It stays hidden' +
       (s.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
+  }
+
+  // Deletes a series, its Google Calendar event first: cancelled, as hiding it does.
+  async function removeSeries(id){
+    const ref = db.collection('eventSeries').doc(id);
+    await ref.set({ hidden: true }, { merge: true });
+    const after = await syncSeries(id);
+    if (after && after.eventId) throw new HttpsError('unavailable', 'Couldn’t cancel it in Google Calendar: try again.');
+    // Its editions stay, as events of their own.
+    const eds = await db.collection('events').where('series', '==', id).get();
+    await Promise.all(eds.docs.map((e) => e.ref.update({ series: FieldValue.delete() })));
+    await ref.delete();
   }
 
   // What the page gets: the series, without anyone's addresses but the caller's own place in it.
@@ -254,8 +265,8 @@ module.exports = function series(deps){
     const d = request.data || {};
     await access.requireAccess(email, 'events', d.action === 'join' || d.action === 'leave' ? 'view' : 'edit');
     const full = await isFullWrite(email);
-    // A new one is proposed (branchCommit, 'eventSeries/<id>'), as everything added to a list is.
-    if (d.action === 'save' && !d.id) throw new HttpsError('failed-precondition', 'A new event series is proposed now: reload the page, and propose it.');
+    // A new one is added as everything on a list is (functions/list-items.js): hidden, on probation once it's released.
+    if (d.action === 'save' && !d.id) throw new HttpsError('failed-precondition', 'The page has changed since you opened it: copy what you wrote, reload it, and add it again.');
     const id = String(d.id || '');
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new HttpsError('invalid-argument', 'No such recurring event.');
     const ref = db.collection('eventSeries').doc(id);
@@ -287,6 +298,7 @@ module.exports = function series(deps){
       case 'release': case 'hide':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins release and hide it.');
         await ref.set(Object.assign({ hidden: d.action === 'hide' }, stamp), { merge: true });
+        if (d.action === 'release' && onReleased) await onReleased('eventSeries', id).catch((err) => logger.warn('Starting its probation failed', { id, error: String(err && err.message || err) }));
         break;
       case 'nextEdition': {
         if (s.kind !== 'editions') throw new HttpsError('invalid-argument', 'One with a Google Calendar invite takes its dates from the invite.');
@@ -325,12 +337,7 @@ module.exports = function series(deps){
       case 'delete':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins delete it.');
         if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'The rota series has meeting editions and assignments. Hide it instead.');
-        await ref.set({ hidden: true }, { merge: true });
-        { const after = await syncSeries(id); if (after && after.eventId) throw new HttpsError('unavailable', 'Couldn’t cancel it in Google Calendar: try again.'); }
-        // Its editions stay, as events of their own.
-        { const eds = await db.collection('events').where('series', '==', id).get();
-          await Promise.all(eds.docs.map((e) => e.ref.update({ series: FieldValue.delete() }))); }
-        await ref.delete();
+        await removeSeries(id);
         return { ok: true };
       default:
         throw new HttpsError('invalid-argument', 'Unknown action.');
@@ -390,6 +397,8 @@ module.exports = function series(deps){
   const onOccurrenceWritten = onDocumentWritten({ document: 'events/{slug}', secrets: [GOOGLE_OAUTH] }, async (event) => {
     const before = event.data.before.exists ? event.data.before.data() : null;
     const after = event.data.after.exists ? event.data.after.data() : null;
+    // Released for the first time: its days on probation start (list-items.js).
+    if (after && after.hidden === false && after.probation && !after.probation.until && onReleased) await onReleased('events', event.params.slug);
     const pick = (x) => x ? JSON.stringify([x.hidden, x.inviteGroup, x.title, x.place, x.description, x.startDate, x.endDate]) : '';
     if (pick(before) === pick(after)) return;
     if (!((before && before.inviteGroup) || (after && after.inviteGroup))) return;
@@ -433,5 +442,5 @@ module.exports = function series(deps){
     }
   });
 
-  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
+  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
 };

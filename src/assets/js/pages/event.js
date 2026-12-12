@@ -123,6 +123,7 @@
     }
     var past = E.isPast(x);
     body.innerHTML = BACK +
+      BoldLists.probationHtml('events', slug, x) + (series ? BoldLists.probationHtml('eventSeries', series.id, series) : '') +
       (x.hidden ? '<p class="event-hidden-note">Hidden — only ' + (mine() ? 'you, ' : 'whoever added it, ') + 'PIs and admins can see this event until ' + (mine() ? 'you release it' : 'it’s released') + '.</p>' : '') +
       '<div><span class="eyebrow">' + (past ? 'Past' : 'Upcoming') + '</span></div>' +
       '<h1>' + esc(x.title) + '</h1>' +

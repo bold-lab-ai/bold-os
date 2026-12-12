@@ -1,8 +1,8 @@
 ---js
 {
-  // Every list's page (functions/collections.js): its title, "+ Propose", a search and its filters, two tabs (the list, and
-  // what's proposed for it) and its rows, as a list or a grid. pages/list.js fills it in.
-  pagination: { data: "lists", size: 1, alias: "list", addAllPagesToCollections: true },
+  // Every list's page (functions/collections.js): its title, "+ Add", a search and its filters, two tabs (the list, and
+  // what's on probation) and its rows, as a list or a grid. pages/list.js fills it in.
+  pagination: { data: "lists", size: 1, alias: "list", before: (lists) => lists.filter((l) => !l.custom) },
   permalink: "{{ list.page }}",
   sdk: ["firestore", "functions"],
   styles: ["list"],
@@ -26,7 +26,7 @@
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    <a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Propose a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>
+    <a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Add a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>
   </div>
 
   <div class="filters" role="search">
@@ -42,13 +42,13 @@
 
   <div class="tabs" role="tablist" aria-label="{{ list.title }}">
     <button class="tab active" type="button" id="tabAll" data-tab="all" role="tab" aria-selected="true" aria-controls="listAll">All<span class="proj-count" id="cntAll"></span></button>
-    <button class="tab" type="button" id="tabProposed" data-tab="proposed" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProposed">Proposed<span class="proj-count" id="cntProposed"></span></button>
+    <button class="tab" type="button" id="tabProbation" data-tab="probation" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">On probation<span class="proj-count" id="cntProbation"></span></button>
   </div>
 
   <p class="proj-msg" id="listMsg">Loading&hellip;</p>
   <div class="proj-views list-views" id="listViews" data-view="list">
     <div role="tabpanel" id="listAll" aria-labelledby="tabAll"></div>
-    <div role="tabpanel" id="listProposed" aria-labelledby="tabProposed" hidden></div>
+    <div role="tabpanel" id="listProbation" aria-labelledby="tabProbation" hidden></div>
   </div>
 
 </main>

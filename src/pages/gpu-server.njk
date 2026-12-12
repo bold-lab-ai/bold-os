@@ -1,0 +1,19 @@
+---
+area: "gpu-servers"
+title: "GPU server | BOLD Lab"
+description: "One of the lab's GPU servers: its live status and capacity."
+css: "gpu-servers"
+sdk: ["firestore", "functions"]
+scripts: ["gpu-model.js", "pages/gpu-servers.js"]
+permalink: "gpu-server.html"
+one: true
+nav: "gpu-servers.html"
+---
+{# One server (?id=), from the same parts as the list (pages/gpu-servers.js). #}
+<div class="hero">
+  <a class="back-link" href="gpu-servers.html">&larr; All servers</a>
+  <h1 id="gpuOneName">Loading&hellip;</h1>
+  <div id="gpuOneProbation"></div>
+</div>
+
+{% include "partials/gpu-servers.njk" %}

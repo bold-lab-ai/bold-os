@@ -24,6 +24,8 @@ test('without its own row, the Problem Bank has whatever Projects has', () => {
 
 test('the pages name every page the table has', () => {
   const names = literal(read('src/assets/js/bold.js'), /var AREA_NAMES = (\{[^}]*\});/);
+  // A list's page is named by its description, in both (functions/collections.js), so a new list changes nothing here.
+  require('../functions/collections.js').all.forEach((d) => { if (!names[d.area]) names[d.area] = d.title; });
   assert.deepEqual(names, Object.fromEntries(access.PAGES));
 });
 

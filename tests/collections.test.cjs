@@ -1,4 +1,4 @@
-// The lists of BOLD.OS (functions/collections.js): one description each, and everything added to one is a proposal.
+// The lists of BOLD.OS (functions/collections.js): one description each, and everything added to one is on probation.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const L = require('../functions/collections.js');
 const B = require('../functions/branches.js');
+const P = require('../functions/list-items.js');
 const access = require('../functions/access.js');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
@@ -42,33 +43,58 @@ test('an item is checked by its fields', () => {
   assert.match(err({ createdBy: 'x' }), /has no “createdBy”/);
 });
 
-test('every list can be added to by a proposal, and only so', () => {
-  L.stores.forEach((s) => assert.strictEqual(B.pageKey(s, 'x'), s + '/x'));
-  const v = B.validChange('events/party', { kind: 'new', after: { title: 'Party', startDate: '2027-07-01' }, note: 'New event: Party' });
-  assert.deepStrictEqual([v.after.endDate, v.after.visibleTo, v.after.inviteGroup], ['2027-07-01', 'internal', 'none']);
-  assert.throws(() => B.validChange('events/party', { kind: 'new', after: { title: 'Party', startDate: '2027-07-01', hidden: false }, note: 'x' }), /no “hidden”/);
-  assert.throws(() => B.validChange('events/party', { kind: 'new', after: { title: 'Party', startDate: '2027-02-31' }, note: 'x' }), /starts/);
-  assert.throws(() => B.validChange('events/party', { kind: 'delete', note: 'x' }), /Unknown kind/);   // an event's own page deletes it
-  // The rules: nobody makes one directly, PIs and admins included.
+const DAY = 86400000, NOW = 1800000000000;
+test('something added is on probation for 7 days, from when people can see it', () => {
+  const x = { probation: P.starts(false, NOW, 'Ana', ' Handy ') };
+  assert.deepStrictEqual(x.probation, { at: NOW, by: 'Ana', why: 'Handy', until: NOW + 7 * DAY });
+  assert.strictEqual(L.onProbation(x, NOW + 6 * DAY), true);
+  assert.strictEqual(L.onProbation(x, NOW + 7 * DAY), false);   // over by itself
+  assert.strictEqual(L.onProbation({}, NOW), false);            // kept, or from before
+  // A hidden event waits for its release, which starts its days once.
+  const ev = { hidden: true, probation: P.starts(true, NOW, 'Ana', '') };
+  assert.strictEqual(L.onProbation(ev, NOW), false);
+  assert.strictEqual(P.release(ev, NOW + 30 * DAY).until, NOW + 37 * DAY);
+  assert.strictEqual(P.release(x, NOW), null);
+  assert.strictEqual(P.release({}, NOW), null);
+});
+
+test('anyone BOLD-internal keeps it or objects, but not whoever added it', () => {
+  const x = { createdBy: 'Ana@x.org', probation: P.starts(false, NOW, 'Ana', '') };
+  assert.strictEqual(P.cannotJudge(x, 'ben@x.org', false, 'internal', NOW), '');
+  assert.strictEqual(P.cannotJudge(x, 'pi@x.org', true, 'exec', NOW), '');
+  assert.match(P.cannotJudge(x, 'ana@x.org', true, 'exec', NOW), /You added it/);
+  assert.match(P.cannotJudge(x, 'ben@x.org', false, 'associate', NOW), /BOLD-internal/);
+  assert.match(P.cannotJudge(x, 'ben@x.org', false, 'internal', NOW + 8 * DAY), /over/);
+  assert.match(P.cannotJudge({ createdBy: 'ana@x.org', probation: P.starts(true, NOW, 'Ana', '') }, 'ben@x.org', false, 'internal', NOW), /isn’t released/);
+});
+
+test('nobody skips the probation: the rules refuse a direct addition, PIs’ and admins’ too', () => {
   const rules = read('firebase/firestore.rules');
-  ['events/{slug}', 'guides/{slug}'].forEach((m) => {
+  ['events/{slug}', 'guides/{slug}', 'gpuServers/{serverId}'].forEach((m) => {
     const at = rules.indexOf('match /' + m + ' {');
     assert.match(rules.slice(at, at + 2600).match(/allow create[^;]*;/)[0], /^allow create: if false;$/, m);
   });
   assert.match(rules, /match \/eventSeries\/\{id\} \{[\s\S]{0,400}allow write: if false;/);
+  assert.match(rules, /get\('probation', null\) == resource\.data\.get\('probation', null\)/);
 });
 
-test('a new guide is the first commit on its branch, and its parts add to it', () => {
-  const ana = { email: 'ana@x.org', name: 'Ana' }, page = 'guides/rooms';
-  const n = B.validChange(page, { kind: 'new', after: { title: 'Rooms', description: 'Book one', parts: [{ id: 'a', title: 'Ask', body: 'Ask.' }] }, note: 'New guide: Rooms' });
-  const q1 = B.withCommit(null, page, 'b', n, ana, 1);
-  assert.strictEqual(B.isNew(q1), true);
-  const q2 = B.withCommit(q1, page, 'b', B.validChange(page, { kind: 'add', partId: 'c', after: { title: 'Then', body: 'Go.' }, note: 'More' }), ana, 2);
-  const q3 = B.withCommit(q2, page, 'b', B.validChange(page, { kind: 'about', after: { title: 'Meeting rooms', description: 'Book one' }, note: 'Clearer' }), ana, 3);
-  assert.deepStrictEqual(B.addOf(page, q3), { page, title: 'Meeting rooms', text: 'Book one' });
-  assert.throws(() => B.withCommit(q3, page, 'b', n, ana, 4), /on this branch already/);
-  assert.strictEqual(B.isNew(B.withCommit(null, page, 'b', B.validChange(page, { kind: 'remove', partId: 'a', note: 'x' }), ana, 1)), false);
-  assert.throws(() => B.validChange(page, { kind: 'new', after: { title: 'R', parts: [{ id: 'a', title: 'A', body: ' ' }] }, note: 'x' }), /title and its text/);
+test('events and guides are checked as they’re added', () => {
+  const e = (o) => L.checkEvent(Object.assign({ title: 'Party', startDate: '2027-07-01' }, o));
+  assert.deepStrictEqual([e().value.endDate, e().value.visibleTo, e().value.inviteGroup], ['2027-07-01', 'internal', 'none']);
+  assert.match(e({ hidden: false }).error, /no “hidden”/);
+  assert.match(e({ startDate: '2027-02-31' }).error, /starts/);
+  assert.match(e({ endDate: '2027-06-30' }).error, /after/);
+  const g = (parts) => L.checkGuide({ title: 'Rooms', parts });
+  assert.strictEqual(g([{ id: 'a', title: 'Ask', body: 'Ask.' }]).value.parts.length, 1);
+  assert.match(g([{ id: 'a', title: 'A', body: ' ' }]).error, /title and its text/);
+  assert.match(g([{ id: 'a', title: 'A', body: 'x' }, { id: 'a', title: 'B', body: 'y' }]).error, /id of its own/);
+});
+
+test('changing or removing an item of a list is proposed on a branch; adding isn’t', () => {
+  assert.strictEqual(B.pageKey('events', 'x'), null);
+  assert.strictEqual(B.pageKey('list_nothing', 'x'), null);
+  assert.throws(() => B.validChange('guides/x', { kind: 'new', after: { title: 'x' }, note: 'x' }), /Unknown kind/);
+  assert.strictEqual(B.areaOf('list_meeting-rooms/blue', () => ''), 'meeting-rooms');
 });
 
 test('the server and the pages name the same lists in Who can do what', () => {
@@ -77,7 +103,7 @@ test('the server and the pages name the same lists in Who can do what', () => {
 
 // lists.js in a page: what's listed, in which order, the menu and the page alike.
 function page(me, full){
-  const ctx = { window: {}, BoldCollections: L, BOLD: { GUIDE_PAGES: { 'get-started-at-bold': 'get-started.html' }, isFullWrite: () => full, getAuth: () => ({ currentUser: { email: me } }), visibleLevels: () => ['public', 'internal'] } };
+  const ctx = { window: {}, BoldCollections: L, document: { addEventListener: () => {} }, location: { search: '' }, BOLD: { escapeHtml: (t) => t, GUIDE_PAGES: { 'get-started-at-bold': 'get-started.html' }, isFullWrite: () => full, getAuth: () => ({ currentUser: { email: me } }), visibleLevels: () => ['public', 'internal'] } };
   ctx.window = ctx; vm.runInNewContext(read('src/assets/js/lists.js'), ctx);
   return ctx.BoldLists;
 }

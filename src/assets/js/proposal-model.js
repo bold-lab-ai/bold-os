@@ -40,7 +40,7 @@
       return { parts: list };
     }
     if (q.kind === 'about') return { title: after.title || '', description: after.description || '' };
-    if (q.kind === 'new' || q.kind === 'restore') return { title: after.title || '', description: after.description || '', parts: after.parts || [] };
+    if (q.kind === 'restore') return { title: after.title || '', description: after.description || '', parts: after.parts || [] };
     if (q.kind === 'add') {
       var np = Object.assign({ id: q.partId }, after), at = -1;
       list.forEach(function(p, i){ if (np.section && p.section === np.section) at = i; });
@@ -72,7 +72,7 @@
       if (side.section !== undefined) m.Section = side.section || 'Other';
       return m;
     }
-    if (kind === 'restore' || kind === 'new') return flatten(side);
+    if (kind === 'restore') return flatten(side);
     if (kind === 'about') return { Title: side.title || '', Description: side.description || '' };
     if (kind === 'access') return { View: BOLD.accessProposal.levelName(side.view), Edit: BOLD.accessProposal.levelName(side.edit) };
     var o = { Title: side.title || '', Text: side.body || '' };
@@ -101,7 +101,6 @@
     var esc = BOLD.escapeHtml;
     if (c.kind === 'about') return 'New title and description';
     if (c.kind === 'access') return esc(BOLD.accessProposal.describe(c));
-    if (c.kind === 'new') return 'New guide “' + esc((c.after || {}).title || '') + '”';
     if (c.kind === 'restore') return 'Restore the version of ' + esc(BoldHistory.when((c.after || {}).versionAt));
     if (c.kind === 'move' && c.after && c.after.tab) return 'Move the tab “' + esc(c.after.title || 'Other') + '”';
     if (c.kind === 'add' && c.after && c.after.section && !((main && main.parts) || []).some(function(p){ return p.section === c.after.section; })) {

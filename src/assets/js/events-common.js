@@ -17,7 +17,7 @@ window.BoldEvents = (function(){
     var invites = x.inviteGroup && x.inviteGroup !== 'none' && !isPast(x);
     return hide
       ? ['Hide it from the lab on Events and the Calendar'].concat(invites ? ['Cancel its Google Calendar invitation: Google emails ' + inviteText(x.inviteGroup) + ' the cancellation'] : [])
-      : (invites ? ['Send a Google Calendar invitation to ' + inviteText(x.inviteGroup) + ' for its days: Google emails each of them'] : []).concat(['Show it to the lab on Events and the Calendar']);
+      : (invites ? ['Send a Google Calendar invitation to ' + inviteText(x.inviteGroup) + ' for its days: Google emails each of them'] : []).concat(['Show it to the lab on Events and the Calendar']).concat(x.probation && !x.probation.until ? ['Start its 7 days on probation, and tell the PIs and admins'] : []);
   }
 
   function parts(d){ var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? { y: +m[1], m: +m[2] - 1, d: +m[3] } : null; }

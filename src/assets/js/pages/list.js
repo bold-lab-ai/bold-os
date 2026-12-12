@@ -1,6 +1,6 @@
 // A list's page (pages/collections.njk), the same for every list of BOLD.OS (functions/collections.js): its search and
-// filters, its rows as a list or a grid (kept in this browser), what's proposed for it, and "+ Propose", greyed out with
-// the reason for whoever can't. #proposed opens that tab; #mine shows yours, where the list has it. What's a list's own
+// filters, its rows as a list or a grid (kept in this browser), what's on probation (and what was taken off, to whoever
+// added it), and "+ Add", greyed out with the reason for whoever can't. #probation opens that tab; #mine shows yours, where the list has it. What's a list's own
 // about its rows is in assets/js/lists/<key>.js.
 (function(){
   var main = document.getElementById('list');
@@ -8,10 +8,10 @@
   var esc = BOLD.escapeHtml, def = BoldCollections.get(main.getAttribute('data-list')), X = BoldLists.extra(def.key), db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var el = function(id){ return document.getElementById(id); };
-  var all = el('listAll'), prop = el('listProposed'), msg = el('listMsg'), add = el('listAdd'), search = el('listSearch');
+  var all = el('listAll'), prop = el('listProbation'), msg = el('listMsg'), add = el('listAdd'), search = el('listSearch');
   var mineSel = main.querySelector('.list-mine'), filters = Array.prototype.slice.call(main.querySelectorAll('.list-filter'));
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
-  var rows = null, docs = {}, proposed = null, failed = '', me = '', tab = 'all';
+  var rows = null, docs = {}, removed = [], failed = '', me = '', tab = 'all';
 
   function badge(t){ return '<span class="badge">' + esc(t) + '</span>'; }
   function day(t){ return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
@@ -33,7 +33,7 @@
   }
   function rowHtml(row){
     return liHtml({ href: row.href, title: row.title, text: plain(row.text), meta: X.meta ? X.meta(row, { all: docs }) : fieldsMeta(row),
-      badges: (row.hidden ? ['Hidden'] : []).concat(X.badges ? X.badges(row) : []) });
+      badges: (row.hidden ? ['Hidden'] : BoldCollections.onProbation(row.data, Date.now()) ? ['On probation'] : []).concat(X.badges ? X.badges(row) : []) });
   }
   function listHtml(items){ return '<ul class="proj-list">' + items.join('') + '</ul>'; }
   function none(t){ return listHtml(['<li class="proj-none"><p class="proj-empty">' + esc(t) + '</p></li>']); }
@@ -56,13 +56,13 @@
       var items = shown.filter(function(r){ return r.group === g; }).map(rowHtml);
       return g ? '<div class="proj-group"><h3>' + esc(g) + '<span class="proj-count">' + items.length + '</span></h3>' + listHtml(items) + '</div>' : listHtml(items);
     }).join('');
-    var ql = q.trim().toLowerCase(), ps = (proposed || []).filter(function(p){ return !ql || (p.title + ' ' + p.text).toLowerCase().indexOf(ql) >= 0; });
-    prop.innerHTML = ps.length ? listHtml(ps.map(function(p){
-      return liHtml({ href: p.href, title: p.title, text: plain(p.text), badges: p.draft ? ['Draft'] : [],
-        meta: (def.stores.length > 1 ? p.one.charAt(0).toUpperCase() + p.one.slice(1) + ' · p' : 'P') + 'roposed by ' + p.by + (p.at ? ' · ' + day(p.at) : '') });
-    })) : none(ql ? 'Nothing matches.' : 'Nothing proposed.');
+    // Those on probation, soonest over first; then what was taken off, with why, for whoever added it to add again.
+    var on = shown.filter(function(r){ return BoldCollections.onProbation(r.data, Date.now()); }).sort(function(a, b){ return a.data.probation.until - b.data.probation.until; });
+    prop.innerHTML = (on.length ? listHtml(on.map(function(r){
+      return liHtml({ href: r.href, title: r.title, text: plain(r.text), badges: [], meta: 'Added by ' + (r.data.probation.by || 'someone') + ' · until ' + day(r.data.probation.until) });
+    })) : none(narrowed ? 'Nothing matches.' : 'Nothing on probation.')) + BoldLists.removedHtml(def, removed);
     el('cntAll').textContent = rows.length ? shown.length : '';
-    el('cntProposed').textContent = proposed && proposed.length ? ps.length : '';
+    el('cntProbation').textContent = on.length || '';
   }
 
   function showTab(t){
@@ -71,12 +71,12 @@
       var on = b.getAttribute('data-tab') === t;
       b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
     });
-    all.hidden = t !== 'all'; prop.hidden = t !== 'proposed';
+    all.hidden = t !== 'all'; prop.hidden = t !== 'probation';
   }
   function setHash(h){ try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e){} }
-  function fromHash(){ if (mineSel) mineSel.value = location.hash === '#mine' ? 'mine' : ''; showTab(location.hash === '#proposed' ? 'proposed' : 'all'); render(); }
+  function fromHash(){ if (mineSel) mineSel.value = location.hash === '#mine' ? 'mine' : ''; showTab(location.hash === '#probation' ? 'probation' : 'all'); render(); }
   tabs.forEach(function(b, i){
-    b.addEventListener('click', function(){ var t = b.getAttribute('data-tab'); setHash(t === 'proposed' ? '#proposed' : mineSel && mineSel.value ? '#mine' : ''); showTab(t); });
+    b.addEventListener('click', function(){ var t = b.getAttribute('data-tab'); setHash(t === 'probation' ? '#probation' : mineSel && mineSel.value ? '#mine' : ''); showTab(t); });
     b.addEventListener('keydown', function(e){
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.click(); n.focus();
@@ -92,7 +92,7 @@
 
   // Loaded for what this person may see, and again if that changes.
   var stops = [], as = null;
-  function stop(){ stops.forEach(function(f){ f(); }); stops = []; rows = null; proposed = null; docs = {}; failed = ''; }
+  function stop(){ stops.forEach(function(f){ f(); }); stops = []; rows = null; removed = []; docs = {}; failed = ''; }
   function load(){
     var u = BOLD.getAuth().currentUser, key = !u ? '' : [u.email, BOLD.isFullWrite(), BOLD.visibleLevels().length, BOLD.can(def.area, 'view')].join();
     if (key === as) { render(); return; }
@@ -104,7 +104,7 @@
         console.error('[BOLD List] loading ' + def.key + ' failed', err); failed = 'Couldn’t load the ' + def.plural + '. Reload the page to try again.'; render();
       };
       stops.push(BoldLists.watch(db, def, function(r, d){ rows = r; docs = d; failed = ''; if (X.loaded) X.loaded(db, r, render); render(); }, fail));
-      stops.push(BoldLists.watchProposed(db, def, function(p){ proposed = p; render(); }, function(err){ if (BOLD.getAuth().currentUser) console.error('[BOLD List] loading what’s proposed failed', err); }));
+      stops.push(BoldLists.watchRemoved(db, def, function(r){ removed = r; render(); }));
     }
     render();
   }

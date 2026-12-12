@@ -244,3 +244,6 @@ body:has(.gd-viewing){padding-bottom:72px;}
 .gd-copy-recovery{position:fixed; z-index:200; box-sizing:border-box; width:240px; max-width:calc(100vw - 16px); padding:10px; color:var(--ink); background:var(--surface); border:1px solid var(--danger-line); border-radius:var(--radius); font-family:var(--sans); font-size:13px; font-weight:400; line-height:1.5; letter-spacing:normal; text-transform:none;}
 .gd-copy-value{display:block; box-sizing:border-box; width:100%; margin-top:6px; padding:6px; border:1px solid var(--line); border-radius:var(--radius); color:var(--ink); background:var(--paper); font:inherit;}
 .gd-copy-value:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+/* A new guide's parts (guide.html?new). */
+.gd-new-part{border:none; margin:14px 0 0; padding:14px 0 0; border-top:1px solid var(--rule);}
+.gd-more-part{margin:4px 0 16px;}

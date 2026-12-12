@@ -1,11 +1,11 @@
 // What the lists of BOLD.OS share in a page (functions/collections.js describes each): loading their items, for the side
-// menu (bold.js listsNav) and the list's page (pages/list.js) alike, what's proposed for them, and proposing something
-// new. On every page (base.njk).
+// menu (bold.js listsNav) and the list's page (pages/list.js) alike, adding to them, and the probation of what was just
+// added. On every page (base.njk).
 //
 // An item, as a row: { id, store, title, text, href, hidden, group, data }.
 // A list's own ways with its rows go in assets/js/lists/<key>.js: BoldLists.extend('events', { meta: function(row, ctx){…} }).
 window.BoldLists = (function(){
-  var C = window.BoldCollections, extras = {};
+  var esc = BOLD.escapeHtml, C = window.BoldCollections, extras = {};
 
   // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
   // start(db, redraw) → begins loading more (counts…). ctx: { all: every document, by collection }.
@@ -34,12 +34,13 @@ window.BoldLists = (function(){
     def.stores.forEach(function(s){
       (docs[s.store] || []).forEach(function(d){
         var id = d[s.id] || d._id;
-        if (!d.title && def.key !== 'guides') return;
+        var title = d[s.name || 'title'];
+        if (!title && def.key !== 'guides') return;
         // One of another item (an occurrence of a series): under it, unless this person can't see that one.
         if (s.under && d[s.under.field] && (docs[s.under.store] || []).some(function(p){ return p._id === d[s.under.field]; })) return;
         // A guide with a page of its own elsewhere (Get started, BOLD LLM).
         if (def.key === 'guides' && BOLD.GUIDE_PAGES[id]) return;
-        out.push({ id: id, store: s.store, title: d.title || id, text: d.description || '', hidden: !!d.hidden, group: s.group || '',
+        out.push({ id: id, store: s.store, title: title || id, text: d.description || '', hidden: !!d.hidden, group: s.group || '',
           href: s.seen === 'event' && d.page ? d.page : s.open + encodeURIComponent(id), data: d });
       });
     });
@@ -83,54 +84,95 @@ window.BoldLists = (function(){
     return function(){ unsubs.forEach(function(u){ u(); }); };
   }
 
-  // What's proposed for a list and waiting (branches/{id}.adds, functions/branches.js), newest first; a draft, only for
-  // whoever has worked on it. cb([{ branch, title, text, one, by, at, draft, href }]). → stop.
-  function watchProposed(db, def, cb, fail){
-    var stores = def.stores.map(function(s){ return s.store; }), asked = 0;
-    return db.collection('branches').where('status', 'in', ['open', 'draft']).onSnapshot(function(snap){
-      var me = mail().toLowerCase(), mine = ++asked;
-      var list = docsOf(snap).filter(function(b){ return b.status === 'open' || (b.contributors || []).indexOf(me) >= 0; });
-      var of = function(b, a){
-        var s = C.of(a.page.split('/')[0]);
-        return { branch: b._id, page: a.page, title: a.title, text: a.text || '', one: s.store.one, by: (b.by && (b.by.name || b.by.email)) || 'someone', at: b.readyAt || b.at || 0, draft: b.status === 'draft', href: BOLD.branchPage(b._id) };
-      };
-      var here = function(p){ return stores.indexOf(p.split('/')[0]) >= 0; };
-      // One from before branches said what they add: read from its part on the page.
-      Promise.all(list.map(function(b){
-        if (b.adds) return b.adds.filter(function(a){ return here(a.page); }).map(function(a){ return of(b, a); });
-        return Promise.all((b.pages || []).filter(here).map(function(p){
-          return db.doc(p + '/proposals/' + b._id).get().then(function(d){
-            var q = d.exists && d.data();
-            return q && q.kind === 'new' ? [of(b, { page: p, title: (q.after || {}).title || p.split('/')[1], text: (q.after || {}).description })] : [];
-          }, function(){ return []; });
-        })).then(function(l){ return [].concat.apply([], l); });
-      })).then(function(l){
-        if (mine === asked) cb([].concat.apply([], l).sort(function(a, b){ return b.at - a.at; }));
-      });
-    }, fail);
+  // ---------- adding, and probation (functions/list-items.js) ----------
+  var DAY = 86400000;
+  function call(data){ return firebase.app().functions('europe-west2').httpsCallable('listItems')(data).then(function(r){ return r.data || {}; }); }
+  function day(t){ return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+  // The server's own words when it says why; else `or`.
+  function whyNot(err, or){
+    return err && err.message && /functions\/(already-exists|invalid-argument|failed-precondition|permission-denied|not-found|unavailable)/.test(err.code || '') ? err.message : or || 'Couldn’t add it. Try again.';
+  }
+  // The end of every form that adds something: why (shown on it while it's on probation), and what probation is.
+  function whyHtml(hidden, why){
+    return '<label>Why it’s here (optional)<textarea class="li-why no-tags" rows="2" maxlength="2000">' + esc(why || '') + '</textarea></label>' +
+      '<p class="event-form-hint">' + (hidden ? 'It stays hidden until you release it. Then it’s' : 'It’s on the list at once,') + ' on probation for ' + C.PROBATION_DAYS + ' days: anyone BOLD-internal can object to it and take it off.</p>';
+  }
+  // o: { store, after, id? (a guide's, a server's), one, form (its .li-why is read), hidden, effects } → Promise of { id,
+  // href }, or a rejection { cancelled: true }. Asks first, every time: it tells the PIs and admins (a hidden one, later).
+  function add(o){
+    var why = o.form && o.form.querySelector('.li-why');
+    return BOLD.confirmAction({ title: 'Add it?', go: 'Add it', always: true, effects: (o.hidden ? ['Add it, hidden until you release it'] : ['Put it on the list for everyone who sees the page', 'Tell the PIs and admins that it’s on probation until ' + day(Date.now() + C.PROBATION_DAYS * DAY)]).concat(o.effects || []) }).then(function(ok){
+      if (!ok) throw { cancelled: true };
+      return call({ action: 'add', store: o.store, id: o.id, after: o.after, why: why ? why.value.trim() : '', again: again() });
+    });
+  }
+  // ?again=<id>: something someone objected to, to fix and add again → Promise of what it was, or null.
+  function again(){ var m = /[?&]again=([A-Za-z0-9]{1,40})/.exec(location.search); return m ? m[1] : ''; }
+  function removed(db){
+    return !again() ? Promise.resolve(null) : db.collection('listRemoved').doc(again()).get().then(function(s){ return s.exists ? s.data() : null; }, function(){ return null; });
+  }
+  function againHref(def, id){ var p = def.add.split('#'); return p[0] + (p[0].indexOf('?') < 0 ? '?' : '&') + 'again=' + id + (p[1] ? '#' + p[1] : ''); }
+  function objectionHtml(r){ return r ? '<p class="event-form-hint li-objection">' + esc((r.objectedBy && r.objectedBy.name) || 'Someone') + ' objected: “' + esc(r.reason) + '”</p>' : ''; }
+  // What was taken off a list, to whoever added it (PIs and admins see everyone's). cb([{ _id, title, reason… }]). → stop.
+  function watchRemoved(db, def, cb){
+    var q = db.collection('listRemoved');
+    return (BOLD.isFullWrite() ? q : q.where('by.email', '==', mail().toLowerCase())).onSnapshot(function(s){
+      cb(docsOf(s).filter(function(r){ return def.stores.some(function(x){ return x.store === r.store; }); }).sort(function(a, b){ return b.at - a.at; }));
+    }, function(err){ if (mail()) console.error('[BOLD Lists] loading what was taken off failed', err); });
   }
 
-  // ---------- proposing something new ----------
-  // The end of every "propose a new…" form: why, for whoever reviews it.
-  function whyHtml(){
-    var b = BOLD.branch();
-    return '<label>Why it’s needed (optional)<textarea class="li-why no-tags" rows="2" maxlength="2000"></textarea></label>' +
-      '<p class="event-form-hint">' + (b ? 'It’s added to the proposed change you’re on' + (b.num ? ', #' + b.num : '') + '.'
-        : 'Someone else at BOLD accepts it before it’s on the list; after 7 days without a decision, it’s accepted by itself.') + '</p>';
-  }
-  function proposeLabel(one){ return BOLD.branch() ? 'Add to the proposed change' : 'Propose the ' + one; }
-  // o: { store, id, after, one, form (its .li-why is read), draft, effects } → Promise of the branch { id, num }; rejected
-  // { cancelled: true } if they don't go ahead.
-  function propose(o){
-    var why = o.form && o.form.querySelector('.li-why'), note = 'New ' + o.one + ': ' + o.after.title;
-    return BOLD.commit({ collection: o.store, slug: o.id }, { kind: 'new', before: null, after: o.after, note: note },
-      { title: note.slice(0, 120), description: why ? why.value.trim() : '', draft: !!o.draft, effects: o.effects });
-  }
-  // What to say when a commit fails: the server's own words when it says why.
-  function whyNot(err){
-    return err && err.message && /functions\/(already-exists|invalid-argument|failed-precondition|permission-denied|not-found)/.test(err.code || '') ? err.message : 'Couldn’t propose it. Try again.';
+  // Those, with who objected and why, and a way to add again for whoever added it; '' without any.
+  function removedHtml(def, list){
+    var me = mail().toLowerCase();
+    return !list.length ? '' : '<div class="proj-group"><h3>Taken off<span class="proj-count">' + list.length + '</span></h3><ul class="proj-list">' + list.map(function(r){
+      var mine = String((r.by && r.by.email) || '').toLowerCase() === me;
+      return '<li><div class="proj-main"><span class="proj-title">' + esc(r.title) + '</span><span class="proj-meta">' + (mine ? '' : 'Added by ' + esc((r.by && r.by.name) || 'someone') + ' · ') + esc((r.objectedBy && r.objectedBy.name) || 'Someone') + ' objected on ' + esc(day(r.at)) + '</span>' +
+        '<p class="proj-abstract">“' + esc(r.reason) + '”</p>' + (mine ? '<a class="li-again" href="' + esc(againHref(def, r._id)) + '">Fix it and add it again</a>' : '') + '</div></li>';
+    }).join('') + '</ul></div>';
   }
 
-  return { extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch, watchProposed: watchProposed,
-    whyHtml: whyHtml, proposeLabel: proposeLabel, propose: propose, whyNot: whyNot };
+  // The banner on an item's page (and nothing once its probation is over): until when, who added it and why, and Keep it
+  // and Object, greyed out for whoever added it and below BOLD-internal. `data`: the item.
+  function probationHtml(store, id, data){
+    var p = data && data.probation;
+    if (!p || (p.until && p.until <= Date.now())) return '';
+    if (!p.until) return '<p class="li-probation">On probation for ' + C.PROBATION_DAYS + ' days once it’s released: anyone BOLD-internal can then object to it.</p>';
+    var mine = String(data.createdBy || '').toLowerCase() === mail().toLowerCase();
+    var off = mine ? 'You added it: someone else keeps it or objects' : !BOLD.isFullWrite() && ['internal', 'staff', 'exec'].indexOf(BOLD.myGroup()) < 0 ? 'For BOLD-internal and above' : '';
+    var dis = off ? ' disabled title="' + esc(off) + '"' : '';
+    return '<div class="li-probation" data-store="' + esc(store) + '" data-id="' + esc(id) + '"><p><strong>On probation until ' + esc(day(p.until)) + '.</strong> Added by ' + esc(p.by || 'someone') + (p.why ? ': “' + esc(p.why) + '”' : '.') + '</p>' +
+      '<div class="li-judge"><button type="button" class="btn-box li-keep"' + dis + '>Keep it</button><button type="button" class="btn-box li-object"' + dis + '>Object</button></div></div>';
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target.closest && e.target.closest('.li-probation button');
+    if (!t || t.disabled) return;
+    var box = t.closest('.li-probation'), store = box.getAttribute('data-store'), id = box.getAttribute('data-id'), l = C.of(store);
+    var busy = function(on){ Array.prototype.forEach.call(box.querySelectorAll('button'), function(b){ b.disabled = on; }); };
+    var fail = function(err){
+      busy(false);
+      if (err && err.cancelled) return;
+      console.error('[BOLD Lists] deciding on it failed', err);
+      var m = box.querySelector('.ev-error') || box.appendChild(Object.assign(document.createElement('p'), { className: 'ev-error' }));
+      m.textContent = whyNot(err, 'Couldn’t do that. Try again.');
+    };
+    var go = function(title, effects, yes){ return BOLD.confirmAction({ title: title, go: yes, effects: effects, always: true }).then(function(ok){ if (!ok) throw { cancelled: true }; busy(true); }); };
+    if (t.classList.contains('li-keep')) {
+      go('Keep it?', ['End its probation now', 'Tell whoever added it'], 'Keep it').then(function(){ return call({ action: 'keep', store: store, id: id }); })
+        .then(function(){ if (box.parentNode) box.parentNode.removeChild(box); }).catch(fail);
+    } else if (t.classList.contains('li-object')) {
+      box.querySelector('.li-judge').outerHTML = '<div class="event-form li-objecting" data-draft-scope="object:' + esc(store + '/' + id) + '"><label>Why?<textarea class="li-reason no-tags" rows="3" maxlength="1000" placeholder="Whoever added it reads this, to fix it"></textarea></label>' +
+        '<div class="event-form-actions"><button type="button" class="ev-save li-object-go">Object</button><button type="button" class="ev-cancel li-object-no">Cancel</button></div></div>';
+      box.querySelector('.li-reason').focus();
+    } else if (t.classList.contains('li-object-no')) {
+      box.querySelector('.li-objecting').outerHTML = '<div class="li-judge"><button type="button" class="btn-box li-keep">Keep it</button><button type="button" class="btn-box li-object">Object</button></div>';
+    } else if (t.classList.contains('li-object-go')) {
+      var reason = box.querySelector('.li-reason').value.trim();
+      if (!reason) { fail({ code: 'functions/invalid-argument', message: 'Say why, for whoever added it.' }); return; }
+      go('Take it off the list?', ['Take it off ' + l.def.title + ' for everyone', 'Tell whoever added it, with your reason, so they can fix it and add it again'].concat(l.store.seen === 'event' ? ['Cancel its Google Calendar invitations: Google emails everyone invited'] : []), 'Object')
+        .then(function(){ return call({ action: 'object', store: store, id: id, reason: reason }); }).then(function(){ location.href = l.def.page; }).catch(fail);
+    }
+  });
+
+  return { extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
+    call: call, add: add, removed: removed, again: again, againHref: againHref, objectionHtml: objectionHtml, watchRemoved: watchRemoved, removedHtml: removedHtml, whyHtml: whyHtml, whyNot: whyNot, probationHtml: probationHtml };
 })();

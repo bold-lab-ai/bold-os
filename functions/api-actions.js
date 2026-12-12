@@ -251,12 +251,13 @@ module.exports = function(ctx){
     return Object.assign(r, { reviewed: 'Claude reviews it meanwhile; once accepted, every agent gets it.' });
   }
 
-  // An item of one of the lists with the shared pages (functions/collections.js): a new one, a change, or removing it.
+  // An item of one of the lists with the shared pages (functions/collections.js): a new one is on the list at once, on
+  // probation (list-items.js); a change to one, or removing it, is proposed.
   async function listProposals(who, a, def, id){
     if (a.action !== 'propose') return decideBranchAs(who, a);
-    const store = def.stores[0].store, snap = await db.collection(store).doc(id).get(), cur = snap.exists ? snap.data() : null;
-    if (a.remove === true) {
-      if (!cur) throw httpError(404, 'There’s no ' + def.one + ' called ' + id + '.');
+    const store = def.stores[0].store, snap = id ? await db.collection(store).doc(id).get() : { exists: false }, cur = snap.exists ? snap.data() : null;
+    if (a.remove === true || (id && !cur)) {
+      if (!cur) throw httpError(404, 'There’s no ' + def.one + ' called ' + id + '. To add one, give the page "' + def.key + ':".');
       return commitAs(who, a, { collection: store, slug: id }, { kind: 'delete', before: null, after: null, note: need(a.note, 'a note: why') });
     }
     const keys = ['title', 'description'].concat(def.fields.map((f) => f.key)), side = (d) => { const o = {}; keys.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); return o; };
@@ -264,13 +265,17 @@ module.exports = function(ctx){
     ['title', 'description'].forEach((k) => { if (a[k] !== undefined) given[k] = a[k]; });
     const r = lists.check(def, Object.assign(side(cur || {}), given));
     if (r.error) throw httpError(400, r.error + ' Its fields: ' + def.fields.map((f) => f.key + ' (' + f.type + (f.required ? ', required' : '') + ')').join(', ') + '.');
-    return commitAs(who, a, { collection: store, slug: id }, { kind: cur ? 'item' : 'new', before: cur ? side(cur) : null, after: r.value, note: a.note ? String(a.note) : cur ? need('', 'a note: what you changed and why') : 'New ' + def.one + ': ' + r.value.title });
+    if (!cur) {
+      const made = await act(who, 'listItems', { action: 'add', store, after: r.value, why: a.note || '' });
+      return { id: made.id, url: url(made.href), note: 'It’s on the list, on probation for ' + lists.PROBATION_DAYS + ' days: someone BOLD-internal can object and take it off.' };
+    }
+    return commitAs(who, a, { collection: store, slug: id }, { kind: 'item', before: side(cur), after: r.value, note: need(a.note, 'a note: what you changed and why') });
   }
 
   async function proposals(who, a){
     const sk = /^skill:([a-z0-9-]{1,64})$/.exec(String(a.page || ''));
     if (sk) return skillProposals(who, a, sk[1]);
-    const li = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{1,60})$/.exec(String(a.page || '')), of = li && li[1] !== 'tool' && lists.get(li[1]);
+    const li = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{0,60})$/.exec(String(a.page || '')), of = li && li[1] !== 'tool' && lists.get(li[1]);
     if (of && of.own) return listProposals(who, a, of, li[2]);
     const tl = /^tool:([a-z][a-z0-9_]{2,40})$/.exec(String(a.page || ''));
     if (tl) return toolProposals(who, a, tl[1]);
@@ -653,12 +658,7 @@ module.exports = function(ctx){
     const meeting = () => ({ day: String(a.day || '').toUpperCase(), time: a.time, minutes: Number(a.minutes || 60), every: Number(a.every || 1),
       until: a.until || '', link: a.link || '' });
     const invite = () => a.invite && a.invite !== 'join' ? { mode: 'group', group: a.invite } : { mode: 'join' };
-    if (a.action === 'add') {
-      // Proposed, as everything added to a list is (functions/collections.js); made hidden once accepted, for its organisers to release.
-      const title = need(a.title, 'a title'), slug = (fold(title).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'meeting') + '-' + Math.random().toString(16).slice(2, 8);
-      return commitAs(who, a, { collection: 'eventSeries', slug }, { kind: 'new', before: null, note: 'New event series: ' + title,
-        after: { kind: 'meeting', title, description: a.description || '', meeting: meeting(), invite: invite(), organisers: [who.email], visibleTo: a.visible || 'internal' } });
-    }
+    if (a.action === 'add') return act(who, 'listItems', { action: 'add', store: 'eventSeries', after: { kind: 'meeting', title: need(a.title, 'a title'), description: a.description || '', meeting: meeting(), invite: invite(), organisers: [], visibleTo: a.visible || 'internal' } }).then((r) => Object.assign({}, r, { url: url(r.href) }));
     const id = pool.find((x) => x.id === a.meeting) ? a.meeting : (pool.find((x) => fold(x.name) === fold(a.meeting)) || {}).id;
     if (!id) throw httpError(404, 'No recurring event “' + (a.meeting || '') + '”.');
     if (a.action === 'update') {
@@ -719,11 +719,9 @@ module.exports = function(ctx){
     if (a.action === 'add') {
       const title = need(a.title, 'a title'), start = iso(need(a.start, 'the start date'), 'the start date'), end = iso(a.end || start, 'the end date');
       if (end < start) throw httpError(400, 'It has to end on or after the day it starts.');
-      const slug = (fold(title).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'event') + '-' + Math.random().toString(16).slice(2, 8);
       const visibleTo = ['public', 'everyone', 'associate', 'internal', 'staff', 'exec'].indexOf(a.visible) >= 0 ? a.visible : 'internal';
-      // Proposed, as everything added to a list is (functions/collections.js).
-      const r = await commitAs(who, a, { collection: 'events', slug }, { kind: 'new', before: null, note: 'New event: ' + title, after: { title, startDate: start, endDate: end, place: a.place || '', description: a.description || '', inviteGroup: 'none', visibleTo } });
-      return Object.assign(r, { slug, then: 'Once accepted it’s made hidden: your person releases it (action release), which shows it to the lab and has Google Calendar invite its group. Tell them exactly that first.' });
+      const r = await act(who, 'listItems', { action: 'add', store: 'events', after: { title, startDate: start, endDate: end, place: a.place || '', description: a.description || '', inviteGroup: 'none', visibleTo } }), slug = r.id;
+      return { slug, url: url('event.html?event=' + slug), note: 'It starts hidden: you release it (action release), which shows it to the lab and has Google Calendar invite its group. Tell your person exactly that first. Once released it’s on probation for 7 days: someone BOLD-internal can object and take it off the list.' };
     }
     const full = await isFullWrite(who.email);
     // Hidden ones: a PI's or admin's, or the ones they added. Releasing and hiding are
@@ -914,7 +912,7 @@ module.exports = function(ctx){
     { name: 'proposals', run: proposals,
       description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
-        (lists.all.some((d) => d.own) ? 'For an item of a list (page "<list>:<id>"; lists: ' + lists.all.filter((d) => d.own).map((d) => d.key + ' (' + ['title', 'description'].concat(d.fields.map((f) => f.key)).join(', ') + ')').join('; ') + '): its title, description and fields; a new id proposes a new one; remove: true proposes removing it. ' : '') +
+        (lists.all.some((d) => d.own) ? 'For an item of a list (page "<list>:<id>"; lists: ' + lists.all.filter((d) => d.own).map((d) => d.key + ' (' + ['title', 'description'].concat(d.fields.map((f) => f.key)).join(', ') + ')').join('; ') + '): its title, description and fields; "<list>:" without an id adds one, on the list at once, on probation for ' + lists.PROBATION_DAYS + ' days (tell your person first); remove: true proposes removing it. ' : '') +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
         reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),
@@ -970,7 +968,7 @@ module.exports = function(ctx){
       description: 'Supervision meetings (PhD and Master students’): ask a student to join theirs, withdraw your request; as the student, approve or decline someone’s request. The other gets a Slack message.',
       inputSchema: S({ action: ACTIONS(['ask_to_join', 'withdraw', 'approve', 'decline']), student: str('ask_to_join: their name'), note: str(''), request_id: str('my_items') }) },
     { name: 'lab_meetings', run: labMeetings,
-      description: 'Recurring events that meet every 1–4 weeks at a set time (Events; series.html), such as a weekly reading group: propose one (add: someone else at BOLD accepts it, then it stays hidden, and nobody is invited, until one of its organisers releases it), change, pause, resume, release, hide or delete one you organise (PIs and admins: any); join or leave one that is opt-in. Releasing one has Google Calendar invite everyone it invites: tell your person that, and who, before you do it. Google Calendar sends the invitations.',
+      description: 'Recurring events that meet every 1–4 weeks at a set time (Events; series.html), such as a weekly reading group: add one (it starts hidden, and nobody is invited, until one of its organisers releases it), change, pause, resume, release, hide or delete one you organise (PIs and admins: any); join or leave one that is opt-in. Releasing one has Google Calendar invite everyone it invites: tell your person that, and who, before you do it. Google Calendar sends the invitations.',
       inputSchema: S({ action: ACTIONS(['add', 'update', 'join', 'leave', 'pause', 'resume', 'release', 'hide', 'delete']), meeting: str('Its name or id (all but add).'),
         title: str(''), description: str(''), day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM, London time'), minutes: { type: 'integer', description: '15–240, in 15s (default 60)' },
         every: { type: 'integer', description: 'Every N weeks, 1–4 (default 1)' }, until: str('YYYY-MM-DD, optional last day'), link: str('Its own meeting link (https), instead of a new Google Meet'),
@@ -987,7 +985,7 @@ module.exports = function(ctx){
         ...Object.keys(PROFILE).map((k) => ({ [k]: k === 'pillars' ? { type: 'array', items: { type: 'string' } } : k === 'list_on_website' ? { type: 'boolean' } : str('update') })),
         { group: ACTIONS(['exec', 'staff', 'internal', 'associate', 'pan']), note: str(''), request_id: str(''), inviter: str('set_inviter: their name ("" for nobody)'), member: str('confirm_invite, deny_invite: the member’s name'), image: str('set_photo: the image, base64 (JPEG, PNG or WebP, 256 KB at most)') })) },
     { name: 'events', run: events,
-      description: 'The lab’s events: propose one (add: someone else at BOLD accepts it, then it stays hidden until you release it), update, release, hide or delete one you added or whose series you organise (PIs and admins: any). Releasing one has Google Calendar invite its group: tell your person that, and who, before you do it.',
+      description: 'The lab’s events: add one (it starts hidden, until you release it), update, release, hide or delete one you added or whose series you organise (PIs and admins: any). Releasing one has Google Calendar invite its group: tell your person that, and who, before you do it.',
       inputSchema: S({ action: ACTIONS(['add', 'update', 'release', 'hide', 'delete']), event: str('Its name or slug (all but add).'), title: str(''), start: str('YYYY-MM-DD'), end: str('YYYY-MM-DD'), place: str(''), description: str(''), visible: ACTIONS(['public', 'everyone', 'associate', 'internal', 'staff', 'exec']) }) },
     { name: 'requests', run: requests,
       description: 'PIs and admins: requests to join BOLD and to change group (the Requests page): list the open ones, approve or decline them (a request to join only if it names you as inviting them, or names nobody; a change of group, any), propose changes to a request to join instead (ask_join_changes, with a note saying what to change: the lab’s Google account emails it to them with a link to their form; tell your person first), or set someone’s group.',

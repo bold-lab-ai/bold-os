@@ -27,45 +27,20 @@
   function pageName(p){
     var d = pages[p], c = p.split('/')[0], s = p.slice(c.length + 1), q = props[p];
     var t = (d && d.title) || (q && q.after && q.after.title) || s;
-    var l = BoldCollections.of(c);
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : l ? l.store.one.charAt(0).toUpperCase() + l.store.one.slice(1) + ': ' + t : 'Tool: ' + t;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : BoldCollections.of(c) ? t : 'Tool: ' + t;
   }
   var isWhole = function(p){ return !/^(handbook|guides)\//.test(p); };
-  // An item of a list (collections.js) by its fields, in words; an event and an event series, by what their form asks.
-  var EVENT = { title: 'Title', startDate: 'Starts', endDate: 'Ends', place: 'Place', description: 'Description', inviteGroup: 'Google Calendar invites', visibleTo: 'Who can see it' };
-  var GROUPS = { none: 'Nobody', public: 'Anyone, even signed out', everyone: 'Everyone signed in', associate: 'BOLD-associate and above', internal: 'BOLD-internal and above', staff: 'BOLD-staff and above', exec: 'BOLD-exec' };
-  var DAYS = { MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' };
-  function listContent(l, d){
+  // An item of a list (collections.js), by its fields.
+  function listContent(def, d){
+    var o = {}, put = function(k, v){ o[k] = v === undefined || v === null ? '' : String(v); };
     d = d || {};
-    var o = {}, put = function(k, v){ if (v !== undefined && v !== null && v !== '') o[k] = String(v); };
-    if (l.store.store === 'eventSeries') {
-      var m = d.meeting, c = d.cadence;
-      put('Title', d.title); put('Description', d.description);
-      if (m) { put('When', (DAYS[m.day] || m.day) + ', ' + m.time + ' London time, ' + m.minutes + ' minutes, every ' + (m.every > 1 ? m.every + ' weeks' : 'week') + (m.until ? ', until ' + m.until : '')); put('Meeting link', m.link); }
-      if (c) put('How often', 'Every ' + (c.every > 1 ? c.every + ' ' + c.unit + 's' : c.unit));
-      if (d.invite) put('Google Calendar invites', d.invite.mode === 'group' ? GROUPS[d.invite.group] : 'Whoever joins');
-      if (d.inviteGroup) put('Google Calendar invites', GROUPS[d.inviteGroup]);
-      if (d.requiredFor) put('Who must join it', GROUPS[d.requiredFor]);
-      if (d.proposals) put('Takes proposals', 'Yes');
-      put('Who can see it', GROUPS[d.visibleTo]); put('Organisers', (d.organiserNames || []).join(', '));
-      return o;
-    }
-    if (l.store.store === 'events') {
-      Object.keys(EVENT).forEach(function(k){ put(EVENT[k], k === 'inviteGroup' || k === 'visibleTo' ? GROUPS[d[k]] : d[k]); });
-      return o;
-    }
     put('Title', d.title); put('Description', d.description);
-    (l.def.fields || []).forEach(function(f){
-      var v = d[f.key];
-      if (f.type === 'check') v = v === undefined ? '' : v ? 'Yes' : 'No';
-      if (f.type === 'select') f.options.forEach(function(x){ if (Array.isArray(x) && x[0] === v) v = x[1]; });
-      put(f.label, v);
-    });
+    def.fields.forEach(function(f){ put(f.label, f.type === 'check' ? (d[f.key] ? 'Yes' : 'No') : d[f.key]); });
     return o;
   }
   function wholeContent(p, d){
     var l = BoldCollections.of(p.split('/')[0]);
-    if (l) return listContent(l, d);
+    if (l) return listContent(l.def, d);
     var o = {}, f = /^skills\//.test(p) ? SKILL : TOOL;
     Object.keys(f).forEach(function(k){ var v = (d || {})[k]; o[f[k]] = v === undefined ? (k === 'files' ? [] : k === 'acting' ? 'No' : '') : k === 'acting' ? (v ? 'Yes' : 'No') : v; });
     return o;
@@ -169,7 +144,7 @@
       : '<h1 class="pr-title">' + esc(b.title || 'A proposed change') + (num ? ' <span class="pr-num">#' + num + '</span>' : '') + '</h1>';
     var off = decideOff(), wd = canWithdraw();
     return '<div class="hero pr-hero"><a class="back-link" href="proposals.html">&larr; All proposed changes</a><div><span class="eyebrow">Proposed change</span></div>' + title +
-      '<p class="pr-meta">' + chip + ' <span><strong>' + who(b.by) + '</strong> ' + (adds() ? (st === 'open' ? 'wants to add' : st === 'draft' ? 'is drafting' : 'proposed adding') : st === 'open' ? 'wants to change' : st === 'draft' ? 'is drafting changes to' : 'proposed changing') + ' ' +
+      '<p class="pr-meta">' + chip + ' <span><strong>' + who(b.by) + '</strong> ' + (st === 'open' ? 'wants to change' : st === 'draft' ? 'is drafting changes to' : 'proposed changing') + ' ' +
         (b.pages || []).map(function(p){ return '<a href="#changes" data-tab="changes">' + esc(pageName(p)) + '</a>'; }).join(', ') +
         ' · ' + (people > 1 ? people + ' people committed' : '1 person committed') + ' · opened ' + esc(dayOf(b.at || 0)) +
         (b.decidedAt && st !== 'open' ? ' · ' + esc(st) + ' by ' + esc(b.decidedByName || b.decidedBy || '') + ' on ' + esc(dayOf(b.decidedAt)) : '') +
@@ -233,20 +208,11 @@
     });
     return out + '</ol>';
   }
-  // Something new on a list: what it would be, read as it is rather than as a difference from nothing.
-  function newHtml(p){
-    var o = wholeContent(p, afterOf(p));
-    return '<dl class="pr-new">' + Object.keys(o).filter(function(k){ return k !== 'Title'; }).map(function(k){
-      return '<dt>' + esc(k) + '</dt><dd>' + (k === 'Description' ? '<div class="md-desc">' + md(o[k]) + '</div>' : esc(o[k])) + '</dd>';
-    }).join('') + '</dl>';
-  }
-  // Whether all it does is add: it wants to add, not change.
-  function adds(){ return (b.pages || []).length > 0 && (b.pages || []).every(function(p){ var q = props[p]; return q && (q.kind === 'new' || (q.kind === 'batch' && (q.changes || [])[0] && q.changes[0].kind === 'new')); }); }
   function changesHtml(){
     return (b.pages || []).map(function(p){
       var st = stateOf(p), q = props[p], go = BOLD.targetPage(p);
       var diff = !q ? '<p class="pr-muted">Loading…</p>' : isWhole(p)
-        ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : q.kind === 'new' && BoldCollections.of(p.split('/')[0]) ? newHtml(p) : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
+        ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
         : BoldHistory.changesHtml(P.flatten(mainOf(p)), P.flatten(afterOf(p)), {});
       return '<section class="pr-page"><h3 class="pr-page-head"><a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">' + esc(pageName(p)) + '</a>' +
           (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + esc({ behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' }[st]) + '</span>' : '') + '</h3>' +

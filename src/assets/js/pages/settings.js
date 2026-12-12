@@ -222,6 +222,7 @@
     ['Proposed changes and comments', ['proposals', 'proposal-decided', 'proposal-reviewer', 'guide-comments', 'tags']],
     ['Requests', ['join-requests', 'inviter-confirm', 'group-requests', 'invite-link-reminder', 'agent-requests']],
     ['Service desk', ['letters', 'introductions']],
+    ['Lists', ['list-added', 'probation-objected', 'probation-kept']],
     ['Events', ['series-added', 'series-due', 'rota-swaps', 'rota-offers', 'rota-reminders']],
   ];
   // testers: everyone's, for every pilot; pilotTesters: { feature: [emails] }, for that one too.

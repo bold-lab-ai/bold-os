@@ -637,7 +637,7 @@ module.exports = function(deps){
       max_temp_c: e.online ? e.maxTempC : 0,
       reported_at: e.reportedAt || null,
       notes: e.server.notes || '',
-      url: url('gpu-servers.html#' + encodeURIComponent(e.id)),
+      url: url('gpu-server.html?id=' + encodeURIComponent(e.id)),
     }));
     return { total: rows.length, servers: rows };
   }
@@ -741,7 +741,7 @@ module.exports = function(deps){
       s.docs.forEach((d) => {
         const x = d.data();
         item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
-          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-server.html?id=' + encodeURIComponent(d.id));
       });
     }));
     if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(partnershipsOf().then((list) => {

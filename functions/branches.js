@@ -11,18 +11,17 @@
 // together or none (decideBranch), or, with nobody deciding for AUTO_DAYS, it's accepted by itself (acceptDueBranches); its author or a PI withdraws it. The pages are drawn as the branch you're
 // on makes them (bold.js BOLD.branch), and each branch has its page, as a pull request (proposal.html?b=<id>).
 
-// The lists (functions/collections.js): something new on any of them is proposed on a branch too.
+// The lists with the shared pages (functions/collections.js): changing or removing an item is proposed on a branch too, by
+// whoever didn't add it. Adding isn't: it's on the list at once, on probation (functions/list-items.js).
 const lists = require('./collections');
+const ownList = (store) => { const e = lists.of(store); return e && e.def.own ? e : null; };
 
 const MAX_COMMITS = 50, MAX_PAGES = 20, MAX_TITLE = 120, MAX_DESCRIPTION = 5000, MAX_NOTE = 300, MAX_SIZE = 400000;
 const ID = /^[A-Za-z0-9]{1,40}$/, SLUG = /^[a-z0-9_-]{1,64}$/, PART = /^[A-Za-z0-9_-]{1,64}$/;
 const PART_KINDS = ['about', 'edit', 'add', 'remove', 'move', 'restore', 'access'];
 const WHOLE = { skills: ['skill', 'new'], agentTools: ['tool', 'new', 'delete'] };
 const WHOLE_KEYS = { skills: ['title', 'description', 'body', 'files'], agentTools: ['title', 'description', 'acting', 'input', 'code'] };
-const COLLECTIONS = ['handbook', 'guides', 'skills', 'agentTools'].concat(lists.stores.filter((s) => s !== 'guides'));
-// What can be proposed on a list's items: a new one; and, where its pages are the shared ones, changing and removing one.
-const listKinds = (store) => lists.changeable(lists.of(store)) ? ['new', 'item', 'delete'] : ['new'];
-const oneOf = (store) => store === 'skills' ? 'skill' : store === 'agentTools' ? 'tool' : lists.of(store).store.one;
+const COLLECTIONS = ['handbook', 'guides', 'skills', 'agentTools'].concat(lists.stores.filter(ownList));
 
 class BranchError extends Error { constructor(code, message){ super(message); this.code = code; } }
 const bad = (m) => new BranchError('invalid-argument', m);
@@ -37,21 +36,12 @@ function pageKey(collection, slug){
 // Pure: its area in Who can see what.
 function areaOf(page, guideArea){
   const [collection, slug] = page.split('/');
-  return collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : collection === 'skills' ? 'skills' 
+  return collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : collection === 'skills' ? 'skills'
     // list_<key>: its area is its key, so a function deployed before the list was described still knows it.
-    : collection === 'agentTools' ? 'tools' : /^list_/.test(collection) ? collection.slice(5) : lists.of(collection).def.area;
+    : /^list_/.test(collection) ? collection.slice(5) : 'tools';
 }
 // Pure: whether a page keeps its parts (a batch of changes) or the whole of it (a skill, a tool, an item of a list).
 const isWhole = (page) => !/^(handbook|guides)\//.test(page);
-// Pure: whether a page's part of a branch makes the page: a new guide is the first of its commits, its others add to it.
-const isNew = (q) => !!q && (q.kind === 'new' || (q.kind === 'batch' && !!(q.changes || [])[0] && q.changes[0].kind === 'new'));
-// Pure: what the lists show of a page a branch would add (branches/{id}.adds) → { page, title, text }, or null.
-function addOf(page, q){
-  if (!isNew(q)) return null;
-  let a = q.after || {};
-  if (q.kind === 'batch') (q.changes || []).forEach((c) => { if (c.kind === 'new' || c.kind === 'about') a = Object.assign({}, a, c.after); });
-  return { page, title: text(a.title || page.split('/')[1], 200), text: text(a.description, 300) };
-}
 
 const text = (s, max) => String(s == null ? '' : s).trim().slice(0, max);
 const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -64,23 +54,16 @@ function validChange(page, c){
   if (!note) throw bad('Say what you changed and why, for whoever reviews it.');
   if (JSON.stringify(c).length > MAX_SIZE) throw bad('That change is too big.');
   if (isWhole(page)) {
-    const list = !WHOLE[collection];
-    if ((list ? listKinds(collection) : WHOLE[collection]).indexOf(c.kind) < 0) throw bad('Unknown kind of change.');
+    const own = ownList(collection);
+    if ((own ? ['item', 'delete'] : WHOLE[collection]).indexOf(c.kind) < 0) throw bad('Unknown kind of change.');
     if (c.kind === 'delete') return { kind: 'delete', partId: '', before: orNull(c.before), after: null, note };
-    if (!isMap(c.after) || (!list && Object.keys(c.after).some((k) => WHOLE_KEYS[collection].indexOf(k) < 0))) throw bad('That isn’t ' + lists.an(oneOf(collection)) + '.');
-    // An event series is checked where its meeting and its groups are (series.js normalizeSeries), by branchCommit.
-    if (list && collection !== 'eventSeries') {
-      const r = collection === 'events' ? lists.checkEvent(c.after) : lists.check(lists.of(collection).def, c.after);
+    if (own) {
+      const r = lists.check(own.def, c.after);
       if (r.error) throw bad(r.error);
       return { kind: c.kind, partId: '', before: orNull(c.before), after: r.value, note };
     }
+    if (!isMap(c.after) || Object.keys(c.after).some((k) => WHOLE_KEYS[collection].indexOf(k) < 0)) throw bad('That isn’t a ' + (collection === 'skills' ? 'skill' : 'tool') + '.');
     return { kind: c.kind, partId: '', before: orNull(c.before), after: c.after, note };
-  }
-  // A new guide, whole: its title and description, and the parts it starts with.
-  if (c.kind === 'new' && collection === 'guides') {
-    const r = lists.checkGuide(c.after);
-    if (r.error) throw bad(r.error);
-    return { kind: 'new', partId: '', before: null, after: r.value, note };
   }
   if (PART_KINDS.indexOf(c.kind) < 0 || (c.kind === 'access' && page !== 'handbook/boldiquette')) throw bad('Unknown kind of change.');
   const partId = String(c.partId || '');
@@ -109,7 +92,6 @@ function withCommit(prop, page, branchId, c, by, at, status){
     const kind = prop && prop.kind === 'new' && c.kind !== 'delete' ? 'new' : c.kind;
     return Object.assign(head, { kind, partId: '', before: prop ? orNull(prop.before) : c.before, after: c.after, commits });
   }
-  if (c.kind === 'new' && prop) throw new BranchError('already-exists', 'It’s on this branch already: change it instead.');
   const changes = ((prop && prop.changes) || []).concat([commit]);
   if (changes.length > MAX_COMMITS) throw new BranchError('failed-precondition', 'A branch holds ' + MAX_COMMITS + ' commits to a page at most.');
   return Object.assign(head, { kind: 'batch', partId: '', before: null, after: null, changes });
@@ -168,4 +150,4 @@ function rebased(prop, page, changes, at){
   return Object.assign({}, prop, { changes: out, editedAt: at });
 }
 
-module.exports = { DECIDERS, touchesBoldiquette, AUTO_DAYS, dueAt, isDue, rebased, isOpen, MAX_COMMITS, MAX_PAGES, MAX_TITLE, MAX_DESCRIPTION, ID, BranchError, pageKey, areaOf, isWhole, isNew, addOf, validChange, withCommit, cannotDecide, canWithdraw, commitsOf, text };
+module.exports = { DECIDERS, touchesBoldiquette, AUTO_DAYS, dueAt, isDue, rebased, isOpen, MAX_COMMITS, MAX_PAGES, MAX_TITLE, MAX_DESCRIPTION, ID, BranchError, pageKey, areaOf, isWhole, validChange, withCommit, cannotDecide, canWithdraw, commitsOf, text };

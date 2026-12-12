@@ -1,6 +1,6 @@
 // The lists of BOLD.OS: one description for each, and everything else follows from it: its page (pages/collections.njk,
-// assets/js/pages/list.js), its place in the side menu and the + menu, its search, and how something is added to it.
-// Adding is always a proposal (functions/branches.js): someone else accepts it before it's on the list.
+// assets/js/pages/list.js), its place in the side menu and the + menu, its search, and how something is added to it:
+// at once, on probation (functions/list-items.js): for PROBATION_DAYS anyone BOLD-internal can object to it.
 // One file for the server, the pages (assets/js/collections.js, copied by eleventy.config.js) and the build
 // (src/_data/lists.js). Plain ES5, no dependencies: BoldCollections in a page, require('./collections') here.
 //
@@ -13,22 +13,24 @@
 //   ] },
 //
 // Each of its items has a title and a description besides its `fields`, and a page of its own (meeting-room.html?id=…),
-// where changing and removing it are proposed too. They're kept in Firestore list_<key>/{id}, under one rule for all such lists.
+// where whoever added it, PIs and admins change and remove it, and anyone else proposes to. They're kept in Firestore list_<key>/{id}, under one rule for all such lists.
 //
 //   title, one      the list's name, and one item's ("Events", "event"); `plural` if it isn't one + s
 //   note            the sentence under the title (HTML)
 //   fields          what an item has (types: text, markdown, url, number, date, select with `options`, check);
 //                   `filter: true` (a select) filters the list by it; `hint`, `required`, `max`
+//   createLabel     its name in the + menu, if `one` alone doesn't say what it is
 //   area            its page in Who can do what: the key (only a list with pages of its own can name another). A new list is
 //                   for BOLD-internal and above until the table says otherwise
 //   page            its address (default: <key>.html)
+//   custom          its page is its own (src/pages), which uses the shared parts itself (GPU servers: live numbers)
 //   menu            how it shows in the side menu: 'items' (its own entry, listing its items; the default), 'link' (its own
 //                   entry only) or 'none'; `after`: the label of the entry it comes after (default: How to)
 //   sort            'title' (default) or 'added' (oldest first)
 //   search          the fields searched (default: title, description and the text ones)
 //
 // A list with pages of its own (Events, How to) names them instead of `fields`: `stores`: [{ store: its Firestore
-// collection, id: the field with its id, open: an item's page, one, seen: 'event' (hidden and visibleTo apply), mine: the
+// collection, id: the field with its id (if it keeps one), name: the field with its name (default: title), open: an item's page, one, seen: 'event' (hidden and visibleTo apply), mine: the
 // field with whose it is, group: the heading its items go under, under: one that's part of another item isn't listed }],
 // `add`: the form for a new one, `scripts`: what its rows say (assets/js/lists/<key>.js, BoldLists.extend).
 (function(root, make){
@@ -58,7 +60,18 @@
       add: 'guide.html?new',
       scripts: ['lists/guides.js'],
     },
+    // The lab's GPU servers, each with its live numbers (pages/gpu-servers.js): the Compute entry of the side menu.
+    'gpu-servers': {
+      title: 'GPU servers', one: 'server', createLabel: 'GPU server', area: 'gpu-servers', custom: true,
+      search: ['title', 'name', 'hostname', 'location', 'gpuModel', 'notes'],
+      stores: [{ store: 'gpuServers', name: 'name', one: 'server', open: 'gpu-server.html?id=' }],
+      add: 'gpu-servers.html#new',
+    },
   };
+
+  var PROBATION_DAYS = 7;
+  // Pure: whether item x is on probation at `now`: its days have started (one that's hidden waits for its release) and aren't over.
+  function onProbation(x, now){ return !!(x && x.probation && x.probation.until && x.probation.until > now); }
 
   var TYPES = ['text', 'markdown', 'url', 'number', 'date', 'select', 'check'];
   var MAX = { text: 300, markdown: 10000, url: 1000 };
@@ -103,7 +116,7 @@
     return out;
   }
   // What an item's document has besides its fields.
-  var RESERVED = ['id', 'title', 'description', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'changeNote', 'proposedBy'];
+  var RESERVED = ['id', 'title', 'description', 'probation', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'changeNote', 'proposedBy'];
 
   // Every list, described in full. `rows`: LISTS, or others (the tests').
   function make(rows){
@@ -115,18 +128,17 @@
       // A Firestore collection → { def, store }, or null if it isn't a list's.
       of: function(store){ return Object.prototype.hasOwnProperty.call(stores, store) ? stores[store] : null; },
       stores: Object.keys(stores),
-      make: make, slugify: slugify, an: an, check: check, checkEvent: checkEvent, checkGuide: checkGuide, changeable: changeable,
+      make: make, slugify: slugify, an: an, check: check, checkEvent: checkEvent, checkGuide: checkGuide,
+      PROBATION_DAYS: PROBATION_DAYS, onProbation: onProbation,
     };
     return api;
   }
-  // Whether a list's items are changed by proposals too, as a whole (the shared item page's; the others have their own ways).
-  function changeable(x){ return !!(x && x.def.own); }
 
   var DAY = /^\d{4}-\d{2}-\d{2}$/;
   function isDay(s){ return DAY.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s; }
   function unknown(after, known){ return Object.keys(after).filter(function(k){ return known.indexOf(k) < 0; })[0]; }
 
-  // Pure: an item of list `def` as proposed, checked → { value: every field of it } or { error }.
+  // Pure: an item of list `def` as given, checked → { value: every field of it } or { error }.
   function check(def, after){
     after = after && typeof after === 'object' && !Array.isArray(after) ? after : {};
     var bad = unknown(after, ['title', 'description'].concat(def.fields.map(function(f){ return f.key; })));
@@ -157,7 +169,7 @@
   function optionKey(o){ return Array.isArray(o) ? o[0] : o; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  // Pure: a one-off event as proposed → { value } or { error } (events/{slug}; it's made hidden, for whoever proposed it to release).
+  // Pure: a one-off event as given → { value } or { error } (events/{slug}; it's made hidden, for whoever added it to release).
   var VISIBLE = ['public', 'everyone', 'associate', 'internal', 'staff', 'exec'];
   function checkEvent(after){
     after = after || {};
@@ -175,7 +187,7 @@
     if (VISIBLE.indexOf(v.visibleTo) < 0) return { error: 'Choose who can see it.' };
     return { value: v };
   }
-  // Pure: a new guide as proposed, its first parts with it → { value } or { error }.
+  // Pure: a new guide as given, its first parts with it → { value } or { error }.
   function checkGuide(after){
     after = after || {};
     var bad = unknown(after, ['title', 'description', 'parts']);

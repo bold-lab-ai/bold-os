@@ -24,7 +24,7 @@
     problem: { label: 'Problems', area: 'problem-bank', docs: ['problemBank'], href: to('problem.html', 'problem') },
     benchmark: { label: 'Verifiers', area: 'problem-bank', docs: ['benchmarks'],
       href: function(id, d){ return d && d.problem_id ? 'problem.html?problem=' + q(d.problem_id) + '#tab=releases&release=' + q(id) : 'problems.html'; } },
-    gpu: { label: 'GPU servers', area: 'gpu-servers', docs: ['gpuServers'], viewsOnly: true, href: function(id){ return 'gpu-servers.html#' + q(id); } },
+    gpu: { label: 'GPU servers', area: 'gpu-servers', docs: ['gpuServers'], viewsOnly: true, href: function(id){ return 'gpu-server.html?id=' + q(id); } },
     handbook: { label: 'BOLDiquette', area: 'boldiquette', docs: ['handbook'], href: function(id, d, part){ return 'boldiquette.html' + (part ? '#' + part : ''); } },
     guide: { label: 'How to', area: 'guides', docs: ['guides'], href: function(id, d, part){
       return (id === 'get-started-at-bold' ? 'get-started.html' : id === 'bold-llm' ? 'bold-llm.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
@@ -66,7 +66,7 @@
     'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'used.html', '404.html'];
 
   // Pages of one kind of content: the type, and the parameter that says which.
-  var BY_PARAM = { 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
+  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
     'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };

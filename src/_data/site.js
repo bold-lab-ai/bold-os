@@ -79,12 +79,8 @@ export default {
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
     ] },
-    // What the lab computes with: its GPU servers, and who asks for a coding agent subscription
-    // (coding-agents.html, shown with the Service desk).
-    { label: 'Compute', href: 'gpu-servers.html', area: 'gpu-servers', links: [
-      { label: 'GPU servers', href: 'gpu-servers.html', area: 'gpu-servers' },
-      { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
-    ], separatorAfter: true },
+    // What the lab computes with: its GPU servers, a list.
+    { label: 'Compute', links: [], list: 'gpu-servers', separatorAfter: true },
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
@@ -107,6 +103,8 @@ export default {
     { label: 'Service desk', href: 'service-desk.html', area: 'service-desk', desk: true, links: [
       { label: 'Overview', href: 'service-desk.html', area: 'service-desk' },
       { label: 'Get started at BOLD', href: 'get-started.html', area: 'get-started' },
+      // Asking for a coding agent subscription (under Compute until 2026-12-12).
+      { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
     ], separatorAfter: true },
     // The apps the lab uses (apps/{id}, Settings › Apps), the Open Intelligence Arenas first; filled in by bold.js. No page of its own.
     { label: 'Apps', links: [], apps: true, area: 'service-desk' },

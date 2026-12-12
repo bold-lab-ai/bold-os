@@ -1621,6 +1621,9 @@ const LIVE_FEATURES = {
   'agent-requests': 'Letting an agent act',
   'series-added': 'Added as an organiser of an event series',
   'series-due': 'An event series’ next edition due',
+  'list-added': 'Something new on a list, on probation (to PIs and admins)',
+  'probation-objected': 'Someone objecting to what you added to a list',
+  'probation-kept': 'Someone keeping what you added to a list',
 };
 let pilotsListed = null;
 function listPilots(){
@@ -2001,10 +2004,6 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
       await tref.set({ replies: FieldValue.increment(1), lastAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
     }
     await sendEvent(token, { key: 'proposal-decided', emails: people, headline: icon + tag + by + ' ' + after.status + ' ' + link + '.' });
-    // A new event series: the organisers who didn't propose it hear they're one.
-    if (after.status === 'accepted') for (const p of after.pages || []) {
-      if (p.startsWith('eventSeries/') && (after.adds || []).some((a) => a.page === p)) await labSeries.tellOrganisers(p.split('/')[1], author, (after.by && after.by.name) || 'Someone');
-    }
     return;
   }
   // A preferred reviewer chosen or changed while it's open.
@@ -2068,7 +2067,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'consumption', 'consumed', 'sofyaWatch'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -2076,16 +2075,14 @@ function eventUrl(slug, d){
 function tagPlace(path, data){
   const seg = path.split('/');
   if (TAG_SILENT.indexOf(seg[0]) !== -1 || seg.indexOf('versions') !== -1) return null;
-  // Something proposed for a list tells whoever it tags once it's accepted, and they can open it.
-  const listed = collectionsLib.of(seg[0]);
-  if (listed && seg[2] === 'proposals') return null;
   const d = data || {}, id = seg[1], q = encodeURIComponent(id);
   const named = (fallback) => String(d.title || d.label || d.name || fallback);
   if (seg[0] === 'boards' && seg[2] === 'cards' && seg.length === 4) return { title: named('a paper'), url: cardUrl(id, seg[3]) };
   if (seg.length > 2) return { title: named(seg[2]), url: SITE_URL };
   if (seg[0] === 'boards') return { title: named(id), url: venueUrl(id) };
   if (seg[0] === 'events') return { title: named(id), url: eventUrl(id, d) };
-  if (listed && listed.def.own && seg.length === 2) return { title: named(id), url: SITE_URL + listed.store.open + q };
+  const listed = collectionsLib.of(seg[0]);
+  if (listed && listed.def.own) return { title: named(id), url: SITE_URL + listed.store.open + q };
   if (seg[0] === 'collabWeekSessions') return { title: named(id), url: SITE_URL + 'session.html?session=' + q };
   if (seg[0] === 'collabWeekTalks') return { title: named(id), url: SITE_URL + 'talk.html?talk=' + q };
   if (seg[0] === 'collabWeekProposals') return { title: named('a session proposal'), url: SITE_URL + 'event-collaboration-week.html' };
@@ -2399,7 +2396,7 @@ async function flushCardTalk(q){
 // data: { collection: 'guides' | 'handbook', slug, id, accept: bool } → { status }.
 
 const REVIEWED = ['guides', 'handbook', 'skills', 'agentTools'];
-// The lists of BOLD.OS (Events, How to…): something new on any of them is proposed (functions/collections.js).
+// The lists of BOLD.OS (Events, How to…: functions/collections.js).
 const collectionsLib = require('./collections');
 
 // Who can see what (functions/access.js): the BOLDiquette's table of who can view, edit
@@ -2437,14 +2434,9 @@ function appliedProposalFields(doc, q, ctx){
     return out;
   }
   // A skill (skills/{name}): its title, description, instructions and files, as proposed.
-  // Something new: the whole of it, as proposed (decideProposal, decideBranch make the document). A new guide's later
-  // commits on its branch add to it (a batch, above).
-  if (q.kind === 'new') {
-    const n = Object.assign({}, q.after || {}), by = String((q.by || {}).email || '').toLowerCase();
-    if (Array.isArray(n.parts)) n.parts = n.parts.map((p) => Object.assign({}, p, by ? { changedBy: by } : {}));
-    return n;
-  }
-  // An item of a list (functions/collections.js): the whole of it.
+  // A new skill or tool: the whole of it, as proposed (decideProposal makes the document).
+  if (q.kind === 'new') return Object.assign({}, q.after || {});
+  // An item of a list with the shared pages (functions/collections.js): the whole of it.
   if (q.kind === 'item') return Object.assign({}, q.after || {});
   // A tool (agentTools/{name}): its title, description, inputs, whether it acts, and code.
   if (q.kind === 'tool') {
@@ -2537,8 +2529,8 @@ async function proposedTable(path){
   return was && JSON.stringify(accessLib.parseAccessTable(was.body)) === JSON.stringify(pages) ? null : pages;
 }
 
-// An item of a list with the shared pages (functions/collections.js list_<key>) changes only here, so its version and its
-// line in the changelog are written with it: no function of its own to watch it (recordVersions, for the others).
+// An item of a list with the shared pages (list_<key>) changes only here and in functions/list-items.js, so its version and
+// its line in the changelog are written with it: no function of its own to watch it (recordVersions, for the others).
 function listVersionOps(collection, slug, data, kind, ctx){
   const v = db.collection(collection).doc(slug).collection('versions').doc(), who = (email) => email ? { email, name: (ctx.names || {})[email] || '' } : null;
   const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by) };
@@ -2552,7 +2544,7 @@ function listVersionOps(collection, slug, data, kind, ctx){
 async function acceptedOps(collection, slug, snap, q, ctx){
   const ref = db.collection(collection).doc(slug), ops = [];
   const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by };
-  const list = collectionsLib.of(collection), own = collectionsLib.changeable(list);
+  const list = collectionsLib.of(collection), own = !!(list && list.def.own);
   if (q.kind === 'delete' && own) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
   if (q.kind === 'delete') {
     // Its history credits whoever accepted it, then it goes.
@@ -2567,17 +2559,12 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     try { fields = agentApi.checkTool(slug, Object.assign({}, snap.exists ? snap.data() : {}, fields)); }
     catch (err) { throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + err.message); }
   }
-  // Something new on a list, checked again as it's made: the rules or the proposer's access may have changed since.
-  let made = {};
-  if (list) {
-    if (collection === 'eventSeries') { fields = await labSeries.newSeries(fields, ctx.by); made = { hidden: true, joined: [] }; }
-    else if (collection !== 'guides') {
-      const r = collection === 'events' ? collectionsLib.checkEvent(fields) : collectionsLib.check(list.def, fields);
-      if (r.error) throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + r.error);
-      fields = r.value;
-      // An event starts hidden: whoever proposed it releases it, which is what invites people.
-      if (collection === 'events') made = { hidden: true };
-    }
+  if (own) {
+    const r = collectionsLib.check(list.def, fields);
+    if (r.error) throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + r.error);
+    fields = r.value;
+    const up = Object.assign({}, fields, stamp);
+    return [{ op: 'update', ref, data: up }].concat(listVersionOps(collection, slug, Object.assign({}, snap.data(), up), 'edited', ctx));
   }
   // The BOLDiquette's Who can see what: only a table the site can read, proposed by whoever
   // can propose on the BOLDiquette; the site then enforces it (settings/access).
@@ -2586,9 +2573,8 @@ async function acceptedOps(collection, slug, snap, q, ctx){
     const table = await access.checkTableChange(before, fields.parts || before, ctx.by);
     if (table) ops.push({ op: 'set', ref: db.collection('settings').doc('access'), data: { pages: table, updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by } });
   }
-  if (ctx.creating) ops.push({ op: 'set', ref, data: Object.assign(fields, made, { [list ? list.store.id : 'name']: slug, createdAt: ctx.now, createdBy: ctx.by }, stamp) });
+  if (ctx.creating) ops.push({ op: 'set', ref, data: Object.assign(fields, { name: slug, createdAt: ctx.now, createdBy: ctx.by }, stamp) });
   else ops.push({ op: 'update', ref, data: Object.assign(fields, stamp) });
-  if (own) ops.push(...listVersionOps(collection, slug, Object.assign({}, snap.exists ? snap.data() : {}, ops[ops.length - 1].data), ctx.creating ? 'created' : 'edited', ctx));
   return ops;
 }
 
@@ -2657,12 +2643,12 @@ exports.branchCommit = onCall(async (request) => {
     list.push({ page, c });
   }
   const pagesOf = list.map((x) => x.page).filter((p, i, all) => all.indexOf(p) === i);
-  // An event series is checked by its own module; its organisers' names are kept beside their addresses, to show.
-  for (const x of list) if (x.page.startsWith('eventSeries/')) {
-    const names = Array.isArray(x.c.after.organiserNames) ? x.c.after.organiserNames.slice(0, 10).map((n) => String(n).slice(0, 120)) : [];
-    x.c.after = Object.assign(await labSeries.newSeries(x.c.after, email), { organiserNames: names });
-  }
   const docs = await Promise.all(pagesOf.map((p) => db.doc(p).get()));
+  // Each page: there already, unless its first change here makes it (a new skill or tool).
+  pagesOf.forEach((p, k) => {
+    const isNew = list.filter((x) => x.page === p)[0].c.kind === 'new';
+    if (isNew ? docs[k].exists : !docs[k].exists) throw new HttpsError(isNew ? 'already-exists' : 'not-found', isNew ? 'It exists already: change it instead.' : 'That page isn’t there.');
+  });
   const id = String(data.on || '');
   if (id && !branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const bref = id ? db.collection('branches').doc(id) : db.collection('branches').doc();
@@ -2687,21 +2673,12 @@ exports.branchCommit = onCall(async (request) => {
         status === 'draft' ? { openedAsDraft: true } : {}));
     }
     const props = ps.map((p) => (p.exists ? p.data() : null));
-    // Each page: there already, unless its first change here makes it, or this branch already does (a new guide's parts).
-    pagesOf.forEach((p, k) => {
-      const isNew = list.filter((x) => x.page === p)[0].c.kind === 'new';
-      if (isNew && docs[k].exists) throw new HttpsError('already-exists', 'It exists already: change it instead.');
-      if (!isNew && !docs[k].exists && !branchLib.isNew(props[k])) throw new HttpsError('not-found', 'That page isn’t there.');
-    });
     props.forEach((p) => { if (p && p.status !== 'open' && p.status !== 'draft') throw new HttpsError('failed-precondition', 'That branch has been decided.'); });
     list.forEach((x, i) => {
       const k = pagesOf.indexOf(x.page);
       try { props[k] = branchLib.withCommit(props[k], x.page, bref.id, x.c, by, now + i, status); } catch (err) { branchErr(err); }
     });
     props.forEach((p, k) => tx.set(prefs[k], p));
-    // What it would add, for the lists' Proposed tabs (assets/js/lists.js).
-    const was = ((bs && bs.exists && bs.data().adds) || []).filter((a) => pagesOf.indexOf(a.page) < 0);
-    tx.update(bref, { adds: was.concat(props.map((p, k) => branchLib.addOf(pagesOf[k], p)).filter(Boolean)) });
   });
   // Its number (#12), as everything on BOLD.OS has one: kept on it too, for its page.
   let num = 0;
@@ -2814,7 +2791,7 @@ async function decideBranchAs(id, o){
       for (let i = 0; i < pages.length; i++){
         const q = props[i].exists ? props[i].data() : null;
         if (!q || q.status !== 'open') continue;
-        const [collection, slug] = pages[i].split('/'), creating = branchLib.isNew(q);
+        const [collection, slug] = pages[i].split('/'), creating = q.kind === 'new';
         if (creating ? docs[i].exists : !docs[i].exists) throw new HttpsError('failed-precondition', creating ? '“' + slug + '” exists already: this branch can’t make it.' : '“' + slug + '” has been deleted since.');
         try {
           (await acceptedOps(collection, slug, docs[i], q, { pages: (acc.data() || {}).pages, email, by, note: b.title, now, creating, names: { [by]: (b.by && b.by.name) || '', [email]: o.auto ? (b.by && b.by.name) || '' : o.name } })).forEach((x) => all.push(x));
@@ -7840,7 +7817,8 @@ exports.skillPackage = onRequest(
 // { at, by, note, kind, proposedBy, collection, docId, title }; clients only read it.
 
 const TRACKED = ['skills', 'guides', 'handbook', 'agentTools', 'groupRotaSlots'];
-const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId'];
+// probation: a guide's, kept or run out, isn't an edit of it.
+const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation'];
 
 function stableJson(v){
   if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -10329,7 +10307,7 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
   callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
-    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
+    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, listItems: exports.listItems, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
     moveMeeting: exports.moveMeeting,
     ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps').map(k => [k, exports[k]])) }) });
 exports.apiTokens = agentApi.apiTokens;
@@ -10341,7 +10319,22 @@ exports.calendarFeed = agentApi.calendarFeed;
 const labSeries = require('./series')({ db, onCall, onDocumentWritten, HttpsError, logger, callerEmail, isFullWrite, access, rolesEmails,
   googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
   normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL, GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto,
-  onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }) });
+  onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }),
+  onReleased: (store, id) => startProbation(store, id) });
+// Adding to the lists, on probation (functions/list-items.js).
+const listItemsLib = require('./list-items')({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series: () => labSeries, FieldValue, SITE_URL, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH] });
+exports.listItems = listItemsLib.listItems;
+// An event or a series released: its days on probation start, once.
+async function startProbation(store, id){
+  const ref = db.collection(store).doc(id);
+  const x = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), p = s.exists && listItemsLib.release(s.data(), Date.now());
+    if (!p) return null;
+    tx.update(ref, { probation: p });
+    return Object.assign({}, s.data(), { probation: p });
+  });
+  if (x) await listItemsLib.tellStarted(store, id, x);
+}
 exports.eventSeries = labSeries.eventSeries;
 exports.onMemberGroupChanged = labSeries.onMemberGroupChanged;
 exports.seriesNudges = labSeries.seriesNudges;

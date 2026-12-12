@@ -277,12 +277,12 @@
         if (!b || b.status === 'draft' || (b.contributors || []).indexOf(me) >= 0) return true;
         return BOLD.confirmAction({ title: 'Commit to “' + (b.title || 'this proposal') + '”?', go: 'Commit',
           effects: ['Add your change to ' + ((b.by && b.by.name) || 'its author') + '’s proposed change', 'Tell ' + ((b.by && b.by.name) || 'them') + ' on Slack that you committed to it'], always: true });
-      }) : o.draft ? Promise.resolve(true) : BOLD.confirmProposal(o.restore ? 'restore' : 'propose', null, o.effects);
+      }) : o.draft ? Promise.resolve(true) : BOLD.confirmProposal(o.restore ? 'restore' : 'propose');
     return ask.then(function(ok){
       if (!ok) throw { cancelled: true };
       var data = { target: target, change: change };
       if (id) data.on = id;   // not `branch`: every call carries that (viewAsCalls), and the server takes it off
-      else { if (o.draft) data.draft = true; if (o.title) data.title = o.title; if (o.description) data.description = o.description; }
+      else if (o.draft) data.draft = true;
       return firebase.app().functions('europe-west2').httpsCallable('branchCommit')(data);
     }).then(function(r){
       var d = (r && r.data) || {};
@@ -409,13 +409,12 @@
   BOLD.branch = function(){ return branch; };
   // The id of the branch you're on, or ''.
   BOLD.branchId = function(){ return branch ? branch.ref.slice(9) : ''; };
-  // A page a branch changes ('collection/slug') → its address here. Something new on a list whose pages can't show it yet
-  // (an event): the list, at what's proposed.
+  // A page a branch changes ('collection/slug') → its address here.
   BOLD.targetPage = function(t){
     var m = /^(handbook|guides|skills|agentTools)\/(.+)$/.exec(String(t || ''));
     if (!m) {
       var li = /^([^\/]+)\/(.+)$/.exec(String(t || '')), l = li && BoldCollections.of(li[1]);
-      return !l ? '' : l.def.own ? l.store.open + encodeURIComponent(li[2]) : l.def.page + '#proposed';
+      return l && l.def.own ? l.store.open + encodeURIComponent(li[2]) : '';
     }
     if (m[1] === 'handbook') return 'boldiquette.html';
     if (m[1] === 'guides') return BOLD.GUIDE_PAGES[m[2]] || 'guide.html?guide=' + encodeURIComponent(m[2]);
@@ -789,12 +788,11 @@
     { label: 'Moonshot', href: 'projects-register.html#level=moonshot', can: may('projects', 'edit') },
     { label: 'Northstar', href: 'projects-register.html#level=northstar', can: may('projects', 'edit') },
     { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
-    // What's added to a list (collections.js): each a proposal.
+    // What's added to a list (collections.js).
     { lists: true },
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
-    { label: 'GPU server', href: 'gpu-servers.html#new', can: may('gpu-servers', 'edit') },
     { label: 'Partnership', href: 'partnerships.html#new', can: may('partnerships', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
@@ -808,7 +806,7 @@
     } },
   ];
   CREATE = [].concat.apply([], CREATE.map(function(c){
-    return !c.lists ? [c] : BoldCollections.all.map(function(d){ return { label: d.one.charAt(0).toUpperCase() + d.one.slice(1), href: d.add, can: may(d.area, 'edit') }; });
+    return !c.lists ? [c] : BoldCollections.all.map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: may(d.area, 'edit') }; });
   }));
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';

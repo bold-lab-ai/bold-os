@@ -1,7 +1,8 @@
 // GPU servers monitoring page (gpu-servers.html): displays live status, free GPUs,
 // VRAM capacity, per-GPU telemetry, and offline/overload detection for every GPU server.
 // Its Who can do what row decides who views it and who manages servers and reporter keys
-// (Who can do what: area 'gpu-servers').
+// (Who can do what: area 'gpu-servers'). The servers are one of the shared lists (functions/collections.js): in the side menu
+// under Compute, added on probation (lists.js), each with its page, gpu-server.html?id=<id>, this script on that one alone.
 (function(){
   'use strict';
   var main = document.getElementById('gpuServers');
@@ -18,6 +19,9 @@
     return firebase.app().functions('europe-west2').httpsCallable('gpuServerToken')(data).then(function(r){ return r.data; });
   };
 
+  // The one server this page is about (gpu-server.html), or ''.
+  var only = main.classList.contains('is-one') ? new URLSearchParams(location.search).get('id') || '-' : '';
+  var was = null;   // one someone objected to, to fix and add again (?again=)
   var rawServers = null, me = null, canEdit = false, unsub = null, tickTimer = null, busy = false;
   var activeTab = 'all', q = '', modelFilter = '';
   var openIds = {};        // servers expanded in the List view
@@ -183,7 +187,7 @@
     return '<div class="gpu-body">' +
       '<div class="gpu-row-head">' +
         '<div class="gpu-title-wrap">' +
-          '<div class="gpu-name">' + esc(e.name) + '</div>' +
+          '<div class="gpu-name">' + (only ? esc(e.name) : '<a href="gpu-server.html?id=' + encodeURIComponent(e.id) + '">' + esc(e.name) + '</a>' + probationBadge(e)) + '</div>' +
           '<div class="gpu-sub">' + sub.join(' · ') + '</div>' +
         '</div>' +
         '<div class="gpu-status-wrap">' +
@@ -198,10 +202,11 @@
     controlsHtml(e);
   }
 
+  function probationBadge(e){ return BoldCollections.onProbation(e.server, Date.now()) ? ' <span class="badge">On probation</span>' : ''; }
   function controlsHtml(e){
     var s = e.server;
     var dis = canEdit ? '' : ' disabled title="' + esc(editDeniedReason()) + '"';
-    return '<div class="gpu-controls">' +
+    return '<div class="gpu-controls">' + (only ? '' : '<a class="btn-text" href="gpu-server.html?id=' + encodeURIComponent(e.id) + '">Its page</a>') +
       '<button type="button" class="btn-text gpu-edit" data-id="' + esc(e.id) + '"' + dis + '>Edit</button>' +
       '<button type="button" class="btn-text gpu-manual" data-id="' + esc(e.id) + '"' + dis + '>Manual status</button>' +
       '<button type="button" class="btn-text gpu-maint" data-id="' + esc(e.id) + '"' + dis + '>' + (s.maintenance ? 'End maintenance' : 'Maintenance') + '</button>' +
@@ -229,7 +234,7 @@
     return '<details class="gpu-line is-' + e.tone + '" data-id="' + esc(e.id) + '"' + (openIds[e.id] ? ' open' : '') + '>' +
       '<summary class="gpu-line-sum">' +
         '<span class="gpu-line-name"><span class="gpu-dot is-' + e.tone + '" title="' + esc(e.label + (reason ? ': ' + reason : '')) + '"></span>' +
-          '<strong>' + esc(e.name) + '</strong></span>' +
+          '<strong>' + esc(e.name) + '</strong>' + probationBadge(e) + '</span>' +
         '<span class="gpu-line-model">' + esc(e.gpuModel) + ' × ' + e.gpusTotal + '</span>' +
         gpuCellsHtml(e) +
         '<span class="gpu-line-num" title="GPUs free">' + (e.online ? e.gpusFree + '/' + e.gpusTotal : '—') + '</span>' +
@@ -247,7 +252,9 @@
   }
 
   function serverFormHtml(s){
-    var isEdit = !!s, scope = ' data-draft-scope="gpu:' + esc(isEdit ? s.id || s.name || '' : 'new') + '"';
+    var isEdit = !!s, why = isEdit ? '' : BoldLists.whyHtml();
+    if (!isEdit && was) s = Object.assign({ id: was.id }, was.data);
+    var scope = ' data-draft-scope="gpu:' + esc(isEdit ? s.id || s.name || '' : 'new') + '"';
     return '<div class="event-form gpu-form"' + scope + '>' +
       '<p class="event-form-head">' + (isEdit ? 'Edit GPU server' : 'Add GPU server') + '</p>' +
       '<div class="gpu-form-grid">' +
@@ -277,7 +284,7 @@
       '</div>' +
       '<label class="gpu-check"><input type="checkbox" class="gf-maint"' + (s && s.maintenance ? ' checked' : '') + '> Maintenance mode (planned downtime)</label>' +
       '<label>Notes<span class="event-form-hint">Access instructions, Slurm partition, quotas, or quirks (Markdown supported).</span>' +
-        '<textarea class="gf-notes md-field no-tags" rows="4" maxlength="5000" data-preview-class="md-desc">' + esc(s ? s.notes || '' : '') + '</textarea></label>' +
+        '<textarea class="gf-notes md-field no-tags" rows="4" maxlength="5000" data-preview-class="md-desc">' + esc(s ? s.notes || '' : '') + '</textarea></label>' + why +
       '<p class="ev-error" hidden></p>' +
       '<div class="event-form-actions">' +
         '<button type="button" class="ev-save gf-save">' + (isEdit ? 'Save' : 'Add server') + '</button>' +
@@ -403,6 +410,7 @@
     }
 
     var evaluated = evaluateAll();
+    if (only) { renderOne(evaluated.filter(function(e){ return e.id === only; })[0], live); return; }
     var fleet = M.summarizeFleet(evaluated);
     updateSummary(fleet);
 
@@ -414,8 +422,8 @@
     el('cntOffline').textContent = byFilter.filter(function(e){ return e.status === 'offline' || e.status === 'fault' || e.status === 'awaiting'; }).length || (q || modelFilter ? '0' : '');
     clearBtn.hidden = !(q || modelFilter);
 
-    if (live && editingId) return;
-    formSlot.innerHTML = editingId === 'new' ? serverFormHtml(null) : '';
+    if (live && editingId && main.querySelector('.gpu-form')) return;   // not before it's drawn: a link to #new opens it as the servers load
+    formSlot.innerHTML = editingId === 'new' ? BoldLists.objectionHtml(was) + serverFormHtml(null) : '';
 
     if (!rawServers.length && editingId !== 'new') {
       msg.hidden = false;
@@ -446,6 +454,19 @@
       if (views.getAttribute('data-view') === 'list') return '<li id="' + esc(e.id) + '" data-monitor="gpu:' + esc(e.id) + '">' + serverLineHtml(e) + '</li>';
       return '<li id="' + esc(e.id) + '" class="is-' + e.tone + '" data-monitor="gpu:' + esc(e.id) + '">' + serverRowHtml(e) + '</li>';
     }).join('');
+  }
+
+  // One server's page: its numbers in full, its controls, and its probation.
+  function renderOne(e, live){
+    document.title = (e ? e.name : 'GPU server') + ' | BOLD Lab';
+    el('gpuOneName').textContent = e ? e.name : 'Not found';
+    if (live && (editingId || document.querySelector('#gpuOneProbation .li-objecting'))) return;
+    el('gpuOneProbation').innerHTML = e ? BoldLists.probationHtml('gpuServers', e.id, e.server) : '';
+    msg.hidden = !!e; msg.textContent = 'It may have been removed.'; views.hidden = !e;
+    if (!e) { listEl.innerHTML = ''; return; }
+    var open = !!listEl.querySelector('.gpu-details[open]') || !listEl.children.length;
+    listEl.innerHTML = '<li id="' + esc(e.id) + '" class="is-' + e.tone + '">' + (editingId === e.id ? serverFormHtml(e.server) : editingId === 'manual:' + e.id ? manualFormHtml(e.server) : serverRowHtml(e)) + '</li>';
+    var d = listEl.querySelector('.gpu-details'); if (d && open) d.open = true;
   }
 
   function showFormError(text){
@@ -482,6 +503,16 @@
     if (!existing && (rawServers || []).some(function(s){ return s.id === check.id; })) {
       return showFormError('A server with ID “' + check.id + '” already exists.');
     }
+    if (!existing) {
+      busy = true;
+      BoldLists.add({ store: 'gpuServers', id: check.id, after: check.data, one: 'server', form: box }).then(function(r){ location.href = r.href; }, function(e){
+        busy = false;
+        if (e && e.cancelled) return;
+        console.error('[BOLD GPU servers] adding failed', e);
+        showFormError(BoldLists.whyNot(e));
+      });
+      return;
+    }
 
     busy = true;
     var now = Date.now();
@@ -490,8 +521,7 @@
       updatedAt: now,
     });
     var ref = db.collection('gpuServers').doc(check.id);
-    if (!existing) payload.createdAt = now;
-    (existing ? ref.update(payload) : ref.set(payload))
+    ref.update(payload)
       .then(function(){ busy = false; editingId = null; render(); })
       .catch(function(e){
         busy = false;
@@ -577,7 +607,7 @@
     if (!confirm('Remove ' + s.name + ' (' + s.id + ') from GPU servers?')) return;
     busy = true;
     db.collection('gpuServers').doc(id).delete()
-      .then(function(){ busy = false; if (editingId === id || editingId === 'manual:' + id) editingId = null; })
+      .then(function(){ busy = false; if (only) { location.href = 'gpu-servers.html'; return; } if (editingId === id || editingId === 'manual:' + id) editingId = null; })
       .catch(function(e){ busy = false; console.error('[BOLD GPU servers] delete failed', e); });
   }
 
@@ -721,7 +751,7 @@
 
   /* ---------- live watch & periodic staleness refresh ---------- */
   var initialHash = (location.hash || '').slice(1);
-  if (['issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) !== -1) setTab(initialHash);
+  if (!only && ['issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) !== -1) setTab(initialHash);
 
   function startWatch(){
     if (unsub) { unsub(); unsub = null; }
@@ -750,12 +780,22 @@
   BOLD.onAccess(function(){
     canEdit = BOLD.can('gpu-servers', 'edit');
     if (!canEdit) { editingId = null; keysOpen = false; createdToken = null; }
-    if (canEdit && BOLD.takeLinkAction('new')) editingId = 'new';
+    if (canEdit && !only && BOLD.takeLinkAction('new')) {
+      BoldLists.removed(db).then(function(r){ was = r; editingId = 'new'; render(); scrollToForm(); });
+    }
     render();
   });
 
+  // What someone objected to, under the list, for whoever added it (lists.js).
+  var removedStop = null;
+  function followRemoved(){
+    if (removedStop) { removedStop(); removedStop = null; }
+    el('gpuRemoved').innerHTML = '';
+    if (me && !only) removedStop = BoldLists.watchRemoved(db, BoldCollections.get('gpu-servers'), function(r){ el('gpuRemoved').innerHTML = BoldLists.removedHtml(BoldCollections.get('gpu-servers'), r); });
+  }
   BOLD.onUser(function(user){
     me = user;
+    if (!user) followRemoved(); else BOLD.onAccess(function(){ if (me === user) followRemoved(); });
     if (!user) {
       if (unsub) { unsub(); unsub = null; }
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }

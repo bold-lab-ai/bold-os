@@ -14,7 +14,7 @@
 // proposed change (guides) names them too.
 window.BoldHistory = (function(){
   var esc = BOLD.escapeHtml;
-  var META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy'];
+  var META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'probation'];
   var CONTEXT = 3, MAX_LINES = 400, MAX_CELLS = 4e6, FIRST = 3;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

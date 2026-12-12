@@ -10,8 +10,8 @@
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var list = null, guides = {}, error = '', me = '', tab = 'open', kind = '', mine = false;
   var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']]
-    .concat(BoldCollections.all.filter(function(d){ return d.key !== 'guides'; }).map(function(d){ return [d.key, d.title]; }));
-  // A page's kind: its collection, or the list it's in (Events has two collections).
+    .concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return [d.key, d.title]; }));
+  // A page's kind: its collection, or the list it's in.
   function kindOf(p){ var c = p.split('/')[0], l = BoldCollections.of(c); return l ? l.def.key : c; }
   var STATE = { open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' };
   var live = function(b){ return b.status === 'open' || b.status === 'draft'; };
@@ -21,7 +21,7 @@
   function pageName(p){
     var c = p.split('/')[0], s = p.slice(c.length + 1);
     var l = BoldCollections.of(c);
-    if (l && c !== 'guides') return l.store.one.charAt(0).toUpperCase() + l.store.one.slice(1) + ' ' + s;
+    if (l && l.def.own) return l.def.title + ' › ' + s;
     return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? (guides[s] || s) : c === 'skills' ? 'Skill ' + s : 'Tool ' + s;
   }
   function ago(t){
@@ -49,7 +49,7 @@
   }
   function render(){
     var hero = '<div class="hero"><span class="eyebrow">BOLD.OS</span><h1>Proposed changes</h1>' +
-      '<p class="hero-note">Changes to the BOLDiquette, the guides, skills and tools, and what’s new on the lists.' +
+      '<p class="hero-note">Changes to the BOLDiquette, the guides, skills and tools.' +
       (BOLD.branch() ? ' You’re on <a href="' + esc(BOLD.branchPage(BOLD.branchId())) + '">' + esc((BOLD.branch().num ? '#' + BOLD.branch().num + ' ' : '') + (BOLD.branch().title || 'one')) + '</a>.' : ' You’re on main.') + '</p></div>';
     if (error) { root.innerHTML = hero + '<main><p class="ev-error">' + esc(error) + '</p></main>'; return; }
     if (!list) { root.innerHTML = hero + '<main><p class="pr-muted">Loading…</p></main>'; return; }
