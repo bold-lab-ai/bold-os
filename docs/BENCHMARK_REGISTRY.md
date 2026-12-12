@@ -160,3 +160,29 @@ Workers use the existing `benchmarkRegistry` Firebase callable with a Slack-sign
 | `cancel_baseline` | `benchmark_id` | No request. The submitter can cancel a pending request; a PI or admin can cancel a pending or claimed one (a crashed run, or a lost claim key). A finished baseline stays. A cancelled worker can no longer report. |
 
 The finite-score summary requires `run_id` (32 lowercase hex characters), `candidate_sha256` (64 lowercase hex characters), `development_fitness`, `final_fitness`, `metric` and `direction` (`minimize` or `maximize`). The worker owns compute assignment and email delivery. The OS checks roles and release eligibility before a request, claim or first result. The owning worker can finish or fail a run it claimed even if the problem was archived meanwhile, and acknowledge an identical saved result after that. A request alone spends no compute. Keep the claim key in private worker storage across restarts.
+
+## Use an existing lab verifier
+
+On a Method problem, the submitter or a PI/admin can select **Use an existing verifier** and enter a private or internal lab repository. BOLD OS and Open Intelligence Arena use the same two steps.
+
+1. Submit a sample with a known result to the existing scorer. Record the repository, exact commit and run. A failed or skipped scoring step leaves the sample check incomplete.
+2. Review the verifier under the lab's red-team protocol. The protocol is pending. A successful sample alone cannot approve or publish the verifier.
+
+BOLD OS calls the repository's `.github/workflows/verifier-smoke.yml` on its default branch. The workflow must accept a string `workflow_dispatch` input named `request_id`, use `run-name: BOLD verifier sample ${{ inputs.request_id }}`, and have a job named `sample`. Give the scoring step the exact name **Score sample submission**. That step must submit a fixture, check its result against a known value, and exit with an error on mismatch. Save the scorer receipt with the run. The problem page reports what this repository job verified. It keeps the sample distinct from research-data validation and release approval.
+
+The callable `existingVerifierSample` requires Slack sign-in and Problem Bank change access. Starting a job also requires write access to that repository through the member’s linked GitHub account. Install the BOLD OS GitHub App on the verifier repository with Contents read and Actions write. Deploy the callable with its existing GitHub App secret. A member confirms each new run. Refreshing checks the same run. Firestore stores each attempt in the problem's server-only `verifierSamples` collection. The problem record keeps the latest attempt.
+
+Arena can open `problem.html?problem=<id>#existing_verifier=<encoded repository URL>`. An optional `expected_ref` must match the default branch name or its complete commit hash. Opening the link does not run code. The member must sign in and select **Test a submission**.
+
+
+### Copy an external GitHub verifier into BOLD
+
+On the same Method problem, paste an external GitHub URL and select **Copy to BOLD**. The optional source revision can be a branch, tag or complete commit hash. The default is the upstream default branch. The confirmation describes the new private repository and who will manage it.
+
+The copy contains the selected commit and its reachable Git history on `main`. BOLD OS verifies the commit on GitHub and records its origin. Repeating a copy of the same revision on the same problem reuses that repository. A new revision gets a separate copy. Unrelated repository names are never overwritten. Issues, releases, credentials, other branch references and Git LFS content remain at the source. Submodules retain their original links.
+
+For a public source, paste the URL. For a private source, its administrator supplies a fine-grained GitHub token for their linked account with Contents read access on that repository. The service uses this token only to read the source during the request. It does not store it. The destination uses a separate GitHub App credential. The requester must also have permission to create private repositories in the BOLD organization.
+
+The transfer fetches Git objects into a temporary bare repository. It checks out no files and runs no source code. Actions must be disabled before any upstream content reaches the private copy. Once the copy is ready, review its workflows on GitHub, enable Actions, and select **Test a submission** on the problem. If the source has no sample workflow, add the adapter described above. Copying or passing a sample cannot approve a release.
+
+Deploy `existingVerifierCopy` and `existingVerifierSample` after review. The Git runtime must support HTTPS. The BOLD OS GitHub App needs access to newly created repositories, repository Administration, Contents, Actions and Workflows write permissions, and organization Members read. The callable has a 384 MiB Git pack limit and a four-minute timeout for each Git transfer command. For larger repositories, import the repository privately on GitHub, then enter the BOLD URL. The server stores copy receipts in `problemBank/{id}/verifierCopies`; the problem keeps the latest result.

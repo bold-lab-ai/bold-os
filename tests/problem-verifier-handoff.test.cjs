@@ -16,6 +16,12 @@ async function page({configured, permitted, reason, confirm = true, handoff = to
     if (data.action === 'projects') return {data:{items:projects}};
     if (data.action === 'get') return {data:{handoff_enabled:configured,
       problem:{id,title:'Rates & kinetics',objective:'Measure decay',stage:'open',papers:[],projects,handoff_enabled:permitted,handoff_unavailable_reason:reason,...problem}}};
+    if (data.source_token !== undefined) {
+      requests.push({...data});
+      problem.existing_copy={id:'copy',repo:'verifier-example',source:'elsewhere/metric',commit:'b'.repeat(40),status:'copied'};
+      return {data:problem.existing_copy};
+    }
+    if (['start','refresh'].includes(data.action)) { requests.push({...data}); return {data:{}}; }
     assert.equal(data.action,'issue_verifier_handoff');
     requests.push(JSON.parse(JSON.stringify(data)));
     if (handoff instanceof Error) throw handoff;
@@ -109,4 +115,44 @@ test('a problem saved before categories is a method, and its link to Lite states
   const fields = new URLSearchParams(ui.visits[0].hash.slice(1));
   assert.equal(fields.get('category'),'method');
   assert.equal(fields.get('builds_benchmark'),'0'); // For a Lite from before categories.
+});
+
+test('an existing repository uses the sample action and stays on the problem page', async()=>{
+  const ui=await page({problem:{can_edit:true}});
+  const input=ui.document.getElementById('sampleRepo');
+  input.value='https://github.com/bold-lab-ai/example';
+  input.reportValidity=()=>true;
+  await ui.document.getElementById('testSample').onclick();
+  assert.deepEqual(ui.requests,[{action:'start',problem_id:id,repository:input.value,expected_ref:'',previous_id:''}]);
+  assert.equal(ui.visits.length,0);
+});
+test('members can see a completed sample and its pending review without edit controls',async()=>{
+  const ui=await page({problem:{can_edit:false,existing_sample:{id:'one',repo:'example',commit:'a'.repeat(40),run_id:5,status:'passed'}}});
+  assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Passed/);
+  assert.match(ui.document.getElementById('existingVerifierPanel').textContent,/Awaiting protocol/);
+  assert.equal(ui.document.getElementById('testSample'),null);
+});
+
+test('external URL selects copy, clears the private token, and offers the BOLD copy for the next step', async()=>{
+  const ui=await page({problem:{can_edit:true}});
+  const el=id=>ui.document.getElementById(id);
+  el('sampleRepo').value='https://github.com/elsewhere/metric';
+  el('sampleRepo').oninput();
+  el('sampleRepo').reportValidity=()=>true;
+  assert.equal(el('testSample').textContent,'Copy to BOLD');
+  el('copyToken').value='private-source-token';
+  await el('testSample').onclick();
+  assert.equal(ui.requests.length,1);
+  assert.equal(ui.requests[0].repository,'https://github.com/elsewhere/metric');
+  assert.equal(el('copyToken').value,'');
+  assert.equal(el('sampleRepo').value,'https://github.com/bold-lab-ai/verifier-example');
+  assert.equal(el('testSample').textContent,'Test a submission');
+  assert.match(el('existingVerifierPanel').textContent,/enable Actions/);
+});
+test('cancelling the external copy makes no request',async()=>{
+  const ui=await page({problem:{can_edit:true},confirm:false});
+  const input=ui.document.getElementById('sampleRepo');
+  input.value='https://github.com/elsewhere/metric'; input.oninput(); input.reportValidity=()=>true;
+  await ui.document.getElementById('testSample').onclick();
+  assert.deepEqual(ui.requests,[]);
 });
