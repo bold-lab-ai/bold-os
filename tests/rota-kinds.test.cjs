@@ -76,11 +76,11 @@ test('each rota has a page, made from the one template with its row on #rota', (
   assert.match(source('src/_data/rotas.js'), /functions\/rota-kinds\.js/);
 });
 
-test('the series page has the rota table before its script, to send a rota’s series to its rota', () => {
+test('every page has the rota table, for Search’s sections and to send a rota’s series to its rota', () => {
   assert.match(source('eleventy.config.js'), /'functions\/rota-kinds\.js': 'assets\/js\/rota-kinds\.js'/);
-  const scripts = source('src/pages/events/series.njk').match(/^scripts: (\[.*\])$/m);
-  const list = JSON.parse(scripts[1]);
-  assert.ok(list.indexOf('rota-kinds.js') >= 0 && list.indexOf('rota-kinds.js') < list.indexOf('pages/series.js'));
+  const base = source('src/_includes/layouts/base.njk');
+  assert.ok(base.indexOf('assets/js/rota-kinds.js') >= 0 && base.indexOf('assets/js/rota-kinds.js') < base.indexOf('assets/js/search-box.js'));
+  assert.equal(source('src/pages/events/series.njk').indexOf('rota-kinds.js'), -1, 'loaded once, by the layout');
   assert.match(source('src/assets/js/pages/series.js'), /BoldRotas\.rotaOf\(s\.page\) && !editMode\) \{ location\.replace\(s\.page\)/);
 });
 

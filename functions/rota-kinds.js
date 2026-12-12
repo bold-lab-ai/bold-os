@@ -9,6 +9,7 @@
 //   title: the page's name; one: what one of its meetings is called, in messages and errors;
 //   the: how the page speaks of them ("Information about the reading group…"); about: its Info tab's
 //     heading, after "About" (the group meetings' kept as it was);
+//   search: its section in Search (search-box.js SCOPES, the agents' search tool's scope);
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -18,8 +19,8 @@
 })(typeof self !== 'undefined' ? self : this, function(){
   'use strict';
   var ROTAS = {
-    'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', first: true },
-    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group' },
+    'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', search: 'rota', first: true },
+    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group' },
   };
   var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
 
@@ -46,10 +47,24 @@
   // Each rota with its page, in the table's order: what the build makes their pages from.
   var all = Object.keys(ROTAS).map(function(page){
     var r = ROTAS[page];
-    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, first: !!r.first };
+    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, first: !!r.first };
   });
   // Pure: "group meeting" → "Group meeting".
   function capital(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital };
+  // Pure: what Search finds in a rota, for the site's search and the agents' alike: the rota itself, then
+  // each slot given (those of the meetings the reader sees). `title` is its series', `names` each
+  // presenter's by Slack id.
+  function searchItems(page, title, seasons, slots, names){
+    var rota = rotaOf(page);
+    if (!rota) return [];
+    return [{ title: title || rota.title, label: 'Rota', text: (seasons || []).map(function(s){ return s.label || ''; }).join(' '), href: page }]
+      .concat((slots || []).map(function(s){
+        var person = (names || {})[s.presenterSlackId] || s.legacyName || 'Open slot', date = s.date || s.meetingId;
+        return { title: s.topic || person, label: capital(rota.one) + ' · ' + date + ' · Slot ' + s.slotNumber,
+          text: [person, s.topic, s.format].join(' '), href: page + '?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(s.slotNumber) };
+      }));
+  }
+
+  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems };
 });

@@ -26,6 +26,10 @@ window.BoldSearch = (function(){
   SCOPES.splice.apply(SCOPES, [SCOPES.length - 2, 0].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){
     return { key: d.key, label: d.title, pages: { test: function(p){ return p === d.page || p === d.itemPage; } } };
   })));
+  // The other rotas (rota-kinds.js), after the group meetings'.
+  SCOPES.splice.apply(SCOPES, [SCOPES.map(function(s){ return s.key; }).indexOf('rota') + 1, 0].concat(BoldRotas.all.filter(function(r){ return !r.first; }).map(function(r){
+    return { key: r.search, label: r.title, pages: { test: function(p){ return p === r.page; } } };
+  })));
   function scope(key){ return SCOPES.filter(function(s){ return s.key === key; })[0] || null; }
   // The section the page you're on belongs to, or null.
   function here(){

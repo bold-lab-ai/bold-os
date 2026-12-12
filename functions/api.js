@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const keycloak = require('./keycloak');
 // The lists with the shared pages (functions/collections.js).
 const OWN_LISTS = require('./collections').all.filter((d) => d.own);
+const Rotas = require('./rota-kinds');
 const verifierHandoff = require('./verifier-handoff');
 const pitchModel = require('./project-pitch');
 const { isPastPaper } = require('./past-paper');
@@ -301,10 +302,8 @@ module.exports = function(deps){
     sessions: () => cached('sessions', async () => docs(await db.collection('collabWeekSessions').get())),
     talks: () => cached('talks', async () => docs(await db.collection('collabWeekTalks').get())),
     rotaSeasons: () => cached('rotaSeasons', async () => docs(await db.collection('groupMeetingSeasons').get())),
-    rotaMeetings: () => cached('rotaMeetings', async () => {
-      const series = await db.collection('eventSeries').where('page', '==', 'group-meetings.html').limit(1).get();
-      return series.empty ? [] : docs(await db.collection('groupRotaMeetings').where('series', '==', series.docs[0].id).get());
-    }),
+    // Every rota's meetings; each names its `series`.
+    rotaMeetings: () => cached('rotaMeetings', async () => docs(await db.collection('groupRotaMeetings').get())),
     rotaSlots: () => cached('rotaSlots', async () => docs(await db.collection('groupRotaSlots').get())),
     studies: () => cached('studies', async () => docs(await db.collection('studies').get())),
     series: () => cached('series', async () => docs(await db.collection('eventSeries').get())),
@@ -459,7 +458,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events'].concat(Rotas.all.map((r) => r.search), ['projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'], OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
       name: 'search',
@@ -706,24 +705,21 @@ module.exports = function(deps){
       ss.forEach((x) => item('events', x.title, 'Session', talk(x), 'session.html?session=' + encodeURIComponent(x._id)));
       ts.forEach((x) => item('events', x.title, 'Talk' + (x.speaker ? ' · ' + x.speaker : ''), talk(x), 'talk.html?talk=' + encodeURIComponent(x._id)));
     }));
-    if (want('rota') && await access.can(who.email, 'events', 'view')) jobs.push(Promise.all([lab.series(), lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people()]).then(async ([seriesList, seasons, meetings, slots, people]) => {
-      const series = seriesList.find((s) => s.page === 'group-meetings.html');
+    // Each rota (rota-kinds.js) is a section of its own.
+    const rotas = Rotas.all.filter((r) => want(r.search));
+    if (rotas.length && await access.can(who.email, 'events', 'view')) jobs.push(Promise.all([lab.series(), lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people()]).then(([seriesList, seasons, meetings, slots, people]) => Promise.all(rotas.map(async (rota) => {
+      const series = seriesList.find((s) => s.page === rota.page);
       if (!series) return;
       const manager = full || (series.organisers || []).includes(who.email);
       if (!manager && (series.hidden || !(await access.seesIt(who.email, series)))) return;
-      const published = new Set(seasons.filter((s) => s.publicationState === 'published').map((s) => s._id));
-      const visible = [];
+      const mine = seasons.filter((s) => Rotas.ownsSeason(rota.page, series._id, s) && s.publicationState === 'published');
+      const published = new Set(mine.map((s) => s._id));
       // Seeing the series is seeing its meetings.
-      for (const m of meetings) if (published.has(m.seasonId)) visible.push(m);
-      const dates = new Set(visible.map((m) => m.date));
+      const dates = new Set(meetings.filter((m) => m.series === series._id && published.has(m.seasonId)).map((m) => m.date));
       const names = Object.fromEntries(people.map((p) => [p.slackId || p._id, p.name || '']));
-      item('rota', series.title || 'Group meetings', 'Rota', seasons.filter((s) => published.has(s._id)).map((s) => s.label).join(' '), 'group-meetings.html');
-      slots.filter((s) => dates.has(s.meetingId)).forEach((s) => {
-        const person = names[s.presenterSlackId] || s.legacyName || 'Open slot';
-        item('rota', s.topic || person, 'Group meeting · ' + (s.date || s.meetingId) + ' · Slot ' + s.slotNumber,
-          [person, s.topic, s.format].join(' '), 'group-meetings.html?date=' + encodeURIComponent(s.date || s.meetingId) + '&slot=' + encodeURIComponent(s.slotNumber));
-      });
-    }));
+      Rotas.searchItems(rota.page, series.title, mine, slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)), names)
+        .forEach((x) => item(rota.search, x.title, x.label, x.text, x.href));
+    }))));
     if (want('projects')) jobs.push(allProjects().then((g) => [].concat(g.proposed || [], g.ongoing, g.submission, g.planned, g.completed).forEach((p) =>
       item('projects', p.title, 'Project' + (p.owner ? ' · ' + p.owner : ''), [p.abstract, (p.keywords || []).join(' '), p.owner, (p.authors || []).map((x) => x.name).filter((n) => n !== p.owner).join(' ')].join(' '), projectHref(p.projectId || p.cardId, p.boardId)))));
     // The Problem Bank: problems not archived, and their evaluator releases.
