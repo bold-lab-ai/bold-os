@@ -1,6 +1,6 @@
 // Two rotas meeting on the same day (the group meetings and the reading group): neither sees nor changes
 // the other's slots, seasons or meetings. Against the Firestore emulator, with Slack mocked, as
-// tests/group-rota-functions.cjs: `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-two-series.cjs'`.
+// tests/group-rota-functions.cjs: `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-two-series.emulator.cjs'`.
 const assert = require('node:assert/strict');
 const admin = require('../functions/node_modules/firebase-admin');
 class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }

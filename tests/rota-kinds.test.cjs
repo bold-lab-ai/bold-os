@@ -55,3 +55,38 @@ test('the changelog lists a slot’s change only where members see its meeting',
   assert.equal(rotaChangelog(slot, '', series, meeting, null), null);
   assert.equal(rotaChangelog(slot, '', series, meeting, { publicationState: 'draft' }), null);
 });
+
+// The pages: one template makes every rota's, and hands the script its row.
+const fs = require('node:fs'), path = require('node:path');
+const source = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+test('each rota has a page, made from the one template with its row on #rota', () => {
+  assert.deepEqual(Rotas.all.map(r => r.page), ['group-meetings.html', 'reading-group.html']);
+  for (const r of Rotas.all) {
+    assert.match(r.page, /^[a-z0-9-]+\.html$/);
+    assert.ok(r.title && r.one && r.the && r.about, r.page + ' needs a title, what one meeting is called and how to speak of them');
+  }
+  assert.deepEqual(Rotas.all.filter(r => r.first).map(r => r.page), [Rotas.FIRST]);
+  const template = source('src/pages/rotas.njk');
+  assert.match(template, /pagination: \{ data: "rotas", size: 1, alias: "rota" \}/);
+  assert.match(template, /permalink: "\{\{ rota\.page \}\}"/);
+  assert.match(template, /id="rota" data-rota="\{\{ rota\.page \}\}" data-one="\{\{ rota\.one \}\}" data-the="\{\{ rota\.the \}\}" data-about="\{\{ rota\.about \}\}"/);
+  assert.match(template, /area: "events"/);
+  assert.equal(fs.existsSync(path.join(__dirname, '../src/pages/group-meetings.html')), false, 'the template makes group-meetings.html: a second file would clash');
+  assert.match(source('src/_data/rotas.js'), /functions\/rota-kinds\.js/);
+});
+
+test('the series page has the rota table before its script, to send a rota’s series to its rota', () => {
+  assert.match(source('eleventy.config.js'), /'functions\/rota-kinds\.js': 'assets\/js\/rota-kinds\.js'/);
+  const scripts = source('src/pages/events/series.njk').match(/^scripts: (\[.*\])$/m);
+  const list = JSON.parse(scripts[1]);
+  assert.ok(list.indexOf('rota-kinds.js') >= 0 && list.indexOf('rota-kinds.js') < list.indexOf('pages/series.js'));
+  assert.match(source('src/assets/js/pages/series.js'), /BoldRotas\.rotaOf\(s\.page\) && !editMode\) \{ location\.replace\(s\.page\)/);
+});
+
+test('the table loads in a page as BoldRotas', () => {
+  const sandbox = { self: {} };
+  require('node:vm').runInNewContext(source('functions/rota-kinds.js'), sandbox);
+  assert.equal(sandbox.self.BoldRotas.rotaOf('reading-group.html').title, 'Reading group');
+  assert.equal(sandbox.self.BoldRotas.rotaOf('events.html'), null);
+});

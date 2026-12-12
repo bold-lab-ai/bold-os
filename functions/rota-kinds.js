@@ -1,11 +1,14 @@
 // The rotas (2026-12-12): who presents when, at a weekly meeting. Each is the page of one weekly event
 // series (`page` on its eventSeries doc, attached once by whoever has the Firebase project, never from
-// the series form), kept by functions/group-rota.js and drawn by pages/group-meetings.js. Plain ES5, no
-// dependencies, as the other tables the server and the pages share (collections.js, monitor-things.js):
-// require('./rota-kinds') here, BoldRotas in a page.
+// the series form), kept by functions/group-rota.js and drawn by pages/group-meetings.js. One file for the
+// server, the build (src/_data/rotas.js: its page, pages/rotas.njk, which hands the script its row) and the
+// pages (assets/js/rota-kinds.js, copied by eleventy.config.js). Plain ES5, no dependencies, as the other
+// tables they share (collections.js, monitor-things.js): require('./rota-kinds') here, BoldRotas in a page.
 //
 // One row a rota, by its page:
 //   title: the page's name; one: what one of its meetings is called, in messages and errors;
+//   the: how the page speaks of them ("Information about the reading group…"); about: its Info tab's
+//     heading, after "About" (the group meetings' kept as it was);
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -15,8 +18,8 @@
 })(typeof self !== 'undefined' ? self : this, function(){
   'use strict';
   var ROTAS = {
-    'group-meetings.html': { title: 'Group meetings', one: 'group meeting', first: true },
-    'reading-group.html': { title: 'Reading group', one: 'reading group' },
+    'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', first: true },
+    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group' },
   };
   var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
 
@@ -40,8 +43,13 @@
     if (!season) return false;
     return season.series ? season.series === seriesId : !!(rota && rota.first);
   }
+  // Each rota with its page, in the table's order: what the build makes their pages from.
+  var all = Object.keys(ROTAS).map(function(page){
+    var r = ROTAS[page];
+    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, first: !!r.first };
+  });
   // Pure: "group meeting" → "Group meeting".
   function capital(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  return { ROTAS: ROTAS, FIRST: FIRST, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital };
+  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital };
 });

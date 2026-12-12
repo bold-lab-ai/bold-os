@@ -2,7 +2,13 @@
   'use strict';
   if (!BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
-  var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(data || {}); };
+  // Which rota this page is (functions/rota-kinds.js; pages/rotas.njk puts its row on #rota): its page, what
+  // one of its meetings is called and how to speak of them. The group meetings' is the first: its calls name no rota.
+  var rotaData = (document.getElementById('rota') || {}).dataset || {};
+  var FIRST_PAGE = 'group-meetings.html', PAGE = rotaData.rota || FIRST_PAGE, IS_FIRST = PAGE === FIRST_PAGE || rotaData.first === 'true';
+  var ONE = rotaData.one || 'group meeting', THE = rotaData.the || 'the group meetings', ABOUT = rotaData.about || 'group meetings';
+  var forRota = function(data){ return IS_FIRST ? data || {} : Object.assign({ rota: PAGE }, data); };
+  var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(forRota(data)); };
   var seriesCall = function(action, id){ return firebase.app().functions('europe-west2').httpsCallable('eventSeries')({ action: action, id: id }); };
   var moveCall = function(date){ return firebase.app().functions('europe-west2').httpsCallable('moveMeeting')({ kind: 'series', id: access.seriesId, scope: 'once', date: date, to: { cancelled: true } }); };
   var esc = BOLD.escapeHtml, msg = document.getElementById('rotaMessage'), body = document.getElementById('rotaBody');
@@ -144,10 +150,12 @@
     if (changesFailed) return '<p>Could not load the history. Reload the page to try again.</p>';
     if (changesLoading && !changesLoaded) return '<p>Loading changes…</p>';
     if (!changesLoaded) return '';
-    if (!changes.length) return '<p>No changes recorded yet.</p>';
-    return '<ol class="rota-changelog-list">' + changes.map(function(e){
+    // The changelog keeps every rota's slots together: this one's (`page`; none, from before there were several: the first's).
+    var own = changes.filter(function(e){ return (e.page || FIRST_PAGE) === PAGE; });
+    if (!own.length && !changesMore) return '<p>No changes recorded yet.</p>';
+    return '<ol class="rota-changelog-list">' + own.map(function(e){
       var label = e.date && e.slotNumber ? fmt(e.date) + ' · Slot ' + e.slotNumber : e.title || e.docId || 'Slot';
-      var href = e.kind !== 'deleted' && e.date && e.slotNumber ? 'group-meetings.html?date=' + encodeURIComponent(e.date) + '&slot=' + encodeURIComponent(e.slotNumber) : '';
+      var href = e.kind !== 'deleted' && e.date && e.slotNumber ? PAGE + '?date=' + encodeURIComponent(e.date) + '&slot=' + encodeURIComponent(e.slotNumber) : '';
       var by = e.by && (e.by.name || e.by.email);
       return '<li><time>' + esc(new Date(e.at).toLocaleString()) + '</time> · ' + (href ? '<a href="' + esc(href) + '">' + esc(label) + '</a>' : esc(label)) + ' · ' + esc(e.note || e.kind || 'Changed') + (by ? ' · ' + esc(by) : '') + '</li>';
     }).join('') + '</ol>' + (changesMore ? '<button type="button" class="btn-text" data-action="moreChangelog"' + (changesLoading ? ' disabled' : '') + '>Show more</button>' : '');
@@ -159,8 +167,8 @@
     var edit = '<button type="button" class="btn-text" data-action="editSeries"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can edit this information') + '>Edit info</button>';
     var content = seriesInfoFailed ? '<p>Could not load the meeting information. Reload the page to try again.</p>'
       : seriesDescription ? '<div class="md-desc">' + BoldMarkdown.render(seriesDescription) + '</div>'
-        : '<p class="rota-info-empty">Information about the group meetings has not been added yet.</p>';
-    return '<section class="rota-info"><div class="rota-info-head"><h2>About group meetings</h2>' + edit + '</div>' + content + '</section>' + participationHtml();
+        : '<p class="rota-info-empty">Information about ' + esc(THE) + ' has not been added yet.</p>';
+    return '<section class="rota-info"><div class="rota-info-head"><h2>About ' + esc(ABOUT) + '</h2>' + edit + '</div>' + content + '</section>' + participationHtml();
   }
   function participationHtml(){
     return '<section class="rota-participation"><h2>Your participation</h2><div class="rota-manage-controls">' +
@@ -355,13 +363,13 @@
     }
     if (action === 'leave') { act('Leave', {}); return; }
     if (action === 'editSeries') {
-      var back = 'group-meetings.html' + (tab === 'upcoming' ? '' : '?tab=' + tab);
+      var back = PAGE + (tab === 'upcoming' ? '' : '?tab=' + tab);
       location.href = 'series.html?series=' + encodeURIComponent(access.seriesId) + '&edit=1&back=' + encodeURIComponent(back);
       return;
     }
     if (action === 'seriesVisibility') {
       var release = access.seriesHidden;
-      BOLD.confirmAction({ title: release ? 'Release the group meeting series?' : 'Hide the group meeting series?', go: release ? 'Release series' : 'Hide series',
+      BOLD.confirmAction({ title: release ? 'Release the ' + ONE + ' series?' : 'Hide the ' + ONE + ' series?', go: release ? 'Release series' : 'Hide series',
         effects: release ? ['Show the series and every meeting in Events, the Calendar and the rota to everyone with Events access']
           : ['Hide the series and every meeting from Events, the Calendar and the rota'], always: true
       }).then(function(ok){ if (ok) actSeries(release ? 'release' : 'hide'); });

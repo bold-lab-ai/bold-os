@@ -13,6 +13,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'functions/merge.js': 'assets/js/merge.js' });
   // The lists (Events, How to…): the server's, the pages' and the build's (src/_data/lists.js).
   eleventyConfig.addPassthroughCopy({ 'functions/collections.js': 'assets/js/collections.js' });
+  // The rotas (the group meetings, the reading group): the server's, the pages' and the build's (src/_data/rotas.js).
+  eleventyConfig.addPassthroughCopy({ 'functions/rota-kinds.js': 'assets/js/rota-kinds.js' });
   // What the monitor counts (who consumes what): the server's and the pages'.
   eleventyConfig.addPassthroughCopy({ 'functions/monitor-things.js': 'assets/js/monitor-things.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/gpu-model.js': 'assets/js/gpu-model.js' });
