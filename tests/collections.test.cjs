@@ -17,7 +17,7 @@ const rooms = L.make(ROOMS).get('meeting-rooms');
 
 test('a new list needs only its title, what one is called and its fields', () => {
   assert.deepStrictEqual([rooms.page, rooms.itemPage, rooms.add, rooms.area, rooms.menu, rooms.plural], ['meeting-rooms.html', 'meeting-room.html', 'meeting-room.html?new', 'meeting-rooms', 'items', 'meeting rooms']);
-  assert.deepStrictEqual(rooms.stores, [{ store: 'list_meeting-rooms', id: 'id', one: 'meeting room', open: 'meeting-room.html?id=' }]);
+  assert.deepStrictEqual(rooms.stores, [{ store: 'list_meeting-rooms', id: 'id', name: 'title', text: 'description', one: 'meeting room', open: 'meeting-room.html?id=', to: undefined }]);
   assert.deepStrictEqual(rooms.search, ['title', 'description', 'place', 'campus']);
 });
 
@@ -198,4 +198,42 @@ test('every item’s page has its comments', () => {
     const s = read(p);
     assert.match(s, /partials\/item-comments\.njk/, p); assert.match(s, /conversations/, p); assert.ok(/talk\.js|itemComments/.test(s), p);
   });
+});
+
+// ---------- the ones that were there before (2026-12-12: moved onto the base) ----------
+test('a partnership’s acknowledgment is asked for as fields and kept as one map', () => {
+  const d = L.get('partnerships'), ask = { name: 'EPSRC', contribution: 'A grant.', status: 'active' };
+  assert.strictEqual(L.check(d, ask).value.ack, null);
+  const r = L.check(d, Object.assign({ ackScope: 'person', ackTemplate: '{names} thank EPSRC', ackGrantId: 'E/1' }, ask));
+  assert.deepStrictEqual(r.value.ack, { scope: 'person', grantId: 'E/1', template: '{names} thank EPSRC' });
+  assert.strictEqual(d.flat(r.value).ackTemplate, '{names} thank EPSRC');
+  assert.deepStrictEqual(L.check(d, r.value), r, 'checked again as it’s kept, it’s the same');
+  assert.match(L.check(d, Object.assign({ ackScope: 'person', ackTemplate: 'Thanks' }, ask)).error, /names/);
+  assert.match(L.check(d, Object.assign({ ackScope: 'lab' }, ask)).error, /Acknowledgment is needed/);
+  assert.match(L.check(d, Object.assign({}, ask, { since: 'May' })).error, /YYYY/);
+  assert.match(L.check(d, Object.assign({}, ask, { url: 'http://x.org' })).error, /https/);
+});
+test('a Service desk card opens what it names, unless it holds a file', () => {
+  const s = L.get('service-desk'), to = s.stores[0].to;
+  assert.deepStrictEqual([to({ href: 'letters.html' }), to({ href: 'letters.html', file: { path: 'x' } }), to({})], ['letters.html', '', '']);
+  assert.match(L.check(s, { title: 'x', href: 'javascript:alert(1)' }).error, /starts with https/);
+  assert.strictEqual(L.check(s, { title: 'x', href: 'letters.html#ask' }).value.href, 'letters.html#ask');
+  assert.strictEqual('file' in L.check(s, { title: 'x' }).value, false, 'its file is saved by itself');
+});
+test('who changes an item at once is its collection’s to say', () => {
+  const K = kindsOf({ access: fakeAccess }), why = (s, e, full) => K.of(s).cannotChange({ createdBy: 'A@x' }, e, full);
+  assert.deepStrictEqual([why('experiments', 'a@x'), why('partnerships', 'z@x'), why('serviceDesk', 'p@x', true), why('experiments', 'p@x', true)], ['', '', '', '']);
+  assert.match(why('experiments', 'z@x'), /propose/); assert.match(why('serviceDesk', 'a@x'), /Only PIs/);
+  assert.match(K.of('serviceDesk').cannotAdd('a@x', false), /Only PIs/); assert.strictEqual(K.of('partnerships').cannotAdd('a@x', false), '');
+  assert.deepStrictEqual(['experiments/a', 'partnerships/a', 'serviceDesk/a'].map((p) => B.pageKey(...p.split('/'))), ['experiments/a', null, null], 'proposals are for the collections that take them');
+});
+test('the rules know the page of every collection on the base', () => {
+  const rules = read('firebase/firestore.rules'), map = /function listPage\(list\) \{[^}]*\{([^}]*)\}/.exec(rules)[1];
+  L.all.filter((d) => d.own && !/^list_/.test(d.stores[0].store)).forEach((d) => assert.ok(map.includes("'" + d.stores[0].store + "': '" + d.area + "'"), d.key));
+});
+test('the types things had stay theirs, so their numbers do', () => {
+  const T = require('../functions/monitor-things.js');
+  assert.deepStrictEqual([T.TYPES['desk-card'].href('c 1'), T.TYPES.experiment.href('x')], ['service-desk-card.html?card=c%201', 'experiment.html?id=x']);
+  assert.strictEqual(T.pageThing('/bold-os/service-desk-card.html', '?card=c1', ''), 'desk-card:c1');
+  assert.strictEqual(T.pageThing('/bold-os/partnership.html', '?id=p', ''), 'partnerships:p');
 });

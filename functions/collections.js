@@ -17,17 +17,27 @@
 //
 //   title, one      the list's name, and one item's ("Events", "event"); `plural` if it isn't one + s
 //   note            the sentence under the title (HTML)
-//   fields          what an item has (types: text, markdown, url, number, date, select with `options`, check, person (one of the lab's, by
-//                   their Slack id), project);
-//                   `filter: true` (a select) filters the list by it; `hint`, `required`, `max`
+//   fields          what an item has (types: text, lines (plain, several lines; `code: true`, to copy), markdown, url, number, date, select with
+//                   `options` ([value, label, tone?]: ok, warn or off, its dot), check, person (one of the lab's, by their Slack id), project, file);
+//                   `filter: true` (a select) filters the list by it; `hint`, `required`, `max`, `pattern` with `say` (what's wrong), `https`
+//                   (a url), `when`: another field that has to be set for it to be asked
+//   titled, text    the two fields every item has, where they aren't `title` and `description`: { key, label, max, type, required }
+//   changes         who changes an item at once: 'owner' (whoever added it, PIs and admins; anyone else proposes it; the default), 'edit'
+//                   (whoever has the page's Edit) or 'staff' (PIs and admins, who alone add to it too)
+//   tabs            a select: a tab for each of its options, and #<value> opens it
+//   store, itemPage, param   its Firestore collection, its items' page and that page's parameter, if it had them before it was a list
+//   thing           its items' type for the monitor and the Network (functions/monitor-things.js), if it had one
+//   to              (item) → the address its title opens instead of its page, or ''
+//   flat, refine    for a document that isn't its fields as they are: (document) → its fields; (its fields, checked) → { value: the document } or { error }
 //   createLabel     its name in the + menu, if `one` alone doesn't say what it is
 //   area            its page in Who can do what: the key (only a list with pages of its own can name another). A new list is
 //                   for BOLD-internal and above until the table says otherwise
 //   page            its address (default: <key>.html)
 //   custom          its page is its own (src/pages), which uses the shared parts itself (GPU servers: live numbers)
+//   all             what the menu calls its page (default: All <plural>)
 //   menu            how it shows in the side menu: 'items' (its own entry, listing its items; the default), 'link' (its own
 //                   entry only) or 'none'; `after`: the label of the entry it comes after (default: How to)
-//   sort            'title' (default) or 'added' (oldest first)
+//   sort            'title' (default), 'added' (oldest first), 'order' (set by hand) or a select (its options' order, then the title)
 //   scripts         what's the list's own on its page (assets/js/lists/<key>.js, BoldLists.extend); itemScripts, on its items'
 //   search          the fields searched (default: title, description and the text ones)
 //
@@ -83,6 +93,68 @@
       ],
       scripts: ['gpu-model.js', 'lists/clusters.js'], itemScripts: ['gpu-model.js', 'lists/clusters.js'],
     },
+    // Features people are trying out, each with its service open on its page (lists/experimental.js). The ones that are code
+    // (src/_data/experiments.js) are listed with them.
+    experimental: {
+      title: 'Experimental', one: 'experiment', store: 'experiments', thing: 'experiment',
+      note: 'Features people in BOLD are trying out. They may change, break or go away.',
+      about: 'Features people in BOLD are trying out, before they become part of BOLD.OS.',
+      titled: { key: 'title', label: 'Name', max: 80 }, text: { key: 'summary', label: 'What it is', max: 600 },
+      fields: [
+        { key: 'tryUrl', label: 'Its address', type: 'url', https: true, hint: 'It opens on the experiment’s page. Leave it empty while it isn’t running.' },
+        { key: 'aboutUrl', label: 'Read about it', type: 'url', https: true },
+      ],
+      scripts: ['lists/experimental.js'], itemScripts: ['lists/experimental.js'],
+    },
+    // Who the lab works with, and how papers acknowledge it (functions/partnerships-model.js). Members sign up to what funds them
+    // (members/{email}.fundingSources: lists/partnerships.js), which projects' Acknowledgments read.
+    partnerships: {
+      title: 'Partnerships', one: 'partnership', store: 'partnerships', menu: 'none', changes: 'edit',
+      note: 'Who we work with and what they contribute. Sign up to what funds you, and your papers&rsquo; acknowledgments include it.',
+      about: 'Active, in-discussion, and inactive partnerships, and what each contributes to BOLD.',
+      titled: { key: 'name', label: 'Name' }, text: { key: 'contribution', label: 'What they contribute', type: 'lines', max: 500, required: true },
+      tabs: 'status', sort: 'status', mine: 'My funding',
+      fields: [
+        { key: 'status', label: 'Status', type: 'select', required: true, options: [['active', 'Active', 'ok'], ['discussion', 'In discussion', 'warn'], ['inactive', 'Inactive', 'off']] },
+        { key: 'contributionType', label: 'Contribution type', type: 'select', filter: true, options: [['compute', 'Compute'], ['funding', 'Funding'], ['data', 'Data'], ['research', 'Research'], ['infrastructure', 'Infrastructure'], ['other', 'Other']] },
+        { key: 'since', label: 'Since', hint: '2026, 2026-08 or 2026-08-01.', max: 20, pattern: /^\d{4}(-\d{2}(-\d{2})?)?$/, say: 'Since is YYYY, YYYY-MM or YYYY-MM-DD.' },
+        { key: 'owner', label: 'BOLD lead', max: 120 },
+        { key: 'contact', label: 'Partner contact', max: 160 },
+        { key: 'url', label: 'Link', type: 'url', https: true, max: 500 },
+        { key: 'notes', label: 'Notes', type: 'markdown' },
+        { key: 'ackScope', label: 'Papers that acknowledge it', type: 'select', options: [['lab', 'Every paper'], ['project', 'Papers that used it (ticked on the project)'], ['person', 'The authors it funds (who sign up here)']] },
+        { key: 'ackTemplate', label: 'Acknowledgment', type: 'lines', max: 1000, when: 'ackScope', required: true, code: true, hint: 'For the authors it funds, {names} is their names; {acknowledges} and {is_are} agree with them.' },
+        { key: 'ackGrantId', label: 'Grant number', max: 80, when: 'ackScope' },
+        { key: 'ackLatex', label: 'LaTeX', type: 'lines', max: 1200, when: 'ackScope', code: true, hint: 'Only if it differs, such as for a \\cite.' },
+        { key: 'ackBibtex', label: 'BibTeX to cite', type: 'lines', max: 2000, when: 'ackScope', code: true },
+      ],
+      // `ack`, one map or null, is asked for as fields of its own.
+      flat: function(x){
+        var o = fill(x || {}), a = o.ack || {};
+        if (!('ack' in o)) return o;
+        delete o.ack;
+        o.ackScope = a.scope || ''; o.ackTemplate = a.template || ''; o.ackGrantId = a.grantId || ''; o.ackLatex = a.latex || ''; o.ackBibtex = a.bibtex || '';
+        return o;
+      },
+      refine: function(v){
+        var r = model('./partnerships-model', 'BoldPartnerships').validatePartnership(fill(v, { ack: v.ackScope ? { scope: v.ackScope, template: v.ackTemplate, grantId: v.ackGrantId, latex: v.ackLatex, bibtex: v.ackBibtex } : null }));
+        return r.ok ? { value: fill({ ack: null }, r.data) } : { error: r.error };
+      },
+      scripts: ['partnerships-model.js', 'lists/partnerships.js'], itemScripts: ['partnerships-model.js', 'lists/partnerships.js'],
+    },
+    // What people need from the lab: each opens a page of the site or an address, or is a page of its own, with a file to download.
+    'service-desk': {
+      title: 'Service desk', one: 'card', createLabel: 'Service desk card', store: 'serviceDesk', itemPage: 'service-desk-card.html', param: 'card', thing: 'desk-card', changes: 'staff', sort: 'order', all: 'Overview',
+      note: 'Things you need from the lab, asked for and tracked here.', about: 'Tools for things you need from the lab.',
+      titled: { key: 'title', label: 'Title', max: 80 }, text: { key: 'text', label: 'Description', type: 'lines', max: 300 },
+      fields: [
+        { key: 'href', label: 'Opens', hint: 'A page of the site (letters.html) or an address (https://…). Leave it empty for a page of its own.', max: 500, pattern: /^([a-z0-9-]+\.html([#?].*)?|https:\/\/.+)$/, say: 'It opens a page of the site (like letters.html) or starts with https://.' },
+        { key: 'about', label: 'About', type: 'markdown', max: 20000, hint: 'What it is, how to use it, a preview.' },
+        { key: 'file', label: 'File', type: 'file', hint: 'Up to 5 MB: .zip, .pdf, .tex, .sty, .bib, .txt, .md, .docx or .pptx. Only people signed in to BOLD.OS can download it.' },
+      ],
+      to: function(x){ return x.file && x.file.path ? '' : x.href || ''; },
+      scripts: ['lists/service-desk.js'],
+    },
     // The servers of the clusters we run, each with its live numbers (pages/gpu-servers.js), reached from their cluster.
     'gpu-servers': {
       title: 'GPU servers', one: 'server', createLabel: 'GPU server', area: 'gpu-servers', custom: true, menu: 'none',
@@ -96,8 +168,11 @@
   // Pure: whether item x is on probation at `now`: its days have started (one that's hidden waits for its release) and aren't over.
   function onProbation(x, now){ return !!(x && x.probation && x.probation.until && x.probation.until > now); }
 
-  var TYPES = ['text', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project'];
-  var MAX = { text: 300, markdown: 10000, url: 1000 };
+  // A module of the server's and the pages' that a list's `refine` uses, read when it's needed.
+  function model(file, name){ return typeof module === 'object' && module.exports ? require(file) : self[name]; }
+
+  var TYPES = ['text', 'lines', 'file', 'markdown', 'url', 'number', 'date', 'select', 'check', 'person', 'project'];
+  var MAX = { text: 300, lines: 2000, markdown: 10000, url: 1000 };
   function slugify(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
   }
@@ -117,11 +192,17 @@
     out.sort = d.sort || 'title';
     out.scripts = d.scripts || [];
     out.itemScripts = d.itemScripts || [];
+    out.flat = d.flat || function(x){ return x; };
     out.note = d.note || '';
     out.plural = d.plural || d.one + 's';
     out.about = d.about || String(out.note).replace(/<[^>]*>/g, '') || d.title + ' at BOLD.';
-    if (own && out.area !== key) throw new Error(key + ': a list with the shared pages is its own page in Who can do what (firestore.rules).');
+    if (own && !d.store && out.area !== key) throw new Error(key + ': a list with the shared pages is its own page in Who can do what (firestore.rules).');
     if (own) {
+      if (['owner', 'edit', 'staff'].indexOf(d.changes || 'owner') < 0) throw new Error(key + ': changes is owner, edit or staff.');
+      out.changes = d.changes || 'owner';
+      out.thing = d.thing || key;
+      out.titled = fill({ key: 'title', label: 'Title', type: 'text', required: true, max: 120 }, d.titled);
+      out.text = fill({ key: 'description', label: 'Description', type: 'markdown' }, d.text);
       out.fields = (d.fields || []).map(function(f){
         var t = f.type || 'text';
         if (!/^[a-z][A-Za-z0-9]{0,30}$/.test(f.key || '') || RESERVED.indexOf(f.key) >= 0) throw new Error(key + ': a field can’t be called “' + f.key + '”.');
@@ -132,15 +213,23 @@
         return o;
       });
       out.itemPage = d.itemPage || slugify(d.one) + '.html';
+      // Every field, the two all items have first; but a file, which is saved by itself (functions/item-files.js).
+      out.asked = [out.titled, out.text].concat(out.fields.filter(function(f){ return f.type !== 'file'; }));
+      var keys = out.asked.map(function(f){ return f.key; });
+      keys.forEach(function(k, i){ if (keys.indexOf(k) !== i) throw new Error(key + ': two fields are called ' + k + '.'); });
+      [out.tabs, ['title', 'added', 'order'].indexOf(out.sort) < 0 && out.sort].forEach(function(k){
+        if (k && !out.fields.some(function(f){ return f.key === k && f.type === 'select'; })) throw new Error(key + ': ' + k + ' isn’t one of its selects.');
+      });
       if (out.itemPage === out.page) throw new Error(key + ': the list and one item need different pages.');
-      out.stores = [{ store: 'list_' + key, id: 'id', one: d.one, open: out.itemPage + '?id=' }];
+      out.stores = [{ store: d.store || 'list_' + key, id: d.store ? '' : 'id', name: out.titled.key, text: out.text.key, one: d.one, open: out.itemPage + '?' + (d.param || 'id') + '=', to: d.to }];
       out.add = out.itemPage + '?new';
     }
-    out.search = d.search || ['title', 'description'].concat((out.fields || []).filter(function(f){ return ['text', 'markdown', 'select'].indexOf(f.type) >= 0; }).map(function(f){ return f.key; }));
+    out.search = d.search || (out.asked || []).filter(function(f){ return ['text', 'lines', 'markdown', 'select'].indexOf(f.type) >= 0; }).map(function(f){ return f.key; });
     return out;
   }
+  function fill(a, b){ var o = {}; [a, b || {}].forEach(function(x){ Object.keys(x).forEach(function(k){ o[k] = x[k]; }); }); return o; }
   // What an item's document has besides its fields.
-  var RESERVED = ['id', 'title', 'description', 'probation', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'changeNote', 'proposedBy'];
+  var RESERVED = ['id', 'title', 'description', 'order', 'probation', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'changeNote', 'proposedBy'];
 
   // Every list, described in full. `rows`: LISTS, or others (the tests').
   function make(rows){
@@ -165,14 +254,13 @@
   // Pure: an item of list `def` as given, checked → { value: every field of it } or { error }.
   function check(def, after){
     after = after && typeof after === 'object' && !Array.isArray(after) ? after : {};
-    var bad = unknown(after, ['title', 'description'].concat(def.fields.map(function(f){ return f.key; })));
+    after = def.flat(after);
+    var bad = unknown(after, def.asked.map(function(f){ return f.key; }));
     if (bad) return { error: cap(an(def.one)) + ' has no “' + bad + '”.' };
-    var v = { title: String(after.title || '').trim(), description: String(after.description || '').trim() };
-    if (!v.title) return { error: 'Give it a title.' };
-    if (v.title.length > 120) return { error: 'Keep the title under 120 characters.' };
-    if (v.description.length > MAX.markdown) return { error: 'Keep the description under ' + MAX.markdown + ' characters.' };
-    for (var i = 0; i < def.fields.length; i++) {
-      var f = def.fields[i], x = after[f.key];
+    var v = {};
+    for (var i = 0; i < def.asked.length; i++) {
+      var f = def.asked[i], x = after[f.key];
+      if (f.when && !after[f.when]) { v[f.key] = f.type === 'check' ? false : f.type === 'number' ? null : ''; continue; }
       if (f.type === 'check') { v[f.key] = x === true; continue; }
       if (f.type === 'number') {
         if (x === undefined || x === null || x === '') { if (f.required) return { error: f.label + ' is needed.' }; v[f.key] = null; continue; }
@@ -180,16 +268,17 @@
         v[f.key] = Number(x); continue;
       }
       x = String(x === undefined || x === null ? '' : x).trim();
-      if (!x && f.required) return { error: f.label + ' is needed.' };
+      if (!x && f.required) return { error: f === def.titled ? 'Give it a ' + f.label.toLowerCase() + '.' : f.label + ' is needed.' };
       var max = f.max || MAX[f.type] || 300;
       if (x.length > max) return { error: 'Keep ' + f.label + ' under ' + max + ' characters.' };
-      if (x && f.type === 'url' && !/^https?:\/\/[^\s]+$/.test(x)) return { error: f.label + ' starts with https://.' };
+      if (x && f.type === 'url' && !(f.https ? /^https:\/\/[^\s]+$/ : /^https?:\/\/[^\s]+$/).test(x)) return { error: f.label + ' starts with https://.' };
+      if (x && f.pattern && !f.pattern.test(x)) return { error: f.say };
       if (x && f.type === 'date' && !isDay(x)) return { error: f.label + ' is a date.' };
       if (x && (f.type === 'person' || f.type === 'project') && !/^[A-Za-z0-9_-]{1,80}$/.test(x)) return { error: f.label + ': choose one from the list.' };
       if (x && f.type === 'select' && f.options.map(optionKey).indexOf(x) < 0) return { error: f.label + ': choose one of its options.' };
       v[f.key] = x;
     }
-    return { value: v };
+    return def.refine ? def.refine(v) : { value: v };
   }
   function optionKey(o){ return Array.isArray(o) ? o[0] : o; }
   function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }

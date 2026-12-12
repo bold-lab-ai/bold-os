@@ -19,8 +19,8 @@ function withLists(nav) {
   return out.map((g) => {
     const d = g.list && lists.get(g.list);
     if (!d) return g;
-    const all = { label: 'All ' + d.plural, href: d.page, area: d.area };
-    return { ...g, href: d.page, area: d.area, list: d.menu === 'items' ? g.list : undefined, links: d.menu === 'items' ? [all] : [] };
+    const all = { label: d.all || 'All ' + d.plural, href: d.page, area: d.area };
+    return { ...g, href: d.page, area: d.area, list: d.menu === 'items' ? g.list : undefined, links: d.menu === 'items' ? [all, ...g.links] : g.links };
   });
 }
 
@@ -98,23 +98,16 @@ export default {
     ], separatorAfter: true },
     // The other lists go after the entry they name (`after`; How to, without one) by themselves.
     { label: 'How to', links: [], list: 'guides' },
-    // Its sub-pages are its cards (Firestore), filled in by bold.js after Get started, which stays
-    // here for its own area (the sidebar shows it to whoever may read it, even without the Service desk).
-    { label: 'Service desk', href: 'service-desk.html', area: 'service-desk', desk: true, links: [
-      { label: 'Overview', href: 'service-desk.html', area: 'service-desk' },
+    // A list too: its cards follow Get started, which stays here for its own area (the sidebar shows it to whoever may read it,
+    // even without the Service desk), and Coding agents (under Compute until 2026-12-12).
+    { label: 'Service desk', list: 'service-desk', separatorAfter: true, links: [
       { label: 'Get started at BOLD', href: 'get-started.html', area: 'get-started' },
-      // Asking for a coding agent subscription (under Compute until 2026-12-12).
       { label: 'Coding agents', href: 'coding-agents.html', area: 'service-desk' },
-    ], separatorAfter: true },
+    ] },
+    // Features being tried out: a list. The ones that are code (src/_data/experiments.js) are written in by the sidebar partial,
+    // from that data (not imported here: the dev server would keep an old copy).
+    { label: 'Experimental', links: [], list: 'experimental', experiments: true },
     // The apps the lab uses (apps/{id}, Settings › Apps), the Open Intelligence Arenas first; filled in by bold.js. No page of its own.
     { label: 'Apps', links: [], apps: true, area: 'service-desk' },
-    // Hidden from the sidebar for now (2026-11-05: Conversations, its only experiment, has its own
-    // place); experimental.html still works. To bring it back, uncomment it and put
-    // separatorAfter: true back on the Service desk.
-    // Experimental features (experimental.html, 2026-11-04): code ones (src/_data/experiments.js) and
-    // ones anyone who may edit the page adds on the site (experiments/{id}, filled in by bold.js).
-    // The code ones (src/_data/experiments.js) are written in by the sidebar partial, from that data (not
-    // imported here: the dev server would keep an old copy); the ones added on the site follow.
-    // { label: 'Experimental', href: 'experimental.html', links: [], experiments: true, area: 'experimental' },
   ]),
 };

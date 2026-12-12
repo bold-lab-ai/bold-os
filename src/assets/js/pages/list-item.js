@@ -1,26 +1,34 @@
 // One item of a list without pages of its own (pages/collection-items.njk; functions/collections.js `fields`):
 // <page>?id=<id> shows it, with its history and, while it's on probation, Keep it and Object (lists.js); ?new is the form to
 // add another. Whoever added it, PIs and admins change and remove it at once; anyone else proposes to
-// (functions/branches.js), and on the branch that changes it, it's shown as it would be.
+// (functions/branches.js), and on the branch that changes it, it's shown as it would be. A list can say otherwise (`changes`).
+// #edit opens its form; #<a section's id>, that tab.
 (function(){
   var body = document.getElementById('listItem');
   if (!body || !BOLD.getAuth()) return;
   var esc = BOLD.escapeHtml, L = window.BoldLists, def = BoldCollections.get(body.getAttribute('data-list')), X = L.extra(def.key), store = def.stores[0].store, db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var params = new URLSearchParams(location.search), isNew = params.has('new'), id = params.get('id') || '';
-  var ref = !isNew && /^[a-z0-9_-]{1,64}$/.test(id) ? db.collection(store).doc(id) : null;
+  var params = new URLSearchParams(location.search), isNew = params.has('new'), id = params.get(def.param || 'id') || '';
+  var ref = !isNew && /^[A-Za-z0-9_-]{1,80}$/.test(id) ? db.collection(store).doc(id) : null;
   var x = null, was = null, loaded = false, waiting = [], form = isNew ? 'new' : '', busy = false, notice = '';
   var One = def.one.charAt(0).toUpperCase() + def.one.slice(1);
-  var BACK = '<a class="back-link" href="' + def.page + '">&larr; All ' + esc(def.plural) + '</a>';
-  var KEYS = ['title', 'description'].concat(def.fields.map(function(f){ return f.key; }));
+  var BACK = '<a class="back-link" href="' + def.page + '">&larr; ' + esc(def.all ? def.title : 'All ' + def.plural) + '</a>';
+  var KEYS = def.asked.map(function(f){ return f.key; }), FILES = def.fields.filter(function(f){ return f.type === 'file'; });
+  var TITLE = def.titled.key, TEXT = def.text.key;
 
-  function side(d){ var o = {}; KEYS.forEach(function(k){ if (d && d[k] !== undefined) o[k] = d[k]; }); return o; }
+  function side(d){ var o = {}, v = def.flat(d || {}); KEYS.forEach(function(k){ if (v[k] !== undefined) o[k] = v[k]; }); return o; }
   function mine(){ return waiting.filter(function(q){ return q.id === BOLD.branchId(); })[0] || null; }
   // The item as shown: as the branch you're on makes it.
   function shown(){ var q = mine(); return q && q.after && q.kind !== 'delete' ? Object.assign({}, x, q.after) : x; }
-  // Changed at once, rather than proposed: by whoever added it, a PI or an admin, and not while on a branch.
-  function atOnce(){ var u = BOLD.getAuth().currentUser; return !!x && !BOLD.branch() && !!u && (BOLD.isFullWrite() || String(x.createdBy || '').toLowerCase() === String(u.email || '').toLowerCase()); }
-  function off(){ return BOLD.can(def.area, 'edit') ? '' : BOLD.cannotReason(def.area, 'edit'); }
+  // Changed at once, rather than proposed (`changes`): by whoever added it, a PI or an admin, and not while on a branch; on
+  // some lists by whoever has the page's Edit, or by PIs and admins alone.
+  function atOnce(){
+    if (def.changes === 'edit') return true;
+    if (def.changes === 'staff') return BOLD.isFullWrite();
+    return !BOLD.branch() && !!x && (BOLD.isFullWrite() || String(x.createdBy || '').toLowerCase() === L.mail());
+  }
+  // Why this person can't change it, or add one, or ''.
+  function off(){ return isNew ? L.cannotAdd(def) : !BOLD.can(def.area, 'edit') ? BOLD.cannotReason(def.area, 'edit') : def.changes === 'staff' && !BOLD.isFullWrite() ? 'Only PIs and admins change ' + def.title : ''; }
 
   function optionOf(o){ return Array.isArray(o) ? o : [o, o]; }
   function valueHtml(f, v){
@@ -28,10 +36,11 @@
     if (v === undefined || v === null || v === '') return '';
     if (f.type === 'url') return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer">' + esc(String(v).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>';
     if (f.type === 'markdown') return '<div class="md-desc">' + BoldMarkdown.render(v) + '</div>';
+    if (f.type === 'lines') return f.code ? BOLD.copyBoxHtml(v) : '<p class="li-lines">' + esc(v) + '</p>';
+    if (f.type === 'select') { var o = f.options.map(optionOf).filter(function(c){ return c[0] === v; })[0] || [v, v]; return L.dot(o) + esc(o[1]); }
     if (f.type === 'date') return esc(new Date(v + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
     // A person's or a project's name comes after (names).
     if (f.type === 'person' || f.type === 'project') return '<span class="li-named" data-type="' + f.type + '" data-id="' + esc(v) + '">…</span>';
-    if (f.type === 'select') return esc((def.fields.length && f.options.map(optionOf).filter(function(o){ return o[0] === v; })[0] || [v, v])[1]);
     return esc(v);
   }
   function inputHtml(f, v){
@@ -40,6 +49,7 @@
     var hint = f.hint ? '<span class="event-form-hint">' + esc(f.hint) + '</span>' : '';
     if (f.type === 'check') return '<label class="jn-check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var name = esc(f.label) + (f.required ? '' : ' (optional)') + hint;
+    if (f.type === 'lines') return '<label>' + name + '<textarea rows="3" class="no-tags' + (f.code ? ' no-emoji" spellcheck="false' : '') + '"' + a + max + '>' + esc(v) + '</textarea></label>';
     if (f.type === 'markdown') return '<label>' + name + '<textarea class="md-field" rows="5"' + a + max + ' data-preview-class="md-desc">' + esc(v) + '</textarea></label>';
     if (f.type === 'person' || f.type === 'project') return '<label>' + name + '<select' + a + ' data-choices="' + f.type + '"><option value="' + esc(v) + '">' + (v ? '…' : '') + '</option></select></label>';
     if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required && v ? '' : '<option value="">' + (f.required ? 'Choose…' : '') + '</option>') + f.options.map(optionOf).map(function(o){
@@ -48,11 +58,40 @@
   }
   function formHtml(d){
     return '<div class="event-form li-form" data-draft-scope="' + esc(store + ':' + (id || 'new')) + '">' +
-      inputHtml({ key: 'title', label: 'Title', type: 'text', required: true, max: 120 }, d.title) +
-      inputHtml({ key: 'description', label: 'Description', type: 'markdown' }, d.description) +
-      def.fields.map(function(f){ return inputHtml(f, d[f.key]); }).join('') +
+      (function(v){ return def.asked.map(function(f){ return f.when ? '<div data-when="' + esc(f.when) + '">' + inputHtml(f, v[f.key]) + '</div>' : inputHtml(f, v[f.key]); }).join(''); })(side(d)) +
+      FILES.map(function(f){ return fileInputHtml(f, d[f.key]); }).join('') +
       (isNew ? L.whyHtml() : noteHtml(atOnce() ? 'What you changed (optional)' : 'What you changed, and why')) + endHtml(isNew ? 'Add the ' + def.one : atOnce() ? 'Save' : 'Propose the change');
   }
+  // A file (functions/item-files.js): chosen here, saved after the rest.
+  function size(n){ return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function fileInputHtml(f, v){
+    var has = v && v.path;
+    return '<label>' + esc(f.label) + ' (optional)<span class="event-form-hint">' + (has ? 'Now: ' + esc(v.name) + ' (' + size(v.size || 0) + '). Choose another to replace it. ' : '') + esc(f.hint || '') + '</span>' +
+      '<input type="file" data-file="' + esc(f.key) + '" accept=".zip,.pdf,.tex,.sty,.bib,.txt,.md,.docx,.pptx"></label>' + (has ? '<label class="jn-check"><input type="checkbox" data-drop="' + esc(f.key) + '"> Remove the file</label>' : '');
+  }
+  function fileHtml(f, v){
+    return !v || !v.path ? '' : '<div class="li-file"><button type="button" class="btn-box is-primary li-get" data-field="' + esc(f.key) + '">Download</button> <span class="proj-meta">' + esc(v.name) + ' · ' + size(v.size || 0) +
+      (v.at ? ' · updated ' + esc(new Date(v.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : '') + '</span><p class="ev-error" hidden></p></div>';
+  }
+  // What's to do with the files once it's saved → a function (id) → Promise; or { error }.
+  function filesOf(el){
+    var todo = [], bad = '';
+    FILES.forEach(function(f){
+      var pick = el.querySelector('[data-file="' + f.key + '"]'), drop = el.querySelector('[data-drop="' + f.key + '"]'), file = pick && pick.files[0];
+      if (file && file.size > 5 * 1024 * 1024) bad = f.label + ' must be 5 MB or smaller.';
+      if (file) todo.push(function(to){
+        return new Promise(function(ok, no){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1] || ''); }; r.onerror = function(){ no(new Error('Couldn’t read the file.')); }; r.readAsDataURL(file); })
+          .then(function(b64){ return L.call({ action: 'upload', store: store, id: to, field: f.key, name: file.name, file: b64 }); });
+      });
+      else if (drop && drop.checked) todo.push(function(to){ return L.call({ action: 'unfile', store: store, id: to, field: f.key }); });
+    });
+    return { error: bad, any: todo.length > 0, go: function(to){ return todo.reduce(function(p, t){ return p.then(function(){ return t(to); }); }, Promise.resolve()); } };
+  }
+  // A field asked for only if another is set.
+  function whens(){
+    Array.prototype.forEach.call(body.querySelectorAll('.li-form [data-when]'), function(w){ var on = body.querySelector('.li-form [data-key="' + w.getAttribute('data-when') + '"]'); w.hidden = !(on && (on.type === 'checkbox' ? on.checked : on.value)); });
+  }
+  body.addEventListener('change', whens);
   function noteHtml(label){ return '<label>' + label + '<input type="text" class="li-note" maxlength="300"></label>'; }
   function endHtml(go){
     return '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + esc(go) + '</button><button type="button" class="ev-cancel">Cancel</button></div></div>';
@@ -96,37 +135,57 @@
         return '<p class="event-form-hint">' + esc((q.by && q.by.name) || 'Someone') + ' proposed ' + (q.kind === 'delete' ? 'removing' : 'changing') + ' it: <a href="' + esc(BOLD.branchPage(q.id)) + '">' + esc(q.note || 'see it') + '</a>.</p>';
       }).join('');
   }
+  // The page's parts, each redrawn only when it changes: the header, its fields, and a place for each section of the list's
+  // own, which stays as it is between redraws (one may hold a page of its own: an experiment's).
+  var top = document.createElement('div'), mid = document.createElement('main'), slots = {}, drawn = {};
+  function put(el, html){ if (drawn[el === top ? 't' : 'm'] !== html) { drawn[el === top ? 't' : 'm'] = html; el.innerHTML = html; } if (el.parentNode !== body) { if (el === top) body.textContent = ''; body.appendChild(el); } }
+  function hero(h, rest){ return '<div class="hero">' + BACK + '<h1>' + h + '</h1>' + rest + '</div>'; }
+  function sections(list, item){
+    Object.keys(slots).forEach(function(k){ slots[k].hidden = true; });
+    list.forEach(function(s){
+      var el = slots[s.id];
+      if (!el) { el = slots[s.id] = document.createElement('div'); el.className = 'li-section'; mid.parentNode.appendChild(el); }
+      el.hidden = false; s.draw(el, item, db);
+    });
+  }
   function render(){
     if (!loaded) return;
     var why = off(), d = shown();
     if (!isNew) L.comments(store, id, form ? null : x);
     if (isNew) {
       document.title = 'New ' + def.one + ' | BOLD Lab';
-      body.innerHTML = '<div class="hero">' + BACK + '<h1>New ' + esc(def.one) + '</h1>' + (why ? '<p class="hero-note">' + esc(why) + '</p>' : '') + '</div>' + (why ? '' : '<main>' + L.objectionHtml(was) + formHtml(was ? was.data : {}) + '</main>');
-      names();
+      put(top, hero('New ' + esc(def.one), why ? '<p class="hero-note">' + esc(why) + '</p>' : ''));
+      put(mid, why ? '' : L.objectionHtml(was) + formHtml(was ? was.data : {}));
+      names(); whens();
       return;
     }
     if (!d) {
       document.title = One + ' | BOLD Lab';
-      body.innerHTML = '<div class="hero">' + BACK + '<h1>' + 'Not found</h1><p class="hero-note">' + esc(BOLD.can(def.area, 'view') ? 'It may have been removed.' : BOLD.cannotReason(def.area, 'view')) + '</p>' + '</div>';
-      history();
+      put(top, hero('Not found', '<p class="hero-note">' + esc(BOLD.can(def.area, 'view') ? 'It may have been removed.' : BOLD.cannotReason(def.area, 'view')) + '</p>')); put(mid, '');
+      sections([]); history();
       return;
     }
-    document.title = d.title + ' | BOLD Lab';
-    var dis = why ? ' disabled title="' + esc(why) + '"' : '';
-    var facts = def.fields.filter(function(f){ return f.type !== 'markdown'; }).map(function(f){ var v = valueHtml(f, d[f.key]); return v ? '<dt>' + esc(f.label) + '</dt><dd>' + v + '</dd>' : ''; }).join('');
-    var item = Object.assign({ id: id }, d), secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
+    var v = def.flat(d), name = v[TITLE] || id;
+    document.title = name + ' | BOLD Lab';
+    var dis = why ? ' disabled title="' + esc(why) + '"' : '', now = atOnce() || def.changes !== 'owner';
+    var row = { id: id, store: store, title: name, data: d }, item = Object.assign({ id: id }, d);
+    var secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
+    if (location.hash === '#edit' && !form && !why) { form = 'edit'; setHash(''); }
     tab = (tabbed.filter(function(s){ return '#' + s.id === location.hash; })[0] || { id: '' }).id;
-    body.innerHTML = '<div class="hero">' + BACK + '<h1>' + esc(d.title) + '</h1>' + (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (x ? L.probationHtml(store, id, x) : '') + waitingHtml() +
-      (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (atOnce() ? 'Edit' : 'Suggest a change') + '</button>' +
-        '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (atOnce() ? 'Remove' : 'Propose removing it') + '</button>' + '</div>') + '</div><main>' +
-      (form ? '' : tabsHtml(tabbed)) + (tab && !form ? '<div id="liMore"></div>' : form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
+    var set = def.fields.filter(function(f){ return !(f.when && !v[f.when]); });
+    var facts = set.filter(function(f){ return ['markdown', 'lines', 'file'].indexOf(f.type) < 0; }).map(function(f){ var h = valueHtml(f, v[f.key]); return h ? '<dt>' + esc(f.label) + '</dt><dd>' + h + '</dd>' : ''; }).join('');
+    put(top, hero(esc(name) + (X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
+      (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (x ? L.probationHtml(store, id, x) : '') + waitingHtml() +
+      (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' : 'Suggest a change') + '</button>' +
+        '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (now ? 'Remove' : 'Propose removing it') + '</button></div>')));
+    put(mid, form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
+      tabsHtml(tabbed) + (tab ? '' :
+        FILES.map(function(f){ return fileHtml(f, d[f.key]); }).join('') +
         (facts ? '<dl class="li-fields">' + facts + '</dl>' : '') +
-        (d.description ? '<div class="li-about md-desc">' + BoldMarkdown.render(d.description) + '</div>' : '') +
-        def.fields.filter(function(f){ return f.type === 'markdown' && d[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, d[f.key]) + '</div>'; }).join('') + '<div id="liMore"></div>') + '</main>';
-    names();
-    var more = document.getElementById('liMore');
-    if (more) secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }).forEach(function(s){ s.draw(more.appendChild(document.createElement('div')), item, db); });
+        (v[TEXT] ? '<div class="li-about' + (def.text.type === 'markdown' ? ' md-desc' : '') + '">' + valueHtml(def.text, v[TEXT]) + '</div>' : '') +
+        set.filter(function(f){ return (f.type === 'markdown' || f.type === 'lines') && v[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, v[f.key]) + '</div>'; }).join('')));
+    names(); whens();
+    sections(form ? [] : secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }), item);
     history();
   }
   // Its versions; restoring one is a change as any other.
@@ -136,8 +195,8 @@
     wrap.hidden = !x || !!form || !!tab;
     if (panel) { panel.refresh && panel.refresh(); return; }
     if (!x) return;
-    var fields = { title: 'Title', description: 'Description' };
-    def.fields.forEach(function(f){ fields[f.key] = f.label; });
+    var fields = {};
+    def.asked.forEach(function(f){ fields[f.key] = f.label; });
     panel = BoldHistory.mount(wrap.querySelector('div'), { ref: ref, fields: fields, canRestore: function(){ return !off(); },
       restore: function(v){ return commit('item', side(v.data), 'Restore the version of ' + BoldHistory.when(v.at), { restore: true }).catch(function(err){ if (!(err && err.cancelled)) throw err; }); } });
   }
@@ -149,19 +208,21 @@
   function fail(text){ var e = body.querySelector('.ev-error'); if (e) { e.textContent = text; e.hidden = false; } }
   function save(){
     if (busy) return;
-    var el = body.querySelector('.li-form'), note = el.querySelector('.li-note'), job, after = null;
+    var el = body.querySelector('.li-form'), note = el.querySelector('.li-note'), job, after = null, files = filesOf(el);
+    if (files.error) { fail(files.error); return; }
     if (form !== 'remove') {
       var r = BoldCollections.check(def, read());
       if (r.error) { fail(r.error); return; }
       after = r.value;
     }
     if (note && !note.value.trim() && !atOnce()) { fail(form === 'remove' ? 'Say why, for whoever reviews it.' : 'Say what you changed and why, for whoever reviews it.'); return; }
-    if (form === 'edit' && JSON.stringify(after) === JSON.stringify((BoldCollections.check(def, side(shown())) || {}).value)) { fail('Nothing has changed.'); return; }
+    var same = form === 'edit' && JSON.stringify(after) === JSON.stringify((BoldCollections.check(def, side(shown())) || {}).value);
+    if (same && !files.any) { fail('Nothing has changed.'); return; }
     if (isNew) {
-      var slug = BoldCollections.slugify(after.title);
-      if (!slug) { fail('Give it a title with letters or numbers in it.'); return; }
+      if (!BoldCollections.slugify(after[TITLE])) { fail('Give it a ' + def.titled.label.toLowerCase() + ' with letters or numbers in it.'); return; }
       job = L.add({ store: store, after: after, one: def.one, form: el });
-    } else job = commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim());
+    } else job = same ? Promise.resolve({}) : commit(form === 'remove' ? 'delete' : 'item', after, note.value.trim());
+    if (files.any) job = job.then(function(b){ return files.go(isNew ? b.id : id).then(function(){ return b; }); });
     var now = atOnce(), removing = form === 'remove';
     busy = true; el.querySelector('.ev-save').disabled = true;
     job.then(function(b){
@@ -178,7 +239,8 @@
   }
   body.addEventListener('click', function(e){
     var t = e.target.closest('button');
-    if (!t || t.disabled || t.closest('.li-probation')) return;   // Keep it, Object: lists.js
+    if (!t || t.disabled || t.closest('.li-probation, .li-section')) return;   // Keep it, Object: lists.js; a section's own
+    if (t.classList.contains('li-get')) { get(t); return; }
     if (t.classList.contains('ev-save')) save();
     else if (t.classList.contains('ev-cancel')) { if (isNew) { location.href = def.page; return; } form = ''; render(); }
     else if (t.classList.contains('li-tab')) { setHash(t.getAttribute('data-tab')); render(); }
@@ -188,6 +250,13 @@
     }
   });
 
+  // Its file: a link that works for a few minutes.
+  function get(t){
+    var err = t.parentNode.querySelector('.ev-error'); err.hidden = true; t.disabled = true; t.textContent = 'Getting it…';
+    L.call({ action: 'link', store: store, id: id, field: t.getAttribute('data-field') }).then(function(r){ location.href = r.url; }, function(e){
+      console.error('[BOLD List] getting the file failed', e); err.textContent = L.whyNot(e, 'Couldn’t download it. Try again.'); err.hidden = false;
+    }).then(function(){ t.disabled = false; t.textContent = 'Download'; });
+  }
   function setHash(h){ window.history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
   var stops = [];
   // Not over a form being filled in.

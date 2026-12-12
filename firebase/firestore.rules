@@ -264,29 +264,6 @@ service cloud.firestore {
       allow update: if may('service-desk', 'edit') && agentRequestOk(who) && request.resource.data.at == resource.data.at;
       allow delete: if may('service-desk', 'edit') && (who == email().lower() || hasFullWrite());
     }
-    // The Service desk's cards (service-desk.html, each with its own page, service-desk-card.html;
-    // `about`: Markdown shown there): read by whoever sees the Service desk,
-    // added, edited, reordered and removed by PIs and admins. A card opens a page of the
-    // site or a link, or downloads its file; `file` is the server's alone (serviceDeskFile,
-    // functions/service-desk.js), so a client never sets or changes it.
-    match /serviceDesk/{id} {
-      function deskCard(d) {
-        return d.title is string && d.title.size() > 0 && d.title.size() <= 80
-          && d.text is string && d.text.size() <= 300
-          && d.href is string && d.href.size() <= 500
-          && (d.href == '' || d.href.matches('^[a-z0-9-]+[.]html([#?].*)?$') || d.href.matches('^https://.+'))
-          && d.order is number && d.updatedBy == email().lower() && d.updatedAt is number
-          && d.get('about', '') is string && d.get('about', '').size() <= 20000;
-      }
-      allow read: if may('service-desk', 'view');
-      allow create: if may('service-desk', 'view') && hasFullWrite()
-        && request.resource.data.keys().hasOnly(['title', 'text', 'href', 'about', 'order', 'updatedBy', 'updatedAt'])
-        && deskCard(request.resource.data);
-      allow update: if may('service-desk', 'view') && hasFullWrite()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'text', 'href', 'about', 'order', 'updatedBy', 'updatedAt'])
-        && deskCard(request.resource.data);
-      allow delete: if may('service-desk', 'view') && hasFullWrite();
-    }
     // The lab's API keys, encrypted (functions/api-keys.js, Settings › BOLD Agent): server only.
     match /apiKeys/{scope} {
       allow read, write: if false;
@@ -914,15 +891,17 @@ service cloud.firestore {
       allow read: if isSignedIn() && (resource.data.by.email == email().lower() || hasFullWrite());
       allow write: if false;
     }
-    // The lists with the shared pages (functions/collections.js): list_<key>/{id}, read with the View of its page in Who can
-    // do what (<key>).
-    // Everything on them is written by the server (listItems, decideBranch): a new list needs no rule.
+    // The collections with the shared pages (functions/collections.js): list_<key>/{id}, and those that had a collection of their
+    // own before, each read with the View of its page in Who can do what. Everything on them is written by the server
+    // (listItems, decideBranch), so a new one needs no rule.
+    function listPage(list) {
+      return list.matches('^list_[a-z][a-z0-9-]*$') ? list.replace('^list_', '')
+        : { 'experiments': 'experimental', 'partnerships': 'partnerships', 'serviceDesk': 'service-desk' }.get(list, '');
+    }
     match /{list}/{id} {
-      function aList() { return list.matches('^list_[a-z][a-z0-9-]*$'); }
-      function listPage() { return list.replace('^list_', ''); }
-      allow read: if aList() && may(listPage(), 'view');
+      allow read: if listPage(list) != '' && may(listPage(list), 'view');
       match /{kept}/{doc} {
-        allow read: if list.matches('^list_[a-z][a-z0-9-]*$') && kept in ['versions', 'proposals'] && may(list.replace('^list_', ''), 'view');
+        allow read: if listPage(list) != '' && kept in ['versions', 'proposals'] && may(listPage(list), 'view');
       }
     }
 
@@ -987,25 +966,6 @@ service cloud.firestore {
 
     // The changelog's content changes (changelog.html), one per version of a
     // tracked document, written only by the server (recordVersions).
-    // Experimental features (experimental.html, 2026-11-04): whoever may view Experimental reads them;
-    // whoever may edit it adds one, as themselves; its author, PIs and admins change or remove it.
-    match /experiments/{id} {
-      function okExperiment(d) {
-        return d.keys().hasOnly(['title', 'summary', 'aboutUrl', 'tryUrl', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
-          && d.title is string && d.title.size() > 0 && d.title.size() <= 80
-          && d.get('summary', '') is string && d.get('summary', '').size() <= 600
-          && d.get('aboutUrl', '') is string && d.get('aboutUrl', '').size() <= 1000
-          && d.get('tryUrl', '') is string && d.get('tryUrl', '').size() <= 1000
-          && d.updatedBy == email().lower() && d.updatedAt == request.time;
-      }
-      allow read: if may('experimental', 'view');
-      allow create: if may('experimental', 'edit') && okExperiment(request.resource.data)
-        && request.resource.data.createdBy == email().lower() && request.resource.data.createdAt == request.time;
-      allow update: if may('experimental', 'edit') && okExperiment(request.resource.data)
-        && (resource.data.createdBy == email().lower() || hasFullWrite())
-        && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if may('experimental', 'edit') && (resource.data.createdBy == email().lower() || hasFullWrite());
-    }
 
     // Conversations (conversations.html, 2026-11-04): a post, conversations/{pid}, and its
     // replies, conversations/{pid}/messages/{mid}, each answering its post or another reply (`parent`).
@@ -1332,36 +1292,6 @@ service cloud.firestore {
             && request.resource.data.telemetry.get('error', '') is string && request.resource.data.telemetry.get('error', '').size() <= 300
             && request.resource.data.telemetry.gpus is list && request.resource.data.telemetry.gpus.size() <= 64));
       allow delete: if may('gpu-servers', 'edit');
-    }
-    // The lab's partnerships (partnerships.html): read and edited by whoever Who can do what lets view and edit
-    // the page. `ack` (functions/partnerships-model.js): how papers acknowledge it, or null.
-    match /partnerships/{id} {
-      function ackOk(a) {
-        return a == null || (a is map && a.keys().hasOnly(['scope', 'grantId', 'template', 'latex', 'bibtex'])
-          && a.scope in ['person', 'project', 'lab']
-          && a.template is string && a.template.size() > 0 && a.template.size() <= 1000
-          && a.get('grantId', '') is string && a.get('grantId', '').size() <= 80
-          && a.get('latex', '') is string && a.get('latex', '').size() <= 1200
-          && a.get('bibtex', '') is string && a.get('bibtex', '').size() <= 2000);
-      }
-      function partnershipOk(d) {
-        return d.keys().hasOnly(['name', 'status', 'contributionType', 'contribution', 'owner', 'contact', 'url', 'since', 'notes', 'ack', 'createdAt', 'updatedBy', 'updatedAt'])
-          && d.name is string && d.name.size() > 0 && d.name.size() <= 120
-          && d.status in ['active', 'discussion', 'inactive']
-          && d.contributionType in ['', 'compute', 'funding', 'data', 'research', 'infrastructure', 'other']
-          && d.contribution is string && d.contribution.size() > 0 && d.contribution.size() <= 500
-          && d.get('owner', '') is string && d.get('owner', '').size() <= 120
-          && d.get('contact', '') is string && d.get('contact', '').size() <= 160
-          && d.get('url', '') is string && d.get('url', '').size() <= 500 && (d.get('url', '') == '' || d.url.matches('^https://.+'))
-          && d.get('since', '') is string && d.get('since', '').size() <= 20
-          && d.get('notes', '') is string && d.get('notes', '').size() <= 10000
-          && ackOk(d.get('ack', null))
-          && d.createdAt is number && d.updatedBy == email().lower() && d.updatedAt is number;
-      }
-      allow read: if may('partnerships', 'view');
-      allow create: if may('partnerships', 'edit') && id.matches('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') && partnershipOk(request.resource.data);
-      allow update: if may('partnerships', 'edit') && partnershipOk(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if may('partnerships', 'edit');
     }
     // Hashed GPU reporter keys (functions/gpu-servers.js): server only, never readable by clients.
     match /gpuTokens/{tokenId} {

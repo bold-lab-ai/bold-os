@@ -28,22 +28,26 @@
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
     </div>
-    <a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Add a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>
+    {% if list.sort == 'order' %}<div class="list-does"><button type="button" class="btn" id="listOrder" disabled>Reorder</button>{% endif %}<a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ Add a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>{% if list.sort == 'order' %}</div>{% endif %}
   </div>
 
   <div class="filters" role="search">
     <input type="search" id="listSearch" placeholder="Search {{ list.plural }}" aria-label="Search {{ list.plural }}" autocomplete="off">
     {%- if list.mine %}
-    <select class="list-mine" aria-label="Whose {{ list.plural }}"><option value="">All {{ list.plural }}</option><option value="mine">Mine</option></select>
+    <select class="list-mine" aria-label="Whose {{ list.plural }}"><option value="">All {{ list.plural }}</option><option value="mine">{{ list.mine if list.mine is string else 'Mine' }}</option></select>
     {%- endif %}
     {%- for f in list.fields or [] %}{% if f.filter and f.type == 'select' %}
     <select class="list-filter" data-field="{{ f.key }}" aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option>
       {%- for o in f.options %}<option value="{{ o if o is string else o[0] }}">{{ o if o is string else o[1] }}</option>{% endfor %}</select>
     {%- endif %}{% endfor %}
+    <button type="button" class="btn-text" id="listClear" hidden>Clear filters</button>
   </div>
 
   <div class="tabs" role="tablist" aria-label="{{ list.title }}">
     <button class="tab active" type="button" id="tabAll" data-tab="all" role="tab" aria-selected="true" aria-controls="listAll">All<span class="proj-count" id="cntAll"></span></button>
+    {%- if list.tabs %}{% for f in list.fields %}{% if f.key == list.tabs %}{% for o in f.options %}
+    <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{% if o[2] %}<span class="tl-dot is-{{ o[2] }}" aria-hidden="true"></span>{% endif %}{{ o[1] }}<span class="proj-count"></span></button>
+    {%- endfor %}{% endif %}{% endfor %}{% endif %}
     <button class="tab" type="button" id="tabProbation" data-tab="probation" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">On probation<span class="proj-count" id="cntProbation"></span></button>
   </div>
 

@@ -459,7 +459,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
       name: 'search',
@@ -651,7 +651,7 @@ module.exports = function(deps){
     const rows = M.filterPartnerships(await partnershipsOf(), { tab: M.STATUS_META[a.status] ? a.status : 'all', query: a.query || '' })
       .map((p) => ({ id: p.id, name: p.name || '', status: M.normalizeStatus(p.status), contribution_type: p.contributionType || '',
         contribution: p.contribution || '', owner: p.owner || '', contact: p.contact || '', since: p.since || '', link: p.url || '', notes: p.notes || '',
-        ack: p.ack || null, url: url('partnerships.html#' + encodeURIComponent(p.id)) }));
+        ack: p.ack || null, url: url('partnership.html?id=' + encodeURIComponent(p.id)) }));
     return { total: rows.length, partnerships: rows };
   }
   // A project's acknowledgments, as its page writes them (project.html). { unavailable } when its person may not
@@ -698,7 +698,7 @@ module.exports = function(deps){
     // The lists with the shared pages (functions/collections.js), each a scope.
     OWN_LISTS.forEach((d) => { if (want(d.key)) jobs.push((async () => {
       if (!(await access.can(who.email, d.area, 'view'))) return;
-      docs(await db.collection(d.stores[0].store).get()).forEach((x) => item(d.key, x.title || x._id, d.title, d.search.filter((k) => k !== 'title').map((k) => x[k]).filter(Boolean).join(' '), d.stores[0].open + encodeURIComponent(x._id)));
+      docs(await db.collection(d.stores[0].store).get()).forEach((x) => { const v = d.flat(x); item(d.key, x[d.titled.key] || x._id, d.title, d.search.filter((k) => k !== d.titled.key).map((k) => v[k]).filter(Boolean).join(' '), d.stores[0].open + encodeURIComponent(x._id)); });
     })()); });
     if (want('skills')) jobs.push(lab.skills().then((l) => l.forEach((x) => item('skills', x.title || x.name || x._id, 'Skill', [x.name, x.description, x.body].join(' '), 'skill.html?skill=' + encodeURIComponent(x._id)))));
     if (want('events')) jobs.push(Promise.all([lab.eventsFor(who.email), lab.sessions(), lab.talks()]).then(([evs, ss, ts]) => {
@@ -745,11 +745,6 @@ module.exports = function(deps){
         item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
           [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-server.html?id=' + encodeURIComponent(d.id));
       });
-    }));
-    if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(partnershipsOf().then((list) => {
-      const M = require('./partnerships-model');
-      list.forEach((x) => item('partnerships', x.name || x.id, ['Partnership', M.statusInfo(x.status).label, M.contributionTypeLabel(x.contributionType)].filter(Boolean).join(' · '),
-        [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(x.id)));
     }));
     const approved = async () => {
       const boards = {};

@@ -131,16 +131,6 @@
             id ? 'person.html?id=' + encodeURIComponent(id) : 'people.html'); });
       });
     },
-    partnerships: function(){
-      var LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
-      return db.collection('partnerships').get().then(function(s){
-        return s.docs.map(function(d){
-          var x = d.data();
-          return item(x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
-            [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
-        });
-      });
-    },
     board: function(){
       return allCards().then(function(cs){
         return cs.map(function(c){ return item(c.x.title, c.boardLabel, c.x.abstractText || c.x.abstract, cardHref(c)); });
@@ -188,7 +178,7 @@
   // The lists with the shared pages (collections.js).
   BoldCollections.all.filter(function(d){ return d.own; }).forEach(function(d){
     LOAD[d.key] = function(){
-      return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return item(r.title, d.title, d.search.filter(function(k){ return k !== 'title'; }).map(function(k){ return r.data[k]; }).filter(Boolean).join(' '), r.href); }); });
+      return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ var v = d.flat(r.data); return item(r.title, d.title, d.search.filter(function(k){ return k !== d.titled.key; }).map(function(k){ return v[k]; }).filter(Boolean).join(' '), r.page); }); });
     };
   });
 

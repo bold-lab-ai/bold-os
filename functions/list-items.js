@@ -25,7 +25,7 @@ function cannotJudge(x, email, full, group, now){
   return '';
 }
 
-module.exports = function listItems({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series, FieldValue, SITE_URL, secrets }){
+module.exports = function listItems({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series, files, FieldValue, SITE_URL, secrets }){
   const bad = (m) => new HttpsError('invalid-argument', m);
   const itemKinds = require('./item-kinds')({ access, series });
   const entry = (store) => { const k = itemKinds.of(store); if (!k) throw bad('That isn’t one of the lists.'); return k; };
@@ -39,6 +39,11 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
     batch.set(db.collection('changelog').doc(v.id), Object.assign({ collection: ref.parent.id, docId: ref.id, title: entry(ref.parent.id).title(data, ref.id) }, brief));
   }
 
+  // A list's items in the order set by hand, those without a place last, by title.
+  async function ordered(store){
+    const of = (s) => s.data().order || Infinity, name = (s) => entry(store).title(s.data(), s.id);
+    return (await db.collection(store).get()).docs.sort((a, b) => (of(a) === of(b) ? name(a).localeCompare(name(b)) : of(a) - of(b)));
+  }
   // Its days have started: the PIs and admins hear, as whoever can object should know there's something to look at.
   async function tellStarted(store, id, x){
     const e = entry(store), by = String(x.createdBy || '').toLowerCase();
@@ -47,15 +52,18 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       href: SITE_URL + e.href(x, id), feature: 'list-added', source: store + '/' + id, about: e.title(x, id) });
   }
 
-  const call = onCall({ secrets, timeoutSeconds: 120 }, async (request) => {
+  const call = onCall({ secrets, timeoutSeconds: 120, memory: '512MiB' }, async (request) => {
     const email = signedInEmail(request).toLowerCase(), name = String(request.auth.token.name || ''), d = request.data || {}, now = Date.now();
     const e = entry(d.store), store = e.store.store, me = { email, name };
     if (d.action === 'add') {
       await access.requireAccess(email, e.def.area, 'edit');
+      const no = e.cannotAdd(email, await isFullWrite(email));
+      if (no) throw new HttpsError('permission-denied', no);
       const c = await e.checked(d, email);
       if (c.error) throw bad(c.error);
       const data = Object.assign({}, c.value, c.made, e.store.id ? { [e.store.id]: c.id } : {},
         { createdAt: now, createdBy: email, updatedAt: now, updatedBy: email, probation: starts(!!c.made.hidden, now, name, d.why) });
+      if (e.def.sort === 'order') data.order = (await ordered(store)).length + 1;   // last
       let id = c.id;
       for (let n = 2; ; n++) {
         if (e.store.id) data[e.store.id] = id;
@@ -79,7 +87,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
     }
 
     const id = String(d.id || '');
-    if (!/^[a-z0-9_-]{1,80}$/.test(id)) throw bad('Which one?');
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw bad('Which one?');
     const ref = db.collection(store).doc(id), snap = await ref.get(), x = snap.exists ? snap.data() : null;
     if (!x) throw new HttpsError('not-found', 'It isn’t on the list any more.');
     const full = await isFullWrite(email);
@@ -108,6 +116,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
           batch.delete(ref);
           if (e.def.own) version(batch, ref, x, 'deleted', me, 'Objected to while on probation');
           await batch.commit();
+          if (e.files.length) await files.forget(x, e.files);
         }
       } catch (err) { await kept.delete(); throw err; }
       await tell('✋ ' + (name || 'Someone') + ' objected to your ' + e.store.one + ', ' + e.title(x, id) + ', so it’s off the list: “' + reason + '” You can fix it and add it again.', 'probation-objected',
@@ -115,12 +124,41 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       return { ok: true };
     }
 
-    // An item of a list with the shared pages: whoever added it, and PIs and admins, change and remove it at once;
-    // anyone else proposes it (branchCommit).
+    // Its file (a `file` field): a link to it for whoever sees it; put there or taken off by whoever changes it.
+    if (d.action === 'link' || d.action === 'upload' || d.action === 'unfile') {
+      const field = String(d.field || '');
+      if (e.files.indexOf(field) < 0) throw bad('It has no such file.');
+      if (!(await e.visible(email, x, full))) throw new HttpsError('permission-denied', 'You can’t see it.');
+      const no = d.action === 'link' ? '' : e.cannotChange(x, email, full);
+      if (no) throw new HttpsError('permission-denied', no);
+      if (d.action !== 'link') await access.requireAccess(email, e.def.area, 'edit');
+      try {
+        if (d.action === 'link') return await files.link(store, id, field);
+        if (d.action === 'unfile') return await files.remove(store, id, field, me);
+        return await files.upload(store, id, field, d.name, d.file, me);
+      } catch (err) { if (err && err.deskCode) throw new HttpsError(err.deskCode, err.message); throw err; }
+    }
+    // Its place on a list whose order is set by hand: one up or down. All are numbered afresh, so equal or missing ones can't stick.
+    if (d.action === 'move') {
+      const no = e.def.sort === 'order' ? e.cannotChange(x, email, full) : 'This list isn’t ordered by hand.';
+      if (no) throw new HttpsError('permission-denied', no);
+      await access.requireAccess(email, e.def.area, 'edit');
+      const all = await ordered(store), i = all.findIndex((s) => s.id === id), to = i + (d.up === true ? -1 : 1);
+      if (to < 0 || to >= all.length) return { ok: true };
+      all.splice(to, 0, all.splice(i, 1)[0]);
+      const batch = db.batch();
+      all.forEach((s, k) => { if (s.data().order !== k + 1) batch.update(s.ref, { order: k + 1 }); });
+      await batch.commit();
+      return { ok: true };
+    }
+
+    // An item of a list with the shared pages: whoever `changes` says changes and removes it at once (item-kinds.js
+    // cannotChange); anyone else proposes it (branchCommit), if its list takes proposals.
     if (d.action === 'save' || d.action === 'remove') {
       if (!e.def.own) throw bad('It’s changed on its own page.');
       await access.requireAccess(email, e.def.area, 'edit');
-      if (!full && String(x.createdBy || '').toLowerCase() !== email) throw new HttpsError('permission-denied', 'Only whoever added it, PIs and admins change it at once: propose a change instead.');
+      const no = e.cannotChange(x, email, full);
+      if (no) throw new HttpsError('permission-denied', no);
       const batch = db.batch(), note = String(d.note || '').trim().slice(0, 300);
       if (d.action === 'remove') { batch.delete(ref); version(batch, ref, x, 'deleted', me, note); }
       else {
@@ -130,6 +168,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
         batch.update(ref, up); version(batch, ref, Object.assign({}, x, up), 'edited', me, note);
       }
       await batch.commit();
+      if (d.action === 'remove' && e.files.length) await files.forget(x, e.files);
       return { ok: true };
     }
     throw bad('Unknown action.');

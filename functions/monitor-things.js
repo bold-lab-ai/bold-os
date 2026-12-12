@@ -40,15 +40,13 @@
     topic: { label: 'Topics', area: 'conversations', docs: ['conversationTopics'], href: function(id){ return 'conversations.html#topic=' + q(id); } },
     person: { label: 'People', area: 'people', docs: ['people'], viewsOnly: true, countOnly: true, href: to('person.html', 'id') },
     offer: { label: 'Introduction offers', area: 'service-desk', docs: ['introOffers'], viewsOnly: true, countOnly: true, href: function(id){ return 'introductions.html#o-' + q(id); } },
-    'desk-card': { label: 'Service desk cards', area: 'service-desk', docs: ['serviceDesk'], href: to('service-desk-card.html', 'card') },
-    experiment: { label: 'Experiments', area: 'experimental', docs: ['experiments'], href: to('experiment.html', 'id') },
     notification: { label: 'Notifications', area: 'site', viewsOnly: true, countOnly: true, href: function(){ return 'notifications.html'; } },
     page: { label: 'Pages', area: 'site', href: function(id, d, part){ return (/\.html$/.test(id) ? id : 'index.html') + (part ? '#' + part : ''); } }
   };
 
   // The lists with the shared pages (functions/collections.js): each item counted as any other thing.
   var lists = (typeof module === 'object' && module.exports ? require('./collections') : (typeof self !== 'undefined' && self.BoldCollections) || { all: [] }).all.filter(function(d){ return d.own; });
-  lists.forEach(function(d){ TYPES[d.key] = { label: d.title, area: d.area, docs: [d.stores[0].store], href: to(d.itemPage, 'id') }; });
+  lists.forEach(function(d){ TYPES[d.thing] = { label: d.title, area: d.area, docs: [d.stores[0].store], href: function(id){ return d.stores[0].open + q(id); } }; });
 
   // Pure: the item a conversation is the comments of ('cm-item-<collection>-<id>': functions/item-kinds.js) → its thing, or ''.
   function itemOfPost(pid){
@@ -78,9 +76,8 @@
   // Pages of one kind of content: the type, and the parameter that says which.
   var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
-    'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
-    'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };
-  lists.forEach(function(d){ BY_PARAM[d.itemPage] = [d.key, 'id']; });
+    'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'] };
+  lists.forEach(function(d){ BY_PARAM[d.itemPage] = [d.thing, d.param || 'id']; });
   function param(s, name){
     var m = new RegExp('[?#&]' + name + '=([^&#]+)').exec(s || '');
     try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e){ return ''; }

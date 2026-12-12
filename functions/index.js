@@ -49,7 +49,6 @@ const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 const { createPhotoService } = require('./profile-photos');
-const { createServiceDesk } = require('./service-desk');
 const { isPastPaper, papersByProblem } = require('./past-paper');
 const { createGpuServers } = require('./gpu-servers');
 
@@ -61,7 +60,7 @@ const photoService = createPhotoService({
   token: () => SLACK_BOT_TOKEN.value(), FieldValue: require('firebase-admin/firestore').FieldValue,
 });
 
-const serviceDesk = createServiceDesk({ db, bucket: { file: path => admin.storage().bucket().file(path) } });
+const itemFiles = require('./item-files').createItemFiles({ db, bucket: { file: path => admin.storage().bucket().file(path) } });
 
 // ---------- View as (#172) and branches (#177): a PI or admin previews the site ----------
 // The browser (bold.js) adds `viewAs` (a group: the eye chip's View as) and `branch` (an
@@ -2082,7 +2081,7 @@ function tagPlace(path, data){
   if (seg[0] === 'boards') return { title: named(id), url: venueUrl(id) };
   if (seg[0] === 'events') return { title: named(id), url: eventUrl(id, d) };
   const listed = collectionsLib.of(seg[0]);
-  if (listed && listed.def.own) return { title: named(id), url: SITE_URL + listed.store.open + q };
+  if (listed && listed.def.own) return { title: String(d[listed.store.name] || id), url: SITE_URL + listed.store.open + q };
   if (seg[0] === 'collabWeekSessions') return { title: named(id), url: SITE_URL + 'session.html?session=' + q };
   if (seg[0] === 'collabWeekTalks') return { title: named(id), url: SITE_URL + 'talk.html?talk=' + q };
   if (seg[0] === 'collabWeekProposals') return { title: named('a session proposal'), url: SITE_URL + 'event-collaboration-week.html' };
@@ -2535,7 +2534,7 @@ function listVersionOps(collection, slug, data, kind, ctx){
   const v = db.collection(collection).doc(slug).collection('versions').doc(), who = (email) => email ? { email, name: (ctx.names || {})[email] || '' } : null;
   const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by) };
   return [{ op: 'set', ref: v, data: Object.assign({ data }, brief) },
-    { op: 'set', ref: db.collection('changelog').doc(v.id), data: Object.assign({ collection, docId: slug, title: String(data.title || slug) }, brief) }];
+    { op: 'set', ref: db.collection('changelog').doc(v.id), data: Object.assign({ collection, docId: slug, title: String(data[(collectionsLib.of(collection) || { store: { name: 'title' } }).store.name] || slug) }, brief) }];
 }
 // What accepting proposal q (on collection/slug, its document `snap`) writes, without writing it: [{ op: 'set' |
 // 'update' | 'delete', ref, data }]; throws if it can't be accepted. Shared by decideProposal and decideBranch (a
@@ -3569,31 +3568,6 @@ exports.profilePhoto = onCall(
       if (err && err.photoCode) throw new HttpsError(err.photoCode, err.message);
       logger.error('profilePhoto failed', { action: data.action, error: String(err && err.stack || err) });
       throw new HttpsError('internal', 'Could not update the photo. Try again.');
-    }
-  }
-);
-
-// Service desk files (functions/service-desk.js): a card's file, downloaded by anyone with
-// the Service desk's View through a short-lived link, and uploaded or removed by a PI or admin.
-exports.serviceDeskFile = onCall(
-  { timeoutSeconds: 60, memory: '512MiB' },
-  async request => {
-    const email = signedInEmail(request).toLowerCase();
-    const data = request.data || {};
-    try {
-      await access.requireAccess(email, 'service-desk', 'view');
-      // Awaited, so their errors reach the catch below.
-      if (data.action === 'link') return await serviceDesk.link(data.id);
-      if (data.action !== 'upload' && data.action !== 'remove') throw new HttpsError('invalid-argument', 'Unknown action.');
-      if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins change the Service desk’s files.');
-      const by = { email, name: (request.auth.token && request.auth.token.name) || email };
-      if (data.action === 'upload') return await serviceDesk.upload(data.id, data.name, data.file, by);
-      return await serviceDesk.remove(data.id, by);
-    } catch (err) {
-      if (err instanceof HttpsError) throw err;
-      if (err && err.deskCode) throw new HttpsError(err.deskCode, err.message);
-      logger.error('serviceDeskFile failed', { action: data.action, error: String(err && err.stack || err) });
-      throw new HttpsError('internal', 'Couldn’t do that. Try again.');
     }
   }
 );
@@ -9896,7 +9870,7 @@ async function interactionsFor(path, d, lookup){
   const add = function(kind, from, to, at, title, href, key){
     from = lowerEmail(from); to = lowerEmail(to);
     if (!from || from === to) return;
-    out.push({ kind, from, to, at: Number(at) || 0, title: String(title || ''), href: String(href || ''), key: String(key || ''), thing });
+    out.push({ kind, from, to, at: (at && at.toMillis ? at.toMillis() : Number(at)) || 0, title: String(title || ''), href: String(href || ''), key: String(key || ''), thing });
   };
   const tags = function(from, text, at, title, href, key){
     taggedIds(text).forEach(function(id){ if (lowerEmail(from)) out.push({ kind: 'tagged', from: lowerEmail(from), toSlack: id, at: Number(at) || 0, title, href, key: (key || '') + id, thing }); });
@@ -9968,7 +9942,7 @@ async function interactionsFor(path, d, lookup){
   } else if (itemList(top)){
     // An item of a list with the shared pages: who added it, changed it, and proposed and decided changes to it.
     const l = itemList(top), item = n === 2 ? d : (await lookup(top + '/' + seg[1])) || d.data || {};
-    const title = item.title || seg[1], href = SITE_URL + l.store.open + encodeURIComponent(seg[1]);
+    const title = item[l.store.name] || seg[1], href = SITE_URL + l.store.open + encodeURIComponent(seg[1]);
     if (n === 2) add('added', d.createdBy, '', d.createdAt, title, href);
     else if (seg[2] === 'versions' && d.kind === 'edited') add('edited', d.proposedBy || d.by, '', d.at, title, href);
     else if (seg[2] === 'proposals' && d.status !== 'draft'){
@@ -10021,7 +9995,7 @@ function thingOf(path, d){
   const types = { projectWorkspaces: 'project', guides: 'guide', handbook: 'handbook', skills: 'skill', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk' };
   // An item of a list with the shared pages: its list's key (functions/monitor-things.js has the same).
   const list = itemList(seg[0]);
-  return types[seg[0]] && id ? types[seg[0]] + ':' + id : list && id ? list.def.key + ':' + id : '';
+  return types[seg[0]] && id ? types[seg[0]] + ':' + id : list && id ? list.def.thing + ':' + id : '';
 }
 
 // Whether interactionsFor reads documents at `path`.
@@ -10338,7 +10312,7 @@ const labSeries = require('./series')({ db, onCall, onDocumentWritten, HttpsErro
   onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }),
   onReleased: (store, id) => startProbation(store, id) });
 // Adding to the lists, on probation (functions/list-items.js).
-const listItemsLib = require('./list-items')({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series: () => labSeries, FieldValue, SITE_URL, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH] });
+const listItemsLib = require('./list-items')({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series: () => labSeries, files: itemFiles, FieldValue, SITE_URL, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH] });
 exports.listItems = listItemsLib.listItems;
 // An event or a series released: its days on probation start, once.
 async function startProbation(store, id){

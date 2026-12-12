@@ -2,13 +2,15 @@
 // menu (bold.js listsNav) and the list's page (pages/list.js) alike, adding to them, and the probation of what was just
 // added. On every page (base.njk).
 //
-// An item, as a row: { id, store, title, text, href, hidden, group, data }.
+// An item, as a row: { id, store, title, text, href, page (its own, when its title opens something else), hidden, group, data }.
 // A list's own ways with its rows go in assets/js/lists/<key>.js: BoldLists.extend('events', { meta: function(row, ctx){…} }).
 window.BoldLists = (function(){
   var esc = BOLD.escapeHtml, C = window.BoldCollections, extras = {};
 
   // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
   // loaded(db, rows, redraw) → loads more for its rows (counts…); above(el, rows, docs, db) → draws something over the list.
+  // also() → Promise of more rows that aren't its collection's; line(row) → HTML under a row; aside(row) → HTML on its right, whose
+  // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`.
   // On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
   // whether it has it, draw(el, item, db) }]. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }
@@ -30,6 +32,19 @@ window.BoldLists = (function(){
   }
   function docsOf(snap){ return snap.docs.map(function(d){ return Object.assign({ _id: d.id }, d.data()); }); }
 
+  // Where a row goes, before its title decides (collections.js `sort`).
+  function at(def, r){
+    if (def.sort === 'title') return 0;
+    if (def.sort === 'added') return r.data.createdAt || 0;
+    if (def.sort === 'order') return r.data.order || 1e9;
+    var i = optionsOf(def, def.sort).map(function(o){ return o[0]; }).indexOf(r.data[def.sort]);
+    return i < 0 ? 1e9 : i;
+  }
+  function optionsOf(def, key){ return (def.fields || []).filter(function(f){ return f.key === key; })[0].options.map(function(o){ return Array.isArray(o) ? o : [o, o]; }); }
+  // An option's dot: ok, warn or off.
+  function dot(o){ return o[2] ? '<span class="tl-dot is-' + esc(o[2]) + '" aria-hidden="true"></span>' : ''; }
+  // Why this person can't add to a list, or ''.
+  function cannotAdd(def){ return !BOLD.can(def.area, 'edit') ? BOLD.cannotReason(def.area, 'edit') : def.changes === 'staff' && !BOLD.isFullWrite() ? 'Only PIs and admins add to ' + def.title : ''; }
   // Pure: the documents of a list's collections ({ store: [doc] }) → its rows, in its order.
   function rows(def, docs){
     var out = [];
@@ -37,27 +52,34 @@ window.BoldLists = (function(){
       (docs[s.store] || []).forEach(function(d){
         var id = d[s.id] || d._id;
         var title = d[s.name || 'title'];
+        if (!title && def.own) return;
         if (!title && def.key !== 'guides') return;
         // One of another item (an occurrence of a series): under it, unless this person can't see that one.
         if (s.under && d[s.under.field] && (docs[s.under.store] || []).some(function(p){ return p._id === d[s.under.field]; })) return;
         // A guide with a page of its own elsewhere (Get started, BOLD LLM).
         if (def.key === 'guides' && BOLD.GUIDE_PAGES[id]) return;
-        out.push({ id: id, store: s.store, title: title || id, text: d.description || '', hidden: !!d.hidden, group: s.group || '',
-          href: s.seen === 'event' && d.page ? d.page : s.open + encodeURIComponent(id), data: d });
+        var page = s.seen === 'event' && d.page ? d.page : s.open + encodeURIComponent(id);
+        out.push({ id: id, store: s.store, title: title || id, text: d[s.text || 'description'] || '', hidden: !!d.hidden, group: s.group || '', href: (s.to && s.to(d)) || page, page: page, data: d });
       });
     });
     var place = {};
     def.stores.forEach(function(s, i){ place[s.store] = i; });
     return out.sort(function(a, b){
-      return place[a.store] - place[b.store] || (def.sort === 'added' ? (a.data.createdAt || 0) - (b.data.createdAt || 0) : 0) || a.title.localeCompare(b.title);
+      return place[a.store] - place[b.store] || at(def, a) - at(def, b) || a.title.localeCompare(b.title);
     });
   }
   // Pure: whether a row has `q` in what its list searches.
   function matches(def, row, q){
     q = String(q || '').trim().toLowerCase();
-    return !q || [row.title].concat(def.search.map(function(k){ return row.data[k]; })).join(' ').toLowerCase().indexOf(q) >= 0;
+    if (!q) return true;
+    var v = def.flat(row.data), hay = [row.title].concat(def.search.map(function(k){
+      var f = (def.fields || []).filter(function(x){ return x.key === k && x.type === 'select'; })[0];
+      return f ? (optionsOf(def, k).filter(function(o){ return o[0] === v[k]; })[0] || [])[1] : v[k];
+    })).join(' ').toLowerCase();
+    return q.split(/\s+/).every(function(w){ return hay.indexOf(w) >= 0; });
   }
   function isMine(def, row, me){
+    if (extra(def.key).isMine) return extra(def.key).isMine(row);
     var s = C.of(row.store).store, v = row.data[s.mine];
     return !!me && [].concat(v || [], row.data.createdBy || []).map(function(e){ return String(e).toLowerCase(); }).indexOf(me.toLowerCase()) >= 0;
   }
@@ -205,6 +227,6 @@ window.BoldLists = (function(){
     }
   });
 
-  return { comments: comments, choices: choices, choiceHref: choiceHref, extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
+  return { optionsOf: optionsOf, dot: dot, cannotAdd: cannotAdd, mail: function(){ return mail().toLowerCase(); }, comments: comments, choices: choices, choiceHref: choiceHref, extend: extend, extra: extra, rows: rows, matches: matches, isMine: isMine, get: get, watch: watch,
     call: call, add: add, removed: removed, again: again, againHref: againHref, objectionHtml: objectionHtml, watchRemoved: watchRemoved, removedHtml: removedHtml, whyHtml: whyHtml, whyNot: whyNot, probationHtml: probationHtml };
 })();

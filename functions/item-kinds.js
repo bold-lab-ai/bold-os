@@ -24,14 +24,16 @@ class Item {
   async checked(d){
     const r = lists.check(this.def, d.after);
     if (r.error) return r;
-    const stem = lists.slugify(r.value.title);
-    return stem ? { id: stem, value: r.value, made: {}, next: (n) => stem + '-' + n } : { error: 'Give it a title with letters or numbers in it.' };
+    const stem = lists.slugify(r.value[this.def.titled.key]);
+    return stem ? { id: stem, value: r.value, made: {}, next: (n) => stem + '-' + n } : { error: 'Give it a ' + this.def.titled.label.toLowerCase() + ' with letters or numbers in it.' };
   }
   // Told as it's added, besides the PIs and admins (who hear as its probation starts).
   async added(){}
   // ---------- removing ----------
   // Not kept when it's objected to: what only the one that was there had.
-  get passing(){ return ['probation']; }
+  get passing(){ return ['probation', 'order'].concat(this.files); }
+  // Its fields that are files (functions/item-files.js).
+  get files(){ return (this.def.fields || []).filter((f) => f.type === 'file').map((f) => f.key); }
   // Takes it away → true, or false for the shared code to delete its document.
   async remove(){ return false; }
   // Its history, for whoever took it off, where its collection's own trigger writes its versions (index.js TRACKED).
@@ -39,6 +41,14 @@ class Item {
   // ---------- who ----------
   // Whose it is: they hear of its comments and of changes proposed to it.
   people(x){ return Array.from(new Set([lower(x && x.createdBy)])).filter(isEmail); }
+  // Why this person can't add one, or change this one at once ('' if they can; `changes`: functions/collections.js). They have
+  // the page's Edit already. full: a PI or admin.
+  cannotAdd(email, full){ return this.def.changes === 'staff' && !full ? 'Only PIs and admins add to ' + this.def.title + '.' : ''; }
+  cannotChange(x, email, full){
+    if (full || this.def.changes === 'edit') return '';
+    if (this.def.changes === 'staff') return 'Only PIs and admins change ' + this.def.title + '.';
+    return lower(x && x.createdBy) === lower(email) ? '' : 'Only whoever added it, PIs and admins change it at once: propose a change instead.';
+  }
   // Whether this person sees it. full: a PI or admin.
   async visible(email){ return this.ctx.access.can(email, this.def.area, 'view'); }
   // The lowest group that sees it, or 'none' while only its people do: its comments are in Conversations, so only if
@@ -101,7 +111,7 @@ function kinds(ctx, collections){
 
 // Pure: an item's comments (talk.js): 'item/<store>/<id>' → { store, id, post: the one conversation they are }, or null.
 function aboutItem(on, L){
-  const m = /^item\/([A-Za-z0-9_-]{1,60})\/([a-z0-9_-]{1,80})$/.exec(String(on || ''));
+  const m = /^item\/([A-Za-z0-9_-]{1,60})\/([A-Za-z0-9_-]{1,80})$/.exec(String(on || ''));
   return m && (L || lists).of(m[1]) ? { store: m[1], id: m[2], post: 'cm-item-' + m[1] + '-' + m[2] } : null;
 }
 module.exports = Object.assign(kinds, { Item, KINDS, aboutItem });

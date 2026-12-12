@@ -793,7 +793,6 @@
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
-    { label: 'Partnership', href: 'partnerships.html#new', can: may('partnerships', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
@@ -806,7 +805,7 @@
     } },
   ];
   CREATE = [].concat.apply([], CREATE.map(function(c){
-    return !c.lists ? [c] : BoldCollections.all.map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: may(d.area, 'edit') }; });
+    return !c.lists ? [c] : BoldCollections.all.map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: d.changes === 'staff' ? function(){ return BOLD.isFullWrite(); } : may(d.area, 'edit') }; });
   }));
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
@@ -1113,7 +1112,7 @@
     accessListeners.slice().forEach(function(fn){ fn(a); });
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
-  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return d.area; }));
+  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own && d.changes === 'owner'; }).map(function(d){ return d.area; }));
   // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
   var INHERITS = { 'problem-bank': 'projects', clusters: 'gpu-servers' };
   // A page's level for `what`: view, or edit (propose is edit).
@@ -1719,26 +1718,12 @@
   function listsNav(){
     BoldCollections.all.forEach(function(d){
       if (d.menu !== 'items') return;
+      var fixed = Array.prototype.map.call(document.querySelectorAll('[data-nav-' + d.key + '] .nav-sub:not([data-loaded])'), function(a){ return a.getAttribute('href'); });
       firestoreNav(d.key, 'boldNav:' + d.key, d.area, function(db){
-        return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return { title: r.title, href: r.href, hidden: r.hidden }; }); });
-      });
-    });
-  }
-
-  // The Service desk's cards (serviceDesk; pages/service-desk.js), in their order: a card's page or
-  // link, or its own page (service-desk-card.html?card=<id>) when it holds a file or nothing yet. A card whose page
-  // is already a fixed link of the group (Get started, which has an area of its own) isn't repeated.
-  function deskNav(){
-    var group = document.querySelector('[data-nav-desk]');
-    var fixed = {};
-    if (group) Array.prototype.forEach.call(group.querySelectorAll('.nav-sub:not([data-loaded])'), function(a){ fixed[a.getAttribute('href')] = true; });
-    firestoreNav('desk', 'boldNavDesk', 'service-desk', function(db){
-      return db.collection('serviceDesk').get().then(function(snap){
-        return snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })
-          .filter(function(c){ return c.title; })
-          .sort(function(a, b){ return (a.order || 0) - (b.order || 0); })
-          .map(function(c){ return { title: c.title, href: (!(c.file && c.file.path) && c.href) || 'service-desk-card.html?card=' + encodeURIComponent(c.id) }; })
-          .filter(function(c){ return !fixed[c.href]; });
+        return BoldLists.get(db, d).then(function(rows){
+          // One whose page is already a link of the entry (Get started) isn't repeated.
+          return rows.filter(function(r){ return fixed.indexOf(r.href) < 0; }).map(function(r){ return { title: r.title, href: r.href, hidden: r.hidden, external: /^https?:/.test(r.href) }; });
+        });
       });
     });
   }
@@ -1757,17 +1742,6 @@
     });
   }
 
-  // The experiments (experiments/{id}, pages/experimental.js), by title, each to its page (experiment.html).
-  function experimentsNav(){
-    firestoreNav('experiments', 'boldNavExperiments', 'experimental', function(db){
-      return db.collection('experiments').get().then(function(snap){
-        return snap.docs.map(function(d){ return { id: d.id, title: d.data().title }; }).filter(function(x){ return x.title; })
-          .map(function(x){ return { title: x.title, href: 'experiment.html?id=' + encodeURIComponent(x.id) }; })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); });
-      });
-    });
-  }
-
   /* ---------- behaviour: gate button, sidebar collapse, mobile drawer ---------- */
 
   document.addEventListener('DOMContentLoaded', function(){
@@ -1776,7 +1750,7 @@
 
     var shell = document.getElementById('shell');
     if (!shell) return;
-    if (BOLD.getAuth()) { sidebarAccess(); listsNav(); deskNav(); appsNav(); experimentsNav(); }
+    if (BOLD.getAuth()) { sidebarAccess(); listsNav(); appsNav(); }
     var toggle = document.getElementById('navToggle');
     var collapse = document.getElementById('sidebarCollapse');
     var backdrop = document.getElementById('sidebarBackdrop');

@@ -110,17 +110,17 @@ module.exports = function(ctx){
 
   // An item of one of the lists with the shared pages, as a page: '<list>:<id>' → { def, store, id }, or null.
   function itemOf(page){
-    const m = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{0,60})$/.exec(String(page || '')), def = m && m[1] !== 'tool' && m[1] !== 'skill' && lists.get(m[1]);
+    const m = /^([a-z][a-z0-9-]{1,40}):([A-Za-z0-9_-]{0,80})$/.exec(String(page || '')), def = m && m[1] !== 'tool' && m[1] !== 'skill' && lists.get(m[1]);
     return def && def.own ? { def, store: def.stores[0].store, id: m[2] } : null;
   }
   // One item in full: its fields, its probation, the changes proposed to it and its comments.
   async function readItem(it){
     const ref = db.collection(it.store).doc(it.id || '-'), snap = await ref.get();
     if (!snap.exists) throw httpError(404, 'There’s no ' + it.def.one + ' called “' + it.id + '”: search finds them.');
-    const x = snap.data(), fields = {}, post = db.collection('conversations').doc('cm-item-' + it.store + '-' + it.id);
-    it.def.fields.forEach((f) => { if (x[f.key] !== undefined && x[f.key] !== null && x[f.key] !== '') fields[f.key] = x[f.key]; });
+    const x = it.def.flat(snap.data()), fields = {}, post = db.collection('conversations').doc('cm-item-' + it.store + '-' + it.id);
+    it.def.fields.filter((f) => f.type !== 'file').forEach((f) => { if (x[f.key] !== undefined && x[f.key] !== null && x[f.key] !== '') fields[f.key] = x[f.key]; });
     const [open, said] = await Promise.all([ref.collection('proposals').where('status', '==', 'open').get(), post.collection('messages').orderBy('at').get()]);
-    return { title: x.title, description: x.description || '', fields, url: url(it.def.stores[0].open + encodeURIComponent(it.id)),
+    return { title: x[it.def.titled.key], description: x[it.def.text.key] || '', fields, url: url(it.def.stores[0].open + encodeURIComponent(it.id)),
       on_probation: lists.onProbation(x, Date.now()) ? { added_by: x.probation.by || '', why: x.probation.why || '', until: new Date(x.probation.until).toISOString().slice(0, 10) } : undefined,
       open_proposals: open.docs.map((d) => { const q = d.data(); return { id: d.id, kind: q.kind, note: q.note || '', by: (q.by && q.by.name) || '', url: url('proposal.html?b=' + encodeURIComponent(d.id)) }; }),
       comments: said.docs.map((d) => ({ by: d.data().name || '', text: d.data().body || '' })) };
@@ -286,17 +286,21 @@ module.exports = function(ctx){
     const store = def.stores[0].store, snap = id ? await db.collection(store).doc(id).get() : { exists: false }, cur = snap.exists ? snap.data() : null;
     if (a.remove === true || (id && !cur)) {
       if (!cur) throw httpError(404, 'There’s no ' + def.one + ' called ' + id + '. To add one, give the page "' + def.key + ':".');
+      if (def.changes !== 'owner') { await act(who, 'listItems', { action: 'remove', store, id, note: a.note || '' }); return { ok: true, note: 'It’s removed.' }; }
       return commitAs(who, a, { collection: store, slug: id }, { kind: 'delete', before: null, after: null, note: need(a.note, 'a note: why') });
     }
-    const keys = ['title', 'description'].concat(def.fields.map((f) => f.key)), side = (d) => { const o = {}; keys.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); return o; };
+    const keys = def.asked.map((f) => f.key), side = (d0) => { const d = def.flat(d0 || {}); const o = {}; keys.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); return o; };
     const given = Object.assign({}, a.fields || {});
-    ['title', 'description'].forEach((k) => { if (a[k] !== undefined) given[k] = a[k]; });
+    if (a.title !== undefined) given[def.titled.key] = a.title;
+    if (a.description !== undefined) given[def.text.key] = a.description;
     const r = lists.check(def, Object.assign(side(cur || {}), given));
-    if (r.error) throw httpError(400, r.error + ' Its fields: ' + def.fields.map((f) => f.key + ' (' + f.type + (f.required ? ', required' : '') + ')').join(', ') + '.');
+    if (r.error) throw httpError(400, r.error + ' Its fields: ' + def.asked.map((f) => f.key + ' (' + f.type + (f.required ? ', required' : '') + ')').join(', ') + '.');
     if (!cur) {
       const made = await act(who, 'listItems', { action: 'add', store, after: r.value, why: a.note || '' });
       return { id: made.id, url: url(made.href), note: 'It’s on the list, on probation for ' + lists.PROBATION_DAYS + ' days: someone BOLD-internal can object and take it off.' };
     }
+    // Changed at once, by whoever may (functions/collections.js `changes`).
+    if (def.changes !== 'owner') { await act(who, 'listItems', { action: 'save', store, id, after: r.value, note: a.note || '' }); return { ok: true, url: url(def.stores[0].open + encodeURIComponent(id)) }; }
     return commitAs(who, a, { collection: store, slug: id }, { kind: 'item', before: side(cur), after: r.value, note: need(a.note, 'a note: what you changed and why') });
   }
 
@@ -940,7 +944,7 @@ module.exports = function(ctx){
     { name: 'proposals', run: proposals,
       description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
-        (lists.all.some((d) => d.own) ? 'For an item of a list (page "<list>:<id>"; lists: ' + lists.all.filter((d) => d.own).map((d) => d.key + ' (' + ['title', 'description'].concat(d.fields.map((f) => f.key)).join(', ') + ')').join('; ') + '): its title, description and fields; "<list>:" without an id adds one, on the list at once, on probation for ' + lists.PROBATION_DAYS + ' days (tell your person first); remove: true proposes removing it. ' : '') +
+        (lists.all.some((d) => d.own) ? 'For an item of a list (page "<list>:<id>"; lists: ' + lists.all.filter((d) => d.own).map((d) => d.key + ' (' + d.asked.map((f) => f.key).join(', ') + ')').join('; ') + '): its title, description and fields; "<list>:" without an id adds one, on the list at once, on probation for ' + lists.PROBATION_DAYS + ' days (tell your person first); remove: true proposes removing it. ' : '') +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
         reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),

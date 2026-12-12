@@ -97,3 +97,33 @@ main .btn-text:hover{text-decoration-color:currentColor;}
 /* A cluster's servers (lists/clusters.js). */
 .cl-links{display:flex; flex-wrap:wrap; gap:8px 18px; margin:14px 0 0;}
 .cl-links .is-off{color:var(--muted); opacity:.6; cursor:default;}
+
+/* A button of a row's own, on its right: Join the project, I'm funded by this. */
+.join-btn{
+  flex:none; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--link);
+  background:none; border:1px solid var(--accent); padding:6px 14px; cursor:pointer;
+}
+.join-btn:hover{background:var(--accent); color:var(--on-fill);}
+.join-btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.join-btn:disabled{opacity:.55; cursor:default;}
+.join-btn:disabled:hover{background:none; color:var(--link);}
+.join-wrap{flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:6px;}
+.pt-signup-btn.is-signed{background:var(--success-bg); color:var(--success-text); border-color:var(--success-line);}
+.pt-signup-btn.is-signed:hover{background:none; color:var(--danger-text); border-color:var(--danger-line);}
+/* An option's dot (collections.js `options`), in its tab and on its rows. */
+.tl-dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--muted);}
+.tl-dot.is-ok{background:var(--success-text);}
+.tl-dot.is-warn{background:var(--warn-text);}
+.tl-dot.is-off{background:var(--danger-text);}
+.tabs{overflow-x:auto;}
+.tab{white-space:nowrap;}
+.list-does{display:flex; flex-wrap:wrap; gap:10px;}
+.li-moves{display:flex; gap:14px; margin-top:8px;}
+.li-page{display:inline-block; margin-top:4px; font-size:13px; color:var(--muted);}
+/* An item's page: its file, plain text as written, and a section of its list's own. */
+.li-file{display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:20px;}
+.li-lines{margin:0; white-space:pre-line;}
+.li-section{max-width:var(--content-max); margin:0 auto; padding:0 var(--gutter); font-family:var(--sans); font-size:16px; line-height:1.55;}
+.li-section[hidden]{display:none;}
+.li-section .join-wrap{align-items:flex-start; margin-top:10px;}
+.ex-frame{display:block; width:100%; height:calc(100vh - 220px); min-height:480px; margin-top:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}

@@ -1,0 +1,80 @@
+// The items of every collection on the base (functions/list-items.js, firestore.rules), against the demo emulators. Never contacts production.
+// npx firebase emulators:exec --only firestore,functions,storage --project demo-bold-os "node tests/items.emulator.cjs"
+const assert = require('node:assert/strict');
+if (process.env.GCLOUD_PROJECT !== 'demo-bold-os' || !process.env.FIREBASE_STORAGE_EMULATOR_HOST) throw Error('Use the local demo-bold-os emulators.');
+const admin = require('../functions/node_modules/firebase-admin');
+admin.initializeApp({ projectId: 'demo-bold-os', storageBucket: 'demo-bold-os.appspot.com' });
+const db = admin.firestore(), bucket = admin.storage().bucket();
+const lists = require('../functions/collections.js');
+function jwt(email, slack = true) {
+  const b = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
+  return b({ alg: 'none', typ: 'JWT' }) + '.' + b({ aud: 'demo-bold-os', iss: 'https://securetoken.google.com/demo-bold-os', sub: email, user_id: email, email, name: email.split('@')[0], iat: now, exp: now + 3600,
+    firebase: { identities: { [slack ? 'oidc.slack' : 'google.com']: [email] }, sign_in_provider: slack ? 'oidc.slack' : 'google.com' } }) + '.';
+}
+async function call(email, data, slack = true) {
+  const r = await fetch('http://127.0.0.1:5001/demo-bold-os/europe-west2/listItems', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt(email, slack) }, body: JSON.stringify({ data }) });
+  const b = await r.json();
+  return r.status === 200 ? b.result : { refused: b.error.message };
+}
+const rules = async (path, method, email, body) => (await fetch('http://127.0.0.1:8080/v1/projects/demo-bold-os/databases/(default)/documents/' + path, { method, headers: { ...(email ? { Authorization: 'Bearer ' + jwt(email) } : {}), 'Content-Type': 'application/json' },
+  body: body ? JSON.stringify({ fields: body }) : undefined })).status;
+const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return r; }, no = (r, re, what) => assert.match(r.refused || 'ALLOWED', re, what);
+
+(async () => {
+  const PI = 'pi@example.com', ANA = 'ana@example.com', BEN = 'ben@example.com', PAN = 'pan@example.com';
+  await db.doc('roles/pis').set({ emails: [PI] }); await db.doc('roles/admins').set({ emails: [] });
+  for (const e of [ANA, BEN]) await db.doc('members/' + e).set({ category: 'internal' });
+  await db.doc('members/' + PAN).set({ category: 'pan' });
+
+  // Every collection: read with its page's View, written by nobody but the server.
+  for (const d of lists.all.filter((l) => l.own)) {
+    const s = d.stores[0].store;
+    await db.doc(s + '/x').set({ [d.titled.key]: 'X' }); await db.doc(s + '/x/versions/v').set({ at: 1 });
+    assert.equal(await rules(s + '/x', 'GET', ANA), 200, s + ' read'); assert.equal(await rules(s + '/x/versions/v', 'GET', ANA), 200, s + ' history read');
+    assert.equal(await rules(s + '/x', 'GET', PAN), 403, s + ' read below its View'); assert.equal(await rules(s + '/x', 'GET'), 403, s + ' signed out');
+    for (const [m, p] of [['PATCH', s + '/x'], ['DELETE', s + '/x'], ['POST', s + '?documentId=y']]) assert.equal(await rules(p, m, PI, m === 'DELETE' ? null : { title: { stringValue: 'z' } }), 403, s + ' ' + m);
+    await db.doc(s + '/x').delete();
+  }
+
+  // owner: whoever added it, PIs and admins.
+  const e = ok(await call(ANA, { action: 'add', store: 'experiments', after: { title: 'Paralax', summary: 'A game' } }), 'add');
+  let x = (await db.doc('experiments/' + e.id).get()).data();
+  assert.equal(x.createdBy, ANA); assert.ok(x.probation.until > Date.now());
+  no(await call(BEN, { action: 'save', store: 'experiments', id: e.id, after: { title: 'Mine' } }), /propose/, 'someone else saves');
+  ok(await call(ANA, { action: 'save', store: 'experiments', id: e.id, after: { title: 'Paralax', tryUrl: 'https://p.example' } }), 'its author saves');
+  no(await call(ANA, { action: 'save', store: 'experiments', id: e.id, after: { title: 'Paralax', tryUrl: 'http://p.example' } }), /https/, 'http');
+  assert.deepEqual((await db.collection('experiments/' + e.id + '/versions').get()).docs.map((d) => d.data().kind).sort(), ['created', 'edited']);
+  no(await call(ANA, { action: 'object', store: 'experiments', id: e.id, reason: 'x' }), /You added it/, 'judging your own');
+  ok(await call(BEN, { action: 'object', store: 'experiments', id: e.id, reason: 'Broken' }), 'object');
+  assert.equal((await db.doc('experiments/' + e.id).get()).exists, false);
+
+  // edit: whoever has the page's Edit.
+  const after = { name: 'EPSRC', contribution: 'A grant', status: 'active', ackScope: 'lab', ackTemplate: 'Supported by EPSRC' };
+  const p = ok(await call(ANA, { action: 'add', store: 'partnerships', after }), 'add a partnership');
+  x = (await db.doc('partnerships/' + p.id).get()).data(); assert.deepEqual(x.ack, { scope: 'lab', grantId: '', template: 'Supported by EPSRC' });
+  ok(await call(BEN, { action: 'save', store: 'partnerships', id: p.id, after: { ...after, status: 'inactive', ackScope: '' } }), 'someone else saves a partnership');
+  x = (await db.doc('partnerships/' + p.id).get()).data(); assert.equal(x.ack, null); assert.equal(x.status, 'inactive'); assert.equal(x.createdBy, ANA);
+  no(await call(PAN, { action: 'save', store: 'partnerships', id: p.id, after }), /and above/, 'below its Edit');
+  ok(await call(BEN, { action: 'remove', store: 'partnerships', id: p.id }), 'remove');
+
+  // staff: PIs and admins; an order set by hand; a file.
+  no(await call(ANA, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }), /Only PIs/, 'a member adds a card');
+  no(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }, false), /./, 'without Slack');
+  const ids = []; for (const t of ['A', 'B', 'C']) ids.push(ok(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: t } }), 'add ' + t).id);
+  const order = async () => (await db.collection('serviceDesk').orderBy('order').get()).docs.map((d) => d.data().title + d.data().order).join();
+  assert.equal(await order(), 'A1,B2,C3');
+  ok(await call(PI, { action: 'move', store: 'serviceDesk', id: ids[2], up: true }), 'move'); assert.equal(await order(), 'A1,C2,B3');
+  ok(await call(PI, { action: 'move', store: 'serviceDesk', id: ids[0], up: true }), 'move the first up'); assert.equal(await order(), 'A1,C2,B3');
+  no(await call(ANA, { action: 'move', store: 'serviceDesk', id: ids[0] }), /Only PIs/, 'a member moves'); no(await call(PI, { action: 'move', store: 'partnerships', id: ids[0] }), /isn’t on the list/, 'another list');
+  const zip = Buffer.from('PK a template').toString('base64'), up = { action: 'upload', store: 'serviceDesk', id: ids[0], field: 'file', name: 'BOLD template.zip', file: zip };
+  no(await call(ANA, up), /Only PIs/, 'a member uploads'); no(await call(PI, { ...up, field: 'title' }), /no such file/, 'another field'); no(await call(PI, { ...up, name: 'run.sh' }), /Use a .zip/, 'a script');
+  ok(await call(PI, up), 'upload');
+  const file = (await db.doc('serviceDesk/' + ids[0]).get()).data().file; assert.equal(file.name, 'BOLD-template.zip');
+  assert.equal((await bucket.file(file.path).download())[0].toString(), 'PK a template');
+  ok(await call(PI, { action: 'save', store: 'serviceDesk', id: ids[0], after: { title: 'A2' } }), 'save'); assert.equal((await db.doc('serviceDesk/' + ids[0]).get()).data().file.name, 'BOLD-template.zip', 'a save keeps its file');
+  const l = await call(ANA, { action: 'link', store: 'serviceDesk', id: ids[0], field: 'file' });   // the emulator can't sign links: allowed, then internal
+  assert.ok(l.url || /internal/i.test(l.refused), l.refused); no(await call(PAN, { action: 'link', store: 'serviceDesk', id: ids[0], field: 'file' }), /can’t see/, 'below its View');
+  ok(await call(PI, { action: 'remove', store: 'serviceDesk', id: ids[0] }), 'remove'); assert.equal((await bucket.file(file.path).exists())[0], false, 'its file goes with it');
+  console.log('Items: all checks passed.');
+  await admin.app().delete();
+})().catch(e => { console.error(e); process.exitCode = 1; });
