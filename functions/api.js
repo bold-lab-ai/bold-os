@@ -621,6 +621,7 @@ module.exports = function(deps){
     const rows = M.filterServers(evaluated, { tab, query: a.query || '' }).map((e) => ({
       id: e.id,
       name: e.name,
+      cluster: e.server.cluster || '',
       location: e.server.location || '',
       gpu_model: e.gpuModel,
       status: e.status,

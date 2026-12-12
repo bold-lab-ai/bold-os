@@ -22,6 +22,7 @@
   // The one server this page is about (gpu-server.html), or ''.
   var only = main.classList.contains('is-one') ? new URLSearchParams(location.search).get('id') || '-' : '';
   var was = null;   // one someone objected to, to fix and add again (?again=)
+  var clusters = [], toCluster = new URLSearchParams(location.search).get('cluster') || '';   // the clusters a server can be in; ?cluster=<id>#new adds one to it
   var rawServers = null, me = null, canEdit = false, unsub = null, tickTimer = null, busy = false;
   var activeTab = 'all', q = '', modelFilter = '';
   var openIds = {};        // servers expanded in the List view
@@ -263,8 +264,9 @@
           '<input type="text" class="gf-id no-tags no-emoji" maxlength="63" spellcheck="false" placeholder="e.g. bold-h100-01" value="' + esc(s ? s.id : '') + '"' + (isEdit ? ' disabled' : '') + '></label>' +
       '</div>' +
       '<div class="gpu-form-grid">' +
+        '<label>Cluster<select class="gf-cluster"><option value="">None</option>' + clusters.map(function(c){ return '<option value="' + esc(c.id) + '"' + (c.id === (s ? s.cluster : toCluster) ? ' selected' : '') + '>' + esc(c.title) + '</option>'; }).join('') + '</select></label>' +
         '<label>GPU model<input type="text" class="gf-model no-tags" maxlength="80" placeholder="e.g. NVIDIA H100 80GB" value="' + esc(s ? s.gpuModel : '') + '"></label>' +
-        '<label>Location / cluster<input type="text" class="gf-location no-tags" maxlength="120" placeholder="e.g. UCL Cluster, Isambard, Lambda" value="' + esc(s ? s.location || '' : '') + '"></label>' +
+        '<label>Location<input type="text" class="gf-location no-tags" maxlength="120" placeholder="e.g. Oxford" value="' + esc(s ? s.location || '' : '') + '"></label>' +
       '</div>' +
       '<div class="gpu-form-grid">' +
         '<label>Expected GPUs<input type="number" class="gf-gpus" min="1" max="64" value="' + esc(String(s ? s.expectedGpus || 8 : 8)) + '"></label>' +
@@ -459,6 +461,7 @@
   // One server's page: its numbers in full, its controls, and its probation.
   function renderOne(e, live){
     document.title = (e ? e.name : 'GPU server') + ' | BOLD Lab';
+    nameCluster();
     el('gpuOneName').textContent = e ? e.name : 'Not found';
     if (live && (editingId || document.querySelector('#gpuOneProbation .li-objecting'))) return;
     el('gpuOneProbation').innerHTML = e ? BoldLists.probationHtml('gpuServers', e.id, e.server) : '';
@@ -488,6 +491,7 @@
       name: box.querySelector('.gf-name').value,
       hostname: box.querySelector('.gf-host').value,
       location: box.querySelector('.gf-location').value,
+      cluster: box.querySelector('.gf-cluster').value,
       gpuModel: box.querySelector('.gf-model').value,
       expectedGpus: box.querySelector('.gf-gpus').value,
       vramPerGpuGb: box.querySelector('.gf-vram').value,
@@ -753,7 +757,21 @@
   var initialHash = (location.hash || '').slice(1);
   if (!only && ['issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) !== -1) setTab(initialHash);
 
+  function loadClusters(){
+    BoldLists.get(db, BoldCollections.get('clusters')).then(function(rows){
+      clusters = rows; nameCluster();
+      var sel = main.querySelector('.gf-cluster'), now = sel && sel.value;
+      if (sel) { var s = editingId !== 'new' && (rawServers || []).filter(function(x){ return x.id === editingId; })[0]; now = now || (s ? s.cluster : toCluster) || ''; sel.innerHTML = '<option value="">None</option>' + clusters.map(function(c){ return '<option value="' + esc(c.id) + '">' + esc(c.title) + '</option>'; }).join(''); sel.value = now; }
+    }, function(err){ console.error('[BOLD GPU servers] loading the clusters failed', err); });
+  }
+  // One server's page goes back to its cluster.
+  function nameCluster(){
+    var s = only && (rawServers || []).filter(function(x){ return x.id === only; })[0], c = s && clusters.filter(function(x){ return x.id === s.cluster; })[0], a = document.querySelector('.hero .back-link');
+    if (c && a) { a.href = c.href; a.textContent = '← ' + c.title; }
+  }
+
   function startWatch(){
+    loadClusters();
     if (unsub) { unsub(); unsub = null; }
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     rawServers = null;

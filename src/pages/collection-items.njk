@@ -5,8 +5,8 @@
   permalink: "{{ list.itemPage }}",
   sdk: ["firestore", "functions"],
   styles: ["list"],
-  scripts: ["markdown.js", "history.js", "pages/list-item.js"],
   eleventyComputed: {
+    scripts: (d) => ["markdown.js", "history.js", ...(d.list ? d.list.itemScripts : []), "pages/list-item.js"],
     title: (d) => d.list ? d.list.title + " | BOLD Lab" : "",
     description: (d) => d.list ? d.list.about : "",
     area: (d) => d.list ? d.list.area : "",

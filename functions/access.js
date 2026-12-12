@@ -57,9 +57,9 @@ const RANKS = { out: 0, everyone: 1, pan: 1, associate: 2, internal: 3, staff: 4
 function rank(level){ return level in RANKS ? RANKS[level] : RANKS[DEFAULT_LEVEL]; }
 // A page split off another keeps that page's row until the table has a row of its own, so nobody's
 // access changes in code: the BOLDiquette's table stays what decides it. The Problem Bank was
-// Projects' until 2026-11-27. The rules (firestore.rules level()) and the pages (bold.js INHERITS)
+// Projects' until 2026-11-27; the clusters were the GPU servers until 2026-12-12. The rules (firestore.rules level()) and the pages (bold.js INHERITS)
 // hold the same (tests/problem-bank-access.test.cjs).
-const INHERITS = { 'problem-bank': 'projects' };
+const INHERITS = { 'problem-bank': 'projects', clusters: 'gpu-servers' };
 // A page's level for w (view | edit) when `pages` has no row for it.
 const unlisted = (pages, page, w) => (INHERITS[page] && ((pages || {})[INHERITS[page]] || {})[w]) || DEFAULT_LEVEL;
 

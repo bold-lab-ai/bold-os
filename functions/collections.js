@@ -27,6 +27,7 @@
 //   menu            how it shows in the side menu: 'items' (its own entry, listing its items; the default), 'link' (its own
 //                   entry only) or 'none'; `after`: the label of the entry it comes after (default: How to)
 //   sort            'title' (default) or 'added' (oldest first)
+//   scripts         what's the list's own on its page (assets/js/lists/<key>.js, BoldLists.extend); itemScripts, on its items'
 //   search          the fields searched (default: title, description and the text ones)
 //
 // A list with pages of its own (Events, How to) names them instead of `fields`: `stores`: [{ store: its Firestore
@@ -60,9 +61,25 @@
       add: 'guide.html?new',
       scripts: ['lists/guides.js'],
     },
-    // The lab's GPU servers, each with its live numbers (pages/gpu-servers.js): the Compute entry of the side menu.
+    // What the lab computes on: the Compute entry of the side menu. Ours and others', which have little in common, so few
+    // fields, and the rest in words. One we run lists its servers too, with their live numbers (lists/clusters.js).
+    clusters: {
+      title: 'Clusters', one: 'cluster',
+      note: 'What we compute on, ours and our partners&rsquo;: what each is for, and how to get on it.',
+      fields: [
+        { key: 'managed', label: 'Run by', type: 'select', required: true, filter: true, options: [['us', 'Us'], ['partner', 'Someone else']] },
+        { key: 'provider', label: 'Whose it is', hint: 'If it isn’t ours: the company, university or facility.', max: 120 },
+        { key: 'gpus', label: 'GPUs', hint: 'In short, such as 2 nodes of 8 H200s.', max: 160 },
+        { key: 'contact', label: 'Who to ask', hint: 'Its compute ambassador, or whoever looks after it.', max: 160 },
+        { key: 'access', label: 'Getting access', type: 'markdown' },
+        { key: 'rules', label: 'Using it', type: 'markdown', hint: 'Its limits and storage, and how to run a job.' },
+        { key: 'docs', label: 'Documentation', type: 'url' },
+      ],
+      scripts: ['gpu-model.js', 'lists/clusters.js'], itemScripts: ['gpu-model.js', 'lists/clusters.js'],
+    },
+    // The servers of the clusters we run, each with its live numbers (pages/gpu-servers.js), reached from their cluster.
     'gpu-servers': {
-      title: 'GPU servers', one: 'server', createLabel: 'GPU server', area: 'gpu-servers', custom: true,
+      title: 'GPU servers', one: 'server', createLabel: 'GPU server', area: 'gpu-servers', custom: true, menu: 'none',
       search: ['title', 'name', 'hostname', 'location', 'gpuModel', 'notes'],
       stores: [{ store: 'gpuServers', name: 'name', one: 'server', open: 'gpu-server.html?id=' }],
       add: 'gpu-servers.html#new',
@@ -93,6 +110,7 @@
     out.menu = d.menu || 'items';
     out.sort = d.sort || 'title';
     out.scripts = d.scripts || [];
+    out.itemScripts = d.itemScripts || [];
     out.note = d.note || '';
     out.plural = d.plural || d.one + 's';
     out.about = d.about || String(out.note).replace(/<[^>]*>/g, '') || d.title + ' at BOLD.';

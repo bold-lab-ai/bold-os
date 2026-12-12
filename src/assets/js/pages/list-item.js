@@ -5,7 +5,7 @@
 (function(){
   var body = document.getElementById('listItem');
   if (!body || !BOLD.getAuth()) return;
-  var esc = BOLD.escapeHtml, L = window.BoldLists, def = BoldCollections.get(body.getAttribute('data-list')), store = def.stores[0].store, db;
+  var esc = BOLD.escapeHtml, L = window.BoldLists, def = BoldCollections.get(body.getAttribute('data-list')), X = L.extra(def.key), store = def.stores[0].store, db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var params = new URLSearchParams(location.search), isNew = params.has('new'), id = params.get('id') || '';
   var ref = !isNew && /^[a-z0-9_-]{1,64}$/.test(id) ? db.collection(store).doc(id) : null;
@@ -39,7 +39,7 @@
     if (f.type === 'check') return '<label class="jn-check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var name = esc(f.label) + (f.required ? '' : ' (optional)') + hint;
     if (f.type === 'markdown') return '<label>' + name + '<textarea class="md-field" rows="5"' + a + max + ' data-preview-class="md-desc">' + esc(v) + '</textarea></label>';
-    if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required ? '' : '<option value=""></option>') + f.options.map(optionOf).map(function(o){
+    if (f.type === 'select') return '<label>' + name + '<select' + a + '>' + (f.required && v ? '' : '<option value="">' + (f.required ? 'Choose…' : '') + '</option>') + f.options.map(optionOf).map(function(o){
       return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
     return '<label>' + name + '<input type="' + (f.type === 'url' ? 'url" spellcheck="false' : f.type === 'number' ? 'number" step="any' : f.type) + '"' + a + max + ' value="' + esc(v) + '"></label>';
   }
@@ -90,7 +90,9 @@
       (form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
         (facts ? '<dl class="li-fields">' + facts + '</dl>' : '') +
         (d.description ? '<div class="li-about md-desc">' + BoldMarkdown.render(d.description) + '</div>' : '') +
-        def.fields.filter(function(f){ return f.type === 'markdown' && d[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, d[f.key]) + '</div>'; }).join('')) + '</main>';
+        def.fields.filter(function(f){ return f.type === 'markdown' && d[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, d[f.key]) + '</div>'; }).join('') + '<div id="liMore"></div>') + '</main>';
+    // What's this list's own about one of them (assets/js/lists/<key>.js `page`).
+    if (X.page && document.getElementById('liMore')) X.page(document.getElementById('liMore'), Object.assign({ id: id }, d), db);
     history();
   }
   // Its versions; restoring one is a change as any other.

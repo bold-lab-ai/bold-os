@@ -79,8 +79,8 @@ export default {
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
     ] },
-    // What the lab computes with: its GPU servers, a list.
-    { label: 'Compute', links: [], list: 'gpu-servers', separatorAfter: true },
+    // What the lab computes on: its clusters, a list. Their servers (gpu-servers.html) are reached from them.
+    { label: 'Compute', links: [], list: 'clusters', separatorAfter: true },
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },

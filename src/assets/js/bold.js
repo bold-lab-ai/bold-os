@@ -1115,7 +1115,7 @@
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
   var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return d.area; }));
   // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
-  var INHERITS = { 'problem-bank': 'projects' };
+  var INHERITS = { 'problem-bank': 'projects', clusters: 'gpu-servers' };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){

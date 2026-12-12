@@ -60,6 +60,10 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('partnerships/demo-cluster', PARTNER({ name: 'Demo Cluster', contributionType: 'compute', contribution: 'GPU hours.', ack: { scope: 'project', grantId: '', template: 'We used the Demo Cluster.', latex: 'We used the Demo Cluster~\\cite{demo}.', bibtex: '@misc{demo, title={Demo Cluster}}' } }));
   set('partnerships/demo-fellowship', PARTNER({ name: 'Demo Fellowship', contribution: 'A personal fellowship.', ack: { scope: 'person', grantId: 'DF/1', template: '{names} {acknowledges} funding from a Demo Fellowship (grant DF/1).' } }));
   set('partnerships/demo-institute', PARTNER({ name: 'Demo Institute', status: 'discussion', contributionType: 'research', contribution: 'A joint project.' }));
+  // Demo clusters (clusters.html): one we run, with the servers below, and one we don't.
+  const CLUSTER = (o) => Object.assign({ description: '', provider: '', gpus: '', contact: '', access: '', rules: '', docs: '', createdAt: 1, createdBy: 'pi@example.com', updatedAt: 1, updatedBy: 'pi@example.com' }, o);
+  set('list_clusters/demo-cluster', CLUSTER({ id: 'demo-cluster', title: 'Demo cluster', description: 'Our own machines.', managed: 'us', contact: 'Pat PI', access: 'Ask for an account.', rules: 'Leave room for others.' }));
+  set('list_clusters/demo-national', CLUSTER({ id: 'demo-national', title: 'Demo national facility', description: 'A shared national cluster.', managed: 'partner', provider: 'Demo University', gpus: '10 nodes of 4 GPUs', docs: 'https://example.com/docs' }));
   // Demo GPU servers (gpu-servers.html): available, overloaded, offline (stale), and GPU fault.
   const nowMs = Date.now();
   const makeGpus = (n, model, vramMb, specs) => Array.from({ length: n }, (_, i) => Object.assign(
@@ -67,7 +71,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     specs[i] || {}
   ));
   set('gpuServers/bold-h100-01', {
-    name: 'BOLD H100 Node 01', hostname: 'h100-01.bold.internal', location: 'UCL Cluster',
+    name: 'BOLD H100 Node 01', hostname: 'h100-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Primary training node. Slurm partition `h100`.',
     telemetry: {
@@ -82,7 +86,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-h100-02', {
-    name: 'BOLD H100 Node 02', hostname: 'h100-02.bold.internal', location: 'UCL Cluster',
+    name: 'BOLD H100 Node 02', hostname: 'h100-02.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Dedicated to large-scale pretraining runs.',
     telemetry: {
@@ -93,7 +97,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-a100-01', {
-    name: 'BOLD A100 Node 01', hostname: 'a100-01.bold.internal', location: 'Isambard',
+    name: 'BOLD A100 Node 01', hostname: 'a100-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA A100 80GB', expectedGpus: 4, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Check IPMI if heartbeat stops for more than 10 minutes.',
     telemetry: {
@@ -104,7 +108,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-l40s-01', {
-    name: 'BOLD L40S Eval Node', hostname: 'l40s-01.bold.internal', location: 'London Rack',
+    name: 'BOLD L40S Eval Node', hostname: 'l40s-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA L40S 48GB', expectedGpus: 4, vramPerGpuGb: 48, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Evaluation and inference server.',
     telemetry: {

@@ -8,7 +8,7 @@ window.BoldLists = (function(){
   var esc = BOLD.escapeHtml, C = window.BoldCollections, extras = {};
 
   // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
-  // start(db, redraw) → begins loading more (counts…). ctx: { all: every document, by collection }.
+  // loaded(db, rows, redraw) → loads more for its rows (counts…); page(el, item, db) → draws more on an item's page. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }
   function extra(key){ return extras[key] || {}; }
 
