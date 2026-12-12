@@ -1,0 +1,47 @@
+// The rotas (2026-12-12): who presents when, at a weekly meeting. Each is the page of one weekly event
+// series (`page` on its eventSeries doc, attached once by whoever has the Firebase project, never from
+// the series form), kept by functions/group-rota.js and drawn by pages/group-meetings.js. Plain ES5, no
+// dependencies, as the other tables the server and the pages share (collections.js, monitor-things.js):
+// require('./rota-kinds') here, BoldRotas in a page.
+//
+// One row a rota, by its page:
+//   title: the page's name; one: what one of its meetings is called, in messages and errors;
+//   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
+//     and its seasons carry no series, and a call that names no rota is for it.
+// A new rota is a row here, its page in src/pages/, and its series' `page` set.
+(function(root, make){
+  if (typeof module === 'object' && module.exports) module.exports = make();
+  else root.BoldRotas = make();
+})(typeof self !== 'undefined' ? self : this, function(){
+  'use strict';
+  var ROTAS = {
+    'group-meetings.html': { title: 'Group meetings', one: 'group meeting', first: true },
+    'reading-group.html': { title: 'Reading group', one: 'reading group' },
+  };
+  var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
+
+  // Pure: the rota whose page is `page`, or null.
+  function rotaOf(page){
+    return typeof page === 'string' && Object.prototype.hasOwnProperty.call(ROTAS, page) ? ROTAS[page] : null;
+  }
+  // Pure: the page a call is for: the one it names, or the first rota's when it names none.
+  function pageOf(named){
+    return named === undefined || named === null || named === '' ? FIRST : String(named);
+  }
+  // Pure: a new slot's id. The first rota's keep their form (links and Slack messages carry them); every
+  // other rota's start with its series, so two rotas meeting on the same day never share one.
+  function slotId(page, seriesId, date, number){
+    var rota = rotaOf(page);
+    return (rota && rota.first ? '' : seriesId + '-') + date + '-slot-' + number;
+  }
+  // Pure: whether a season is this series': its own (`series`), or, with none, the first rota's.
+  function ownsSeason(page, seriesId, season){
+    var rota = rotaOf(page);
+    if (!season) return false;
+    return season.series ? season.series === seriesId : !!(rota && rota.first);
+  }
+  // Pure: "group meeting" → "Group meeting".
+  function capital(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  return { ROTAS: ROTAS, FIRST: FIRST, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital };
+});
