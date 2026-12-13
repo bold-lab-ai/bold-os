@@ -134,6 +134,10 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   assert.deepStrictEqual(size(on('conversation')), [3, 3]);
   assert.deepStrictEqual(size(on('b')), [3, 3]);
   assert.deepStrictEqual(size(Object.assign(on(''), { from: 6 })), [2, 1]);
+  // Only people: what they did together joins them, unless there was a crowd.
+  const people = Object.assign(on(''), { kinds: {} }), crowd = Array.from({ length: 14 }, (_, i) => ({ from: 'a', to: 'c' + i, kind: 'project', thing: 'project:big', at: 1 }));
+  assert.strictEqual(G.build(content, met.concat(crowd), people).edges.length, 1);
+  assert.strictEqual(G.build(null, met, on('')).edges[0].items.length, 1, 'the things couldn’t be loaded: only what’s between the two');
   const g = G.build(content, met, on('')), sim = G.layout(g, {}, 1.5); while (!sim.done()) sim.step();
   for (const a of g.nodes) for (const b of g.nodes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10, a.id + ' on ' + b.id);
 });

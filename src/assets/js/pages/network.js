@@ -43,7 +43,7 @@
     var from = since ? dayOf(since).getTime() : 0;
     g = G.build(content, all, { kinds: kinds, lines: lines, from: from, person: function(e){
       var d = dir[e];
-      return !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];
+      return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
     var people = g.nodes.filter(function(v){ return !v.thing; }).length, count = function(n, one, many){ return n.toLocaleString('en-GB') + ' ' + (n === 1 ? one : many); };
     el('nwMsg').textContent = (missing ? 'Couldn’t load what’s on BOLD.OS, so these are only people. Try reloading the page. ' : '') +
@@ -141,7 +141,9 @@
   });
 
   function load(){
-    var things = firebase.app().functions('europe-west2').httpsCallable('contentGraph')({}).then(function(r){ content = r.data; missing = false; })
+    // Asked again once if it fails: without it, there are only people to show.
+    var ask = function(){ return firebase.app().functions('europe-west2').httpsCallable('contentGraph')({}); };
+    var things = ask().catch(function(){ return new Promise(function(ok){ setTimeout(ok, 1500); }).then(ask); }).then(function(r){ content = r.data; missing = false; })
       .catch(function(err){ console.error('[BOLD Network] contentGraph failed', err); missing = true; });
     return Promise.all([C.loadAll(), dir ? dir : C.directory(), things]).then(function(r){ dir = r[1]; all = C.withoutTests(r[0], dir); build(); });
   }

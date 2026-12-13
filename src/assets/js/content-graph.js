@@ -34,13 +34,15 @@
   // Between two people, what happened on a thing is that thing's, but for these.
   var DIRECT = { tagged: 1, supervises: 1, meeting: 1, introduced: 1, letter: 1, contact: 1, invited: 1, approved: 1, moved: 1 };
 
+  var CROWD = 12;
+
   function seed(s){ var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
 
   // Pure: what to draw. content: contentGraph's answer (or null); interactions: loadAll's; opts: { kinds, lines (on or off), person(email):
   // whether to show them, from: the earliest time }. → { nodes: [{ id, kind, type, title, href, n }], edges: [{ a, b, rel, items }], byId, near }.
   // Only what's joined to something is there.
   function build(content, interactions, opts){
-    var byId = {}, edges = {}, near = {}, alone = !content || !KINDS.some(function(k){ return opts.kinds[k[0]]; });
+    var byId = {}, edges = {}, near = {}, alone = !!content && !KINDS.some(function(k){ return opts.kinds[k[0]]; });
     var things = (content && content.things) || {}, kindOn = function(t){ return !!things[t] && !!opts.kinds[kindOf(t.split(':')[0])]; };
     var node = function(id, thing){
       if (byId[id]) return byId[id];
@@ -57,9 +59,13 @@
       if (!opts.lines[p[2]] || !kindOn(p[1]) || !opts.person(p[0]) || (opts.from && p[4] < opts.from)) return;
       node(p[0]); node('thing:' + p[1], p[1]); edge(p[0], 'thing:' + p[1], p[2], { how: p[3], at: p[4], n: p[5] });
     });
-    // With only people on show, what they did together on a thing joins them.
+    // With only people on show, what they did together on a thing joins them, unless it's a crowd's: everyone on a project of
+    // forty joined to everyone else says nothing.
+    var on = {};
+    if (alone) interactions.forEach(function(x){ if (x.thing) { var o = on[x.thing] = on[x.thing] || {}; o[x.from] = o[x.to] = 1; } });
+    var crowd = function(t){ return !!on[t] && Object.keys(on[t]).length > CROWD; };
     if (opts.lines.people) interactions.forEach(function(x){
-      if (!x.from || !x.to || x.from === x.to || !(DIRECT[x.kind] || alone) || !opts.person(x.from) || !opts.person(x.to) || (opts.from && x.at < opts.from)) return;
+      if (!x.from || !x.to || x.from === x.to || !(DIRECT[x.kind] || (alone && !crowd(x.thing))) || !opts.person(x.from) || !opts.person(x.to) || (opts.from && x.at < opts.from)) return;
       node(x.from); node(x.to); edge(x.from, x.to, 'people', { at: x.at, n: 1, x: x });
     });
     // Two things joined: both there already, or one that is and what it's about.
