@@ -76,7 +76,7 @@
     return '<section class="block" id="proposals"><div class="block-head"><h2>' + (x ? 'Proposed changes' : 'Proposed') + '</h2></div>' +
       '<ul class="sk-proposals">' + openQs.map(function(q){
         var fresh = !x && q.kind === 'new';
-        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head">' + (fresh ? '<strong>A new skill</strong> · ' + esc((q.by && q.by.name) || 'Someone') : '<strong>' + esc((q.by && q.by.name) || 'Someone') + '</strong>') +
+        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head">' + (fresh ? '<strong>A new skill</strong> · ' + esc((q.by && q.by.name) || 'Someone') + BOLD.agents.tagHtml(q) : '<strong>' + esc((q.by && q.by.name) || 'Someone') + '</strong>' + BOLD.agents.tagHtml(q)) +
             ' · ' + BoldHistory.when(q.editedAt || q.at) + (BOLD.branchId() === q.id ? ' · you’re on it' : '') + '</p>' +
           (q.note ? '<p class="sk-p-note">' + esc(q.note) + '</p>' : '') +
           '<div class="event-controls"><a class="btn-text" href="' + esc(BOLD.branchPage(q.branch || q.id)) + '">Its page</a></div></li>';

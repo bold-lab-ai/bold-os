@@ -59,7 +59,7 @@ window.BoldTalk = (function(){
       listEl.hidden = !old.length;
       listEl.innerHTML = old.map(function(x){
         return '<li class="bs-line wk-talk-item' + (x.id === marked ? ' is-marked' : '') + '" id="c-' + esc(x.id) + '"><div class="bs-line-head"><p class="bs-by"><span class="bs-author">' +
-          esc((x.by && (x.by.name || x.by.email)) || 'Someone') + '</span> · <span title="' + esc(when(x.at || 0)) + '">' + esc(ago(x.at || 0)) + '</span></p></div>' +
+          esc((x.by && (x.by.name || x.by.email)) || 'Someone') + '</span>' + BOLD.agents.tagHtml(x) + ' · <span title="' + esc(when(x.at || 0)) + '">' + esc(ago(x.at || 0)) + '</span></p></div>' +
           '<div class="bs-text md-desc">' + BoldMarkdown.render(x.text || '', { breaks: true }) + '</div></li>';
       }).join('');
       aheadEl.hidden = false;

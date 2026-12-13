@@ -218,7 +218,7 @@ var ProjectWork = (function(){
         : (c.links || []).some(function(l){ return l.type === 'proposal'; }) || linked.some(function(x){ return x.type === 'content'; }) ? 'content' : 'other');
       var waiting = on.length ? '' : linked.map(function(x){ return x.waiting; }).filter(Boolean)[0] || '';
       return { key: 'card:' + c.id, card: c, source: 'card', num: (remote.cardNumbers || {})[c.id], type: t, title: c.title, notes: c.notes, column: column, since: since, milestone: milestoneOf(c.milestone) ? c.milestone : '', labels: labelsOf(c),
-        by: c.by ? { name: c.by.name, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
+        by: c.by ? { name: c.by.name, ai: c.byAgent, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
     });
     remote.items.forEach(function(x){
       if (taken[x.ref]) return;
@@ -261,7 +261,7 @@ var ProjectWork = (function(){
   // From, Reviewer, Decides, Writes it, Assignee…; or what it waits for.
   function whoHtml(x){
     var lines = [];
-    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by));
+    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }));
     var roles = [], by = {};
     (x.on || []).forEach(function(p){
       var r = p.role || x.role || 'On it';
@@ -768,7 +768,7 @@ var ProjectWork = (function(){
       if (now2 && now2.images) data.images = now2.images;
       if (c) job = confirmDone(c, col).then(function(done){
         if (!done) throw { cancelled: true };
-        return cardsRef().doc(c.id).set(Object.assign({}, data, done, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
+        return cardsRef().doc(c.id).set(Object.assign({}, data, done, c.byAgent ? { byAgent: c.byAgent } : {}, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
       });
       else {
         var column = handColumn(form.querySelector('.wk-f-column').value);
@@ -853,7 +853,7 @@ var ProjectWork = (function(){
           '<datalist id="wkLabels">' + boardLabels().filter(function(l){ return mine.indexOf(l) < 0; }).map(function(l){ return '<option value="' + esc(l) + '">'; }).join('') + '</datalist></form>'
         : mine.length < MAX_LABELS && ok ? '<button type="button" class="wk-label wk-label-open" title="Add a label" aria-label="Add a label">+</button>' : '');
     }
-    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + '</span>';
+    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }) + '</span>' + (c ? BOLD.agents.editHtml(c, c.updatedAt) : '');
     var roles = [], byRole = {};
     (x.on || []).forEach(function(p){ var r = p.role || x.role || 'On it'; if (!byRole[r]) { byRole[r] = []; roles.push(r); } byRole[r].push(p); });
     // A card's Assignee: its people, and an agent, where the board's cards can be built: assigning one starts it.
@@ -1025,6 +1025,7 @@ var ProjectWork = (function(){
     var m = ctx.me(), now = Date.now();
     var data = {};
     ['title', 'notes', 'assignees', 'assigneeEmails', 'links', 'by', 'at'].forEach(function(k){ data[k] = c[k]; });
+    if (c.byAgent) data.byAgent = c.byAgent;
     if (c.images) data.images = c.images;
     if (c.milestone) data.milestone = c.milestone;
     data.kind = c.kind || '';

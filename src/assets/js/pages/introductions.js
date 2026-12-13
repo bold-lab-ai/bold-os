@@ -55,7 +55,7 @@
     return '<li class="lt-item" id="o-' + esc(o.id) + '" data-monitor="offer:' + esc(o.id) + '">' +
       '<span class="lt-title">' + esc(o.org) + '</span>' +
       (o.area ? '<span class="lt-text">' + esc(o.area) + '</span>' : '') +
-      '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + ' · ' + when(o.at) + '</span>' +
+      '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + BOLD.agents.tagHtml(o) + ' · ' + when(o.at) + '</span>' +
       (editing === 'o:' + o.id ? offerForm(o) : editing === 'a:' + o.id ? askForm(o) : '<div class="event-controls">' + controls + '</div>') + '</li>';
   }
   function shownOffers(){
@@ -69,7 +69,7 @@
   // ---------- requests ----------
   function requestHtml(q, asOfferer){
     var open = OPEN.indexOf(q.status) !== -1, b = busy[q.id] ? ' disabled' : '';
-    var meta = (asOfferer ? 'From ' + esc(q.requesterName) : 'Offered by ' + esc(q.offererName)) + ' · asked ' + when(q.at);
+    var meta = (asOfferer ? 'From ' + esc(q.requesterName) : 'Offered by ' + esc(q.offererName)) + ' · asked' + (q.byAgent ? BOLD.agents.tagHtml(q) : '') + ' ' + when(q.at);
     var controls = '', note = '';
     if (asOfferer && q.status === 'asked') {
       note = '<input type="text" class="in-reply" maxlength="1000" placeholder="A note for ' + esc(first(q.requesterName)) + ' (optional)" aria-label="A note">';

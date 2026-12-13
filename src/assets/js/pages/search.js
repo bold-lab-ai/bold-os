@@ -170,7 +170,7 @@
           var c = d.data(), page = d.ref.parent.parent, col = page.parent.id;
           if (col !== 'guides' && col !== 'handbook') return null;
           var url = col === 'guides' ? BOLD.guideHref(page.id) : page.id === 'boldiquette' ? 'boldiquette.html' : 'index.html';
-          return item(titles[page.path] || page.id, 'Comment by ' + (c.by ? c.by.name || c.by.email : 'someone') + (c.resolved ? ' · resolved' : ''),
+          return item(titles[page.path] || page.id, 'Comment by ' + (c.by ? c.by.name || c.by.email : 'someone') + (c.byAgent ? ' (AI)' : '') + (c.resolved ? ' · resolved' : ''),
             [c.text, c.quote].join(' '), url + '#c=' + encodeURIComponent(d.id));
         }).filter(Boolean);
         r[1].forEach(function(cd){

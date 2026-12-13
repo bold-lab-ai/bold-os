@@ -152,7 +152,7 @@ function page(storage, data = {}){
       calls.push({ name, data: plain(d || {}) });
       return Promise.resolve({ data: name === 'letterWriters' ? { writers: [{ name: 'Ref Eree', email: 'ref@x' }, { name: 'Phd Student', email: 'phd@x' }] } : { id: 'L9' } });
     } }) }) },
-    BOLD: { escapeHtml: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    BOLD: { agents: { tagHtml: () => '' }, escapeHtml: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
       getAuth: () => ({}), getApp: () => ({}), onUser: (f) => { onUser = f; }, takeLinkAction: () => false,
       copyBoxHtml: () => '', confirmAction: () => Promise.resolve(true) },
   };
