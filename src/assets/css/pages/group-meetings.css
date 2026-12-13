@@ -61,6 +61,8 @@
 /* The announcement an organiser drafts, and the box to copy it from. */
 .rota-panel textarea.rota-announce { min-height: 14rem; padding: .5rem .6rem; font: 400 13.5px/1.5 var(--sans); color: var(--ink); background: var(--paper); border: 1px solid var(--line); }
 #rotaAnnounceCopy pre { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
+/* A slot with no "Slot 1" heading (one slot, organisers set the presenters): its outcome stays on the right. */
+.rota-slot-head > .rota-outcome:only-child { margin-left: auto; }
 /* Who asks to present at an open slot, on the slot. */
 .rota-ask { margin: 3px 0 0; font: 400 .85rem/1.4 var(--sans); color: var(--ink-soft); }
 /* The presenter pool, on the Organisers tab. */

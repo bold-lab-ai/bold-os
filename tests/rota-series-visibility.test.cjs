@@ -765,3 +765,9 @@ test('the group meetings’ open slots are claimed as before: nothing to ask for
   assert.match(p.body.innerHTML, /data-action="claim"/);
   assert.doesNotMatch(p.body.innerHTML, /Ask to present|data-action="ask/);
 });
+
+test('a session with one slot, where organisers set the presenters, has no "Slot 1" heading; with two, or on the group meetings, it has', async () => {
+  assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2', ...FULL }])).body.innerHTML, /<h3>Slot 1<\/h3>/);
+  assert.match((await organiserPage([{ presenterSlackId: 'U2' }, {}])).body.innerHTML, /<h3>Slot 1<\/h3>.*<h3>Slot 2<\/h3>/s);
+  assert.match((await organiserPage([{ presenterSlackId: 'U2', topic: 'A talk' }], false, null)).body.innerHTML, /<h3>Slot 1<\/h3>/);
+});
