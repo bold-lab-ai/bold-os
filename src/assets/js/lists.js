@@ -16,6 +16,8 @@ window.BoldLists = (function(){
   // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`; inTab(row, tab) → for `tabs` that
   // are its own; order(rows) → them in its own order; choice(field, value, rows) → what a filter's option says; row(row, 'list' |
   // 'grid') → a row of its own (an <li>), under head(view), on a list with listClass; open(id) → a link names that row.
+  // On a page with its details in a side column (item.js `side`): rows(item) → them; sideTitle(item); whole(item) → all that's saved of
+  // it, where its server checks it rather than its fields. owns(item) → whether this person changes it, and whose, in words.
   // form(el) → more for its form, once it's drawn; check(fields) → what's wrong with them, or ''. On an item's page, sections: [{ id, title, tab: true (a tab of its own, at #<id>; else under its fields), show(item) →
   // whether it has it, first: true (above them), draw(el, item, db) }]. ctx: { all: every document, by collection }.
   function extend(key, o){ extras[key] = o; }

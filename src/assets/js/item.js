@@ -5,7 +5,8 @@
 // its form; #<a section's id>, that tab.
 //
 // BoldItem.mount({ body, store: its Firestore collection, id, isNew?, db?, header?: only that, `body` being the page's .hero, with
-//   the form and the text in it, public?: read signed out too (public-db.js), editHash?: what opens its form (#edit),
+//   the form and the text in it, public?: read signed out too (public-db.js), side?: the column beside the page (bold.css .side-col) its
+//   details go in, each changed on its own with a pencil, as its title and description are, in place of one form (the rows: X.rows),
 //   history?: the id of the section for its history, comments?: false for none (two items on a page: an occurrence, under its series), onItem?(item or null), false to draw nothing: it's leaving for another page }) → { redraw(), item() }.
 window.BoldItem = { mount: function(o){
   var body = o.body, def = BoldCollections.of(o.store).def, esc = BOLD.escapeHtml, L = window.BoldLists, X = L.extra(def.extra || def.key), store = o.store, db = o.db || firebase.firestore(BOLD.getApp());
@@ -157,14 +158,64 @@ window.BoldItem = { mount: function(o){
   // A list's own addition to its form, once for each time it's drawn.
   function extra(){ var f = body.querySelector('.li-form'); if (f && !f.hasAttribute('data-extra')) { f.setAttribute('data-extra', ''); if (window.BoldFilesField) BoldFilesField.bind(f); if (X.form) X.form(f); } }
   // Part of another item, shown above it on the page (an occurrence, under its series): a smaller heading of its own.
-  var part = '', HASH = o.editHash || '#edit';
-  function hero(h, rest, over){ var html = part ? (over || '') + '<h2 class="li-part">' + part + '</h2>' + rest : BACK + (over || '') + '<h1>' + h + '</h1>' + rest; return o.header ? html : '<div class="hero">' + html + '</div>'; }
+  var part = '';
+  function hero(h, rest, over){ if (o.side && editing === TITLE) h = editorHtml(TITLE);
+    var html = part ? (over || '') + '<h2 class="li-part">' + part + '</h2>' + rest : BACK + (over || '') + (o.side && editing === TITLE ? h : '<h1>' + h + '</h1>') + rest; return o.header ? html : '<div class="hero">' + html + '</div>'; }
   function sections(list, item){
     Object.keys(slots).forEach(function(k){ slots[k].hidden = true; });
     list.forEach(function(s){
       var el = slots[s.id];
       if (!el) { el = slots[s.id] = document.createElement('div'); el.className = 'li-section'; body.insertBefore(el, s.first ? mid : null); }
       el.hidden = false; s.draw(el, item, db);
+    });
+  }
+  // ---------- one detail at a time (o.side) ----------
+  // A row: { key, label, html, off: why it can't be changed, edit(host) → a function that reads it: { the fields it changes } or { error } };
+  // or a field's key, for the field as it is. X.rows(item) → them; its title and its description are two more.
+  var editing = '', reads = null, failed = '';
+  function fieldRow(key, v){
+    var f = def.asked.filter(function(a){ return a.key === key; })[0];
+    return { key: key, label: f.label, html: valueHtml(f, v[key]), edit: function(host){
+      host.innerHTML = inputHtml(f, v[key]);
+      return function(){ var i = host.querySelector('[data-key]'), out = {}; out[key] = i.type === 'checkbox' ? i.checked : i.value; return out; };
+    } };
+  }
+  // The pencil, for whoever is signed in: greyed out, with why, for whoever can't.
+  function pencil(row, why, cls){ return L.mail() ? BOLD.pencilButton(' data-detail="' + esc(row.key) + '"', row.off || why, cls ? row.say : esc(row.label).toLowerCase(), cls || '') : ''; }
+  function editorHtml(key){
+    return '<form class="event-form li-detail" data-draft-scope="' + esc(store + ':' + id + ':' + key) + '"><div class="li-detail-in"></div><p class="ev-error"' + (failed ? '' : ' hidden') + '>' + esc(failed) + '</p>' +
+      '<div class="event-form-actions"><button type="submit" class="ev-save">Save</button><button type="button" class="li-detail-off">Cancel</button></div></form>';
+  }
+  function sideHtml(rows, why, buttons){
+    return (X.sideTitle ? '<h2 class="side-title">' + esc(X.sideTitle(x)) + '</h2>' : '') + rows.map(function(w){
+      return '<section class="side-box"><h3 class="side-box-title">' + esc(w.label) + (editing === w.key || w.fixed ? '' : pencil(w, why)) + '</h3><div class="li-detail-value">' + (editing === w.key ? editorHtml(w.key) : w.html || '<span class="detail-muted">None</span>') + '</div></section>';
+    }).join('') + (L.mail() ? '<section class="side-box li-side-acts">' + buttons + '</section>' : '');
+  }
+  function openDetail(key){
+    var rows = X.rows(x).map(function(w){ return typeof w === 'string' ? fieldRow(w, def.flat(x)) : w; }).concat([fieldRow(TITLE, def.flat(x)), fieldRow(TEXT, def.flat(x))]);
+    var row = rows.filter(function(w){ return w.key === key; })[0];
+    editing = key; failed = ''; notice = ''; render();
+    var host = (o.side.querySelector('.li-detail-in') || body.querySelector('.li-detail-in'));
+    reads = row.edit(host);
+    var first = host.querySelector('input, select, textarea'); if (first) first.focus();
+  }
+  function closeDetail(){ editing = ''; reads = null; failed = ''; render(); }
+  function saveDetail(formEl){
+    if (busy) return;
+    var err = formEl.querySelector('.ev-error'), bad = function(t){ err.textContent = t; err.hidden = !t; }, got = reads(), label = editing;
+    if (got.error) { bad(got.error); return; }
+    var was = X.whole ? X.whole(x) : side(x), after = Object.assign({}, was, got);
+    if (X.settle) after = X.settle(after);
+    else { var c = BoldCollections.check(def, after); if (c.error) { bad(c.error); return; } after = c.value; was = (BoldCollections.check(def, was) || {}).value; }
+    if (JSON.stringify(after) === JSON.stringify(was)) { closeDetail(); return; }
+    var effects = X.saveEffects ? X.saveEffects(x, after) : [];
+    (effects.length ? BOLD.confirmAlways({ title: 'Save it?', go: 'Save', effects: effects }) : Promise.resolve(true)).then(function(ok){
+      if (!ok) return;
+      busy = true; bad(''); Array.prototype.forEach.call(formEl.querySelectorAll('button'), function(b){ b.disabled = true; });
+      return commit('item', after, '').then(function(){ busy = false; x = Object.assign({}, x, after); closeDetail(); });
+    }).catch(function(e){
+      busy = false; Array.prototype.forEach.call(formEl.querySelectorAll('button'), function(b){ b.disabled = false; });
+      console.error('[BOLD List] saving ' + label + ' failed', e); bad(L.whyNot(e, 'Couldn’t save it. Try again.'));
     });
   }
   function aboutHtml(v){ return v[TEXT] ? '<div class="' + (o.header ? 'hero-note' : 'li-about') + (def.text.type === 'markdown' ? ' md-desc' : '') + '">' + valueHtml(def.text, v[TEXT]) + '</div>' : ''; }
@@ -185,6 +236,7 @@ window.BoldItem = { mount: function(o){
     if (!d) {
       document.title = One + ' | BOLD Lab';
       put(top, hero('Not found', '<p class="hero-note">' + esc(BOLD.can(def.area, 'view') || o.public ? 'It may have been removed' + (def.release ? ', or not be released yet.' : '.') : BOLD.cannotReason(def.area, 'view')) + '</p>')); put(mid, '');
+      if (o.side) { o.side.hidden = true; o.side.boldDrawn = ''; }
       sections([]); history();
       return;
     }
@@ -197,27 +249,34 @@ window.BoldItem = { mount: function(o){
     var noun = X.noun ? X.noun(d) : '', fixed = (X.fixed && X.fixed(d)) || '';
     var row = { id: id, store: store, title: name, data: d }, item = Object.assign({ id: id }, d);
     var secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
-    if (location.hash === HASH && !form && !why) { form = 'edit'; setHash(''); }
+    if (location.hash === '#edit' && !o.side && !form && !why) { form = 'edit'; setHash(''); }
     tab = (tabbed.filter(function(s){ return '#' + s.id === location.hash; })[0] || { id: '' }).id;
     var set = def.fields.filter(function(f){ return f.shown !== false && !(f.when && !v[f.when]); });
     var facts = set.filter(function(f){ return ['markdown', 'lines', 'file'].indexOf(f.type) < 0; }).map(function(f){ var h = valueHtml(f, v[f.key]); return h ? '<dt>' + esc(f.label) + '</dt><dd>' + h + '</dd>' : ''; }).join('');
     // Hidden until it's released (`release`): its own page says so, and has the button.
     var hid = def.release && x && x.hidden ? '<p class="event-hidden-note">Hidden: only ' + (X.whose ? X.whose + ', ' : atOnce() ? 'you, ' : 'whoever added it, ') + 'PIs and admins can see it until ' + (atOnce() ? 'you release it' : 'it’s released') + '.</p>' : '';
-    put(top, hero(esc(name) + (x ? [] : ['Proposed']).concat(X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
-      (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (X.lines ? X.lines(item) : '') + (x ? L.probationHtml(store, id, x) : '') + hid + waitingHtml() + (o.header && !form && !(X.noAbout && X.noAbout(item)) ? aboutHtml(v) : '') +
-      (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' + noun : 'Suggest a change') + '</button>' +
-        (def.release ? '<button type="button" class="btn-text li-release"' + dis + '>' + (d.hidden ? 'Release' : 'Hide') + noun + '</button>' : '') +
+    var buttons = (def.release ? '<button type="button" class="btn-text li-release"' + dis + '>' + (d.hidden ? 'Release' : 'Hide') + noun + '</button>' : '') +
         (X.controls ? X.controls(item, dis) : '') +
-        '<button type="button" class="btn-text danger li-remove"' + (fixed && !why ? ' disabled title="' + esc(fixed) + '"' : dis) + '>' + (now ? 'Remove' + noun : 'Propose removing it') + '</button></div>' + (X.after ? X.after(item) : '')), X.over ? X.over(item) : ''));
-    put(mid, form === 'edit' && X.edit ? '<div class="li-own-form"></div>' : form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
+        '<button type="button" class="btn-text danger li-remove"' + (fixed && !why ? ' disabled title="' + esc(fixed) + '"' : dis) + '>' + (now ? 'Remove' + noun : 'Propose removing it') + '</button>';
+    // Its details in the side column, each with its pencil, and what can be done with it; otherwise one form (Edit).
+    var detailed = !!o.side, rest = X.after ? X.after(item) : '';
+    var about = detailed ? (editing === TEXT ? editorHtml(TEXT) : form ? '' : X.noAbout && X.noAbout(item) ? (why || !L.mail() ? '' : '<p class="detail-muted li-about-row">Described as its series is. ' + pencil({ key: TEXT, say: 'its own description' }, why, 'about-edit') + '</p>') : '<div class="li-about-row">' + (aboutHtml(v) || (L.mail() && !why ? '<p class="hero-note detail-muted">No description yet.</p>' : '')) + pencil({ key: TEXT, say: 'the description' }, why, 'about-edit') + '</div>')
+      : o.header && !form && !(X.noAbout && X.noAbout(item)) ? aboutHtml(v) : '';
+    put(top, hero(esc(name) + (detailed ? pencil({ key: TITLE, say: 'the title' }, why, 'title-edit') : '') + (x ? [] : ['Proposed']).concat(X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
+      (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (X.lines ? X.lines(item) : '') + (x ? L.probationHtml(store, id, x) : '') + hid + waitingHtml() + about +
+      (form ? '' : (detailed ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' + noun : 'Suggest a change') + '</button>' + buttons + '</div>') + rest), X.over ? X.over(item) : ''));
+    if (detailed) {
+      o.side.hidden = false;
+      var sh = sideHtml(X.rows(d).map(function(w){ return typeof w === 'string' ? fieldRow(w, v) : w; }), why, buttons);
+      if (o.side.boldDrawn !== sh) { o.side.boldDrawn = sh; o.side.innerHTML = sh; }
+    }
+    put(mid, form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
       tabsHtml(tabbed) + (tab ? '' :
         FILES.map(function(f){ return fileHtml(f, d[f.key]); }).join('') +
         (facts || def.ids ? '<dl class="li-fields">' + (def.ids ? '<dt>' + esc(def.ids.label) + '</dt><dd><code>' + esc(id) + '</code></dd>' : '') + facts + '</dl>' : '') +
         (o.header ? '' : aboutHtml(v)) +
         set.filter(function(f){ return (f.type === 'markdown' || f.type === 'lines') && v[f.key]; }).map(function(f){ return '<div class="proj-group"><h3>' + esc(f.label) + '</h3>' + valueHtml(f, v[f.key]) + '</div>'; }).join('')));
     names(); whens(); if (form === 'edit') extra();
-    var own = form === 'edit' && mid.querySelector('.li-own-form');
-    if (own && !own.firstChild) X.edit(own, item, function(said){ form = ''; notice = said || ''; render(); });
     sections(form ? [] : secs.filter(function(s){ return tab ? s.id === tab : !s.tab; }), item);
     history();
   }
@@ -235,7 +294,7 @@ window.BoldItem = { mount: function(o){
     def.asked.forEach(function(f){ fields[f.key] = f.label; });
     Object.assign(fields, X.labels);
     panel = BoldHistory.mount(wrap.querySelector('div'), { ref: ref, fields: fields, canRestore: function(){ return !off(); },
-      restore: function(v){ return commit('item', X.edit ? v.data : side(v.data), 'Restore the version of ' + BoldHistory.when(v.at), { restore: true }).catch(function(err){ if (!(err && err.cancelled)) throw err; }); } });
+      restore: function(v){ return commit('item', X.whole ? X.whole(v.data) : side(v.data), 'Restore the version of ' + BoldHistory.when(v.at), { restore: true }).catch(function(err){ if (!(err && err.cancelled)) throw err; }); } });
   }
   function commit(kind, after, note, o){
     if (atOnce()) return L.call({ action: kind === 'delete' ? 'remove' : 'save', store: store, id: id, after: after, note: note });
@@ -291,9 +350,15 @@ window.BoldItem = { mount: function(o){
       console.error('[BOLD List] saving failed', err); fail(L.whyNot(err, 'Couldn’t save it. Try again.'));
     });
   }
-  body.addEventListener('click', function(e){
+  if (o.side) [body, o.side].forEach(function(el){
+    el.addEventListener('submit', function(e){ if (e.target.classList.contains('li-detail')) { e.preventDefault(); saveDetail(e.target); } });
+    el.addEventListener('keydown', function(e){ if (e.key === 'Escape' && editing && !busy && e.target.closest('.li-detail')) closeDetail(); });
+  });
+  function onClick(e){
     var t = e.target.closest('button');
-    if (!t || t.disabled || t.closest('.li-probation, .li-section') || (t.closest('.li-own-form') && !/li-(release|remove)/.test(t.className))) return;   // Keep it, Object: lists.js; a section's own
+    if (t && !t.disabled && t.hasAttribute('data-detail')) { openDetail(t.getAttribute('data-detail')); return; }
+    if (t && t.classList.contains('li-detail-off')) { closeDetail(); return; }
+    if (!t || t.disabled || t.closest('.li-probation, .li-section')) return;   // Keep it, Object: lists.js; a section's own
     if (t.classList.contains('li-get')) { get(t); return; }
     // Its own form's alone: a section's, or a collection's own form's, are theirs.
     if (/(^| )ev-(save|cancel)( |$)/.test(t.className) && !t.closest('.li-form')) return;
@@ -311,7 +376,9 @@ window.BoldItem = { mount: function(o){
       form = t.classList.contains('li-edit') ? 'edit' : 'remove'; notice = ''; render();
       var f = body.querySelector('.li-form input'); if (f) f.focus();
     }
-  });
+  }
+  body.addEventListener('click', onClick);
+  if (o.side) o.side.addEventListener('click', onClick);
 
   // Its file: a link that works for a few minutes.
   function get(t){
@@ -323,7 +390,7 @@ window.BoldItem = { mount: function(o){
   function setHash(h){ window.history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
   var stops = [];
   // Not over a form being filled in.
-  function redraw(){ if (!body.querySelector('.li-form, .li-own-form')) render(); }
+  function redraw(){ if (!editing && !body.querySelector('.li-form')) render(); }
   BOLD.onAccess(function(){ if (!isNew) redraw(); else if (!loaded) L.removed(db).then(function(r){ was = r; loaded = true; redraw(); }); });
   BOLD.onUser(function(user){
     stops.forEach(function(f){ f(); }); stops = []; x = null; waiting = known = [];

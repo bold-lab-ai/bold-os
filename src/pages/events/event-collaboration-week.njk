@@ -10,6 +10,8 @@ scripts: ["local-time.js", "project-fields.js", "events-common.js", "event-sched
 permalink: "event-collaboration-week.html"
 ---
 {# The series' own page (eventSeries/collaboration-week): one occurrence at a time (series-editions.js), its header from Firestore (pages/event.js). #}
+<div class="sr-page side-cols">
+<div class="sr-main">
 <div class="hero is-series" id="seriesBody">
   <a class="back-link" href="events.html">&larr; All events</a>
   <p class="hero-when">Loading…</p>
@@ -50,5 +52,11 @@ permalink: "event-collaboration-week.html"
   <section id="listItemHistory" class="li-history" hidden><h2>History</h2><div></div></section>
   <section id="seriesHistory" class="li-history" hidden><h2>History of the series</h2><div></div></section>
 </main>
+</div>
+<aside class="side-col" aria-label="Details">
+    <div class="side-part" id="seriesSide" hidden></div>
+    <div class="side-part" id="eventSide" hidden></div>
+</aside>
+</div>
 
 <script type="application/json" id="eventTypes">{{ collabWeekTypes | jsonScript | safe }}</script>

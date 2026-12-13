@@ -35,7 +35,7 @@
   function showSeries(id){
     if (shown) return;
     shown = true; seriesEl.hidden = false;
-    BoldSeries.mount({ body: seriesEl, id: id, db: db, public: true, history: 'seriesHistory', comments: false, onSeries: function(now){ if (now && series) { series = now; redraw(); } } });
+    BoldSeries.mount({ body: seriesEl, side: document.getElementById('seriesSide'), id: id, db: db, public: true, history: 'seriesHistory', comments: false, onSeries: function(now){ if (now && series) { series = now; redraw(); } } });
   }
   if (OWN) showSeries(OWN);
   function under(v){ return shown && !!v.series; }
@@ -68,11 +68,12 @@
     part: function(v){ body.classList.toggle('is-part', under(v)); if (!under(v)) return ''; var t = (series && v.title !== series.title && v.title) || ''; return (t ? esc(t) + ' · ' : '') + esc(E.when(v.startDate, v.endDate)); },
     noun: function(v){ return under(v) ? ' this occurrence' : ''; },
     noAbout: function(v){ return under(v) && !!series && (series.description || '').trim() === (v.description || '').trim(); },
-    lines: function(v){
-      var on = under(v), where = [on ? '' : esc(E.when(v.startDate, v.endDate)), v.place ? esc(v.place) : ''].filter(Boolean).join(' &middot; ');
-      return (where ? '<p class="hero-when">' + where + '</p>' : '') +
-        (on ? '' : '<p class="event-series">Who can see it: ' + esc(E.visibleText(v.visibleTo)) + '</p>') +
-        (v.inviteGroup && v.inviteGroup !== 'none' ? '<p class="event-series">Google Calendar ' + (v.hidden ? 'will invite ' : 'invites ') + esc(E.inviteText(v.inviteGroup)) + (v.hidden ? ', once it’s released' : '') + '.</p>' : '');
+    sideTitle: function(v){ return under(v) ? 'This occurrence' : 'The event'; },
+    rows: function(v){
+      return [{ key: 'when', label: 'When', html: esc(E.when(v.startDate, v.endDate)), edit: function(host){
+        host.innerHTML = '<label>Starts<input type="date" value="' + esc(v.startDate || '') + '"></label><label>Ends<input type="date" value="' + esc(v.endDate && v.endDate !== v.startDate ? v.endDate : '') + '"></label>';
+        return function(){ var d = host.querySelectorAll('input'); return { startDate: d[0].value, endDate: d[1].value }; };
+      } }, 'place'].concat(under(v) ? ['title'] : ['visibleTo'], 'inviteGroup');
     },
     after: function(){ return links && !projectsEl ? links.lineHtml() : ''; },
     releaseEffects: E.visibilityEffects,
@@ -82,11 +83,9 @@
       var moved = v.startDate !== to.startDate || (v.endDate || v.startDate) !== to.endDate || (v.inviteGroup || 'none') !== to.inviteGroup;
       return v.hidden || !moved || !(invites(v) || invites(to)) ? [] : ['Change its Google Calendar invitation: Google emails ' + E.inviteText(invites(to) ? to.inviteGroup : v.inviteGroup) + (invites(to) ? '' : ' the cancellation')];
     },
-    // Who sees an occurrence is its series' to say.
-    form: function(f){ var s = f.querySelector('[data-key="visibleTo"]'); if (s && x && x.series) { s.disabled = true; s.title = 'Set on its series: its editions follow it'; } },
   });
 
-  item = BoldItem.mount({ body: body, store: 'events', id: slug, db: db, header: true, public: true, onItem: function(now){
+  item = BoldItem.mount({ body: body, store: 'events', id: slug, db: db, header: true, side: document.getElementById('eventSide'), public: true, onItem: function(now){
     // One with a page of its own reached at event.html?event=<slug>, e.g. from the Network or a tag: that page, on this one.
     if (now && now.page && !body.getAttribute('data-event') && /^[a-z0-9-]+\.html(\?edition=[a-z0-9-]+)?$/.test(now.page)) {
       location.replace(now.page.split('?')[0] + '?edition=' + encodeURIComponent(slug) + location.hash); return false;

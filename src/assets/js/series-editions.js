@@ -20,10 +20,10 @@ window.SeriesEditions = (function(){
   }
   function addDays(iso, n){ var t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function addPeriod(iso, c){ return c && c.unit === 'week' ? addDays(iso, 7 * c.every) : addMonths(iso, (c && c.every) || 1); }
-  var mounted = false, ARRIVED = location.hash;   // kept on the way to another occurrence, though its page may have used it
+  var mounted = false;
 
   // id: the series; slug: the occurrence shown; own: on the series' own page (?edition=) or event.html (?event=).
-  // start: series.html's: opens the next one's page (with its hash), or calls none() if there isn't any yet.
+  // start: series.html's: opens the next one's page or calls none() if there isn't any yet.
   function mount(id, slug, own, start){
     var nav = document.getElementById('editionSwitch');
     if (mounted || !nav) return;
@@ -93,12 +93,12 @@ window.SeriesEditions = (function(){
         if (own && !chosen) {
           var today = new Date().toISOString().slice(0, 10), released = editions.filter(function(e){ return !e.hidden; });
           var best = released.filter(function(e){ return (e.endDate || e.startDate) >= today; })[0] || released[released.length - 1];
-          if (best && best.slug !== slug) { location.replace(href(best) + ARRIVED); return; }
+          if (best && best.slug !== slug) { location.replace(href(best) + location.hash); return; }
         }
         if (start) {
           var now = new Date().toISOString().slice(0, 10), out = editions.filter(function(e){ return !e.hidden; });
           var next = out.filter(function(e){ return (e.endDate || e.startDate) >= now; })[0] || out[out.length - 1] || editions[editions.length - 1];
-          if (next) { location.replace(href(next) + start.hash); return; }
+          if (next) { location.replace(href(next)); return; }
           start.none();
         }
         draw();

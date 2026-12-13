@@ -15,8 +15,8 @@ State: ✅ shared, in vanilla · 🟡 shared by some, or with collections named 
 |---|---|---|---|---|
 | Clusters, GPU servers, Experimental, Partnerships, Service desk | base | base | base | Sections and rows (`lists/<key>.js`), `GpuServer` |
 | Agent skills, MCP tools | base | base | base: all proposals | Files, code, connecting, Claude's review |
-| Events | base | base as its header | base | Programme, sessions, proposals; its days are written by its page |
-| Event series | base | base as its header, the same on all of them (`series.js`) | base | Its form (how often, the meeting, whom it invites), joining; under the header, its occurrences or the group meetings' rota |
+| Events | base | base, its details in the side column with a pencil each | base | Programme, sessions, proposals; its days are written by its page |
+| Event series | base | base, its details in the side column with a pencil each, the same on all of them (`series.js`) | base | The editors of when, whom it invites and its organisers, joining; under its description, its occurrences or the group meetings' rota |
 | How to | base | its own | its own: by part, all proposals | The document editor it shares with the BOLDiquette, comments on selected text |
 | Problem Bank | base | its own | its own (`benchmarkRegistry`) | Verifiers, releases, the two research views; its comments are the base's |
 | Projects | base | its own | its own (`projectProposal`, boards) | The workspace: people, meetings, files, board, talks, conversations |

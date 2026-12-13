@@ -66,5 +66,5 @@ window.BoldEvents = (function(){
   }
 
   return { when: when, isPast: isPast, access: access, visibilityEffects: visibilityEffects,
-    inviteText: inviteText, inviteSelectHtml: inviteSelectHtml, visibleText: visibleText, visibleSelectHtml: visibleSelectHtml };
+    INVITE_GROUPS: INVITE_GROUPS, inviteText: inviteText, inviteSelectHtml: inviteSelectHtml, visibleText: visibleText, visibleSelectHtml: visibleSelectHtml };
 })();

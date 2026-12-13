@@ -10,6 +10,8 @@ scripts: ["local-time.js", "project-fields.js", "events-common.js", "markdown.js
 permalink: "group-meetings.html"
 ---
 {# The group meetings' series: its header, as every series' (series.js), then its rota (pages/group-meetings.js). #}
+<div class="sr-page side-cols">
+<div class="sr-main">
 <div class="hero is-series" id="seriesBody">
   <a class="back-link" href="events.html">&larr; All events</a>
   <p class="hero-when">Loading&hellip;</p>
@@ -32,3 +34,8 @@ permalink: "group-meetings.html"
   {% include "partials/item-comments.njk" %}
   <section id="listItemHistory" class="li-history" hidden><h2>History of the series</h2><div></div></section>
 </main>
+</div>
+<aside class="side-col" aria-label="Details">
+    <div class="side-part" id="seriesSide" hidden></div>
+</aside>
+</div>

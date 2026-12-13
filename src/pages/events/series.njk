@@ -10,6 +10,8 @@ scripts: ["local-time.js", "project-fields.js", "events-common.js", "series-edit
 styles: ["conversations", "list-item", "series"]
 ---
 {# A recurring event (eventSeries/{id}): series.html?series=<id>; series.html?new adds one. #}
+<div class="sr-page side-cols">
+<div class="sr-main">
 <div class="hero is-series" id="seriesBody">
   <a class="back-link" href="events.html">&larr; All events</a>
   <p class="hero-when">Loading…</p>
@@ -19,3 +21,8 @@ styles: ["conversations", "list-item", "series"]
   {% include "partials/item-comments.njk" %}
   <section id="listItemHistory" class="li-history" hidden><h2>History</h2><div></div></section>
 </main>
+</div>
+<aside class="side-col" aria-label="Details">
+    <div class="side-part" id="seriesSide" hidden></div>
+</aside>
+</div>

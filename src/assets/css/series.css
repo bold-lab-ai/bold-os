@@ -1,13 +1,20 @@
-/* An event series' header (assets/js/series.js), at the top of every series' page, and its form. */
-.hero.is-series{padding-bottom:10px;}
+/* An event's and an event series' page (assets/js/series.js, pages/event.js): the page, and its details in a column beside it (bold.css
+   .side-cols, as a board card's). The column is outside the page's own width, so the text keeps its place. */
+.sr-page{max-width:calc(var(--content-max) + 230px); margin:0 auto 0 var(--page-left); padding:0 var(--gutter);}
+.sr-page .hero, .sr-page main, .sr-page .ed-switch{max-width:none; margin-left:0; margin-right:0; padding-left:0; padding-right:0;}
+.sr-page .side-col{position:static; padding-top:56px; gap:32px;}
+.sr-page .hero{padding-bottom:10px;}
 .hero.is-part{padding-top:28px;}
 .hero.is-part h2.li-part{margin:0; font-size:clamp(22px, 3vw, 28px); line-height:1.2;}
-.is-series + .ed-switch{max-width:var(--content-max); margin:0 auto; padding:24px var(--gutter) 0;}
+.is-series + .ed-switch:not([hidden]){padding-top:28px;}
+@media (max-width:1100px){
+  /* One column: the details straight after what they're of. */
+  .sr-page{display:flex; flex-direction:column; align-items:stretch; gap:0; max-width:var(--content-max); margin:0 auto;}
+  .sr-main, .sr-page .side-col{display:contents;}
+  .sr-page #seriesBody{order:1;} .sr-page #seriesSide{order:2;} .sr-page .ed-switch{order:3;} .sr-page #eventBody{order:4;} .sr-page #eventSide{order:5;} .sr-page main{order:6;}
+  .sr-page .side-part{margin:20px 0; font-family:var(--sans); font-size:14px; line-height:1.45;}
+}
 .ed-says{font-family:var(--sans); font-size:14px; color:var(--muted);}
-.sr-facts{margin:28px 0 0; max-width:var(--article-max);}
-.sr-facts .fact{display:flex; gap:24px; padding:5px 0; border-bottom:1px solid var(--rule);}
-.sr-facts dt{flex:0 0 120px; font-family:var(--sans); font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted); padding-top:5px;}
-.sr-facts dd{margin:0; font-size:16px; color:var(--ink); overflow-wrap:anywhere;}
 .sr-join{display:flex; align-items:center; gap:12px; margin-top:24px; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .join-btn{flex:none; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--link); background:none; border:1px solid var(--accent); padding:6px 14px; cursor:pointer;}
 .join-btn:hover{background:var(--accent); color:var(--on-fill);}
@@ -27,3 +34,9 @@
 .event-form .sr-check input{display:inline-block; width:auto; margin:0 6px 0 0; vertical-align:-2px;}
 /* a tick box's own hint, under it, apart from what follows */
 .sr-form .sr-check-hint{margin:-6px 0 16px 22px;}
+/* A small editor, in the side column. */
+.li-detail .meeting-entry{display:block; margin:0;}
+.li-detail .meeting-entry label{display:block;}
+.li-detail .meeting-entry label input{width:100%; min-width:0; max-width:100%;}
+.li-detail .sr-check{margin:4px 0 8px;}
+.li-detail #pmEvery{display:none;}

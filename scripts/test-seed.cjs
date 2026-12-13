@@ -180,6 +180,15 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     invite: { mode: 'group', group: 'internal' }, meeting: Object.assign(meeting('MO'), { link: 'https://meet.google.com/demo' }), organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   set('eventSeries/hamming', { id: 'hamming', kind: 'meeting', title: 'Hamming Sessions', description: 'What are the important problems?', hidden: false, visibleTo: 'internal',
     invite: { mode: 'group', group: 'internal' }, requiredFor: 'internal', meeting: meeting('WE'), joined: [], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
+  // Its next three meetings, three slots each.
+  set('groupMeetingSeasons/winter', { label: 'This season', publicationState: 'published' });
+  [1, 2, 3].forEach((week) => {
+    const d = new Date(); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7) + 7 * (week - 1));
+    const date = d.toISOString().slice(0, 10), key = 'group-meeting-' + date;
+    set('groupRotaMeetings/' + key, { series: 'group-meeting', date, seasonId: 'winter', status: 'scheduled', location: 'Room 402', origin: 'site' });
+    [1, 2, 3].forEach((n) => set('groupRotaSlots/' + key + '-' + n, { seriesId: 'group-meeting', meetingId: date, date, slotNumber: n, slotType: 'presentation', topic: n === week ? 'World models that plan over long horizons' : '',
+      presenterSlackId: n === week ? 'UTESTPI' : null, projectId: '', slidesUrl: '', revision: 0, outcome: 'unconfirmed', origin: 'site' }));
+  });
   // Who sees which (visibleTo): the Festival anyone, even signed out; Collaboration week associates and above.
   set('eventSeries/bold-festival', { id: 'bold-festival', page: 'event-bold-festival.html', kind: 'editions', title: 'Festival', description: 'BOLD’s festival.', hidden: false, visibleTo: 'public',
     cadence: { every: 12, unit: 'month' }, inviteGroup: 'none', joined: [], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });

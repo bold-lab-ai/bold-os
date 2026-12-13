@@ -228,7 +228,7 @@
       // The series' own header, as every series' page has (series.js); releasing or hiding it there releases or hides the rota.
       if (access.seriesId && !header) {
         header = true;
-        BoldSeries.mount({ body: document.getElementById('seriesBody'), id: access.seriesId, onSeries: function(s){
+        BoldSeries.mount({ body: document.getElementById('seriesBody'), side: document.getElementById('seriesSide'), id: access.seriesId, onSeries: function(s){
           if (s && wasHidden !== null && wasHidden !== !!s.hidden) refresh();
           if (s) wasHidden = !!s.hidden;
         } });

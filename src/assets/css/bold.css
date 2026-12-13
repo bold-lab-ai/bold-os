@@ -1335,6 +1335,40 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
   .side-col{position:static;}
 }
 
+/* An item's details in it (item.js `side`): a group of them, each with its pencil at its title's right, changed there in place. */
+.side-part{display:flex; flex-direction:column; gap:14px;}
+.side-part[hidden]{display:none;}
+.side-part > .side-box ~ .side-box{border-top:1px solid var(--line); padding-top:14px;}
+.side-title{margin:0; font-family:var(--sans); font-size:14px; font-weight:600; color:var(--ink);}
+.side-part .side-box-title{display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; margin:0 0 2px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.li-detail-value{color:var(--ink); font-size:14px; overflow-wrap:anywhere;}
+.li-side-acts{display:flex; flex-direction:column; align-items:flex-start; gap:8px;}
+.li-detail.event-form{max-width:none; margin:4px 0 0; padding:12px;}
+.li-detail select, .li-detail input:not([type=checkbox]){
+  display:block; width:100%; min-width:0; box-sizing:border-box; margin:4px 0 8px; padding:6px 8px; font-family:var(--sans); font-size:14px; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+}
+.li-detail select:disabled{color:var(--muted);}
+.side-part .li-detail .event-form-hint{font-size:12.5px;}
+.side-part .pencil-edit:not(:hover), .hero .pencil-edit:not(:hover){color:var(--muted);}
+@media (max-width:1100px){
+  /* One column: a line each. */
+  .side-part{gap:8px;}
+  .side-part > .side-box:not(.li-side-acts){display:grid; grid-template-columns:150px minmax(0, 1fr) 24px; gap:0 12px; align-items:center;}
+  .side-part > .side-box ~ .side-box{padding-top:8px;}
+  .side-part .side-box-title{display:contents;}
+  .side-part .li-detail-value{order:1;}
+  .side-part .pencil-edit{order:2;}
+  .side-part > .side-box:has(.li-detail) .li-detail-value{grid-column:1 / -1;}
+  .li-side-acts{flex-direction:row; flex-wrap:wrap; gap:8px 18px;}
+}
+.hero .li-detail.event-form{max-width:var(--article-max); margin-top:10px;}
+.li-about-row{display:flex; align-items:flex-start; gap:8px;}
+.li-about-row > .hero-note{flex:0 1 auto; min-width:0;}
+.li-about-row > .about-edit{flex:none; margin-top:21px;}
+p.li-about-row{align-items:center; margin:12px 0 0; font-family:var(--sans); font-size:14px;}
+p.li-about-row > .about-edit{margin-top:0;}
+
 /* Edit, as a pencil (bold.js pencilButton): beside a title (title-edit), on a row's right, after an abstract's label. */
 .pencil-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
 .pencil-edit:hover:not(:disabled), .pencil-edit:focus-visible{color:var(--link); background:var(--wash);}
