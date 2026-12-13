@@ -24,7 +24,7 @@
   }
   function scoreHtml(){
     var s = BoldWatch.scores(list), todo = list.filter(function(r){ return BoldWatch.judged(r) && !BoldWatch.mine(r); }).length, parts = [],
-      waiting = list.filter(function(r){ return r.state === 'waiting'; }).length;
+      waiting = list.filter(function(r){ return r.past && r.state === 'waiting'; }).length;
     if (s.posts) {
       parts.push('<strong>' + (s.replied ? 'A reply was wanted ' + s.repliedWanted + ' of the ' + plural(s.replied, 'time', 'times') + ' it would reply' : 'It would reply to none') + '</strong>');
       parts.push(s.wantedN ? 'it would reply to ' + s.wantedReplied + ' of the ' + plural(s.wantedN, 'post', 'posts') + ' that wanted one' : 'no post wanted a reply');
