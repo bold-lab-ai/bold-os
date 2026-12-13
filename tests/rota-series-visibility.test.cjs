@@ -43,7 +43,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift' || name === 'groupRotaDraft') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -538,4 +538,62 @@ test('pushing presenters back asks first, says what it does, then calls for that
   // Greyed out with why when nobody presents; not there at all for the group meetings.
   assert.match((await organiserPage([{}])).body.innerHTML, /data-action="shift" data-date="2099-03-02" disabled title="Nobody presents at this meeting">/);
   assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2' }], true, null)).body.innerHTML, /data-action="shift"/);
+});
+
+// Drawing a rota from the pool: drafts on the Organisers tab, marked on the rota.
+const draftSnapshot = { members: [], seasons: [{ id: 'live', label: 'Now', publicationState: 'published' }, { id: 'draft-1', label: 'Spring', publicationState: 'draft' }],
+  meetings: [{ date: '2099-03-02', seasonId: 'live', startTime: '15:00', status: 'scheduled' }, { date: '2099-04-06', seasonId: 'draft-1', startTime: '15:00', status: 'scheduled' }, { date: '2099-04-13', seasonId: 'draft-1', startTime: '15:00', status: 'scheduled' }],
+  slots: [] };
+const withPool = { member: false, nominated: false, members: ['U2'], nominations: [], roles: [] };
+const draftCalls = p => p.calls.filter(c => c.name === 'groupRotaDraft').map(c => plain(c.data));
+
+test('a draft’s meetings are marked for the organisers who see them; a published rota’s are not', async () => {
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot: draftSnapshot });
+  const sections = p.body.innerHTML.split('<section class="rota-meeting');
+  assert.doesNotMatch(sections.find(s => s.includes('id="date-2099-03-02"')), /Draft · organisers only/);
+  assert.match(sections.find(s => s.includes('id="date-2099-04-06"')), /<span class="rota-meeting-eyebrow rota-draft-mark">Draft · organisers only<\/span>/);
+});
+
+test('organisers draw a rota from the pool: its name, first date and spare weeks', async () => {
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot: draftSnapshot });
+  tabTo(p, 'organisers');
+  assert.match(p.body.innerHTML, /data-action="draftNew">Draw a rota from the pool</);
+  click(p, { action: 'draftNew' });
+  assert.match(p.panel.innerHTML, /<form id="rotaForm" data-submit="Draft"><input type="hidden" name="action" value="draw">/);
+  assert.match(p.panel.innerHTML, /name="label" required maxlength="120".*type="date" name="start" required.*type="number" name="spare" min="0" max="12" step="1" required value="1"/);
+  // With nobody in the pool there is nothing to draw from: greyed out, with why.
+  const empty = await page(false, true, { dataset: ASSIGN_PAGE, pool: { ...withPool, members: [] }, snapshot: draftSnapshot });
+  tabTo(empty, 'organisers');
+  assert.match(empty.body.innerHTML, /data-action="draftNew" disabled title="Nobody is in the presenter pool yet">/);
+});
+
+test('each draft is listed with its meetings, to draw again, publish or discard, each asking first', async () => {
+  const open = async () => { const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot: draftSnapshot }); tabTo(p, 'organisers'); return p; };
+  const p = await open();
+  assert.match(p.body.innerHTML, /<h3>Drafts<\/h3><ul class="rota-pool-list"><li><span>Spring · 2 meetings from [^<]*2099<\/span> <button[^>]*data-action="draftAgain" data-season="draft-1">Draw again<\/button> <button[^>]*data-action="draftPublish" data-season="draft-1">Publish<\/button> <button[^>]*data-action="draftDiscard" data-season="draft-1">Discard</);
+  assert.doesNotMatch(p.body.innerHTML, /data-season="live"/, 'a published rota is no draft');
+  for (const [button, sent, title, effect] of [
+    ['draftPublish', 'publish', 'Publish “Spring”?', /Show its 2 meetings and who presents at each to everyone who sees the reading group/],
+    ['draftAgain', 'draw', 'Draw “Spring” again?', /Whatever you rearranged in this draft is lost/],
+    ['draftDiscard', 'discard', 'Discard “Spring”?', /Remove this draft and its 2 meetings/],
+  ]) {
+    const q = await open();
+    click(q, { action: button, season: 'draft-1' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(q.confirms.length, 1, button);
+    assert.equal(q.confirms[0].title, title);
+    assert.match(q.confirms[0].effects.join(' | '), effect);
+    assert.deepEqual(draftCalls(q), [{ rota: 'reading-group.html', action: sent, seasonId: 'draft-1' }]);
+  }
+  // Publishing shows it to everyone: it always asks.
+  const q = await open();
+  click(q, { action: 'draftPublish', season: 'draft-1' });
+  assert.equal(q.confirms[0].always, true);
+});
+
+test('the group meetings have no drafts to draw', async () => {
+  const p = await page(false, true, { snapshot: draftSnapshot });
+  assert.doesNotMatch(p.body.innerHTML, /Draft · organisers only/);
+  tabTo(p, 'organisers');
+  assert.doesNotMatch(p.body.innerHTML, /Draw a rota|data-action="draft/);
 });

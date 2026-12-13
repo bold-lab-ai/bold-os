@@ -15,7 +15,8 @@
 //   assign: its organisers set who presents: anyone in the roster, or someone outside it by name, on any
 //     slot, move a presenter to another slot, and record meetings already held (a past date that needn't be
 //     one of the series'), keep its presenter pool (groupRotaPools: whom they add, by person or by role, and
-//     who nominated themselves) and push presenters back a week; the group meetings' presenters claim, swap
+//     who nominated themselves) push presenters back a week, and draw a draft rota from the pool (draftOrder below), which they
+//     rearrange and publish; the group meetings' presenters claim, swap
 //     and are offered their slots, and its pool is everyone BOLD-internal who hasn't left it;
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
@@ -76,6 +77,31 @@
     if (s('why').length > PAPER.why) return 'Keep why you chose it to ' + PAPER.why + ' characters.';
     return '';
   }
+  // Pure: the order a rota is drawn in from its pool. `pool`: [{ id, institution }]; `last`: { id: the date
+  // (YYYY-MM-DD) they last presented }; `random`: () => [0, 1), Math.random on the server.
+  // Whoever has never presented comes first, in random order, institutions mixed: none of them follows
+  // someone of their own institution while one of another is still to come (the next in line of another is
+  // taken instead). Then the others, strictly by when they last presented: longest ago first, so the most
+  // recent presenters come last (the same day: random between them). → ids.
+  function draftOrder(pool, last, random){
+    last = last || {}; random = random || Math.random;
+    var seen = {}, people = (pool || []).filter(function(p){ if (!p || !p.id || seen[p.id]) return false; seen[p.id] = true; return true; })
+      .map(function(p){ return { id: p.id, institution: String(p.institution || '').trim().toLowerCase(), key: random() }; });
+    var fresh = people.filter(function(p){ return !last[p.id]; }).sort(function(a, b){ return a.key - b.key; });
+    var before = people.filter(function(p){ return !!last[p.id]; }).sort(function(a, b){
+      return last[a.id] < last[b.id] ? -1 : last[a.id] > last[b.id] ? 1 : a.key - b.key; });
+    var out = [], previous = '';
+    while (fresh.length) {
+      var at = 0;
+      // Someone with no institution recorded clashes with nobody.
+      if (previous && fresh[0].institution === previous) {
+        for (var i = 1; i < fresh.length; i++) if (fresh[i].institution !== previous) { at = i; break; }
+      }
+      var next = fresh.splice(at, 1)[0];
+      out.push(next.id); previous = next.institution;
+    }
+    return out.concat(before.map(function(p){ return p.id; }));
+  }
   // Pure: pushing presenters back a week from one meeting. `meetings`: the rota's meetings from that one on,
   // in date order, each { date, slots: [{ id, slotNumber, taken, fixed }] } (taken: it has a presenter;
   // fixed: a BOLD discussion or a change pending, which can't take one). Each meeting's presenters go to the
@@ -121,5 +147,5 @@
   }
 
   return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
-    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan };
+    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan, draftOrder: draftOrder };
 });

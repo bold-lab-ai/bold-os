@@ -421,6 +421,84 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     });
     return { ok: true, moved };
   }
+  // ---------- a draft rota, drawn from the pool ----------
+  // An organiser draws a rota: a draft season (seen by organisers only) of one meeting a week from `start`,
+  // each with one presenter from the pool, in Rotas.draftOrder. They rearrange it (move, set presenter),
+  // draw it again, discard it, or publish it: then everyone who sees the rota sees it. Nobody is messaged here.
+  const seasons = db.collection('groupMeetingSeasons');
+  const DRAFT_WEEKS = 60;
+  // The series' own dates from `start`, a week apart, less those cancelled on the Calendar and those in `taken`.
+  function datesFrom(series, start, count, taken) {
+    const out = [], day = new Date(start + 'T12:00:00Z');
+    for (let i = 0; i < 3 * DRAFT_WEEKS && out.length < count; i++, day.setUTCDate(day.getUTCDate() + 7)) {
+      const date = day.toISOString().slice(0, 10), mv = (series.meetingMoved || {})[date];
+      if (Moves.isOccurrence(series.meeting, series.eventStart || '', date) && !(mv && mv.cancelled) && !taken.has(date)) out.push(date);
+    }
+    return out;
+  }
+  async function draft(request) {
+    const a = await actor(request); requireAssign(a);
+    const d = request.data || {}, action = clean(d.action);
+    if (!['draw', 'publish', 'discard'].includes(action)) error('invalid-argument', 'Unknown draft action.');
+    const today = londonNow().slice(0, 10);
+    let id = clean(d.seasonId);
+    if (action !== 'draw' || id) {
+      if (!/^[a-z0-9-]{1,64}$/.test(id)) error('invalid-argument', 'Invalid season.');
+    }
+    const had = id ? await seasons.doc(id).get() : null;
+    if (had && (!had.exists || !ownsSeason(a.series, had.data()))) error('not-found', 'No such draft.');
+    if (had && had.data().publicationState !== 'draft') error('failed-precondition', 'That rota is published already: change it on the rota itself.');
+    if (action === 'publish') {
+      await seasons.doc(id).set({ publicationState: 'published', ...stamp(a, 'Rota published') }, { merge: true });
+      return { ok: true, id };
+    }
+    // What a drawing starts from: asked for now, or as the draft was drawn before (Draw again).
+    const drawn = (had && had.data().drawn) || {};
+    const start = action === 'draw' ? clean(d.start) || drawn.start || '' : '', label = clean(d.label) || (had && had.data().label) || '';
+    const spare = d.spare === undefined || d.spare === null || d.spare === '' ? Number(drawn.spare) || 0 : Number(d.spare);
+    let order = [], dates = [];
+    if (action === 'draw') {
+      if (!iso(start) || start < today) error('invalid-argument', 'Choose the first date, today or later.');
+      if (!Moves.isOccurrence(a.series.meeting, a.series.eventStart || '', start)) error('failed-precondition', 'The first date must be one of ' + a.series.rota.the + '’s own dates.');
+      if (!label || label.length > 120) error('invalid-argument', 'Give the rota a name (up to 120 characters).');
+      if (!Number.isInteger(spare) || spare < 0 || spare > 12) error('invalid-argument', 'Choose between 0 and 12 spare weeks.');
+      const [poolSnap, memberDocs, slotDocs, meetingDocs] = await Promise.all([pools.doc(a.seriesId).get(), allMembers(a), allSlots(a), seriesMeetings(a)]);
+      const inPool = Object.keys((poolSnap.exists && poolSnap.data().members) || {});
+      const institutions = new Map(memberDocs.docs.map(m => [m.id, clean(m.data().institution)]));
+      const people = a.people.filter(p => inPool.includes(p.slackId)).map(p => ({ id: p.slackId, institution: institutions.get(p.email) || '' }));
+      if (!people.length) error('failed-precondition', 'Nobody is in the presenter pool yet.');
+      if (people.length + spare > DRAFT_WEEKS) error('failed-precondition', 'At most ' + DRAFT_WEEKS + ' weeks at a time.');
+      // When each last presented: a meeting already held (not skipped), unless recorded as not having presented.
+      const held = new Map(meetingDocs.docs.map(m => [m.data().date, when(m.data(), a.series)]).filter(([, m]) => m.status !== 'skipped' && !upcoming(m, a.series)));
+      const last = {};
+      slotDocs.docs.map(s => s.data()).forEach(s => { if (s.presenterSlackId && held.has(s.meetingId) && s.outcome !== 'did-not-present' && !(last[s.presenterSlackId] > s.meetingId)) last[s.presenterSlackId] = s.meetingId; });
+      order = Rotas.draftOrder(people, last, Math.random);
+      // Its own dates, passing over those another season of this rota already has.
+      const taken = new Set(meetingDocs.docs.filter(m => m.data().seasonId !== id).map(m => m.data().date));
+      dates = datesFrom(a.series, start, order.length + spare, taken);
+      if (dates.length < order.length + spare) error('failed-precondition', 'The series ends before everyone has a date.');
+      if (!id) id = ('draft-' + start + '-' + Math.random().toString(36).slice(2, 8));
+    }
+    const ref = seasons.doc(id);
+    await db.runTransaction(async tx => {
+      const [season, oldMeetings, oldSlots] = await Promise.all([tx.get(ref), tx.get(meetings.where('series', '==', a.seriesId)), tx.get(slots.where('seriesId', '==', a.seriesId))]);
+      if (season.exists && (!ownsSeason(a.series, season.data()) || season.data().publicationState !== 'draft')) error('aborted', 'That rota changed. Reload it first.');
+      // The draft's own meetings and their slots go: a draft is nobody's but the organisers'.
+      const mine = oldMeetings.docs.filter(m => m.data().seasonId === id), gone = new Set(mine.map(m => m.data().date));
+      mine.forEach(m => tx.delete(m.ref));
+      oldSlots.docs.filter(s => gone.has(s.data().meetingId)).forEach(s => tx.delete(s.ref));
+      if (action === 'discard') { if (season.exists) tx.delete(ref); return; }
+      if (dates.some(date => oldMeetings.docs.some(m => m.data().date === date && m.data().seasonId !== id))) error('aborted', 'A meeting was added on one of those dates. Draw again.');
+      tx.set(ref, { series: a.seriesId, label, regularTime: (season.exists && season.data().regularTime) || '', location: (season.exists && season.data().location) || '', rotationDescription: (season.exists && season.data().rotationDescription) || '',
+        publicationState: 'draft', drawn: { start, spare, at: now() }, ...stamp(a, 'Rota drawn') });
+      dates.forEach((date, i) => {
+        tx.set(meetingRef(a.seriesId, date), { date, seasonId: id, location: '', status: 'scheduled', origin: 'site', series: a.seriesId, createdAt: now(), createdBy: a.email, ...stamp(a, 'Rota drawn') });
+        tx.set(slots.doc(Rotas.slotId(a.series.page, a.seriesId, date, 1)), { seriesId: a.seriesId, meetingId: date, date, slotNumber: 1, presenterSlackId: order[i] || '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series),
+          outcome: 'unconfirmed', revision: 0, origin: 'site', createdAt: now(), ...stamp(a, order[i] ? 'Rota drawn' : 'Open slot created') });
+      });
+    });
+    return { ok: true, id, meetings: dates.length, presenters: order.length };
+  }
   async function saveMeeting(request) {
     const a = await actor(request); requireAdmin(a); const d = request.data || {}, date = clean(d.date);
     if (!iso(date) || !clean(d.seasonId) || clean(d.location).length > 200) error('invalid-argument', 'Check the meeting details.');
@@ -609,7 +687,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
         ['meetingId', 'date', 'slotNumber', 'slotType', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', ...Rotas.PAPER_FIELDS, 'outcome', 'revision', 'pendingActionId', 'origin'])),
       members: projectId ? [] : a.people.filter(p => siteRole(p.email, admins, pis) || internalCategory((byEmail.get(p.email) || {}).category))
         .map(p => ({ id: p.slackId, active: !bySlack.has(p.slackId) || bySlack.get(p.slackId).active !== false })),
-      seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState']))
+      seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState', 'drawn']))
     };
   }
   async function register(request) {
@@ -744,7 +822,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     groupRotaCancelSwap: onCall(cancelSwap), groupRotaOutcome: onCall(outcome),
     groupRotaOfferShort: onCall({ secrets: [botToken] }, offerSlot), groupRotaCancelOffer: onCall(cancelOffer),
     groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason), groupRotaConfigureSlot: onCall(configureSlot),
-    groupRotaAssign: onCall(assign), groupRotaMove: onCall(move), groupRotaPool: onCall(pool), groupRotaShift: onCall(shift),
+    groupRotaAssign: onCall(assign), groupRotaMove: onCall(move), groupRotaPool: onCall(pool), groupRotaShift: onCall(shift), groupRotaDraft: onCall(draft),
     groupRotaCreateSlot: onCall(createSlot), groupRotaDeleteSlot: onCall(deleteSlot), groupRotaDeleteMeeting: onCall(deleteMeeting),
     groupRotaReminder: onSchedule({ schedule: '0 14 * * 1', timeZone: 'Europe/London', secrets: [botToken] }, async () => remind(botToken.value())),
     groupRotaExpireSwaps: onSchedule({ schedule: 'every 30 minutes', timeZone: 'Europe/London' }, async () => {

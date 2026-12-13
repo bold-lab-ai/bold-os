@@ -156,3 +156,64 @@ test('pushing back is refused, whole, when there is nowhere to go', () => {
   assert.match(Rotas.shiftPlan([m('d1', 'A'), m('d2', '-!')]).error, /Slot 1 on d2 is a BOLD discussion or has a change pending/);
   assert.match(Rotas.shiftPlan([m('d1', 'A'), m('d2', 'B!'), m('d3', '-')]).error, /pending on d2/);
 });
+
+// ---------- the order a rota is drawn in ----------
+// A stand-in for Math.random that gives these numbers in turn.
+const dice = (...values) => { let i = 0; return () => values[i++ % values.length]; };
+const person = (id, institution) => ({ id, institution });
+
+test('whoever never presented comes first, in the random order; the rest by when they last presented', () => {
+  const pool = [person('a'), person('b'), person('c'), person('d'), person('e')];
+  const last = { a: '2026-03-02', c: '2025-11-10', e: '2026-05-18' };
+  // b draws 0.9 and d draws 0.1: d before b. Then c (longest ago), a, and e, the most recent, last.
+  assert.deepEqual(Rotas.draftOrder(pool, last, dice(0.5, 0.9, 0.5, 0.1, 0.5)), ['d', 'b', 'c', 'a', 'e']);
+  assert.deepEqual(Rotas.draftOrder(pool, last, dice(0.5, 0.1, 0.5, 0.9, 0.5)), ['b', 'd', 'c', 'a', 'e']);
+});
+
+test('the most recent presenters come last whatever their institutions', () => {
+  const pool = [person('new1', 'X'), person('old1', 'X'), person('old2', 'X'), person('old3', 'Y')];
+  const last = { old1: '2026-01-05', old2: '2026-02-02', old3: '2026-03-02' };
+  assert.deepEqual(Rotas.draftOrder(pool, last, dice(0.5)), ['new1', 'old1', 'old2', 'old3']);
+});
+
+test('two who last presented the same day are ordered by the draw', () => {
+  const pool = [person('a'), person('b')], last = { a: '2026-01-05', b: '2026-01-05' };
+  assert.deepEqual(Rotas.draftOrder(pool, last, dice(0.9, 0.1)), ['b', 'a']);
+  assert.deepEqual(Rotas.draftOrder(pool, last, dice(0.1, 0.9)), ['a', 'b']);
+});
+
+test('among those who never presented, institutions are mixed', () => {
+  // Drawn in the order a, b, c, d, e, f: three of X then three of Y.
+  const pool = [person('a', 'X'), person('b', 'X'), person('c', 'X'), person('d', 'Y'), person('e', 'Y'), person('f', 'Y')];
+  assert.deepEqual(Rotas.draftOrder(pool, {}, dice(0.1, 0.2, 0.3, 0.4, 0.5, 0.6)), ['a', 'd', 'b', 'e', 'c', 'f']);
+  // Too many of one to keep apart: as far as it goes, then the rest in their drawn order.
+  const lopsided = [person('a', 'X'), person('b', 'X'), person('c', 'X'), person('d', 'Y')];
+  assert.deepEqual(Rotas.draftOrder(lopsided, {}, dice(0.1, 0.2, 0.3, 0.4)), ['a', 'd', 'b', 'c']);
+  // Institutions compare whatever their case or spacing; someone with none recorded clashes with nobody.
+  assert.deepEqual(Rotas.draftOrder([person('a', 'UCL'), person('b', ' ucl '), person('c', 'Oxford')], {}, dice(0.1, 0.2, 0.3)), ['a', 'c', 'b']);
+  assert.deepEqual(Rotas.draftOrder([person('a', ''), person('b', ''), person('c', 'X')], {}, dice(0.1, 0.2, 0.3)), ['a', 'b', 'c']);
+});
+
+test('everyone in the pool is drawn exactly once, whatever the draw', () => {
+  const pool = Array.from({ length: 25 }, (_, i) => person('p' + i, ['X', 'Y', 'Z'][i % 3]));
+  const last = Object.fromEntries(pool.filter((_, i) => i % 4 === 0).map((p, i) => [p.id, '2026-0' + (1 + i % 9) + '-01']));
+  for (let run = 0; run < 50; run++) {
+    const order = Rotas.draftOrder(pool, last);   // Math.random, as on the server
+    assert.deepEqual(order.slice().sort(), pool.map((p) => p.id).sort());
+    // Never-presented all before anyone who has; those in date order.
+    const firstOld = order.findIndex((id) => last[id]);
+    assert.ok(order.slice(firstOld).every((id) => last[id]));
+    const dates = order.slice(firstOld).map((id) => last[id]);
+    assert.deepEqual(dates, dates.slice().sort());
+  }
+  assert.deepEqual(Rotas.draftOrder([], {}), []);
+  assert.deepEqual(Rotas.draftOrder(undefined, undefined), []);
+  assert.deepEqual(Rotas.draftOrder([person('a'), person('a'), null, {}], {}), ['a'], 'someone listed twice is drawn once');
+});
+
+test('never having presented outranks institutional balance: those who haven’t all come first, even from one institution', () => {
+  // Three who never presented, all at X; two who have, at Y, who would break the run of X up if balance came first.
+  const pool = [person('new1', 'X'), person('old1', 'Y'), person('new2', 'X'), person('old2', 'Y'), person('new3', 'X')];
+  const order = Rotas.draftOrder(pool, { old1: '2026-01-05', old2: '2026-02-02' }, dice(0.3, 0.5, 0.1, 0.5, 0.2));
+  assert.deepEqual(order, ['new2', 'new3', 'new1', 'old1', 'old2']);
+});

@@ -158,10 +158,12 @@
       '<button type="button" class="btn-text" data-action="skipMeeting" data-date="' + esc(m.date) + '"' + disabled(!past(m) && m.status !== 'skipped', m.status === 'skipped' ? 'This meeting is already skipped' : 'Only upcoming meetings can be skipped') + '>Skip meeting</button>' +
       (ASSIGN ? '<button type="button" class="btn-text" data-action="shift" data-date="' + esc(m.date) + '"' + disabled(!past(m) && rows.some(function(s){ return s.presenterSlackId || s.legacyName; }), past(m) ? 'Only meetings to come can be pushed back' : 'Nobody presents at this meeting') + '>Push presenters back a week</button>' : '') +
       '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(removable, 'Only a new meeting with untouched open slots can be removed') + '>Remove meeting</button>' : '';
-    return '<section class="rota-meeting' + (index === 0 && !archive ? ' is-next' : '') + '" id="date-' + esc(m.date) + '"><div class="rota-meeting-head has-actions"><div>' + (index === 0 && !archive ? '<span class="rota-meeting-eyebrow">Next meeting</span>' : '') + '<h2>' + esc(fmt(m.onDate || m.date)) + '</h2></div><p>' + esc(m.startTime || '') + (m.onDate && m.onDate !== m.date ? ' · Moved from ' + esc(fmt(m.date)) : '') + (m.status === 'skipped' ? ' · Skipped' + (m.skipReason ? ': ' + esc(m.skipReason) : '') : '') + '</p>' +
+    return '<section class="rota-meeting' + (index === 0 && !archive ? ' is-next' : '') + '" id="date-' + esc(m.date) + '"><div class="rota-meeting-head has-actions"><div>' + (index === 0 && !archive ? '<span class="rota-meeting-eyebrow">Next meeting</span>' : '') + (ASSIGN && isDraft(m) ? '<span class="rota-meeting-eyebrow rota-draft-mark">Draft · organisers only</span>' : '') + '<h2>' + esc(fmt(m.onDate || m.date)) + '</h2></div><p>' + esc(m.startTime || '') + (m.onDate && m.onDate !== m.date ? ' · Moved from ' + esc(fmt(m.date)) : '') + (m.status === 'skipped' ? ' · Skipped' + (m.skipReason ? ': ' + esc(m.skipReason) : '') : '') + '</p>' +
       (controls ? actionsHtml('rota-actions-meeting-' + m.date, 'Actions for meeting on ' + fmt(m.date), controls) : '') + '</div>' +
       (m.status === 'skipped' ? '' : '<div class="rota-slots rota-slots--' + Math.min(rows.length, 3) + '">' + rows.map(slotHtml).join('') + '</div>') + '</section>';
   }
+  // A meeting of a draft rota (a season not yet published): only its organisers see it.
+  function isDraft(m){ return seasons.some(function(s){ return s.id === m.seasonId && s.publicationState === 'draft'; }); }
   function changesHtml(){
     if (changesFailed) return '<p>Could not load the history. Reload the page to try again.</p>';
     if (changesLoading && !changesLoaded) return '<p>Loading changes…</p>';
@@ -204,7 +206,7 @@
       '<button type="button" class="btn-text" data-action="editSeries"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can edit the series') + '>Edit event series</button>' +
       '<button type="button" class="btn-text" data-action="seriesVisibility"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can change visibility') + '>' + (access && access.seriesHidden === false ? 'Hide event series' : 'Release event series') + '</button>' +
       '<button type="button" class="btn-text" data-action="season"' + disabled(access && access.admin, 'Only a rota administrator can edit a season') + '>Edit season</button>' +
-      '<button type="button" class="btn-text" data-action="meeting"' + disabled(access && access.admin, 'Only a rota administrator can add a meeting') + '>Add meeting</button></div></section>' + (ASSIGN ? poolHtml() : '') + changelogHtml();
+      '<button type="button" class="btn-text" data-action="meeting"' + disabled(access && access.admin, 'Only a rota administrator can add a meeting') + '>Add meeting</button></div></section>' + (ASSIGN ? poolHtml() + draftsHtml() : '') + changelogHtml();
   }
   // The presenter pool, for the organisers of a rota that has one: who is in it, who put themselves forward.
   function poolHtml(){
@@ -216,6 +218,19 @@
       '<button type="button" class="btn-text" data-action="poolAdd">Add someone</button><button type="button" class="btn-text" data-action="poolAddRole"' + disabled((pool.roles || []).length, 'No BOLD-internal member has a role yet') + '>Add everyone with a role</button></div>' +
       (nominations.length ? '<h3>Put themselves forward (' + nominations.length + ')</h3><ul class="rota-pool-list">' + nominations.map(function(id){ return row(id, button('accept', id, 'Add to pool') + button('dismiss', id, 'Dismiss')); }).join('') + '</ul>' : '') +
       '<h3>In the pool (' + members.length + ')</h3>' + (members.length ? '<ul class="rota-pool-list">' + members.slice().sort(byName).map(function(id){ return row(id, button('remove', id, 'Remove')); }).join('') + '</ul>' : '<p>Nobody yet.</p>') + '</section>';
+  }
+  // Drawing a rota from the pool: the drafts, each to rearrange on the rota itself, draw again, publish or discard.
+  function draftsHtml(){
+    var inPool = (access && access.pool && access.pool.members || []).length;
+    var drafts = seasons.filter(function(s){ return s.publicationState === 'draft'; });
+    var button = function(what, id, label){ return ' <button type="button" class="btn-text" data-action="' + what + '" data-season="' + esc(id) + '">' + label + '</button>'; };
+    return '<section class="rota-pool rota-drafts"><h2>Draw a rota</h2><p>One presenter a week from the pool: whoever hasn’t presented first, in random order with institutions mixed, then whoever presented longest ago. It stays a draft, seen by organisers only, until you publish it.</p><div class="rota-manage-controls">' +
+      '<button type="button" class="btn-text" data-action="draftNew"' + disabled(inPool, 'Nobody is in the presenter pool yet') + '>Draw a rota from the pool</button></div>' +
+      (drafts.length ? '<h3>Drafts</h3><ul class="rota-pool-list">' + drafts.map(function(s){
+        var own = meetings.filter(function(m){ return m.seasonId === s.id; }).map(function(m){ return m.date; }).sort();
+        return '<li><span>' + esc(s.label || s.id) + ' · ' + own.length + ' meeting' + (own.length === 1 ? '' : 's') + (own.length ? ' from ' + esc(fmt(own[0])) : '') + '</span>' +
+          button('draftAgain', s.id, 'Draw again') + button('draftPublish', s.id, 'Publish') + button('draftDiscard', s.id, 'Discard') + '</li>';
+      }).join('') + '</ul><p class="event-form-hint">Rearrange a draft on the Upcoming tab: Move presenter and Change presenter work on it.</p>' : '') + '</section>';
   }
   function loadChangelog(more){
     if (changesLoading) return;
@@ -431,6 +446,19 @@
     if (action === 'poolAddRole') {
       showPanel('<h2>Add everyone with a role</h2><form id="rotaForm" data-submit="Pool"><input type="hidden" name="action" value="addRole"><label>Role <select name="role" required>' + (access.pool && access.pool.roles || []).map(function(r){ return '<option value="' + esc(r) + '"' + (r === 'PhD student' ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></label><p class="event-form-hint">Adds every BOLD-internal member and above with that role who isn’t in the pool yet. Add anyone else one by one.</p><button type="submit">Add them</button></form>'); return;
     }
+    if (action === 'draftNew') {
+      showPanel('<h2>Draw a rota from the pool</h2><form id="rotaForm" data-submit="Draft"><input type="hidden" name="action" value="draw"><label>Name <input name="label" required maxlength="120" placeholder="e.g. Spring 2027"></label><label>First date <input type="date" name="start" required></label><label>Spare weeks at the end <input type="number" name="spare" min="0" max="12" step="1" required value="1"></label><p class="event-form-hint">One meeting a week from the first date, for everyone in the pool. A spare week leaves room to push presenters back after a skipped meeting.</p><button type="submit">Draw draft</button></form>'); return;
+    }
+    if (action === 'draftAgain' || action === 'draftDiscard' || action === 'draftPublish') {
+      var draftId = button.dataset.season, draftSeason = seasons.filter(function(x){ return x.id === draftId; })[0] || {}, draftName = draftSeason.label || 'this draft';
+      var count = meetings.filter(function(m){ return m.seasonId === draftId; }).length;
+      var ask = action === 'draftPublish'
+        ? BOLD.confirmAction({ title: 'Publish “' + draftName + '”?', go: 'Publish rota', always: true, effects: ['Show its ' + count + ' meeting' + (count === 1 ? '' : 's') + ' and who presents at each to everyone who sees ' + THE, 'It can’t be made a draft again: change it on the rota from then on'] })
+        : BOLD.confirmAlways(action === 'draftAgain' ? { title: 'Draw “' + draftName + '” again?', go: 'Draw again', effects: ['Draw a new order from the pool, from the same first date', 'Whatever you rearranged in this draft is lost'] }
+          : { title: 'Discard “' + draftName + '”?', go: 'Discard draft', effects: ['Remove this draft and its ' + count + ' meeting' + (count === 1 ? '' : 's') + '. Nobody else has seen them'] });
+      ask.then(function(ok){ if (ok) act('Draft', { action: action === 'draftPublish' ? 'publish' : action === 'draftAgain' ? 'draw' : 'discard', seasonId: draftId }); });
+      return;
+    }
     if (action === 'shift') {
       var shiftDate = button.dataset.date;
       BOLD.confirmAlways({ title: 'Push presenters back a week from ' + fmt(shiftDate) + '?', go: 'Push back', effects: ['Everyone presenting on this date and after presents a week later, with their ' + (PAPER ? 'paper' : 'talk') + ', up to the first meeting with nobody on it', 'This meeting’s slots open', 'Nobody is messaged'] })
@@ -467,6 +495,7 @@
     if (e.target.id !== 'rotaForm') return; e.preventDefault();
     var f = e.target, data = Object.fromEntries(new FormData(f).entries());
     if (f.dataset.submit === 'SaveMeeting') data.slotCount = Number(data.slotCount);
+    if (f.dataset.submit === 'Draft') data.spare = Number(data.spare);
     var s = slots.filter(function(x){ return x.id === f.dataset.id; })[0];
     if (s && f.dataset.submit === 'Move') {
       var other = slots.filter(function(x){ return x.id === data.otherSlotId; })[0];

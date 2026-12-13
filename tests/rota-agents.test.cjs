@@ -219,3 +219,13 @@ test('the agents keep the pool and push presenters back through the page’s own
     { name: 'groupRotaShift', payload: { date: '2026-01-12', rota: READING } },
   ]);
 });
+
+test('the agents draw, publish and discard a draft rota through the page’s own call', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'draw', label: 'Spring', start: '2027-01-14', spare: 1 });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'publish', seasonId: 'draft-x' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaDraft', payload: { action: 'draw', label: 'Spring', start: '2027-01-14', spare: 1, rota: READING } },
+    { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', rota: READING } },
+  ]);
+});
