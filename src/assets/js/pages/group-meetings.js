@@ -152,7 +152,21 @@
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3>' + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
       '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile && !(ASSIGN && !s.presenterSlackId && s.legacyName) ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
-      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
+      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml : (ASSIGN ? askHtml(s, open, alreadyPresenting) : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>')) + '</div></div></article>';
+  }
+  // An open slot where organisers set the presenters: asked for, not claimed. Whoever sees it asks (or has, and
+  // can withdraw); its organisers see who asks, and approve or decline.
+  function askHtml(s, open, alreadyPresenting){
+    if (!open || !access) return '';
+    var pool = access.pool || {};
+    if (access.admin) return (pool.asks || []).filter(function(x){ return x.slotId === s.id; }).map(function(x){
+      return '<p class="rota-ask"><span>' + esc(name(x.slackId)) + ' asks to present</span>' + askButtons(x) + '</p>'; }).join('');
+    if ((pool.asked || []).indexOf(s.id) >= 0) return '<p class="rota-ask"><span>You’ve asked to present. The organisers will answer.</span> <button type="button" class="btn-text" data-action="askWithdraw" data-id="' + esc(s.id) + '">Withdraw</button></p>';
+    return '<button type="button" class="btn-text rota-claim" data-action="ask" data-id="' + esc(s.id) + '"' + disabled(access.slackId && !alreadyPresenting, alreadyPresenting ? 'You already present at this meeting' : 'Your Slack account is not uniquely matched in the roster') + '>Ask to present</button>';
+  }
+  function askButtons(x){
+    var button = function(what, label){ return ' <button type="button" class="btn-text" data-action="askDecide" data-do="' + what + '" data-id="' + esc(x.slotId) + '" data-slack="' + esc(x.slackId) + '">' + label + '</button>'; };
+    return button('approve', 'Approve') + button('decline', 'Decline');
   }
   function meetingHtml(m, index){
     var rows = slots.filter(function(s){ return s.meetingId === m.date; }).sort(function(a,b){ return a.slotNumber - b.slotNumber; });
@@ -197,7 +211,7 @@
       var pool = access && access.pool || {}, known = access && access.slackId;
       // What BOLD.OS sends a presenter on its own, said where they join.
       var reminders = PAPER ? '<p class="event-form-hint">When a rota is published you’re told your date. A week before your turn, on the Monday morning, BOLD.OS asks you for your paper by that Friday, and reminds you at noon on the Wednesday and the Friday while it’s still missing. Turn these off in your profile’s Settings.</p>' : '';
-      return '<section class="rota-participation"><h2>Your participation</h2>' + reminders + '<p>' + (pool.member ? 'You are in the presenter pool: the organisers may put you on the rota.' : pool.nominated ? 'You have put yourself forward to present. The organisers will see it.' : 'The organisers choose who presents. Put yourself forward if you’d like to.') + '</p><div class="rota-manage-controls">' +
+      return '<section class="rota-participation"><h2>Your participation</h2>' + reminders + '<p>' + (pool.member ? 'You are in the presenter pool: the organisers may put you on the rota.' : pool.nominated ? 'You have put yourself forward to present. The organisers will see it.' : 'The organisers choose who presents. Ask for an open date on the Upcoming tab, or put yourself forward if you’d like to.') + '</p><div class="rota-manage-controls">' +
         (pool.member ? '<button type="button" class="btn-text" data-action="pool" data-do="leave">Leave the presenter pool</button>'
           : pool.nominated ? '<button type="button" class="btn-text" data-action="pool" data-do="withdraw">Withdraw</button>'
             : '<button type="button" class="btn-text" data-action="pool" data-do="nominate"' + disabled(known, 'Your Slack account is not uniquely matched in the roster') + '>Nominate yourself to present</button>') + '</div></section>';
@@ -215,12 +229,15 @@
   }
   // The presenter pool, for the organisers of a rota that has one: who is in it, who put themselves forward.
   function poolHtml(){
-    var pool = access && access.pool || {}, members = pool.members || [], nominations = pool.nominations || [];
+    var pool = access && access.pool || {}, members = pool.members || [], nominations = pool.nominations || [], asks = pool.asks || [];
     var byName = function(x, y){ return name(x).localeCompare(name(y)); };
     var row = function(id, controls){ return '<li><span>' + esc(name(id)) + '</span>' + controls + '</li>'; };
     var button = function(what, id, label){ return ' <button type="button" class="btn-text" data-action="pool" data-do="' + what + '" data-slack="' + esc(id) + '">' + label + '</button>'; };
     return '<section class="rota-pool"><h2>Presenter pool</h2><p>Whom the rota is drawn from. Being in it puts nobody on a slot.</p><div class="rota-manage-controls">' +
       '<button type="button" class="btn-text" data-action="poolAdd">Add someone</button><button type="button" class="btn-text" data-action="poolAddRole"' + disabled((pool.roles || []).length, 'No BOLD-internal member has a role yet') + '>Add everyone with a role</button></div>' +
+      (asks.length ? '<h3>Asked to present (' + asks.length + ')</h3><ul class="rota-pool-list">' + asks.map(function(x){
+        var slot = slots.filter(function(v){ return v.id === x.slotId; })[0];
+        return '<li><span>' + esc(name(x.slackId)) + ' · ' + esc(slot ? fmt(slot.meetingId) : '') + '</span>' + askButtons(x) + '</li>'; }).join('') + '</ul>' : '') +
       (nominations.length ? '<h3>Put themselves forward (' + nominations.length + ')</h3><ul class="rota-pool-list">' + nominations.map(function(id){ return row(id, button('accept', id, 'Add to pool') + button('dismiss', id, 'Dismiss')); }).join('') + '</ul>' : '') +
       '<h3>In the pool (' + members.length + ')</h3>' + (members.length ? '<ul class="rota-pool-list">' + members.slice().sort(byName).map(function(id){ return row(id, button('remove', id, 'Remove')); }).join('') + '</ul>' : '<p>Nobody yet.</p>') + '</section>';
   }
@@ -458,6 +475,23 @@
           busy = false;
           return refresh().then(function(){ if (result.data && result.data.error) text('Saved on BOLD.OS, but Google Calendar said: ' + result.data.error); });
         }).catch(function(e){ busy = false; text(e.message || 'Could not skip the meeting.'); }); } });
+      return;
+    }
+    // Asking to present: the organisers are messaged, so it asks first; so does their answer, which whoever asked is told.
+    if (action === 'ask') {
+      BOLD.confirmAction({ title: 'Ask to present on ' + fmt(s.meetingId) + '?', go: 'Ask to present', effects: ['Send the organisers of ' + THE + ' a Slack message asking them to approve or decline'] })
+        .then(function(ok){ if (ok) act('Ask', { action: 'ask', slotId: s.id }); });
+      return;
+    }
+    if (action === 'askWithdraw') { act('Ask', { action: 'withdraw', slotId: s.id }); return; }
+    if (action === 'askDecide') {
+      var asker = button.dataset.slack, approve = button.dataset.do === 'approve';
+      var rest = ((access.pool || {}).asks || []).filter(function(x){ return x.slotId === s.id && x.slackId !== asker; }).length;
+      BOLD.confirmAction(approve
+        ? { title: 'Have ' + name(asker) + ' present on ' + fmt(s.meetingId) + '?', go: 'Approve', effects: ['Put ' + name(asker) + ' on the slot, and in the presenter pool', 'Send ' + name(asker) + ' a Slack message that they present']
+            .concat(rest ? ['Send the ' + (rest === 1 ? 'other person' : rest + ' others') + ' who asked for this date a Slack message that someone else presents'] : []) }
+        : { title: 'Decline ' + name(asker) + '’s request to present on ' + fmt(s.meetingId) + '?', go: 'Decline', effects: ['Send ' + name(asker) + ' a Slack message that their request wasn’t taken up'] })
+        .then(function(ok){ if (ok) act('Ask', { action: button.dataset.do, slotId: s.id, slackId: asker }); });
       return;
     }
     if (action === 'pool') { act('Pool', Object.assign({ action: button.dataset.do }, button.dataset.slack ? { slackId: button.dataset.slack } : {})); return; }

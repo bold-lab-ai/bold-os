@@ -43,7 +43,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift' || name === 'groupRotaDraft' || name === 'groupRotaRecuse') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaAsk' || name === 'groupRotaShift' || name === 'groupRotaDraft' || name === 'groupRotaRecuse') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -703,4 +703,65 @@ test('with no paper title yet the announcement is greyed out, with why; nobody e
   assert.doesNotMatch((await organiserPage([{}])).body.innerHTML, /data-action="announce"/);
   assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2', ...FULL }], false)).body.innerHTML, /data-action="announce"/);
   assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2', topic: 'A talk' }], true, null)).body.innerHTML, /data-action="announce"|Draft announcement/);
+});
+
+// Asking to present: where organisers set the presenters, an open slot is asked for, not claimed.
+const askCalls = p => p.calls.filter(c => c.name === 'groupRotaAsk').map(c => plain(c.data));
+const askPage = (admin, pool, slots = [{}]) => page(false, admin, { dataset: ASSIGN_PAGE, people: roster, pool: { member: false, nominated: false, asked: [], ...pool }, snapshot: paperSnapshot(slots.map(x => ({ revision: 0, ...x }))) });
+
+test('an open slot of such a rota is asked for, after saying the organisers will be messaged', async () => {
+  const p = await askPage(false, {});
+  assert.match(p.body.innerHTML, /data-action="ask" data-id="slot-1">Ask to present</);
+  assert.doesNotMatch(p.body.innerHTML, /Claim slot|data-action="claim"/);
+  click(p, { action: 'ask', id: 'slot-1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms.length, 1);
+  assert.equal(p.confirms[0].go, 'Ask to present');
+  assert.deepEqual(plain(p.confirms[0].effects), ['Send the organisers of the reading group a Slack message asking them to approve or decline']);
+  assert.deepEqual(askCalls(p), [{ rota: 'reading-group.html', action: 'ask', slotId: 'slot-1' }]);
+});
+
+test('whoever asked sees that they have, and withdraws without a question: it tells nobody', async () => {
+  const p = await askPage(false, { asked: ['slot-1'] });
+  assert.match(p.body.innerHTML, /You’ve asked to present\. The organisers will answer\.<\/span> <button[^>]*data-action="askWithdraw" data-id="slot-1">Withdraw</);
+  assert.doesNotMatch(p.body.innerHTML, /data-action="ask" /);
+  click(p, { action: 'askWithdraw', id: 'slot-1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms.length, 0);
+  assert.deepEqual(askCalls(p), [{ rota: 'reading-group.html', action: 'withdraw', slotId: 'slot-1' }]);
+});
+
+test('someone already presenting that day, or a session already held, has nothing to ask for', async () => {
+  const twice = await askPage(false, {}, [{}, { presenterSlackId: 'U1' }]);
+  assert.match(twice.body.innerHTML, /data-action="ask" data-id="slot-1" disabled title="You already present at this meeting"/);
+  const held = await page(false, false, { dataset: ASSIGN_PAGE, people: roster, pool: { member: false, nominated: false, asked: [] },
+    snapshot: { meetings: [{ date: '2020-01-06', startTime: '15:00', status: 'scheduled' }], members: [], seasons: [], slots: [{ id: 'old', meetingId: '2020-01-06', date: '2020-01-06', slotNumber: 1, revision: 0 }] } });
+  tabTo(held, 'archive');
+  assert.doesNotMatch(held.body.innerHTML, /Ask to present|Claim slot/);
+});
+
+test('organisers see who asks, on the slot and on the Organisers tab, and approve or decline after saying who is messaged', async () => {
+  const asks = [{ slotId: 'slot-1', slackId: 'U2', at: 1 }, { slotId: 'slot-1', slackId: 'U3', at: 2 }];
+  const p = await askPage(true, { members: [], nominations: [], roles: [], asks });
+  // On the slot: each, oldest first, with the two answers; the organiser isn't offered to ask.
+  assert.match(p.body.innerHTML, /<p class="rota-ask"><span>Zed asks to present<\/span> <button[^>]*data-action="askDecide" data-do="approve" data-id="slot-1" data-slack="U2">Approve<\/button> <button[^>]*data-do="decline" data-id="slot-1" data-slack="U2">Decline<\/button><\/p><p class="rota-ask"><span>Abe asks to present/);
+  assert.doesNotMatch(p.body.innerHTML, /data-action="ask" /);
+  click(p, { action: 'askDecide', do: 'approve', id: 'slot-1', slack: 'U2' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms[0].go, 'Approve');
+  assert.deepEqual(plain(p.confirms[0].effects), ['Put Zed on the slot, and in the presenter pool', 'Send Zed a Slack message that they present', 'Send the other person who asked for this date a Slack message that someone else presents']);
+  click(p, { action: 'askDecide', do: 'decline', id: 'slot-1', slack: 'U3' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms[1].go, 'Decline');
+  assert.deepEqual(plain(p.confirms[1].effects), ['Send Abe a Slack message that their request wasn’t taken up']);
+  assert.deepEqual(askCalls(p), [{ rota: 'reading-group.html', action: 'approve', slotId: 'slot-1', slackId: 'U2' }, { rota: 'reading-group.html', action: 'decline', slotId: 'slot-1', slackId: 'U3' }]);
+  // The Organisers tab lists them all with their dates.
+  tabTo(p, 'organisers');
+  assert.match(p.body.innerHTML, /<h3>Asked to present \(2\)<\/h3><ul class="rota-pool-list"><li><span>Zed · [^<]+<\/span> <button[^>]*data-action="askDecide" data-do="approve"/);
+});
+
+test('the group meetings’ open slots are claimed as before: nothing to ask for', async () => {
+  const p = await organiserPage([{}], false, null);
+  assert.match(p.body.innerHTML, /data-action="claim"/);
+  assert.doesNotMatch(p.body.innerHTML, /Ask to present|data-action="ask/);
 });

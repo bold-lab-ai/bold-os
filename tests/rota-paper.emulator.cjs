@@ -35,13 +35,15 @@ const PAPER = { topic: 'A long paper title', paperUrl: 'https://example.org/pape
   await rota.groupRotaSaveMeeting(req(boss, { rota: RG, date: day, seasonId: 'rg-paper-season', slotCount: 1 }));
   await rota.groupRotaSaveMeeting(req(boss, { rota: RG, date: next, seasonId: 'rg-paper-season', slotCount: 1 }));
   const g1 = day + '-slot-1', r1 = rg + '-' + day + '-slot-1', r2 = rg + '-' + next + '-slot-1';
+  // The reading group's organisers put its presenters on (nobody claims a slot there).
+  const put = async (id, slotId) => rota.groupRotaAssign(req(boss, { rota: RG, slotId, revision: (await slot(slotId)).revision, presenterSlackId: id }));
 
   // A new reading group slot has its paper's fields, empty; a group meeting's has none of them.
   assert.deepEqual([(await slot(r1)).paperUrl, (await slot(r1)).abstract, (await slot(r1)).why], ['', '', '']);
   for (const k of ['paperUrl', 'abstract', 'why']) assert.equal(k in (await slot(g1)), false, k);
 
   // Its presenter gives the paper: a title longer than a talk's, the link, the abstract and why.
-  await rota.groupRotaClaim(req(one, { rota: RG, slotId: r1 }));
+  await put('U1', r1);
   const long = 'T'.repeat(300);
   await rota.groupRotaEdit(req(one, { rota: RG, slotId: r1, revision: 1, ...PAPER, topic: long }));
   let v = await slot(r1);
@@ -71,7 +73,7 @@ const PAPER = { topic: 'A long paper title', paperUrl: 'https://example.org/pape
   for (const k of ['paperUrl', 'abstract', 'why']) assert.equal(k in gShown, false, k);
 
   // A swap takes the paper with its presenter.
-  await rota.groupRotaClaim(req(two, { rota: RG, slotId: r2 }));
+  await put('U2', r2);
   const swap = await rota.groupRotaRequestSwap(req(one, { rota: RG, slotId: r1, otherSlotId: r2 }));
   await rota.slackAction({ user: { id: 'U2' }, actions: [{ action_id: 'rota_swap_confirm', value: swap.id }] });
   v = await slot(r2);
@@ -97,9 +99,9 @@ const PAPER = { topic: 'A long paper title', paperUrl: 'https://example.org/pape
   const gDeclined = (await db.collection('groupRotaDeclines').where('slotId', '==', g1).get()).docs[0].data();
   assert.deepEqual(Object.keys(gDeclined.original).sort(), ['legacyMemberId', 'legacyName', 'presenterSlackId', 'projectId', 'slidesUrl', 'topic']);
 
-  // Whoever claims the open slot starts with no paper.
+  // Whoever is put on the open slot starts with no paper.
   await db.collection('groupRotaSlots').doc(r2).update({ why: 'Stale' });
-  await rota.groupRotaClaim(req(two, { rota: RG, slotId: r2 }));
+  await put('U2', r2);
   assert.equal((await slot(r2)).why, '');
 
   console.log('Rota paper emulator test passed: a paper rota’s slots carry their paper; the group meetings’ are unchanged.');

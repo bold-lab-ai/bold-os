@@ -66,8 +66,8 @@ const slot = async id => (await db.collection('groupRotaSlots').doc(id).get()).d
   await pool(mail('X1'), { action: 'nominate' });
   assert.deepEqual(await stored(), { members: ['P1', 'P2'], nominations: ['M1', 'P3', 'X1'] });
   // Each sees their own standing only; organisers see the pool, the backlog (oldest first) and the roles to add by.
-  assert.deepEqual(await seen(mail('P1')), { member: true, nominated: false });
-  assert.deepEqual(await seen(mail('M1')), { member: false, nominated: true });
+  assert.deepEqual(await seen(mail('P1')), { member: true, nominated: false, asked: [] });
+  assert.deepEqual(await seen(mail('M1')), { member: false, nominated: true, asked: [] });
   const organiser = await seen(boss);
   assert.deepEqual([organiser.member, organiser.nominated, organiser.members, organiser.nominations, organiser.roles], [false, false, ['P1', 'P2'], ['M1', 'P3', 'X1'], ['Master student', 'PhD student', 'Postdoc']]);
   // Withdrawn, accepted, dismissed.

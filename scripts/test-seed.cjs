@@ -1,7 +1,8 @@
 // Demo data for the local test copy (scripts/test-site.sh): the Firestore emulator of the demo
 // project `demo-bold-os` only (it refuses anything else). Test accounts (test-mode.js's), their
 // groups and details, the BOLDiquette's Who is BOLD, Get started, the access table, event series
-// (two required for BOLD-internal) and two projects. All made up.
+// (two required for BOLD-internal), the reading group's rota (its pool, past and coming sessions) and two
+// projects. All made up.
 // BOLDIQUETTE_PARTS=<a JSON file of the BOLDiquette's parts> uses those instead of a stand-in
 // (the real ones are BOLD-internal: keep that file outside the repo).
 'use strict';
@@ -169,7 +170,41 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     { id: 'everyone', section: 'BOLD', title: 'Checklist', body: '- Ask to join on BOLD.OS\n- Fill in your profile\n- Read the BOLDiquette' }] });
   const meeting = (day) => ({ day, time: '15:00', minutes: 60, every: 1 });
   set('eventSeries/reading-group', { id: 'reading-group', kind: 'meeting', title: 'BOLD Reading Group', description: 'Papers, every week.', hidden: false, visibleTo: 'internal',
-    invite: { mode: 'join' }, requiredFor: 'internal', meeting: meeting('TH'), joined: ['internal@example.com'], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
+    invite: { mode: 'join' }, requiredFor: 'internal', meeting: { day: 'MO', time: '16:00', minutes: 60, every: 1 }, eventStart: '2026-01-05', page: 'reading-group.html',
+    joined: ['internal@example.com'], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
+  // The reading group's rota (reading-group.html; functions/group-rota.js): Pat organises it. Six more people
+  // on the roster (no accounts to sign in with), of three institutions, for its pool and for drawing a rota;
+  // Ari nominates themself and asks for the open session. One published season: two sessions held, then Ines next Monday with her paper,
+  // Sol the Monday after with none yet, an open session, and Noor.
+  const RG = 'reading-group', students = [['UDEMO01', 'Sol Sample', 'UCL'], ['UDEMO02', 'Noor Nominal', 'Oxford'], ['UDEMO03', 'Kit Example', 'Oxford'],
+    ['UDEMO04', 'Bo Placeholder', 'Imperial'], ['UDEMO05', 'Rae Madeup', 'Imperial'], ['UDEMO06', 'Lux Standin', 'UCL']];
+  for (const [id, name, institution] of students) {
+    const email = id.toLowerCase() + '@example.com';
+    set('people/' + id, { name, email, slackId: id });
+    set('members/' + email, { name, email, role: 'PhD student', institution, category: 'internal', startDate: '2026-10-01', endDate: '2029-09-30', contact: 'Pat PI' });
+  }
+  const added = { at: nowMs, by: 'pi@example.com' }, inPool = {};
+  ['UTESTIN'].concat(students.map((x) => x[0])).forEach((id) => { inPool[id] = added; });
+  // Mondays, counted from this week's (London's date is near enough for demo data): -2 and -1 are held.
+  const monday = (weeks) => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7 + 7 * weeks); return d.toISOString().slice(0, 10); };
+  const made = { createdAt: nowMs, createdBy: 'pi@example.com', updatedAt: nowMs, updatedBy: 'pi@example.com' };
+  set('groupMeetingSeasons/rg-demo', { series: RG, label: 'Demo term', regularTime: 'Mondays 16:00', location: 'The seminar room', rotationDescription: '', publicationState: 'published', told: 'skipped', ...made });
+  const session = (weeks, presenter, paper) => {
+    const date = monday(weeks);
+    set('groupRotaMeetings/' + RG + '-' + date, { series: RG, date, seasonId: 'rg-demo', location: '', status: 'scheduled', origin: 'site', ...made });
+    set('groupRotaSlots/' + RG + '-' + date + '-slot-1', { seriesId: RG, meetingId: date, date, slotNumber: 1, presenterSlackId: presenter, legacyMemberId: '', legacyName: '',
+      topic: '', projectId: '', slidesUrl: '', paperUrl: '', abstract: '', why: '', outcome: presenter && weeks < 0 ? 'presented' : 'unconfirmed', revision: paper ? 1 : 0, origin: 'site', ...made, ...(paper || {}) });
+  };
+  const paper = (n) => ({ topic: 'A made-up paper, number ' + n, paperUrl: 'https://example.org/paper-' + n, abstract: 'What made-up paper ' + n + ' sets out to show, and what it finds.',
+    why: 'It bears on what we do, and its experiments are worth a careful look.' });
+  session(-2, 'UDEMO03', paper(1));
+  session(-1, 'UDEMO04', paper(2));
+  session(1, 'UTESTIN', paper(3));
+  session(2, 'UDEMO01');
+  session(3, '');
+  session(4, 'UDEMO02');
+  // Ari has put themself forward, and asks to present at the open session: Pat approves or declines.
+  set('groupRotaPools/' + RG, { members: inPool, nominations: { UTESTAS: { at: nowMs } }, requests: { [RG + '-' + monday(3) + '-slot-1']: { UTESTAS: { at: nowMs, revision: 0 } } } });
   set('eventSeries/group-meeting', { id: 'group-meeting', kind: 'meeting', title: 'Group meeting', description: 'The lab, every week.', hidden: false, visibleTo: 'internal',
     invite: { mode: 'join' }, requiredFor: 'internal', meeting: meeting('MO'), joined: ['internal@example.com'], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   set('eventSeries/hamming', { id: 'hamming', kind: 'meeting', title: 'Hamming Sessions', description: 'What are the important problems?', hidden: false, visibleTo: 'internal',

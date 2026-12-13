@@ -206,6 +206,16 @@ test('the agents set and move a presenter through the page’s own calls', async
   assert.ok(enumOf.includes('assign') && enumOf.includes('move'));
 });
 
+test('the agents ask to present, and answer who asks, through the page’s own call', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'ask', askAction: 'ask', slotId: 's' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'ask', askAction: 'approve', slotId: 's', slackId: 'U2' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAsk', payload: { action: 'ask', slotId: 's', rota: READING } },
+    { name: 'groupRotaAsk', payload: { action: 'approve', slotId: 's', slackId: 'U2', rota: READING } },
+  ]);
+});
+
 test('the agents keep the pool and push presenters back through the page’s own calls', async () => {
   const t = tools(LAB);
   await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'nominate' });

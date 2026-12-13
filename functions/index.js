@@ -1590,9 +1590,9 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
-  'rota-published': 'A rota published: each presenter told their date',
+  'rota-published': 'A rota published, or a request to present answered: each presenter told their date',
   'rota-turn': 'A presenter’s turn next week: asked for their paper on the Monday, reminded on the Wednesday and the Friday while it’s missing',
-  'rota-organisers': 'A rota’s organisers told a presenter declined, or a paper or presenter is missing',
+  'rota-organisers': 'A rota’s organisers told a presenter declined, someone asks to present, or a paper or presenter is missing',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
