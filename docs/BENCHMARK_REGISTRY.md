@@ -69,7 +69,7 @@ The receiver checks that the evidence is complete and consistent. It doesn't rer
 
 ## Page and access
 
-`problems.html` is laid out as Projects: List or Grid, search, and tabs by stage (Open, Implemented, Checked, Validated, Archived). **Add problem** opens the definition form. The list and grid both mark problems without a verifier. Each problem has its own page, `problem.html?problem=<id>`, with tabs for the scientific overview, registered papers, verifiers and history. Earlier research questions remain visible.
+`problems.html` is a shared list (`problems` in `functions/collections.js`, its own parts in `lists/problems.js`): List or Grid, search, and tabs by stage (Open, Implemented, Checked, Validated, Archived). **Add problem** opens the definition form. The list and grid both mark problems without a verifier. Each problem has its own page, `problem.html?problem=<id>`, with tabs for the scientific overview, registered papers, verifiers and history. Earlier research questions remain visible.
 
 Each release has a pinned evaluator repository, commit, ZIP, contract digest, check results, research evidence where available, and separate approval. Earlier releases and changes remain in history.
 
