@@ -1,0 +1,34 @@
+---
+title: "Group meetings | BOLD Lab"
+description: "The weekly group meeting rota."
+sdk: ["firestore", "functions"]
+css: "group-meetings"
+styles: ["conversations", "list-item", "series", "pages/event-collaboration-week"]
+nav: "events.html"
+area: "events"
+scripts: ["local-time.js", "project-fields.js", "events-common.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "history.js", "item.js", "series.js", "pages/group-meetings.js"]
+permalink: "group-meetings.html"
+---
+{# The group meetings' series: its header, as every series' (series.js), then its rota (pages/group-meetings.js). #}
+<div class="hero is-series" id="seriesBody">
+  <a class="back-link" href="events.html">&larr; All events</a>
+  <p class="hero-when">Loading&hellip;</p>
+</div>
+<main class="rota" id="rota">
+  <div class="rota-bar">
+    <div class="tabs rota-tabs" role="tablist" aria-label="The rota">
+      <button class="tab rota-tab active" type="button" role="tab" id="rotaTab-upcoming" data-tab="upcoming" aria-selected="true" aria-controls="rotaBody">Upcoming</button>
+      <button class="tab rota-tab" type="button" role="tab" id="rotaTab-archive" data-tab="archive" aria-selected="false" aria-controls="rotaBody" tabindex="-1">Archive</button>
+      <button class="tab rota-tab" type="button" role="tab" id="rotaTab-organisers" data-tab="organisers" aria-selected="false" aria-controls="rotaBody" tabindex="-1" hidden>Organisers</button>
+    </div>
+    <div class="rota-hero-tools">
+      <label for="rotaSearch">Find a presenter or topic</label>
+      <input id="rotaSearch" type="search" placeholder="Search talks" autocomplete="off">
+    </div>
+  </div>
+  <p class="rota-meta" id="rotaMeta"></p>
+  <p id="rotaMessage" role="status">Loading&hellip;</p>
+  <div id="rotaBody" class="tab-panel" role="tabpanel" aria-labelledby="rotaTab-upcoming" hidden></div>
+  {% include "partials/item-comments.njk" %}
+  <section id="listItemHistory" class="li-history" hidden><h2>History of the series</h2><div></div></section>
+</main>

@@ -4,10 +4,9 @@
 // else the next coming up, else the latest (data-event is the first, for before it loads);
 // this runs before pages/event.js, which draws it. On event.html it's ?event=<slug>, and
 // pages/event.js mounts this once it knows the event's series (SeriesEditions.mount).
-// #editionSwitch, above the header: the occurrences (1st, 2nd…, by month), then for its
-// organisers, PIs and admins (eventSeries, functions/series.js) a "+" to add one by hand
-// (its dates; a hidden occurrence, released as any event), and Release while the series
-// is hidden.
+// #editionSwitch, under the series' header (series.js): the occurrences (1st, 2nd…, by month), when the next is due if none is
+// coming, then for its organisers, PIs and admins (eventSeries, functions/series.js) a "+" to add one by hand (its dates; a
+// hidden occurrence, released as any event).
 // Anything marked data-edition="<slug>" shows only on that occurrence.
 window.SeriesEditions = (function(){
   var esc = BOLD.escapeHtml;
@@ -21,10 +20,11 @@ window.SeriesEditions = (function(){
   }
   function addDays(iso, n){ var t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function addPeriod(iso, c){ return c && c.unit === 'week' ? addDays(iso, 7 * c.every) : addMonths(iso, (c && c.every) || 1); }
-  var mounted = false;
+  var mounted = false, ARRIVED = location.hash;   // kept on the way to another occurrence, though its page may have used it
 
   // id: the series; slug: the occurrence shown; own: on the series' own page (?edition=) or event.html (?event=).
-  function mount(id, slug, own){
+  // start: series.html's: opens the next one's page (with its hash), or calls none() if there isn't any yet.
+  function mount(id, slug, own, start){
     var nav = document.getElementById('editionSwitch');
     if (mounted || !nav) return;
     mounted = true;
@@ -39,8 +39,10 @@ window.SeriesEditions = (function(){
         var label = ordinal(i + 1) + ' · ' + MONTHS[+e.startDate.slice(5, 7) - 1] + ' ' + e.startDate.slice(0, 4);
         return '<a href="' + esc(href(e)) + '"' + (e.slug === slug ? ' class="is-current" aria-current="page"' : '') + '>' + esc(label) + (e.hidden ? ' · hidden' : '') + '</a>';
       }).join('') + (canChange() && !planning ? '<button type="button" class="ed-plan" title="Add an occurrence" aria-label="Add an occurrence">+</button>' : '');
-      var tools = canChange() && s.hidden ? '<span class="ed-tools"><span class="ed-hidden">Series hidden</span>' +
-          '<button type="button" class="btn-text ed-release">Release</button></span>' : '';
+      // When the next is due: the last one's start plus how often it is, if none is coming up.
+      var today = new Date().toISOString().slice(0, 10), last = editions[editions.length - 1], due = '';
+      if (s && s.cadence && last && !editions.some(function(e){ return (e.endDate || e.startDate) >= today; })) due = addPeriod(last.startDate, s.cadence);
+      var says = due ? 'The next one is due around ' + MONTHS[+due.slice(5, 7) - 1] + ' ' + due.slice(0, 4) + ', and isn’t scheduled yet.' : !last ? 'Nothing scheduled yet.' : '';
       var form = planning ? '<div class="event-form ed-form"><p class="event-form-head">A new occurrence of ' + esc(s.title) + '</p>' +
           '<div class="ev-row"><label>Starts<input type="date" class="ed-start" value="' + esc(planning.start) + '"></label>' +
           '<label>Ends<input type="date" class="ed-end" value="' + esc(planning.end) + '"></label></div>' +
@@ -49,7 +51,7 @@ window.SeriesEditions = (function(){
           '<p class="ev-error"' + (planning.error ? '' : ' hidden') + '>' + esc(planning.error || '') + '</p>' +
           '<div class="event-form-actions"><button type="button" class="ev-save ed-go"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Adding…' : 'Add it') + '</button>' +
           '<button type="button" class="ed-cancel">Cancel</button></div></div>' : '';
-      nav.innerHTML = '<div class="ed-row">' + links + tools + '</div>' + form;
+      nav.innerHTML = '<div class="ed-row">' + links + (says ? '<span class="ed-says">' + esc(says) + '</span>' : '') + '</div>' + form;
       nav.hidden = !editions.length && !canChange();
     }
 
@@ -67,12 +69,6 @@ window.SeriesEditions = (function(){
       if (!t || t.disabled) return;
       if (t.classList.contains('ed-plan')) { openPlanning(); return; }
       if (t.classList.contains('ed-cancel')) { planning = null; draw(); return; }
-      if (t.classList.contains('ed-release')) {
-        BOLD.confirmAction({ title: 'Release ' + s.title + '?', go: 'Release', effects: ['Show the series to the lab on Events'], always: true }).then(function(ok){
-          if (ok) BoldLists.call({ action: 'act', act: 'release', store: 'eventSeries', id: id }).then(function(){ s.hidden = false; draw(); }).catch(function(err){ window.alert((err && err.message) || 'Couldn’t release it — try again.'); });
-        });
-        return;
-      }
       if (t.classList.contains('ed-go')) {
         planning.start = nav.querySelector('.ed-start').value; planning.end = nav.querySelector('.ed-end').value || planning.start;
         planning.inviteGroup = nav.querySelector('.ed-invite').value;
@@ -88,7 +84,7 @@ window.SeriesEditions = (function(){
     BOLD.onUser(function(user){
       me = user;
       if (!user && !BOLD.eventDbPublic) return;   // signed out: a public series' (public-db.js)
-      db.collection('eventSeries').doc(id).get().then(function(d){ s = d.exists ? d.data() : null; draw(); }).catch(function(){});
+      db.collection('eventSeries').doc(id).onSnapshot(function(d){ s = d.exists ? d.data() : null; if (!planning) draw(); }, function(){});
       var col = db.collection('events').where('series', '==', id);
       // PIs, admins and its organisers see the hidden ones too; everyone else, the released.
       col.get().catch(function(){ return col.where('hidden', '==', false).where('visibleTo', 'in', BOLD.visibleLevels()).get(); }).then(function(snap){
@@ -97,10 +93,16 @@ window.SeriesEditions = (function(){
         if (own && !chosen) {
           var today = new Date().toISOString().slice(0, 10), released = editions.filter(function(e){ return !e.hidden; });
           var best = released.filter(function(e){ return (e.endDate || e.startDate) >= today; })[0] || released[released.length - 1];
-          if (best && best.slug !== slug) { location.replace(href(best) + location.hash); return; }
+          if (best && best.slug !== slug) { location.replace(href(best) + ARRIVED); return; }
+        }
+        if (start) {
+          var now = new Date().toISOString().slice(0, 10), out = editions.filter(function(e){ return !e.hidden; });
+          var next = out.filter(function(e){ return (e.endDate || e.startDate) >= now; })[0] || out[out.length - 1] || editions[editions.length - 1];
+          if (next) { location.replace(href(next) + start.hash); return; }
+          start.none();
         }
         draw();
-      }).catch(function(err){ console.error('[BOLD Events] loading the series’ occurrences failed', err); });
+      }).catch(function(err){ console.error('[BOLD Events] loading the series’ occurrences failed', err); if (start) start.none(); });
     });
   }
 

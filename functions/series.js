@@ -233,7 +233,10 @@ module.exports = function series(deps){
   async function changeSeries(s, after, full){
     const n = normalizeSeries(after, null), refuse = (m) => { throw new HttpsError('invalid-argument', m); };
     if (n.error) refuse(n.error);
-    if (s.page === 'group-meetings.html' && (n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) refuse('Keep the rota weekly and without invitations.');
+    // The rota has a meeting a week: either of its own dates, or with a Google Calendar invitation BOLD.OS never sends (`ownInvite`).
+    if (s.page === 'group-meetings.html' && (s.ownInvite ? n.kind !== 'meeting' || n.meeting.every !== 1 : n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) {
+      refuse(s.ownInvite ? 'Keep the group meetings weekly, with their own invitation.' : 'Keep the rota weekly and without invitations.');
+    }
     if (!n.organisers.length) refuse('Keep at least one organiser.');
     if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
     // The invite's Calendar series is cancelled by syncSeries.

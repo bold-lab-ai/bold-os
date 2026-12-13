@@ -3,14 +3,13 @@
   if (!BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
   var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(data || {}); };
-  var seriesCall = function(action, id){ return BoldLists.call({ action: 'act', act: action, store: 'eventSeries', id: id }); };
   var moveCall = function(date){ return firebase.app().functions('europe-west2').httpsCallable('moveMeeting')({ kind: 'series', id: access.seriesId, scope: 'once', date: date, to: { cancelled: true } }); };
   var esc = BOLD.escapeHtml, msg = document.getElementById('rotaMessage'), body = document.getElementById('rotaBody');
   var user = null, access = null, meetings = [], slots = [], members = [], people = [], seasons = [], projects = [], busy = false;
-  var seriesDescription = '', seriesInfoFailed = false;
+  var header = false, wasHidden = null;
   var changes = [], changesLoaded = false, changesLoading = false, changesFailed = false, changesLast = null, changesMore = false;
   var params = new URLSearchParams(location.search), edition = params.get('edition') || '', selectedDate = params.get('date') || (/\d{4}-\d{2}-\d{2}$/.test(edition) ? edition.slice(-10) : ''), selectedSlot = params.get('slot') || '';
-  var tabs = ['upcoming', 'archive', 'info', 'organisers'];
+  var tabs = ['upcoming', 'archive', 'organisers'];   // ?tab=info, from before its text was the series' header: Upcoming
   var tab = params.get('tab') || (params.get('archive') === '1' ? 'archive' : 'upcoming');
   if (tab === 'history' || tab === 'tracker') tab = 'organisers';
   if (!tabs.includes(tab)) tab = 'upcoming';
@@ -153,14 +152,7 @@
     }).join('') + '</ol>' + (changesMore ? '<button type="button" class="btn-text" data-action="moreChangelog"' + (changesLoading ? ' disabled' : '') + '>Show more</button>' : '');
   }
   function changelogHtml(){
-    return '<section class="rota-changelog" id="rotaChangelog"><h2>History</h2><div id="rotaChangelogContent">' + changesHtml() + '</div></section>';
-  }
-  function infoHtml(){
-    var edit = '<button type="button" class="btn-text" data-action="editSeries"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can edit this information') + '>Edit info</button>';
-    var content = seriesInfoFailed ? '<p>Could not load the meeting information. Reload the page to try again.</p>'
-      : seriesDescription ? '<div class="md-desc">' + BoldMarkdown.render(seriesDescription) + '</div>'
-        : '<p class="rota-info-empty">Information about the group meetings has not been added yet.</p>';
-    return '<section class="rota-info"><div class="rota-info-head"><h2>About group meetings</h2>' + edit + '</div>' + content + '</section>' + participationHtml();
+    return '<section class="rota-changelog" id="rotaChangelog"><h2>Changes to the rota</h2><div id="rotaChangelogContent">' + changesHtml() + '</div></section>';
   }
   function participationHtml(){
     return '<section class="rota-participation"><h2>Your participation</h2><div class="rota-manage-controls">' +
@@ -169,8 +161,6 @@
   }
   function organisersHtml(){
     return '<section class="rota-manage"><h2>Rota management</h2><div class="rota-manage-controls">' +
-      '<button type="button" class="btn-text" data-action="editSeries"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can edit the series') + '>Edit event series</button>' +
-      '<button type="button" class="btn-text" data-action="seriesVisibility"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can change visibility') + '>' + (access && access.seriesHidden === false ? 'Hide event series' : 'Release event series') + '</button>' +
       '<button type="button" class="btn-text" data-action="season"' + disabled(access && access.admin, 'Only a rota administrator can edit a season') + '>Edit season</button>' +
       '<button type="button" class="btn-text" data-action="meeting"' + disabled(access && access.admin, 'Only a rota administrator can add a meeting') + '>Add meeting</button></div></section>' + changelogHtml();
   }
@@ -218,8 +208,8 @@
     var pendingSwaps = access ? (access.swaps || []).filter(function(s){ return s.status === 'pending'; }) : [];
     var meetingList = (filtered.length ? visible.map(meetingHtml).join('') + more : '<p>' + (search ? 'No meetings match.' : archive ? 'No past meetings yet.' : 'No upcoming meetings.') + '</p>');
     var content = meetingTab ? notice +
-      (pendingSwaps.length ? '<section class="rota-pending"><h2>Pending swaps</h2><ul>' + pendingSwaps.map(function(s){ return '<li>' + esc(s.slotId + ' ↔ ' + s.otherSlotId) + ' · Slack: ' + esc(s.notificationState || 'queued') + (s.requesterSlackId === access.slackId ? ' <button type="button" class="btn-text" data-action="cancelSwap" data-id="' + esc(s.id) + '">Cancel request</button>' + (s.notificationState === 'failed' ? ' <button type="button" class="btn-text" data-action="retrySwap" data-id="' + esc(s.id) + '">Retry message</button>' : '') : ' · Respond in Slack') + '</li>'; }).join('') + '</ul></section>' : '') + meetingList
-      : tab === 'organisers' ? organisersHtml() : infoHtml();
+      (pendingSwaps.length ? '<section class="rota-pending"><h2>Pending swaps</h2><ul>' + pendingSwaps.map(function(s){ return '<li>' + esc(s.slotId + ' ↔ ' + s.otherSlotId) + ' · Slack: ' + esc(s.notificationState || 'queued') + (s.requesterSlackId === access.slackId ? ' <button type="button" class="btn-text" data-action="cancelSwap" data-id="' + esc(s.id) + '">Cancel request</button>' + (s.notificationState === 'failed' ? ' <button type="button" class="btn-text" data-action="retrySwap" data-id="' + esc(s.id) + '">Retry message</button>' : '') : ' · Respond in Slack') + '</li>'; }).join('') + '</ul></section>' : '') + meetingList + (tab === 'upcoming' ? participationHtml() : '')
+      : organisersHtml();
     body.innerHTML = '<div id="rotaPanel"></div>' + content;
     body.hidden = false; text('');
     if (BOLD.photo) BOLD.photo.mountMany(body.querySelectorAll('.rota-avatar[data-id]'));
@@ -235,8 +225,15 @@
     // One call for who they are and the rota; the projects (for linking a talk) alongside it.
     return Promise.all([call('Page'), db.collection('projectWorkspaces').get().catch(function(){ return { docs: [] }; })]).then(function(v){
       access = v[0].data.access;
-      var info = access.seriesId ? db.collection('eventSeries').doc(access.seriesId).get().then(function(doc){ return { description: doc.exists ? doc.data().description || '' : '' }; }).catch(function(){ return { failed: true }; }) : Promise.resolve({ description: '' });
-      return info.then(function(seriesInfo){ return { snapshot: v[0].data.snapshot, projects: v[1], info: seriesInfo }; });
+      // The series' own header, as every series' page has (series.js); releasing or hiding it there releases or hides the rota.
+      if (access.seriesId && !header) {
+        header = true;
+        BoldSeries.mount({ body: document.getElementById('seriesBody'), id: access.seriesId, onSeries: function(s){
+          if (s && wasHidden !== null && wasHidden !== !!s.hidden) refresh();
+          if (s) wasHidden = !!s.hidden;
+        } });
+      }
+      return { snapshot: v[0].data.snapshot, projects: v[1] };
     }).then(function(v){
       var snapshot = v.snapshot;
       meetings = snapshot.meetings || [];
@@ -248,7 +245,6 @@
       members = snapshot.members || [];
       seasons = snapshot.seasons || [];
       projects = v.projects.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
-      seriesDescription = v.info.description || ''; seriesInfoFailed = !!v.info.failed;
       people = access.people || []; render();
       if (tab === 'organisers' && (!changesLoaded || changesFailed)) loadChangelog(false);
     }).catch(function(e){ console.error('[BOLD Lab] rota load failed', e); text('Could not load the rota. ' + (e.message || 'Try again.')); });
@@ -354,19 +350,6 @@
       return;
     }
     if (action === 'leave') { act('Leave', {}); return; }
-    if (action === 'editSeries') {
-      var back = 'group-meetings.html' + (tab === 'upcoming' ? '' : '?tab=' + tab);
-      location.href = 'series.html?series=' + encodeURIComponent(access.seriesId) + '&edit=1&back=' + encodeURIComponent(back);
-      return;
-    }
-    if (action === 'seriesVisibility') {
-      var release = access.seriesHidden;
-      BOLD.confirmAction({ title: release ? 'Release the group meeting series?' : 'Hide the group meeting series?', go: release ? 'Release series' : 'Hide series',
-        effects: release ? ['Show the series and every meeting in Events, the Calendar and the rota to everyone with Events access']
-          : ['Hide the series and every meeting from Events, the Calendar and the rota'], always: true
-      }).then(function(ok){ if (ok) actSeries(release ? 'release' : 'hide'); });
-      return;
-    }
     if (action === 'register') { act('Register', {}); return; }
     if (action === 'season') {
       var season = seasons[0] || {};
@@ -439,10 +422,6 @@
   function act(name, data){
     busy = true; text('Saving…');
     call(name, data).then(function(){ busy = false; panel = null; refresh(); }).catch(function(e){ busy = false; text(e.message || 'Could not save. Reload and try again.'); });
-  }
-  function actSeries(action){
-    busy = true; text('Saving…');
-    seriesCall(action, access.seriesId).then(function(){ busy = false; refresh(); }).catch(function(e){ busy = false; text(e.message || 'Could not change series visibility. Reload and try again.'); });
   }
   BOLD.onUser(function(u){ user = u; if (!u) { body.hidden = true; text('Sign in to view the rota.'); return; } refresh(); });
 })();

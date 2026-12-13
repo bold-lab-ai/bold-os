@@ -175,15 +175,16 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   const meeting = (day) => ({ day, time: '15:00', minutes: 60, every: 1 });
   set('eventSeries/reading-group', { id: 'reading-group', kind: 'meeting', title: 'BOLD Reading Group', description: 'Papers, every week.', hidden: false, visibleTo: 'internal',
     invite: { mode: 'join' }, requiredFor: 'internal', meeting: meeting('TH'), joined: ['internal@example.com'], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
-  set('eventSeries/group-meeting', { id: 'group-meeting', kind: 'meeting', title: 'Group meeting', description: 'The lab, every week.', hidden: false, visibleTo: 'internal',
-    invite: { mode: 'join' }, requiredFor: 'internal', meeting: meeting('MO'), joined: ['internal@example.com'], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
+  // The rota's: on its own page, with a Google Calendar invitation BOLD.OS never sends (ownInvite).
+  set('eventSeries/group-meeting', { id: 'group-meeting', kind: 'meeting', title: 'Group meeting', description: 'The lab, every week: three talks of 15 minutes.', hidden: false, visibleTo: 'everyone', page: 'group-meetings.html', ownInvite: true,
+    invite: { mode: 'group', group: 'internal' }, meeting: Object.assign(meeting('MO'), { link: 'https://meet.google.com/demo' }), organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   set('eventSeries/hamming', { id: 'hamming', kind: 'meeting', title: 'Hamming Sessions', description: 'What are the important problems?', hidden: false, visibleTo: 'internal',
     invite: { mode: 'group', group: 'internal' }, requiredFor: 'internal', meeting: meeting('WE'), joined: [], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   // Who sees which (visibleTo): the Festival anyone, even signed out; Collaboration week associates and above.
-  set('eventSeries/bold-festival', { id: 'bold-festival', kind: 'editions', title: 'Festival', description: 'BOLD’s festival.', hidden: false, visibleTo: 'public',
+  set('eventSeries/bold-festival', { id: 'bold-festival', page: 'event-bold-festival.html', kind: 'editions', title: 'Festival', description: 'BOLD’s festival.', hidden: false, visibleTo: 'public',
     cadence: { every: 12, unit: 'month' }, inviteGroup: 'none', joined: [], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   set('events/bold-festival-2027-06-01', { slug: 'bold-festival-2027-06-01', series: 'bold-festival', title: 'Festival', hidden: false, visibleTo: 'public', startDate: '2027-06-01', endDate: '2027-06-03', place: 'Oxford', createdBy: 'pi@example.com' });
-  set('eventSeries/collaboration-week', { id: 'collaboration-week', kind: 'editions', title: 'Collaboration week', description: 'A week of working together.', hidden: false, visibleTo: 'associate',
+  set('eventSeries/collaboration-week', { id: 'collaboration-week', page: 'event-collaboration-week.html', kind: 'editions', title: 'Collaboration week', description: 'A week of working together.', hidden: false, visibleTo: 'associate',
     cadence: { every: 12, unit: 'month' }, inviteGroup: 'associate', joined: [], organisers: ['pi@example.com'], createdBy: 'pi@example.com' });
   set('events/collaboration-week-2027-03-01', { slug: 'collaboration-week-2027-03-01', series: 'collaboration-week', title: 'Collaboration week', hidden: false, visibleTo: 'associate', startDate: '2027-03-01', endDate: '2027-03-05', place: 'London', createdBy: 'pi@example.com' });
   const card = (title, by, name) => ({ title, pid: title.toLowerCase().replace(/\W+/g, '-'), submittedBy: { name, email: by }, authors: [{ name, email: by }], authorEmails: [by],

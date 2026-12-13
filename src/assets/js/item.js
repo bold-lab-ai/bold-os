@@ -5,7 +5,8 @@
 // its form; #<a section's id>, that tab.
 //
 // BoldItem.mount({ body, store: its Firestore collection, id, isNew?, db?, header?: only that, `body` being the page's .hero, with
-//   the form and the text in it, public?: read signed out too (public-db.js), onItem?(item or null), false to draw nothing: it's leaving for another page }) → { redraw(), item() }.
+//   the form and the text in it, public?: read signed out too (public-db.js), editHash?: what opens its form (#edit),
+//   history?: the id of the section for its history, comments?: false for none (two items on a page: an occurrence, under its series), onItem?(item or null), false to draw nothing: it's leaving for another page }) → { redraw(), item() }.
 window.BoldItem = { mount: function(o){
   var body = o.body, def = BoldCollections.of(o.store).def, esc = BOLD.escapeHtml, L = window.BoldLists, X = L.extra(def.extra || def.key), store = o.store, db = o.db || firebase.firestore(BOLD.getApp());
   var params = new URLSearchParams(location.search), isNew = !!o.isNew, id = o.id || '';
@@ -155,7 +156,9 @@ window.BoldItem = { mount: function(o){
   function put(el, html){ if (drawn[el === top ? 't' : 'm'] !== html) { drawn[el === top ? 't' : 'm'] = html; el.innerHTML = html; } if (el.parentNode !== body) { if (el === top) body.textContent = ''; body.appendChild(el); } }
   // A list's own addition to its form, once for each time it's drawn.
   function extra(){ var f = body.querySelector('.li-form'); if (f && !f.hasAttribute('data-extra')) { f.setAttribute('data-extra', ''); if (window.BoldFilesField) BoldFilesField.bind(f); if (X.form) X.form(f); } }
-  function hero(h, rest, over){ var html = BACK + (over || '') + '<h1>' + h + '</h1>' + rest; return o.header ? html : '<div class="hero">' + html + '</div>'; }
+  // Part of another item, shown above it on the page (an occurrence, under its series): a smaller heading of its own.
+  var part = '', HASH = o.editHash || '#edit';
+  function hero(h, rest, over){ var html = part ? (over || '') + '<h2 class="li-part">' + part + '</h2>' + rest : BACK + (over || '') + '<h1>' + h + '</h1>' + rest; return o.header ? html : '<div class="hero">' + html + '</div>'; }
   function sections(list, item){
     Object.keys(slots).forEach(function(k){ slots[k].hidden = true; });
     list.forEach(function(s){
@@ -171,7 +174,7 @@ window.BoldItem = { mount: function(o){
     // The open proposed changes, and the draft you're on.
     waiting = known.filter(function(q){ return q.status === 'open' || q.id === BOLD.branchId(); });
     var why = off(), d = shown();
-    if (!isNew) L.comments(store, id, form ? null : x);
+    if (!isNew && o.comments !== false) L.comments(store, id, form ? null : x);
     if (isNew) {
       document.title = 'New ' + def.one + ' | BOLD Lab';
       put(top, hero('New ' + esc(def.one), why ? '<p class="hero-note">' + esc(why) + '</p>' : REVIEW ? '<p class="hero-note">Someone else BOLD-internal accepts it' + (def.reviews ? '; Claude reviews it meanwhile' : '') + '.</p>' : ''));
@@ -186,23 +189,26 @@ window.BoldItem = { mount: function(o){
       return;
     }
     var v = def.flat(d), name = v[TITLE] || id;
-    document.title = name + ' | BOLD Lab';
+    part = (X.part && X.part(Object.assign({ id: id }, d))) || '';
+    if (!part) document.title = name + ' | BOLD Lab';
     if (!x && !mine()) why = why || 'It’s proposed: see it on its page, where it’s accepted or declined';
     var dis = why ? ' disabled title="' + esc(why) + '"' : '', now = atOnce() || ['owner', 'review'].indexOf(def.changes) < 0;
+    // What its buttons call it, where it isn't alone on the page; and why it can't be removed, if it can't.
+    var noun = X.noun ? X.noun(d) : '', fixed = (X.fixed && X.fixed(d)) || '';
     var row = { id: id, store: store, title: name, data: d }, item = Object.assign({ id: id }, d);
     var secs = (X.sections || []).filter(function(s){ return !s.show || s.show(item); }), tabbed = secs.filter(function(s){ return s.tab; });
-    if (location.hash === '#edit' && !form && !why) { form = 'edit'; setHash(''); }
+    if (location.hash === HASH && !form && !why) { form = 'edit'; setHash(''); }
     tab = (tabbed.filter(function(s){ return '#' + s.id === location.hash; })[0] || { id: '' }).id;
     var set = def.fields.filter(function(f){ return f.shown !== false && !(f.when && !v[f.when]); });
     var facts = set.filter(function(f){ return ['markdown', 'lines', 'file'].indexOf(f.type) < 0; }).map(function(f){ var h = valueHtml(f, v[f.key]); return h ? '<dt>' + esc(f.label) + '</dt><dd>' + h + '</dd>' : ''; }).join('');
     // Hidden until it's released (`release`): its own page says so, and has the button.
     var hid = def.release && x && x.hidden ? '<p class="event-hidden-note">Hidden: only ' + (X.whose ? X.whose + ', ' : atOnce() ? 'you, ' : 'whoever added it, ') + 'PIs and admins can see it until ' + (atOnce() ? 'you release it' : 'it’s released') + '.</p>' : '';
     put(top, hero(esc(name) + (x ? [] : ['Proposed']).concat(X.badges ? X.badges(row) : []).map(function(b){ return ' <span class="badge">' + esc(b) + '</span>'; }).join(''),
-      (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (X.lines ? X.lines(item) : '') + (x ? L.probationHtml(store, id, x) : '') + hid + waitingHtml() + (o.header && !form ? aboutHtml(v) : '') +
-      (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' : 'Suggest a change') + '</button>' +
-        (def.release ? '<button type="button" class="btn-text li-release"' + dis + '>' + (d.hidden ? 'Release' : 'Hide') + '</button>' : '') +
+      (notice ? '<p class="event-form-hint">' + esc(notice) + '</p>' : '') + (X.lines ? X.lines(item) : '') + (x ? L.probationHtml(store, id, x) : '') + hid + waitingHtml() + (o.header && !form && !(X.noAbout && X.noAbout(item)) ? aboutHtml(v) : '') +
+      (form ? '' : '<div class="event-controls"><button type="button" class="btn-text li-edit"' + dis + '>' + (now ? 'Edit' + noun : 'Suggest a change') + '</button>' +
+        (def.release ? '<button type="button" class="btn-text li-release"' + dis + '>' + (d.hidden ? 'Release' : 'Hide') + noun + '</button>' : '') +
         (X.controls ? X.controls(item, dis) : '') +
-        '<button type="button" class="btn-text danger li-remove"' + dis + '>' + (now ? 'Remove' : 'Propose removing it') + '</button></div>' + (X.after ? X.after(item) : '')), X.over ? X.over(item) : ''));
+        '<button type="button" class="btn-text danger li-remove"' + (fixed && !why ? ' disabled title="' + esc(fixed) + '"' : dis) + '>' + (now ? 'Remove' + noun : 'Propose removing it') + '</button></div>' + (X.after ? X.after(item) : '')), X.over ? X.over(item) : ''));
     put(mid, form === 'edit' && X.edit ? '<div class="li-own-form"></div>' : form === 'edit' ? formHtml(d) : (form === 'remove' ? '<div class="event-form li-form" data-draft-scope="' + esc(store + ':remove:' + id) + '">' + noteHtml(atOnce() ? 'Why (optional)' : 'Why remove it') + endHtml(atOnce() ? 'Remove it for good' : 'Propose removing it') : '') +
       tabsHtml(tabbed) + (tab ? '' :
         FILES.map(function(f){ return fileHtml(f, d[f.key]); }).join('') +
@@ -218,7 +224,7 @@ window.BoldItem = { mount: function(o){
   // Its versions; restoring one is a change as any other.
   var panel = null;
   function history(){
-    var wrap = document.getElementById('listItemHistory');
+    var wrap = document.getElementById(o.history || 'listItemHistory');
     if (!wrap) return;
     // One that was hidden has things in it others never saw: for whoever changes it.
     wrap.hidden = !x || !!form || !!tab || (!!def.release && !atOnce());

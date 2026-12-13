@@ -99,6 +99,14 @@ const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return
   assert.equal(await rules('eventSeries/' + se, 'PATCH', BEN, { title: { stringValue: 'z' } }), 403, 'a series past the server'); assert.equal(await rules('eventSeries/' + se, 'DELETE', PI), 403);
   ok(await call(BEN, { action: 'remove', ...S }), 'remove a series'); assert.equal(await sed(), undefined); assert.equal((await db.doc('events/' + se + '-1').get()).data().series, undefined, 'its occurrences stay, as events of their own');
 
+  // The group meetings' series, with a Google Calendar invitation of its own: changed as any, but it stays weekly, and it isn't removed.
+  const rota = { ...meets, title: 'Group', meeting: { ...meets.meeting, link: 'https://meet.google.com/abc' }, invite: { mode: 'group', group: 'internal' } }, G = { store: 'eventSeries', id: 'rota' };
+  await db.doc('eventSeries/rota').set({ id: 'rota', ...rota, page: 'group-meetings.html', ownInvite: true, hidden: false });
+  ok(await call(BEN, { action: 'save', ...G, after: { ...rota, description: 'How they work' } }), 'the rota’s series saved'); x = (await db.doc('eventSeries/rota').get()).data();
+  assert.equal(x.description, 'How they work'); assert.equal(x.ownInvite, true); assert.equal(x.page, 'group-meetings.html'); assert.equal(x.error, undefined, 'Google Calendar isn’t asked');
+  no(await call(BEN, { action: 'save', ...G, after: { ...rota, meeting: { ...rota.meeting, every: 2 } } }), /Keep the group meetings weekly/, 'every other week'); no(await call(BEN, { action: 'save', ...G, after: { kind: 'editions', title: 'Group', visibleTo: 'internal', cadence: { every: 1, unit: 'week' }, inviteGroup: 'none', organisers: [BEN] } }), /Keep the group meetings weekly/, 'without its invitation');
+  no(await call(PI, { action: 'remove', ...G }), /Hide it instead/, 'removed');
+
   // Kept by a server function of its own (Projects, the Problem Bank): never added or changed here.
   await db.doc('problemBank/p1').set({ title: 'P', createdBy: ANA }); await db.doc('projects/p1').set({ title: 'P' });
   for (const store of ['problemBank', 'projects']) {

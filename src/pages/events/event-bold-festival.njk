@@ -3,18 +3,20 @@ area: "events"
 title: "Festival | BOLD Lab"
 description: "The BOLD Festival: talks from scientists, entrepreneurs, policymakers and industry, workshops across BOLD's research pillars, and time to meet people."
 css: "event-collaboration-week"
+styles: ["conversations", "list-item", "series"]
 nav: "events.html"
 openSignedOut: true
 sdk: ["firestore", "functions"]
-scripts: ["public-db.js", "events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "history.js", "item.js", "pages/event.js", "pages/event-series-page.js"]
+scripts: ["public-db.js", "local-time.js", "project-fields.js", "events-common.js", "event-schedule.js", "event-sessions.js", "project-links.js", "event-proposals.js", "series-editions.js", "markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "history.js", "item.js", "series.js", "pages/event.js", "pages/event-series-page.js"]
 permalink: "event-bold-festival.html"
 ---
 {# The series' own page (eventSeries/bold-festival): one occurrence at a time (series-editions.js), its header from Firestore (pages/event.js). #}
-<nav class="ed-switch" id="editionSwitch" aria-label="Occurrences" hidden></nav>
-<div class="hero" id="eventBody" data-series="bold-festival" data-event="bold-festival">
+<div class="hero is-series" id="seriesBody">
   <a class="back-link" href="events.html">&larr; All events</a>
   <p class="hero-when">Loading…</p>
 </div>
+<nav class="ed-switch" id="editionSwitch" aria-label="Occurrences" hidden></nav>
+<div class="hero is-part" id="eventBody" data-series="bold-festival" data-event="bold-festival"></div>
 
 <main>
   <div class="tabs" role="tablist" aria-label="Festival">
@@ -44,5 +46,9 @@ permalink: "event-bold-festival.html"
       <div id="proposalsList"></div>
     </div>
   </div>
+
+  {% include "partials/item-comments.njk" %}
+  <section id="listItemHistory" class="li-history" hidden><h2>History</h2><div></div></section>
+  <section id="seriesHistory" class="li-history" hidden><h2>History of the series</h2><div></div></section>
 </main>
 <script type="application/json" id="eventTypes">{{ collabWeekTypes | jsonScript | safe }}</script>
