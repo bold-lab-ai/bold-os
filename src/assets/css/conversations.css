@@ -227,12 +227,6 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-filters{display:flex; flex-wrap:nowrap; align-items:center; gap:8px; margin:0 0 12px;}
 .bs-filters .bs-filter{flex:0 1 auto; min-width:0; text-overflow:ellipsis;}
 @media (max-width:640px){ .bs-filters{flex-wrap:wrap;} .bs-filters .bs-filter{flex:1 1 40%;} .bs-find{flex-basis:120px; min-width:120px;} }
-/* Its icon, beside the search box: in ink while open or while any filter is set, with how many. */
-.bs-filterbtn{position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; cursor:pointer;}
-.bs-filterbtn svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linejoin:round;}
-.bs-filterbtn:hover, .bs-filterbtn[aria-expanded="true"], .bs-filterbtn.is-on{color:var(--ink); border-color:var(--ink);}
-.bs-filterbtn.is-on svg{fill:currentColor;}
-.bs-filter-n{position:absolute; top:-7px; right:-7px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box; font-family:var(--sans); font-size:10px; font-weight:600; line-height:15px; text-align:center; color:var(--surface); background:var(--ink);}
 .bs-filters[hidden]{display:none;}
 .bs-filter{font-family:var(--sans); font-size:13px; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; padding:5px 26px 5px 8px; -webkit-appearance:none; appearance:none;
   background-image:linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);

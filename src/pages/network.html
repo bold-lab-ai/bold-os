@@ -14,6 +14,11 @@ nav: "network.html"
 </div>
 
 <main>
+  <div class="tabs nw-tabs" id="nwTabs" role="tablist" aria-label="Network">
+    <button type="button" class="tab active" role="tab" data-view="graph" aria-selected="true">Graph</button>
+    <button type="button" class="tab" role="tab" data-view="lineage" aria-selected="false" tabindex="-1">Lineage</button>
+    <button type="button" class="tab" role="tab" data-view="balance" aria-selected="false" tabindex="-1">Contributed and used</button>
+  </div>
   <div class="cx-controls" id="nwControls"></div>
   <datalist id="nwPeople"></datalist>
   <p class="proj-msg" id="nwMsg">Loading&hellip;</p>

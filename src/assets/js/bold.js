@@ -33,6 +33,11 @@
     });
   };
   // Text → a lowercase-and-hyphens name for a URL or an anchor.
+  // The button beside a search box that opens its filters (Conversations, Network). open: whether they are; n: how many are set.
+  BOLD.filterButton = function(open, n){
+    var says = n ? 'Filters (' + n + ' set)' : 'Filters';
+    return '<button type="button" class="bs-filterbtn' + (n ? ' is-on' : '') + '" aria-expanded="' + !!open + '" aria-label="' + says + '" title="' + says + '"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z"/></svg><span class="bs-filter-n"' + (n ? '' : ' hidden') + '>' + (n || '') + '</span></button>';
+  };
   BOLD.slugify = function(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');

@@ -10,7 +10,7 @@
   if (!graph || !BOLD.getAuth() || !C || !B || !G || !window.BoldJoin) return;
   var el = function(id){ return document.getElementById(id); };
   var all = null, dir = null, me = '', g = null, selected = '', map = null, content = null, missing = false; // content: contentGraph's answer; missing: it couldn't be loaded
-  var view = 'graph', since = 0, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
+  var view = ['lineage', 'balance'].indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : 'graph', since = 0, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
   var asking = false; // since: days after START (0: everything)
   // Each is on or off (people outside BOLD: 'outside').
   var kinds = {}, lines = { made: true, did: true, used: true, viewed: false, people: true }, groups = { outside: true };
@@ -22,24 +22,35 @@
   var dayText = function(n){ return dayOf(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var lastClick = {};
 
-  // View: one choice; Since: a slider by day; Show, Lines and Who: each on or off (connections.js), with its mark on the graph.
+  var filtering = false;   // whether the filters are open
+  // How many of the filters are set to something else than to start with.
+  function setNow(){
+    var whole = function(o){ return Object.keys(o).every(function(k){ return o[k]; }); };
+    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (whole(kinds) ? 0 : 1) + (Object.keys(lines).every(function(k){ return lines[k] === (k !== 'viewed'); }) ? 0 : 1) : 0);
+  }
+  // The tabs, then Find and the button that opens the filters (as on Conversations): Show, Lines and Who, each on or off
+  // (connections.js), with its mark on the graph; Since, a slider by day.
   function controls(){
-    var graphOnly = view === 'graph', who = '<div class="cx-ctl-row">' + C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; })) + '</div>';
-    var finder = '<div class="cx-ctl-row">' + C.pair('Find', '<input class="cx-field cx-find" type="search" id="nwFind" placeholder="' + (graphOnly ? 'Someone or something' : 'Someone') + '" aria-label="Find someone' + (graphOnly ? ' or something' : '') + '" list="nwPeople" value="' + esc(find) + '">') + '</div>';
-    el('nwControls').innerHTML = '<div class="cx-ctl-row">' +
-      C.pair('View', C.seg('View', 'data-view', [['graph', 'Graph'], ['lineage', 'Lineage'], ['balance', 'Contributed and used']], view)) +
-      (graphOnly ? C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
-          '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>') : '') + '</div>' +
-      (graphOnly ? '<div class="cx-ctl-row">' + C.pair('Show', C.chips('Show', 'data-kind', G.KINDS.map(function(k){ return [k[0], k[1], undefined, G.icon(k[0])]; }), function(k){ return kinds[k]; })) + '</div>' +
-        '<div class="cx-ctl-row">' + C.pair('Lines', C.chips('Lines', 'data-line', G.LINES.map(function(l){ return [l[0], l[1], undefined, G.lineIcon(l[0])]; }), function(k){ return lines[k]; })) + '</div>' +
-        who + finder : view === 'balance' ? who + finder : '');
+    var onGraph = view === 'graph', row = function(html){ return '<div class="cx-ctl-row">' + html + '</div>'; };
+    Array.prototype.forEach.call(document.querySelectorAll('#nwTabs .tab'), function(b){
+      var on = b.getAttribute('data-view') === view;
+      b.classList.toggle('active', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
+    });
+    el('nwControls').innerHTML = (view === 'lineage' ? '' : row(C.pair('Find', '<span class="cx-finder"><input class="cx-field cx-find" type="search" id="nwFind" placeholder="' + (onGraph ? 'Someone or something' : 'Someone') + '" aria-label="Find someone' + (onGraph ? ' or something' : '') + '" list="nwPeople" value="' + esc(find) + '">' + BOLD.filterButton(filtering, setNow()) + '</span>')) +
+      (!filtering ? '' : '<div class="cx-filters">' +
+        (onGraph ? row(C.pair('Show', C.chips('Show', 'data-kind', G.KINDS.map(function(k){ return [k[0], k[1], undefined, G.icon(k[0])]; }), function(k){ return kinds[k]; }))) +
+          row(C.pair('Lines', C.chips('Lines', 'data-line', G.LINES.map(function(l){ return [l[0], l[1], undefined, G.lineIcon(l[0])]; }), function(k){ return lines[k]; }))) : '') +
+        row(C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; }))) +
+        (onGraph ? row(C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
+          '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>')) : '') +
+        '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
   function build(){
     el('nwMap').hidden = view !== 'graph';
     if (view === 'lineage') { drawLineage(); return; }
     if (view === 'balance') { drawBalance(); return; }
-    graph.hidden = true; el('nwLegend').innerHTML = ''; el('nwPerson').innerHTML = '';
+    graph.hidden = true; el('nwPerson').innerHTML = '';
     var from = since ? dayOf(since).getTime() : 0;
     g = G.build(content, all, { kinds: kinds, lines: lines, from: from, person: function(e){
       var d = dir[e];
@@ -53,9 +64,13 @@
     if (!map) map = G.mount(el('nwMap'), {
       nameOf: function(id){ return C.nameOf(dir, id, g); }, hrefOf: function(id){ return C.hrefOf(dir, id, me, g); },
       says: function(x){ return C.sentence(x, dir, me) + (x.at ? ' · ' + C.day(x.at) : ''); },
-      whoOf: function(e){ var d = dir[e], c = d && d.member && BoldJoin.CATEGORIES.filter(function(k){ return k[0] === d.group; })[0]; return c ? c[1] : 'Outside BOLD'; }
+      whoOf: function(e){ var d = dir[e], c = d && d.member && BoldJoin.CATEGORIES.filter(function(k){ return k[0] === d.group; })[0]; return c ? c[1] : 'Outside BOLD'; }, classOf: function(e){ return C.nodeClass(dir, { id: e }); }
     });
     map.show(g);
+    // What each mark and line is, of those that are on (the filters, which say it too, may be closed).
+    var keys = function(list, on, icon){ return list.filter(function(x){ return on[x[0]]; }).map(function(x){ return '<span class="cx-key">' + icon(x[0]) + '<span>' + esc(x[1]) + '</span></span>'; }).join(''); };
+    var marks = keys(G.KINDS, kinds, function(k){ return G.icon(k); }), drawn = keys(G.LINES, lines, G.lineIcon);
+    el('nwLegend').innerHTML = g.nodes.length ? C.bar([marks ? ['Things', marks] : null, drawn ? ['Lines', drawn] : null, C.groupsRow()], 'cx-legend') : '';
   }
 
   // What each person contributed and used: asked for when it's first opened.
@@ -92,7 +107,16 @@
 
   document.addEventListener('click', function(e){
     var k = e.target.closest('[data-kind]'), gr = e.target.closest('[data-group]'), v = e.target.closest('[data-view]'), l = e.target.closest('[data-line]'), n = e.target.closest('.cx-node');
-    if (v) { view = v.getAttribute('data-view'); graph.classList.toggle('is-engraving', !!e.shiftKey && view === 'lineage'); controls(); build(); }
+    if (e.target.closest('.bs-filterbtn')) { filtering = !filtering; controls(); el('nwControls').querySelector('.bs-filterbtn').focus(); }
+    else if (e.target.closest('#nwClear')) {
+      since = 0; [kinds, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); }); Object.keys(lines).forEach(function(k){ lines[k] = k !== 'viewed'; });
+      controls(); build();
+    }
+    else if (v) BOLD.switchTab('#nwTabs', document.querySelector('main'), function(){
+      view = v.getAttribute('data-view'); graph.classList.toggle('is-engraving', !!e.shiftKey && view === 'lineage');
+      history.replaceState(null, '', view === 'graph' ? location.pathname + location.search : '#' + view);
+      controls(); if (all) build();
+    });
     else if (l) { lines[l.getAttribute('data-line')] = !lines[l.getAttribute('data-line')]; controls(); build(); }
     else if (k) { kinds[k.getAttribute('data-kind')] = !kinds[k.getAttribute('data-kind')]; controls(); build(); }
     else if (gr) { groups[gr.getAttribute('data-group')] = !groups[gr.getAttribute('data-group')]; controls(); build(); }
@@ -118,6 +142,7 @@
     if (e.target.id !== 'nwSince') return;
     since = Number(e.target.value);
     el('nwSinceDay').textContent = dayText(since);
+    el('nwControls').querySelector('.bs-filterbtn').outerHTML = BOLD.filterButton(filtering, setNow()); el('nwClear').hidden = !setNow();
     if (!pending && all) { pending = true; requestAnimationFrame(function(){ pending = false; build(); }); }
   });
   // Find (it's redrawn with the controls, so listened for on the page).

@@ -85,7 +85,7 @@ window.BoldConversations = (function(){
         '<div class="bs-sort" role="group" aria-label="Conversation controls">' +
           (peek ? '' : '<input type="search" class="bs-find" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" spellcheck="false">' +
             // Filters: its icon opens them (the number: how many are set).
-            '<button type="button" class="bs-filterbtn" aria-expanded="false" aria-label="Filters" title="Filters"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z"/></svg><span class="bs-filter-n" hidden></span></button>') +
+            BOLD.filterButton(false, 0)) +
           '<button type="button" class="bs-sortbtn" data-sort="top" aria-pressed="true">Top</button>' +
           '<button type="button" class="bs-sortbtn" data-sort="new" aria-pressed="false">New</button>' +
           '<button type="button" class="btn bs-import">Import from Slack</button>' +

@@ -5,25 +5,31 @@
 // click away. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
 (function(root){
   'use strict';
-  // The kinds of thing (papers are projects', verifiers problems', talks events' and so on): [key, label, the types in it, colour]. The shape says which (PATHS); the colour, only what sort: research,
-  // talk, or how we work. Three is as many as stay apart for everyone among scattered marks; events are plain ink.
+  // The kinds of thing (papers are projects', verifiers problems', talks events' and so on): [key, label, the types in it].
   var KINDS = [
-    ['project', 'Projects', ['project'], 'research'], ['problem', 'Problems', ['problem', 'benchmark'], 'research'],
-    ['conversation', 'Conversations', ['conversation', 'topic'], 'talk'], ['event', 'Events', ['series', 'event', 'session', 'talk'], 'plain'],
-    ['guide', 'Guides', ['handbook', 'guide', 'change'], 'work'], ['skill', 'Skills', ['skill', 'tool'], 'work'],
-    ['listed', 'Servers', ['gpu', 'experiment', 'desk-card'], 'work']
+    ['project', 'Projects', ['project']], ['problem', 'Problems', ['problem', 'benchmark']], ['conversation', 'Conversations', ['conversation', 'topic']],
+    ['event', 'Events', ['series', 'event', 'session', 'talk']], ['guide', 'Guides', ['handbook', 'guide', 'change']], ['skill', 'Skills', ['skill', 'tool']],
+    ['listed', 'Servers', ['gpu', 'experiment', 'desk-card']]
   ];
   var ONE = { project: 'Project', problem: 'Problem', benchmark: 'Verifier', conversation: 'Conversation', topic: 'Topic', series: 'Event series', event: 'Event', session: 'Session', talk: 'Talk',
     handbook: 'BOLDiquette', guide: 'Guide', change: 'Proposed change', skill: 'Agent skill', tool: 'Agent tool', gpu: 'GPU server', clusters: 'Cluster', experiment: 'Experiment', 'desk-card': 'Service desk' };
-  var KIND_OF = {}, COLOUR = {};
-  KINDS.forEach(function(k){ COLOUR[k[0]] = k[3]; k[2].forEach(function(t){ KIND_OF[t] = k[0]; }); });
+  var KIND_OF = {};
+  KINDS.forEach(function(k){ k[2].forEach(function(t){ KIND_OF[t] = k[0]; }); });
   function kindOf(type){ return KIND_OF[type] || 'listed'; }
-  // Each mark, about 1 across from its middle.
-  var PATHS = {
-    person: 'M1 0A1 1 0 1 1 -1 0A1 1 0 1 1 1 0Z', project: 'M-.88 -.88H.88V.88H-.88Z', problem: 'M0 -1.12L1.06 .82H-1.06Z',
-    conversation: 'M-1.05 -.85H1.05V.5H-.1L-.6 1.05V.5H-1.05Z', event: 'M0 -1.22L1.22 0L0 1.22L-1.22 0Z', guide: 'M-.78 -1.06H.36L.78 -.64V1.06H-.78Z',
-    skill: 'M-.55 -.96H.55L1.1 0L.55 .96H-.55L-1.1 0Z', listed: 'M-.38 -1.05H.38V-.38H1.05V.38H.38V1.05H-.38V.38H-1.05V-.38H-.38Z'
+  // Each mark, as on the page's other views: an outline, its colour faintly inside. A person is a ring in their group's colour
+  // (Who is BOLD); a thing, an icon in ink: [its outline, what's drawn in it once it's big enough], about 1 from its middle.
+  var ICONS = {
+    person: ['M1 0A1 1 0 1 1 -1 0A1 1 0 1 1 1 0Z', ''],
+    project: ['M-1.05 .78V-.78H-.34L-.08 -.46H1.05V.78Z', 'M-1.05 -.12H1.05'],
+    problem: ['M-.55 -.97H.55L1.12 0L.55 .97H-.55L-1.12 0Z', 'M-.3 -.26A.3 .3 0 1 1 .1 .03Q0 .09 0 .24M0 .52V.55'],
+    conversation: ['M-.8 -.88H.8Q1.08 -.88 1.08 -.6V.27Q1.08 .55 .8 .55H-.12L-.58 1.02V.55H-.8Q-1.08 .55 -1.08 .27V-.6Q-1.08 -.88 -.8 -.88Z', 'M-.6 -.38H.6M-.6 .04H.2'],
+    event: ['M-.95 -.75H.95V.95H-.95Z', 'M-.95 -.25H.95M-.45 -1.05V-.52M.45 -1.05V-.52'],
+    guide: ['M0 -.6Q-.5 -.92 -1.12 -.78V.72Q-.5 .58 0 .9Q.5 .58 1.12 .72V-.78Q.5 -.92 0 -.6Z', 'M0 -.6V.9'],
+    skill: ['M0 -1.2Q.17 -.17 1.2 0Q.17 .17 0 1.2Q-.17 .17 -1.2 0Q-.17 -.17 0 -1.2Z', ''],
+    listed: ['M-1 -.9H1V.9H-1Z', 'M-1 0H1M-.62 -.45H-.56M-.62 .45H-.56M-.1 -.45H.6M-.1 .45H.6']
   };
+  // A group's colour (bold.css .pp-), as the variable it is.
+  var COLOUR = { 'pp-exec': '--link', 'pp-internal': '--green', 'pp-associate': '--plum', 'pp-staff': '--brown' };
   // The lines: [key, label, dash]. Strongest first: what a line between two shows, when it's more than one.
   var LINES = [['made', 'Made', []], ['did', 'Took part', [5, 3.5]], ['used', 'Used', [1.6, 3.4]], ['viewed', 'Viewed', [0.8, 5]], ['people', 'Between people', []]];
   var RANK = { made: 0, did: 1, used: 2, people: 3, related: 4, viewed: 5 }, DASH = { related: [] };
@@ -130,12 +136,13 @@
     };
   }
   // How big a mark is: more joined, bigger.
-  function radius(v){ return (v.kind === 'person' ? 4.2 : 3.4) + Math.min(9, Math.sqrt(v.n) * 1.15); }
+  function radius(v){ return (v.kind === 'person' ? 4.2 : 4.4) + Math.min(9, Math.sqrt(v.n) * 1.1); }
 
-  function icon(kind){ return '<svg class="cx-icon ng-icon ng-' + (COLOUR[kind] || 'person') + '" viewBox="-1.5 -1.5 3 3" aria-hidden="true"><path d="' + PATHS[kind] + '"></path></svg>'; }
+  // cls: a person's group (.pp-), its colour.
+  function icon(kind, cls){ return '<svg class="cx-icon ng-icon ' + (cls || (kind === 'person' ? '' : 'is-thing')) + '" viewBox="-1.4 -1.4 2.8 2.8" aria-hidden="true"><path class="ng-out" d="' + ICONS[kind][0] + '"></path>' + (ICONS[kind][1] ? '<path d="' + ICONS[kind][1] + '"></path>' : '') + '</svg>'; }
   function lineIcon(rel){ return '<svg class="ng-line" viewBox="0 0 22 6" aria-hidden="true"><path d="M1 3H21" stroke-dasharray="' + (DASH[rel] || []).join(' ') + '"></path></svg>'; }
 
-  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, onChoose(id) }.
+  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, classOf(email): its class, onChoose(id) }.
   function mount(host, opts){
     var esc = BOLD.escapeHtml;
     host.innerHTML = '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Arrow keys move, plus and minus zoom, 0 shows it all. The list beside it says what each is joined to."></canvas>' +
@@ -144,11 +151,12 @@
     var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
     var g = null, sim = null, places = {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
     var still = matchMedia('(prefers-reduced-motion: reduce)');
-    Object.keys(PATHS).forEach(function(k){ shapes[k] = new Path2D(PATHS[k]); });
+    Object.keys(ICONS).forEach(function(k){ shapes[k] = ICONS[k].map(function(d){ return d && new Path2D(d); }); });
 
     function colours(){
       var s = getComputedStyle(shell), v = function(n){ return s.getPropertyValue(n).trim(); };
-      ink = { person: v('--ink'), plain: v('--ink-soft'), research: v('--ng-research'), talk: v('--ng-talk'), work: v('--ng-work'), paper: v('--paper'), accent: v('--link'), serif: v('--serif'), sans: v('--sans') };
+ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('--paper'), serif: v('--serif') };
+      Object.keys(COLOUR).forEach(function(c){ ink[c] = v(COLOUR[c]); });
     }
     function later(){ if (!frame) frame = requestAnimationFrame(tick); }
     function tick(){
@@ -205,9 +213,11 @@
             if (e.rel !== rel || (!!focus && (e.a === focus || e.b === focus)) !== on) return;
             var a = g.byId[e.a], b = g.byId[e.b], ax = sx(a), ay = sy(a), bx = sx(b), by = sy(b);
             if (Math.max(ax, bx) < 0 || Math.min(ax, bx) > W || Math.max(ay, by) < 0 || Math.min(ay, by) > H) return;
-            ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+            // Bowed a little, as the page's other lines between two.
+            var bow = e.bow || (e.bow = (seed(e.a + e.b) - 0.5) * 0.24);
+            ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) * bow, (ay + by) / 2 + (bx - ax) * bow, bx, by);
           });
-          ctx.strokeStyle = ink.person; ctx.lineCap = 'round'; ctx.setLineDash(DASH[rel]);
+          ctx.strokeStyle = ink.ink; ctx.lineCap = 'round'; ctx.setLineDash(DASH[rel]);
           ctx.lineWidth = on ? 1.5 : rel === 'made' || rel === 'people' ? 1 : 0.9;
           ctx.globalAlpha = on ? 0.8 : (focus ? 0.05 : rel === 'viewed' ? 0.16 : rel === 'related' ? 0.2 : 0.3);
           ctx.stroke();
@@ -216,12 +226,14 @@
       ctx.setLineDash([]);
       var seen = g.nodes.filter(function(v){ var r = 30, a = sx(v), b = sy(v); return a > -r && a < W + r && b > -r && b < H + r; });
       seen.sort(function(a, b){ return (lit[a.id] || 0) - (lit[b.id] || 0) || a.n - b.n; }).forEach(function(v){
-        var r = sizeNow(v), c = v.thing ? ink[COLOUR[v.kind]] : ink.person;
-        ctx.globalAlpha = focus && !lit[v.id] ? 0.16 : 1;
-        ctx.setTransform(dpr * r, 0, 0, dpr * r, dpr * sx(v), dpr * sy(v));
-        ctx.lineWidth = 3 / r; ctx.strokeStyle = ink.paper; ctx.stroke(shapes[v.kind]);
-        ctx.fillStyle = c; ctx.fill(shapes[v.kind]);
-        if (v.id === chosen) { ctx.beginPath(); ctx.arc(0, 0, 1 + 6 / r, 0, 6.2832); ctx.lineWidth = 1.6 / r; ctx.strokeStyle = ink.accent; ctx.stroke(); }
+        var r = sizeNow(v), on = v.id === chosen, cls = v.thing ? 'thing' : opts.classOf(v.id), c = on ? ink.ink : ink[cls] || ink.other, out = shapes[v.kind][0], inside = shapes[v.kind][1], fade = focus ? (lit[v.id] ? 1 : 0.22) : v.thing && r < 6.5 ? 0.62 : 1;   // from afar, people first
+        ctx.setTransform(dpr * r, 0, 0, dpr * r, dpr * sx(v), dpr * sy(v)); ctx.lineJoin = 'round';
+        ctx.globalAlpha = 1; ctx.fillStyle = ink.paper; ctx.fill(out);   // the lines stop at its edge
+        ctx.globalAlpha = fade * (on ? 1 : v.id === hot ? 0.55 : 0.2); ctx.fillStyle = c; ctx.fill(out);
+        ctx.globalAlpha = fade; ctx.strokeStyle = c; ctx.lineWidth = (v.thing ? 1.2 : 1.6) / r;
+        if (cls === 'is-outside') ctx.setLineDash([2 / r, 2 / r]);
+        ctx.stroke(out); ctx.setLineDash([]);
+        if (inside && r >= 6.5) { if (on) ctx.strokeStyle = ink.paper; ctx.lineWidth = 1.1 / r; ctx.stroke(inside); }
       });
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       names(seen, lit, focus);
@@ -237,7 +249,7 @@
         var must = v.id === hot || v.id === chosen;
         if ((left <= 0 || (focus && !lit[v.id])) && !must) return;
         var name = all[v.id] || (all[v.id] = opts.nameOf(v.id)), text = must || name.length < 34 ? name : name.slice(0, 32).trim() + '…';
-        ctx.font = (must ? '600 ' : '') + (v.thing ? '12px ' + ink.sans : '15px ' + ink.serif);
+        ctx.font = (must ? '600 ' : '') + (v.thing ? '13.5px ' : '15px ') + ink.serif;
         var w = ctx.measureText(text).width, r = sizeNow(v) + 4, a = sx(v), b = sy(v);
         var spots = [[a + r, b - 8, a + r + w, b + 8], [a - r - w, b - 8, a - r, b + 8], [a - w / 2, b + r, a + w / 2, b + r + 16], [a - w / 2, b - r - 16, a + w / 2, b - r]];
         var own = boxes.indexOf(v.box); if (own >= 0) boxes.splice(own, 1);
@@ -246,7 +258,7 @@
         if (!at) return;
         boxes.push(at); left--;
         ctx.globalAlpha = 1; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = ink.paper; ctx.strokeText(text, at[0], (at[1] + at[3]) / 2);
-        ctx.fillStyle = v.thing ? ink.plain : ink.person; ctx.fillText(text, at[0], (at[1] + at[3]) / 2);
+        ctx.fillStyle = v.thing && !must ? ink.thing : ink.ink; ctx.fillText(text, at[0], (at[1] + at[3]) / 2);
       });
     }
 
@@ -277,7 +289,8 @@
         return esc([(t || '') + (i.n > 1 && t ? ' ×' + i.n : ''), day(i.at)].filter(Boolean).join(' · '));
       }).filter(Boolean).join(', ');
     }
-    function row(id, meta){ var v = g.byId[id]; return '<li><button type="button" data-go="' + esc(id) + '">' + icon(v.kind) + '<span>' + esc(opts.nameOf(id)) + '</span></button>' + (meta ? '<span class="proj-meta">' + meta + '</span>' : '') + '</li>'; }
+    function markOf(v){ return icon(v.kind, v.thing ? '' : opts.classOf(v.id)); }
+    function row(id, meta){ var v = g.byId[id]; return '<li><button type="button" data-go="' + esc(id) + '">' + markOf(v) + '<span>' + esc(opts.nameOf(id)) + '</span></button>' + (meta ? '<span class="proj-meta">' + meta + '</span>' : '') + '</li>'; }
     var open = {};
     function list(){
       var v = chosen && g.byId[chosen];
@@ -291,7 +304,7 @@
       var heads = v.thing ? { made: 'Whose it is', did: 'Took part', used: 'Used by', viewed: 'Viewed by', related: 'Joined to' } : { made: 'Made', did: 'Took part in', used: 'Used', viewed: 'Viewed', people: 'With' };
       var href = opts.hrefOf(chosen), es = g.near[chosen] || [];
       side.innerHTML = '<div class="ng-top">' + (trail.length ? '<button type="button" class="btn-text" data-ng="back">Back</button>' : '') + '<button type="button" class="btn-text" data-ng="close">Close</button></div>' +
-        '<p class="ng-type">' + icon(v.kind) + esc(v.thing ? ONE[v.type] || 'Thing' : opts.whoOf(chosen)) + '</p><h3>' + esc(opts.nameOf(chosen)) + '</h3>' +
+        '<p class="ng-type">' + markOf(v) + esc(v.thing ? ONE[v.type] || 'Thing' : opts.whoOf(chosen)) + '</p><h3>' + esc(opts.nameOf(chosen)) + '</h3>' +
         (href ? '<p><a href="' + esc(href) + '">' + (v.thing ? 'Open it' : 'Open their page') + '</a></p>' : '') +
         ['made', 'did', 'used', 'viewed', 'people', 'related'].map(function(rel){
           var of = es.filter(function(e){ return e.items.some(function(i){ return i.rel === rel; }); }).map(function(e){
