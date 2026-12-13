@@ -234,7 +234,7 @@ var ProjectWork = (function(){
 
   function days(t){ return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : 0; }
   // Its reference, small: PR #23, Issue #5, the request's kind; nothing for a card.
-  var REQUEST_KINDS = { join: 'Joining', invite: 'Invitation', group: 'Group', letter: 'Letter', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', review: 'Internal Review', event: 'Event', hackathon: 'Hackathon' };
+  var REQUEST_KINDS = { group: 'Group', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', event: 'Event', hackathon: 'Hackathon' };
   // Its reference, small: BOLD.OS's own number (#123, one sequence for all of BOLD.OS,
   // projectWork) and what it is; a GitHub item by its repository and GitHub's number (bold-os#23).
   function refLabel(x){
@@ -354,7 +354,7 @@ var ProjectWork = (function(){
         (edit ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' +
         '<span class="field-hint">Besides ' + esc((ctx.ws() && ctx.ws().slackChannel) || 'the project’s own channel') + ', separated by commas.</span></label>' +
       '<label class="wk-check"><input type="checkbox" class="wk-s-content"' + (w.content ? ' checked' : '') +
-        (ctx.fullWrite() ? '' : ' disabled title="Only PIs and admins can change this"') + '> Show everything on BOLD.OS waiting on someone: proposed changes and requests (each only to whoever can see it)</label>' +
+        (ctx.fullWrite() ? '' : ' disabled title="Only PIs and admins can change this"') + '> Show proposed changes and requests waiting on someone on BOLD.OS (each only to whoever can see it)</label>' +
       '<div class="field-error wk-f-error" hidden></div>' +
       '<div class="stage-fields-actions"><button class="btn" type="submit"' + (edit || ctx.fullWrite() ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>Save</button>' +
         '<button class="btn" type="button" data-wk="cancel">Cancel</button>' +

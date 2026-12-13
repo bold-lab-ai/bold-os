@@ -6097,14 +6097,19 @@ exports.projectWorkspace = onCall(
 // - With `content` on (BOLD OS's board): everything on BOLD.OS waiting on someone,
 //   each only for those who'd see it on its own page:
 //   - proposed changes to the BOLDiquette, guides, skills and tools (content);
-//   - requests (type request): to join BOLD, to change group, recommendation letters,
-//     introductions, joining a supervision meeting, letting an agent act, new venues.
+//   - requests (type request): to change group, introductions, joining a supervision
+//     meeting, letting an agent act, new venues (not those in OFF_BOARD).
 // People are named as on BOLD.OS: a GitHub login becomes the name of whoever linked it.
 // A card linking a pull request, an issue or a proposal shows as one (the page joins them).
 const WORK_DAYS = 30;   // Done: the last 30 days (older cards are archived on the page)
 const WORK_COLUMNS = ['todo', 'doing', 'review', 'done'];
 const workCache = new Map();   // pid → { at, items, errors } (the caller-independent part: GitHub)
 const PIS_ADMINS = 'a PI or admin';
+// Requests that aren't on the board (2026-12-13), only in their people's notifications (myRequests): papers in Internal
+// Review, confirming who you invited, proposed projects, recommendation letters and joining BOLD.
+const OFF_BOARD = ['review', 'invite', 'project-proposal', 'letter', 'join'];
+// Pure: the requests a board shows (requestWork).
+function boardRequests(items){ return items.filter(function(x){ return OFF_BOARD.indexOf(x.kind) < 0; }); }
 
 // Pure: an issue's or pull request's numbers it closes ("Closes #12", "fixes #3").
 function closesIssues(body){
@@ -6603,7 +6608,7 @@ exports.projectWork = onCall(
           return [];
         })
       ]);
-      items = items.concat(content, requests);
+      items = items.concat(content, boardRequests(requests));
     }
     // Each person on an item tagged with what they do there.
     items = items.map(function(x){ const role = workRole(x); return Object.assign({}, x, { role, on: (x.on || []).map(function(p){ return Object.assign({ role }, p); }) }); });
@@ -10553,7 +10558,7 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
   projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
-  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
+  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, boardRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
   flattenMessages, newMessages, cardEventsToNotify, homeRefreshTargetsForReviewers,
   newlyAddedAuthorEmails, reviewsOutCandidates, todayIsoLondon, venueUrl, cardUrl, linkedTitle,
   reviewStateEmoji, verifySlackSignatureRaw, nearestChannel, pilotSlack, appliedProposal, proposalSummary, proposalOutcome, proposalClosed, projectAnnouncement, commentQueueDue, commentRecipients, commentDigest, pilotStateOf, sendEvent, cardTalkRecipients, cardTalkDigest, cardDoneText, canAssignReviewer, parseAssignAction,
