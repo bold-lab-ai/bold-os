@@ -12,6 +12,7 @@
 const T = require('./monitor-things');
 const lists = require('./collections').all;
 const { makersOf, isOpen } = require('./monitor')._internal;
+const embeddings = require('./embeddings');
 
 const SINCE = Date.UTC(2026, 11, 11);
 const KEEP_MS = 5 * 60 * 1000;
@@ -192,18 +193,22 @@ function graphOf(recs, things, links, members, sees){
   return out;
 }
 
+// What's kept where, as the monitor calls it.
+const THING = { projects: 'project', problemBank: 'problem', benchmarks: 'benchmark', skills: 'skill', agentTools: 'tool', guides: 'guide', gpuServers: 'gpu', experiments: 'experiment',
+  eventSeries: 'series', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk', conversations: 'conversation', branches: 'change', projectWorkspaces: 'project', conversationTopics: 'topic', serviceDesk: 'desk-card', handbook: 'handbook' };
+const typeOf = (c) => THING[c] || (OWN_LISTS[c] && OWN_LISTS[c].key) || '';
+
 module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
   // Only what's read of each document: a guide's or a problem's whole text isn't.
   const FIELDS = ['createdBy', 'by', 'submittedBy', 'addedBy', 'email', 'presenterEmail', 'authorEmails', 'members', 'people', 'leads', 'speakers', 'contributors',
     'createdAt', 'at', 'hidden', 'private', 'visibleTo', 'status', 'series', 'eventSlug', 'sessionSlug', 'projectId', 'source', 'said', 'presenterEmails', 'decidedBy', 'decidedAt', 'proposal.status', 'proposal.decidedBy', 'proposal.decidedAt',
-    'title', 'label', 'name', 'org', 'cardId', 'boardId', 'page', 'problem_id', 'from.on', 'project', 'topicId', 'pages'];
-  const THING = { projects: 'project', problemBank: 'problem', benchmarks: 'benchmark', skills: 'skill', agentTools: 'tool', guides: 'guide', gpuServers: 'gpu', experiments: 'experiment',
-    eventSeries: 'series', events: 'event', collabWeekSessions: 'session', collabWeekTalks: 'talk', conversations: 'conversation', branches: 'change', projectWorkspaces: 'project', conversationTopics: 'topic', serviceDesk: 'desk-card', handbook: 'handbook' };
+    'title', 'label', 'name', 'org', 'cardId', 'boardId', 'page', 'problem_id', 'from.on', 'project', 'topicId', 'pages', 'archived'];
+
 
   let kept = null, keptAt = 0;
   async function load(){
     const top = Object.keys(THING).concat(['introOffers'], Object.keys(OWN_LISTS));
-    const [tops, changes, cards, inside, proposals, people, uses, boards] = await Promise.all([
+    const [tops, changes, cards, inside, proposals, people, uses, boards, vectors, similar] = await Promise.all([
       Promise.all(top.map((c) => db.collection(c).select(...FIELDS).get())),
       db.collection('changelog').select('kind', 'collection', 'docId', 'by', 'at', 'proposedBy').get(),
       db.collectionGroup('cards').select('submittedBy', 'authorEmails', 'createdAt', 'updatedAt', 'projectId', 'discussion', 'checklist', 'reviewers', 'jrReviewState', 'srReviewState', 'title').get(),
@@ -212,6 +217,8 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
       db.collection('people').select('name', 'email').get(),
       db.collection('consumption').get(),
       db.collection('boards').select('status').get(),
+      db.collection('embeddings').get(),
+      db.doc('meta/embeddings').get(),
     ]);
     const names = {}, paper = {};
     people.docs.forEach((s) => { const n = String(s.data().name || '').trim().toLowerCase(); if (n) names[n] = n in names ? '' : lower(s.data().email); });   // two of the same name: neither
@@ -220,7 +227,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     const pending = new Set(boards.docs.filter((s) => s.data().status === 'pending').map((s) => s.id));
     const makes = (thing, d) => { makers[thing] = (makers[thing] || []).concat(makersOf(d)); };
     tops.forEach((q) => q.docs.forEach((s) => {
-      const c = s.ref.parent.id, type = THING[c] || (OWN_LISTS[c] && OWN_LISTS[c].key);
+      const c = s.ref.parent.id, type = typeOf(c);
       at[s.ref.path] = s.data();
       if (type) makes(type + ':' + s.id, s.data());
     }));
@@ -234,10 +241,10 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
       if (!x.title && title) { x.title = title; x.href = type.href(p.id, d); }
     };
     Object.keys(at).forEach((p) => {
-      const s = p.split('/'), d = at[p], type = THING[s[0]] || (OWN_LISTS[s[0]] && OWN_LISTS[s[0]].key), ev = /^collabWeek/.test(p) ? eventOf(d) : null;
+      const s = p.split('/'), d = at[p], type = typeOf(s[0]), ev = /^collabWeek/.test(p) ? eventOf(d) : null;
       if (!type) return;
       const t = type + ':' + (s[0] === 'projects' && d.projectId ? d.projectId : s[1]);
-      if (!isOpen(d) || (s[0] === 'conversations' && d.private !== false) || (ev && !isOpen(ev))) { shut.add(t); return; }
+      if (!isOpen(d) || (s[0] === 'conversations' && d.private !== false) || (s[0] === 'problemBank' && d.archived) || (ev && !isOpen(ev))) { shut.add(t); return; }
       thing(t, d);
       links.push(...linksOf(p, d));
       if (s[0] === 'projectWorkspaces') (d.members || []).map(lower).filter((e) => e.indexOf('@') > 0).forEach((e) => members.push([e, t, ms(d.createdAt)]));
@@ -257,7 +264,10 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     });
     shut.forEach((t) => { delete things[t]; });
     Object.keys(things).forEach((t) => { if (!things[t].title) delete things[t]; });
-    return { recs, makers, things, links, members };
+    // What each is about (functions/embeddings.js), by the one model they were last given.
+    const stands = similar.data() || {}, vecs = {};
+    vectors.docs.forEach((s) => { const d = s.data(); if (things[d.thing] && d.model === stands.model) vecs[d.thing] = embeddings.unpack(d.vec); });
+    return { recs, makers, things, links, members, vecs, similar: stands, alike: {} };
   }
 
   // Everything, worked out at most every KEEP_MS; and, of these areas, the ones somebody sees.
@@ -284,14 +294,40 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     const { recs, makers } = await latest();
     return { since: SINCE, made: MADE, used: USED.map((u) => [u[0], u[1]]), use: USE, people: balanceOf(recs, makers, await seenBy(email, recs.made.concat(recs.used).map((r) => r.area)), SINCE) };
   });
-  // contentGraph() → graphOf's: for whoever sees People, of the pages they see.
+  // What's similar of what this graph shows, so nothing is said of what somebody doesn't see; worked out once for those who see the same.
+  function alikeIn(from, g, k){
+    const seen = Object.keys(from.vecs).filter((t) => g.things[t]);
+    return from.alike[k] = from.alike[k] || embeddings.alikeOf(Object.fromEntries(seen.map((t) => [t, from.vecs[t]])), g.people, g.links);
+  }
+  // contentGraph() → graphOf's, with alike: [[a, b, how close]] (embeddings.js) and similar: how that stands, for whoever sees People, of the pages they see.
   const contentGraph = onCall(OPTIONS, async (request) => {
     const email = signedInEmail(request);
     await access.requireAccess(email, 'people', 'view');
-    const { recs, things, links, members } = await latest(), areas = recs.made.concat(recs.used).map((r) => r.area);
+    const from = await latest(), { recs, things, links, members, similar } = from, areas = recs.made.concat(recs.used).map((r) => r.area);
     Object.keys(things).forEach((t) => areas.push(...things[t].areas));
-    return graphOf(recs, things, links, members, await seenBy(email, areas));
+    const sees = await seenBy(email, areas), g = graphOf(recs, things, links, members, sees);
+    return Object.assign(g, { alike: alikeIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
   });
-  return { contentBalance, contentGraph };
+
+  // { thing: its words (embeddings.contextOf) } of everything that's open, read in full.
+  async function contents(){
+    const { things } = await load(), docs = {}, replies = {};
+    const put = (t, d) => { if (things[t]) (docs[t] = docs[t] || []).push(d); };
+    const [tops, cards, messages] = await Promise.all([
+      Promise.all(Object.keys(THING).concat(Object.keys(OWN_LISTS)).map((c) => db.collection(c).get())),
+      db.collectionGroup('cards').select('title', 'abstractText', 'abstract', 'keywords', 'projectId').get(),
+      db.collectionGroup('messages').select('body', 'at').get()]);
+    tops.forEach((q) => q.docs.forEach((s) => { const d = s.data(), c = s.ref.parent.id; put(typeOf(c) + ':' + (c === 'projects' && d.projectId ? d.projectId : s.id), d); }));
+    cards.docs.forEach((s) => { const q = s.ref.path.split('/'), d = s.data(); if (q[0] === 'boards') put('project:' + (d.projectId || q[3]), d); });
+    messages.docs.forEach((s) => { const q = s.ref.path.split('/'); if (q[0] === 'conversations') (replies[q[1]] = replies[q[1]] || []).push(s.data()); });
+    const out = {};
+    Object.keys(docs).forEach((t) => {
+      const m = t.indexOf('conversation:') ? [] : (replies[t.slice(13)] || []).sort((a, b) => ms(a.at) - ms(b.at)).map((x) => x.body);
+      const words = embeddings.contextOf(t.split(':')[0], docs[t], m);
+      if (words) out[t] = words;
+    });
+    return out;
+  }
+  return { contentBalance, contentGraph, contents };
 };
 module.exports._internal = { madeOf, usedOf, balanceOf, linksOf, graphOf, MADE, USED, USE, USED_OF, SINCE };

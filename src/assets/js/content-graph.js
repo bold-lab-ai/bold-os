@@ -1,6 +1,6 @@
 // Network › Graph: the people in BOLD and what's on BOLD.OS (projects, problems, conversations, guides, skills, events, servers),
 // joined by who made, took part in, used or viewed what, as a map to pan and zoom. What's joined pulls together, so a project,
-// its people and its conversations end up side by side. From contentGraph (functions/balance.js) and, between two people, the
+// its people and its conversations end up side by side; so does what's similar (functions/embeddings.js), joined or not. From contentGraph (functions/balance.js) and, between two people, the
 // interactions (connections.js). Choosing a person or a thing goes there and lists all it's joined to beside the map, each a
 // click away. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
 (function(root){
@@ -31,8 +31,8 @@
   // A group's colour (bold.css .pp-), as the variable it is.
   var COLOUR = { 'pp-exec': '--link', 'pp-internal': '--green', 'pp-associate': '--plum', 'pp-staff': '--brown' };
   // The lines: [key, label, dash]. Strongest first: what a line between two shows, when it's more than one.
-  var LINES = [['made', 'Made', []], ['did', 'Took part', [5, 3.5]], ['used', 'Used', [1.6, 3.4]], ['viewed', 'Viewed', [0.8, 5]], ['people', 'Between people', []]];
-  var RANK = { made: 0, did: 1, used: 2, people: 3, related: 4, viewed: 5 }, DASH = { related: [] };
+  var LINES = [['made', 'Made', []], ['did', 'Took part', [5, 3.5]], ['used', 'Used', [1.6, 3.4]], ['viewed', 'Viewed', [0.8, 5]], ['people', 'Between people', []], ['alike', 'Similar', [7, 3, 0.1, 3]]];
+  var RANK = { made: 0, did: 1, used: 2, people: 3, related: 4, viewed: 5, alike: 6 }, DASH = { related: [] };
   LINES.forEach(function(l){ DASH[l[0]] = l[2]; });
   // What each way says of somebody, next to a name.
   var HOW = { project: 'an author', member: 'on its team', problem: 'added it', skill: 'added it', guide: 'added it', event: 'added it', listed: 'added it', offer: 'offered it', change: 'proposed it', talk: 'gave or led it', conversation: 'started it' };
@@ -80,8 +80,13 @@
       if (!kindOn(l[0]) || !kindOn(l[1]) || (opts.from && !(byId[a] && byId[b]))) return;
       node(a, l[0]); node(b, l[1]); edge(a, b, 'related', { how: l[2], at: 0, n: 1 });
     });
+    // What's similar, when both are there and nothing joins them. It pulls, but shows only around what's chosen.
+    if (opts.lines.alike) ((content && content.alike) || []).forEach(function(l){
+      var a = byId[l[0]] ? l[0] : 'thing:' + l[0], b = byId[l[1]] ? l[1] : 'thing:' + l[1];
+      if (byId[a] && byId[b] && !edges[a < b ? a + ' ' + b : b + ' ' + a]) edge(a, b, 'alike', { how: l[2], at: 0, n: 1 });
+    });
     var list = Object.keys(edges).map(function(k){ return edges[k]; });
-    list.forEach(function(e){ (near[e.a] = near[e.a] || []).push(e); (near[e.b] = near[e.b] || []).push(e); byId[e.a].n++; byId[e.b].n++; });
+    list.forEach(function(e){ (near[e.a] = near[e.a] || []).push(e); (near[e.b] = near[e.b] || []).push(e); if (e.rel !== 'alike') { byId[e.a].n++; byId[e.b].n++; } });
     return { nodes: Object.keys(byId).map(function(id){ return byId[id]; }), edges: list, byId: byId, near: near };
   }
 
@@ -101,7 +106,7 @@
     });
     var E = g.edges.map(function(e){
       var a = at[e.a], b = at[e.b], na = g.byId[e.a].n, nb = g.byId[e.b].n;
-      return [a, b, (e.rel === 'viewed' ? 0.15 : 1) / Math.min(na, nb), 34 + 5 * Math.sqrt(Math.min(na, nb)), na / (na + nb)];
+      return [a, b, (e.rel === 'viewed' ? 0.15 : e.rel === 'alike' ? 0.5 * e.items[0].how : 1) / Math.min(na, nb), 34 + 5 * Math.sqrt(Math.min(na, nb)), na / (na + nb)];
     });
     var size = g.nodes.map(function(v){ return radius(v) + 5; }), push = g.nodes.map(function(v){ return 90 + 22 * Math.sqrt(v.n); });
     var alpha = kept > n * 0.6 ? 0.35 : 1, FAR = 420 * 420, gx = 0.035, gy = 0.035 * Math.min(2, Math.max(0.6, aspect || 1.4));
@@ -208,6 +213,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       [false, true].forEach(function(on){
         if (on && !focus) return;
         Object.keys(RANK).forEach(function(rel){
+          if (rel === 'alike' && !on) return;
           ctx.beginPath();
           g.edges.forEach(function(e){
             if (e.rel !== rel || (!!focus && (e.a === focus || e.b === focus)) !== on) return;
@@ -219,7 +225,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
           });
           ctx.strokeStyle = ink.ink; ctx.lineCap = 'round'; ctx.setLineDash(DASH[rel]);
           ctx.lineWidth = on ? 1.5 : rel === 'made' || rel === 'people' ? 1 : 0.9;
-          ctx.globalAlpha = on ? 0.8 : (focus ? 0.05 : rel === 'viewed' ? 0.16 : rel === 'related' ? 0.2 : 0.3);
+          ctx.globalAlpha = on ? (rel === 'alike' ? 0.45 : 0.8) : (focus ? 0.05 : rel === 'viewed' ? 0.16 : rel === 'related' ? 0.2 : 0.3);
           ctx.stroke();
         });
       });
@@ -301,14 +307,14 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
           (who ? '<h4>People joined to most</h4><ul>' + who + '</ul>' : '') + (what ? '<h4>Things joined to most</h4><ul>' + what + '</ul>' : '');
         return;
       }
-      var heads = v.thing ? { made: 'Whose it is', did: 'Took part', used: 'Used by', viewed: 'Viewed by', related: 'Joined to' } : { made: 'Made', did: 'Took part in', used: 'Used', viewed: 'Viewed', people: 'With' };
+      var heads = v.thing ? { made: 'Whose it is', did: 'Took part', used: 'Used by', viewed: 'Viewed by', related: 'Joined to', alike: 'Similar, not joined' } : { made: 'Made', did: 'Took part in', used: 'Used', viewed: 'Viewed', people: 'With', alike: 'Similar, not joined' };
       var href = opts.hrefOf(chosen), es = g.near[chosen] || [];
       side.innerHTML = '<div class="ng-top">' + (trail.length ? '<button type="button" class="btn-text" data-ng="back">Back</button>' : '') + '<button type="button" class="btn-text" data-ng="close">Close</button></div>' +
         '<p class="ng-type">' + markOf(v) + esc(v.thing ? ONE[v.type] || 'Thing' : opts.whoOf(chosen)) + '</p><h3>' + esc(opts.nameOf(chosen)) + '</h3>' +
         (href ? '<p><a href="' + esc(href) + '">' + (v.thing ? 'Open it' : 'Open their page') + '</a></p>' : '') +
-        ['made', 'did', 'used', 'viewed', 'people', 'related'].map(function(rel){
+        ['made', 'did', 'people', 'related', 'alike', 'used', 'viewed'].map(function(rel){
           var of = es.filter(function(e){ return e.items.some(function(i){ return i.rel === rel; }); }).map(function(e){
-            return { id: e.a === chosen ? e.b : e.a, says: saysOf(e, rel), at: e.items.reduce(function(m, i){ return i.rel === rel ? Math.max(m, i.at) : m; }, 0) };
+            return { id: e.a === chosen ? e.b : e.a, says: saysOf(e, rel), at: rel === 'alike' ? e.items[0].how : e.items.reduce(function(m, i){ return i.rel === rel ? Math.max(m, i.at) : m; }, 0) };
           }).sort(function(a, b){ return b.at - a.at || (g.byId[b.id].n - g.byId[a.id].n); });
           if (!of.length) return '';
           var most = open[rel] ? of.length : 10;

@@ -10433,6 +10433,10 @@ exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTr
 // each person through the agents' API (letterInputs, its reading tools).
 const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
+// What everything is about, as vectors, for what's similar on Network › Graph (functions/embeddings.js).
+const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, key: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY] });
+exports.embedNightly = embeddings.embedNightly;
+exports.embedNow = embeddings.embedNow;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;
