@@ -771,3 +771,19 @@ test('a session with one slot, where organisers set the presenters, has no "Slot
   assert.match((await organiserPage([{ presenterSlackId: 'U2' }, {}])).body.innerHTML, /<h3>Slot 1<\/h3>.*<h3>Slot 2<\/h3>/s);
   assert.match((await organiserPage([{ presenterSlackId: 'U2', topic: 'A talk' }], false, null)).body.innerHTML, /<h3>Slot 1<\/h3>/);
 });
+
+test('the Info tab lists who is in the pool, by name, to everyone; their own nomination as pending, nobody else’s', async () => {
+  const seen = async pool => { const p = await page(false, false, { dataset: ASSIGN_PAGE, people: roster, pool: { asked: [], ...pool } }); tabTo(p, 'info'); return p.body.innerHTML; };
+  // Abe (U3) before Zed (U2); the viewer (U1, Me) put themself forward: last, pending.
+  const pending = await seen({ member: false, nominated: true, members: ['U2', 'U3'] });
+  assert.match(pending, /<h3 class="rota-pool-title">In the presenter pool \(2\)<\/h3><ul class="rota-pool-list"><li><span>Abe<\/span><\/li><li><span>Zed<\/span><\/li><li><span>Me<\/span> <em class="rota-muted">pending<\/em><\/li><\/ul>/);
+  assert.match(pending, /pending until the organisers add you to the pool/);
+  // In it: listed with the others, nothing pending. An empty pool says so.
+  const member = await seen({ member: true, nominated: false, members: ['U1', 'U2'] });
+  assert.match(member, /In the presenter pool \(2\)<\/h3><ul class="rota-pool-list"><li><span>Me<\/span><\/li><li><span>Zed<\/span><\/li><\/ul>/);
+  assert.doesNotMatch(member, /pending/);
+  assert.match(await seen({ member: false, nominated: false, members: [] }), /In the presenter pool \(0\)<\/h3><p>Nobody yet\.<\/p>/);
+  // The group meetings' Info tab has no such list.
+  const group = await page(false, false, {}); tabTo(group, 'info');
+  assert.doesNotMatch(group.body.innerHTML, /rota-pool-title|In the presenter pool/);
+});

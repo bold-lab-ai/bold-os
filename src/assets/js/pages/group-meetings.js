@@ -211,12 +211,16 @@
     if (ASSIGN) {
       // The organisers draw the rota from a pool: say whether they're in it, and let anyone else put themselves forward.
       var pool = access && access.pool || {}, known = access && access.slackId;
+      var inPool = (pool.members || []).slice().sort(function(x, y){ return name(x).localeCompare(name(y)); });
       // What BOLD.OS sends a presenter on its own, said where they join.
       var reminders = PAPER ? '<p class="event-form-hint">When a rota is published you’re told your date. A week before your turn, on the Monday morning, BOLD.OS asks you for your paper by that Friday, and reminds you at noon on the Wednesday and the Friday while it’s still missing. Turn these off in your profile’s Settings.</p>' : '';
-      return '<section class="rota-participation"><h2>Your participation</h2>' + reminders + '<p>' + (pool.member ? 'You are in the presenter pool: the organisers may put you on the rota.' : pool.nominated ? 'You have put yourself forward to present. The organisers will see it.' : 'The organisers choose who presents. Ask for an open date on the Upcoming tab, or put yourself forward if you’d like to.') + '</p><div class="rota-manage-controls">' +
+      return '<section class="rota-participation"><h2>Your participation</h2>' + reminders + '<p>' + (pool.member ? 'You are in the presenter pool: the organisers may put you on the rota.' : pool.nominated ? 'You have put yourself forward to present: pending until the organisers add you to the pool.' : 'The organisers choose who presents. Ask for an open date on the Upcoming tab, or put yourself forward if you’d like to.') + '</p><div class="rota-manage-controls">' +
         (pool.member ? '<button type="button" class="btn-text" data-action="pool" data-do="leave">Leave the presenter pool</button>'
           : pool.nominated ? '<button type="button" class="btn-text" data-action="pool" data-do="withdraw">Withdraw</button>'
-            : '<button type="button" class="btn-text" data-action="pool" data-do="nominate"' + disabled(known, 'Your Slack account is not uniquely matched in the roster') + '>Nominate yourself to present</button>') + '</div></section>';
+            : '<button type="button" class="btn-text" data-action="pool" data-do="nominate"' + disabled(known, 'Your Slack account is not uniquely matched in the roster') + '>Nominate yourself to present</button>') + '</div>' +
+        // Who is in the pool, for everyone who sees the rota; their own nomination, pending, and nobody else's.
+        '<h3 class="rota-pool-title">In the presenter pool (' + inPool.length + ')</h3>' + (inPool.length || pool.nominated ? '<ul class="rota-pool-list">' + inPool.map(function(id){ return '<li><span>' + esc(name(id)) + '</span></li>'; }).join('') +
+          (pool.nominated ? '<li><span>' + esc(name(known)) + '</span> <em class="rota-muted">pending</em></li>' : '') + '</ul>' : '<p>Nobody yet.</p>') + '</section>';
     }
     return '<section class="rota-participation"><h2>Your participation</h2><div class="rota-manage-controls">' +
       '<button type="button" class="btn-text" data-action="register"' + disabled(access && access.eligible && !access.registered, access && access.registered ? 'You are already in the presenter pool' : 'Only BOLD-internal members and above can present') + '>Resume rota participation</button>' +

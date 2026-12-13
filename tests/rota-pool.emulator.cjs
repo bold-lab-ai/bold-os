@@ -66,8 +66,13 @@ const slot = async id => (await db.collection('groupRotaSlots').doc(id).get()).d
   await pool(mail('X1'), { action: 'nominate' });
   assert.deepEqual(await stored(), { members: ['P1', 'P2'], nominations: ['M1', 'P3', 'X1'] });
   // Each sees their own standing only; organisers see the pool, the backlog (oldest first) and the roles to add by.
-  assert.deepEqual(await seen(mail('P1')), { member: true, nominated: false, asked: [] });
-  assert.deepEqual(await seen(mail('M1')), { member: false, nominated: true, asked: [] });
+  // Everyone who sees the rota sees who is in the pool, by name; never who else put themselves forward.
+  assert.deepEqual(await seen(mail('P1')), { member: true, nominated: false, asked: [], members: ['P1', 'P2'] });
+  assert.deepEqual(await seen(mail('M1')), { member: false, nominated: true, asked: [], members: ['P1', 'P2'] });
+  const viewer = await rota.groupRotaAccess(req(mail('M1'), { rota: RG }));
+  assert.equal('nominations' in viewer.pool, false);
+  for (const id of ['P1', 'P2']) assert.ok(viewer.people.some(p => p.slackId === id && p.name), 'the name of ' + id);
+  assert.equal(JSON.stringify(viewer).includes('@'), false, 'no email addresses');
   const organiser = await seen(boss);
   assert.deepEqual([organiser.member, organiser.nominated, organiser.members, organiser.nominations, organiser.roles], [false, false, ['P1', 'P2'], ['M1', 'P3', 'X1'], ['Master student', 'PhD student', 'Postdoc']]);
   // Withdrawn, accepted, dismissed.

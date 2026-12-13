@@ -787,11 +787,13 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const dates = new Set(visibleMeetings(a, eventDocs, seasonDocs).map(doc => doc.data().date));
     const shown = assigned.docs.map(d => d.data()).filter(v => v.seriesId === a.seriesId && dates.has(v.meetingId)).map(v => v.presenterSlackId);
     // Where organisers set the presenters, they choose from the whole roster.
-    const visibleIds = new Set(shown.concat(a.admin || people ? activePeople.map(p => p.slackId) : [], a.admin && a.series.rota.assign ? a.people.map(p => p.slackId) : []).filter(Boolean));
+    // The presenter pool's names go to whoever sees the rota.
+    const pool = a.series.rota.assign ? await poolFor(a, memberships, assigned) : null;
+    const visibleIds = new Set(shown.concat(a.admin || people ? activePeople.map(p => p.slackId) : [], a.admin && a.series.rota.assign ? a.people.map(p => p.slackId) : [], pool ? pool.members : []).filter(Boolean));
     return { slackId: a.slackId, seriesId: a.seriesId, rota: a.series.page, seriesHidden: !!a.series.hidden, registered: a.registered, eligible: a.eligible, admin: a.admin, canSeeDrafts: a.canSeeDrafts,
       people: a.people.filter(p => visibleIds.has(p.slackId)).map(p => ({ slackId: p.slackId, name: p.name, eligible: activePeople.some(x => x.slackId === p.slackId) })),
       reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
-      ...(a.series.rota.assign ? { pool: await poolFor(a, memberships, assigned) } : {}),
+      ...(pool ? { pool } : {}),
       ...(a.series.rota.assign && a.admin ? { declines: await declinesFor(a) } : {}),
       swaps: [...ownSwaps.docs, ...offeredSwaps.docs].filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i).map(s => ({ id: s.id, ...s.data() })) };
   }
@@ -801,17 +803,17 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return found.docs.map(x => x.data()).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 30)
       .map(x => ({ bySlackId: x.bySlackId || '', date: x.date || '', slotNumber: x.slotNumber || 0, reason: x.reason || '', at: x.at || 0, topic: (x.original && x.original.topic) || '' }));
   }
-  // What the page shows of the pool: whether they're in it or nominate themselves; to organisers, who is and
-  // who does, and the roles they can add by (those of BOLD-internal members and above).
+  // What the page shows of the pool: who is in it, and whether they themselves nominate themselves; to organisers
+  // also who else does, and the roles they can add by (those of BOLD-internal members and above).
   // `asked`: the open slots they have asked to present at; to organisers `asks`, who asks for which, oldest first.
   async function poolFor(a, memberships, slotDocs) {
     const snap = await pools.doc(a.seriesId).get(), had = snap.exists ? snap.data() : {};
     const members = had.members || {}, nominations = had.nominations || {}, today = londonNow().slice(0, 10);
     const asks = slotDocs.docs.filter(s => { const v = s.data(); return v.seriesId === a.seriesId && !v.presenterSlackId && !v.legacyName && !v.legacyMemberId && String(v.meetingId) >= today; })
       .flatMap(s => Object.entries(asksOf(had.requests, s.id, s.data())).map(([slackId, r]) => ({ slotId: s.id, slackId, at: r.at || 0 }))).sort((x, y) => x.at - y.at);
-    const out = { member: !!(a.slackId && members[a.slackId]), nominated: !!(a.slackId && nominations[a.slackId]), asked: asks.filter(x => x.slackId === a.slackId).map(x => x.slotId) };
+    const out = { member: !!(a.slackId && members[a.slackId]), nominated: !!(a.slackId && nominations[a.slackId]), asked: asks.filter(x => x.slackId === a.slackId).map(x => x.slotId), members: Object.keys(members).sort() };
     if (!a.admin) return out;
-    return { ...out, asks, members: Object.keys(members).sort(), nominations: Object.keys(nominations).sort((x, y) => (nominations[x].at || 0) - (nominations[y].at || 0)),
+    return { ...out, asks, nominations: Object.keys(nominations).sort((x, y) => (nominations[x].at || 0) - (nominations[y].at || 0)),
       roles: [...new Set(memberships.docs.filter(m => internalCategory(m.data().category)).map(m => clean(m.data().role)).filter(Boolean))].sort() };
   }
   // The meetings `a` sees: in a published season (any, for managers), and released and
