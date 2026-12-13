@@ -114,7 +114,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const paperOf = (series, s) => Rotas.paperOf(series.page, s);
   const noPaper = series => Rotas.paperOf(series.page, {});
   const hasPaper = v => Rotas.PAPER_FIELDS.some(k => !!v[k]);
-  function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note }; }
+  function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note, ...require('./agent-via').edited() }; }
   async function details(request) {
     const a = await actor(request); const data = request.data || {};
     const ref = slotRef(data.slotId); const topic = clean(data.topic), projectId = clean(data.projectId), slidesUrl = clean(data.slidesUrl);

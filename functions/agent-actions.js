@@ -128,13 +128,12 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     if (d.old) throw Object.assign(new Error('That was more than ' + DAYS + ' days ago: ask again.'), { status: 409 });
     if (!yes) return { status: 'declined' };
     const by = { agent: d.agent, name: agentName(d.agent), approvedBy: user.name || d.name || '', at: now() };
-    const who = { email, name: user.name || d.name || '', prefix: 'agent-' + d.agent, label: by.name, write: true, wrote: [] };
+    const who = { email, name: user.name || d.name || '', prefix: 'agent-' + d.agent, label: by.name, write: true };
     try {
       const args = JSON.parse(d.args), t = await api.named(who, d.tool);
       if (!t) throw Object.assign(new Error('That tool isn’t there any more.'), { status: 404 });
       api.log(who, d.tool, args);
       const out = await via.run(by, () => t.run(who, args)) || {};
-      await stamp(d.tool, args, out, who.wrote, by);
       const url = typeof out.url === 'string' ? out.url : '';
       await ref.update({ status: 'done', url });
       return { status: 'done', url };
@@ -144,18 +143,6 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
       await ref.update({ status: 'failed', error });
       return { status: 'failed', error };
     }
-  }
-
-  // Marks what it made as the agent's (byAgent), where the pages show it. What callables write themselves they mark
-  // (agent-via.js field).
-  const MARKED = /^((handbook|guides)\/[^/]+\/comments|conversations|conversations\/[^/]+\/messages)\/[^/]+$/;
-  async function stamp(tool, args, out, wrote, by){
-    const made = args.action === 'resolve' ? [] : wrote.filter((p) => MARKED.test(p));   // resolving isn't writing it
-    const ok = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
-    if (tool === 'projects' && args.action === 'register' && ok(out.id)) made.push('projects/' + out.id);
-    if (tool === 'proposals' && args.action === 'propose' && ok(out.branch) && !args.branch) made.push('branches/' + out.branch);
-    if (tool === 'create_open_problem' && ok(out.problem_id)) made.push('problemBank/' + out.problem_id);
-    for (const p of made) await db.doc(p).update({ byAgent: by }).catch((err) => logger.warn('agent-actions: marking failed', { path: p, error: String(err.message) }));
   }
 
   return { kit, outcomes, read, decide };

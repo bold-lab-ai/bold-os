@@ -10,6 +10,7 @@
 // and admins. Only listItems adds (firestore.rules), so nothing skips its probation, PIs' and admins' own included.
 
 const lists = require('./collections');
+const via = require('./agent-via');
 const { validateServer } = require('./gpu-model');
 const DAY = 86400000, MAX_REASON = 1000;
 
@@ -54,7 +55,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
   // Its versions, for the lists with the shared pages: written with each change, as only this changes them (index.js
   // listVersionOps, as for an accepted proposal). The others' are their collection's own (recordVersions).
   function version(batch, ref, data, kind, by, note){
-    const v = ref.collection('versions').doc(), brief = { at: Date.now(), by, note: note || '', kind, proposedBy: null };
+    const v = ref.collection('versions').doc(), brief = { at: Date.now(), by, note: note || '', kind, proposedBy: null, ...via.field() };
     batch.set(v, Object.assign({ data }, brief));
     batch.set(db.collection('changelog').doc(v.id), Object.assign({ collection: ref.parent.id, docId: ref.id, title: title(data, ref.id) }, brief));
   }
@@ -74,7 +75,7 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
       await access.requireAccess(email, e.def.area, 'edit');
       const c = await checked(e, d, email);
       const data = Object.assign({}, c.value, c.made, e.store.id ? { [e.store.id]: c.id } : {},
-        { createdAt: now, createdBy: email, updatedAt: now, updatedBy: email, probation: starts(!!c.made.hidden, now, name, d.why) });
+        { createdAt: now, createdBy: email, updatedAt: now, updatedBy: email, probation: starts(!!c.made.hidden, now, name, d.why) }, via.field());
       let id = c.id;
       for (let n = 2; ; n++) {
         if (e.store.id) data[e.store.id] = id;

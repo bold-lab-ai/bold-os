@@ -86,7 +86,7 @@
       proposed = snap.docs.filter(function(d){ var x = d.data(); return d.ref.parent.parent && d.ref.parent.parent.parent.id === 'agentTools' && x.kind === 'new' && x.status === 'open'; })
         .map(function(d){
           var x = d.data(), name = d.ref.parent.parent.id;
-          return { name: name, title: (x.after && x.after.title) || name, href: 'tool.html?tool=' + encodeURIComponent(name) + '#proposals', meta: [name, 'proposed by ' + ((x.by && x.by.name) || 'someone'), day(x.at)], text: x.note || '' };
+          return { name: name, title: (x.after && x.after.title) || name, href: 'tool.html?tool=' + encodeURIComponent(name) + '#proposals', meta: [name, 'proposed by ' + ((x.by && x.by.name) || 'someone') + (x.byAgent ? ' (AI)' : ''), day(x.at)], text: x.note || '' };
         });
       render();
     }).catch(function(err){ console.error('[BOLD Tools] loading proposals failed', err); });

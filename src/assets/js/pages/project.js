@@ -372,7 +372,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       facts += row('Submitted by', card.submittedBy && card.submittedBy.name
         ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
         : missing());
-      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) + (card.byAgent ? '<br>' + BOLD.agents.markHtml(card) : '') : missing());
+      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) + (card.byAgent ? '<br>' + BOLD.agents.markHtml(card) : '') + (card.agentEdit && BOLD.agents.editHtml(card, card.updatedAt) ? '<br>' + BOLD.agents.editHtml(card, card.updatedAt) : '') : missing());
       facts += '</dl>';
       // The pitch talked through takes the column, with what it needs beside it in place of the facts.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
@@ -1370,7 +1370,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var when = new Date(t.date + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
       var occasion = occasionHtml(t);
       return '<li id="pres-' + esc(t.id) + '"' + (t.id === presWanted ? ' class="is-target"' : '') + '><div class="talk-when">' + esc(when) + (occasion ? ' \u00b7 ' + occasion : '') + (typeLabel(t.type) ? ' \u00b7 ' + typeLabel(t.type) : '') + '</div>' +
-        '<div class="talk-title">' + title + (t.presenter ? ' <span class="detail-muted">\u2014 ' + esc(t.presenter) + '</span>' : '') + '</div>' +
+        '<div class="talk-title">' + title + (t.presenter ? ' <span class="detail-muted">\u2014 ' + esc(t.presenter) + '</span>' : '') + BOLD.agents.tagHtml(t) + '</div>' +
         '<div class="talk-actions">' +
           (t.recordingUrl ? '<a href="' + esc(t.recordingUrl) + '" target="_blank" rel="noopener">Recording</a>' : '') +
           '<button class="btn-text" type="button" data-talk="' + esc(t.id) + '"' + off + '>Edit</button>' +
@@ -1403,6 +1403,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if ([t.slidesUrl, t.recordingUrl].some(function(u){ return u && !/^https?:\/\//i.test(u); })) return fail('Enter full links, starting with https://');
     var old = talks.filter(function(x){ return x.id === id; })[0];
     t.by = old ? old.by : { email: me.email, name: me.displayName || '' };
+    if (old && old.byAgent) t.byAgent = old.byAgent;
     t.at = Date.now();
     var btn = el('talkSave');
     btn.disabled = true;

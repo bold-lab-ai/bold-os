@@ -615,6 +615,6 @@ window.BoldConnections = (function(){
     });
   }
 
-  return { GROUPS: GROUPS, directory: directory, loadAll: loadAll, withoutTests: withoutTests, graphOf: graphOf, concentric: concentric, svg: svg, legendHtml: legendHtml, bindHover: bindHover,
+  return { GROUPS: GROUPS, directory: directory, loadAll: loadAll, withoutTests: withoutTests, graphOf: graphOf, concentric: concentric, svg: svg, nodeClass: nodeClass, legendHtml: legendHtml, bindHover: bindHover,
     lineageHtml: lineageHtml, bar: bar, seg: seg, chips: chips, pair: pair, reasons: reasons, reasonsHtml: reasonsHtml, rowHtml: rowHtml, edgeOf: edgeOf, nameOf: nameOf, hrefOf: hrefOf, isThing: isThing, mountPerson: mountPerson };
 })();

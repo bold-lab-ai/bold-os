@@ -3,6 +3,7 @@
 const makeRegisteredCard = require('./make-registered-card');
 const commitmentModel = require('./project-commitment');
 const research = require('./research-map');
+const via = require('./agent-via');
 const pitchModel = require('./project-pitch');
 const categories = require('./problem-category');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
@@ -107,7 +108,7 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
     if (!stone) {
       const now = Date.now(), base = makeRegisteredCard({email,name:name || email},fields,now);
       delete base.id;
-      tx.set(project,{...base,...setup,...linkFields,proposal:{status:'proposed',more:false,at:now,by:email}});
+      tx.set(project,{...base,...setup,...linkFields,proposal:{status:'proposed',more:false,at:now,by:email},...via.field()});
       tx.set(ownCommitment, commitment);
       tx.set(receipt,{by:email,hash});
       return {project_id:id};
@@ -130,7 +131,7 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
     delete base.id;
     if (pitch) base.pitch = pitch;
     tx.set(project,{...base,...setup,...linkFields,...(pan ? {projectKind:'pan'} : {}),openProblemId:card.openProblemId, verificationPlan:confirmed,
-      proposal:{status:'proposed',...budget,at:now,by:email}});
+      proposal:{status:'proposed',...budget,at:now,by:email},...via.field()});
     tx.set(ownCommitment, commitment);
     if (pan) tx.set(db.collection('panProjects').doc(id),{kind:'pan',links:panLinks,explicit:[email],sources:{},version:0,busyUntil:0});
     tx.set(receipt,{by:email,hash});

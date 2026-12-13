@@ -11,6 +11,7 @@
 // the added tools for agents, and runs one, in mcpSandbox (sandbox.js) as whoever
 // calls it: a tool's code never runs in BOLD.OS's own functions.
 const vm = require('vm');
+const via = require('./agent-via');
 
 const NAME = /^[a-z][a-z0-9_]{2,40}$/;
 const SANDBOX = 'https://mcpsandbox-5mde3ilmqa-nw.a.run.app';
@@ -63,7 +64,7 @@ module.exports = function(ctx){
     Object.keys(def.input || {}).forEach((k) => { if (def.input[k].required && (input[k] === undefined || input[k] === '')) throw httpError(400, name + ' needs ' + k + '.'); });
     const [idToken, auth] = await Promise.all([idTokenFor(who.email), sandboxToken()]);
     const r = await doFetch(sandboxUrl || SANDBOX, { method: 'POST', headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: def.code, input, idToken, acting: !!def.acting }) });
+      body: JSON.stringify({ code: def.code, input, idToken, acting: !!def.acting, mark: via.current() }) });
     const out = await r.json().catch(() => ({ error: 'The sandbox answered ' + r.status + '.' }));
     if (out.error) throw httpError(400, name + ': ' + out.error);
     return out.result;

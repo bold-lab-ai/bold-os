@@ -48,6 +48,7 @@ function agentRows(tokens, people){
     return { name: String(t.label || 'An agent'), id: String(t.id || ''), owner: p ? String(p.name || '') : '', ownerId: p ? String(p.slackId || p._id || '') : '', acts: !!t.write, lastUsedAt: t.lastUsedAt || 0 };
   }).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
 }
+const agentVia = require('./agent-via');
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
@@ -1109,6 +1110,8 @@ module.exports = function(deps){
     const part = b && (b.parts || []).find((x) => /^agentiquette$/i.test(String(x.title || '').trim()));
     return part ? part.body : '';
   }
+  // A tool, run for someone's own agent: what it does is marked as AI (agent-via.js).
+  const asAgent = (who, tool, args) => (tool.write ? agentVia.run(agentVia.own(who), () => tool.run(who, args || {})) : tool.run(who, args || {}));
   async function mcp(who, msg){
     const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
     const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id === undefined ? null : msg.id, error: { code, message } });
@@ -1141,7 +1144,7 @@ module.exports = function(deps){
         if (tool.write && !who.write && who.prefix !== 'sofya') return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
         log(who, tool.name, p.arguments);
         try {
-          const out = await tool.run(who, p.arguments || {});
+          const out = await asAgent(who, tool, p.arguments);
           used(who, tool, p.arguments);
           return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] });
         } catch (err) {
@@ -1237,7 +1240,7 @@ module.exports = function(deps){
       args[k] = type === 'boolean' ? v === 'true' || v === '1' : type === 'integer' ? Number(v) : v;
     });
     log(who, tool.name, args);
-    try { const out = await tool.run(who, args); used(who, tool, args); res.json(out); }
+    try { const out = await asAgent(who, tool, args); used(who, tool, args); res.json(out); }
     catch (err) {
       if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
       res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong.' });

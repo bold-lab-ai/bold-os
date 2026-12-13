@@ -90,7 +90,7 @@
       proposed = snap.docs.filter(function(d){ var x = d.data(); return d.ref.parent.parent && d.ref.parent.parent.parent.id === 'skills' && x.kind === 'new' && x.status === 'open'; })
         .map(function(d){
           var x = d.data(), name = d.ref.parent.parent.id;
-          return { name: name, title: (x.after && x.after.title) || name, description: (x.after && x.after.description) || '', by: (x.by && x.by.name) || 'someone', at: x.at };
+          return { name: name, title: (x.after && x.after.title) || name, description: (x.after && x.after.description) || '', by: ((x.by && x.by.name) || 'someone') + (x.byAgent ? ' (AI)' : ''), at: x.at };
         });
       render();
     }).catch(function(err){ console.error('[BOLD Skills] loading proposals failed', err); });

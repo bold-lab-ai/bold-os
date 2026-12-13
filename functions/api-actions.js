@@ -34,6 +34,7 @@ function toFields(o){
 
 const lists = require('./collections');
 const Rotas = require('./rota-kinds');
+const via = require('./agent-via');
 module.exports = function(ctx){
   const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
   const doFetch = fetchImpl || fetch;
@@ -63,6 +64,8 @@ module.exports = function(ctx){
   // fields of an existing document) or delete. → the document's id.
   async function asUser(who, op, docPath, data, id){
     const token = await idTokenFor(who.email);
+    // By an agent: what's written says so.
+    if (data) data = Object.assign({}, data, via.on(docPath, op, data));
     let endpoint = FIRESTORE + '/' + docPath, method = 'PATCH', body = null;
     if (op === 'create') { method = 'POST'; if (id) endpoint += '?documentId=' + encodeURIComponent(id); body = { fields: toFields(data) }; }
     else if (op === 'set') body = { fields: toFields(data) };
@@ -73,8 +76,6 @@ module.exports = function(ctx){
     const r = await doFetch(endpoint, { method, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     if (r.ok) {
       const j = method === 'DELETE' ? {} : await r.json(), made = j.name ? j.name.split('/').pop() : docPath.split('/').pop();
-      // What an agent's approved action wrote (agent-actions.js marks it).
-      if (who.wrote && (op === 'create' || op === 'update')) who.wrote.push(op === 'create' ? docPath + '/' + made : docPath);
       return made;
     }
     const j = await r.json().catch(() => ({}));
@@ -158,7 +159,7 @@ module.exports = function(ctx){
         return Object.assign({}, r, { url: url('conversations.html#post=' + encodeURIComponent(r.id)) });
       }
       case 'edit': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { text: text(), editedAt: now }); return { ok: true }; }
-      case 'resolve': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { resolved: true, resolvedBy: who.email, resolvedByName: nameOfMe(who), resolvedAt: now }); return { ok: true }; }
+      case 'resolve': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { resolved: true, resolvedBy: who.email, resolvedByName: via.actor(nameOfMe(who)), resolvedAt: now }); return { ok: true }; }
       case 'delete': {
         const c = await existing();
         // A thread's first comment takes its replies with it, as on the page.
@@ -408,7 +409,7 @@ module.exports = function(ctx){
     const x = cur.data();
     const next = { title: x.title, notes: x.notes || '', kind: a.type !== undefined ? String(a.type) : x.kind || '', column: x.column, assignees: x.assignees || [], assigneeEmails: x.assigneeEmails || [], links: x.links || [],
       ...(x.images ? { images: x.images } : {}), ...(x.milestone ? { milestone: x.milestone } : {}), ...(x.labels ? { labels: x.labels } : {}),
-      ...(x.announce !== undefined ? { announce: x.announce } : {}), ...(x.doneQuiet !== undefined ? { doneQuiet: x.doneQuiet } : {}), by: x.by, at: x.at, movedAt: x.movedAt || x.at, updatedAt: now, updatedBy: who.email };
+      ...(x.announce !== undefined ? { announce: x.announce } : {}), ...(x.doneQuiet !== undefined ? { doneQuiet: x.doneQuiet } : {}), by: x.by, ...(x.byAgent ? { byAgent: x.byAgent } : {}), at: x.at, movedAt: x.movedAt || x.at, updatedAt: now, updatedBy: who.email };
     if (a.action === 'move') { next.column = need(a.column, 'the column'); next.movedAt = now; }
     else {
       if (a.title !== undefined) next.title = need(a.title, 'a title').slice(0, 200);
@@ -571,7 +572,7 @@ module.exports = function(ctx){
       occasion,
       slidesUrl: http(a.slides !== undefined ? String(a.slides).trim() : old ? old.slidesUrl : ''),
       recordingUrl: http(a.recording !== undefined ? String(a.recording).trim() : old ? old.recordingUrl : ''),
-      by: old ? old.by : { email: who.email, name: nameOfMe(who) }, at: Date.now(),
+      by: old ? old.by : { email: who.email, name: nameOfMe(who) }, ...(old && old.byAgent ? { byAgent: old.byAgent } : {}), at: Date.now(),
     };
     if (!t.title) throw httpError(400, 'Give it a title.');
     if (!t.date) throw httpError(400, 'Give its date.');
@@ -766,7 +767,7 @@ module.exports = function(ctx){
       case 'approve_group': case 'decline_group': return act(who, 'groupRequest', { action: 'decide', id: need(a.request_id, 'the request_id'), accept: a.action === 'approve_group' });
       case 'set_group': {
         const email = resolve((await lab.members()).map((m) => ({ email: m.email || m._id, name: m.name || '' })), a.member, 'members');
-        await asUser(who, 'update', 'members/' + String(email).toLowerCase(), { category: need(a.group, 'the group'), categoryBy: who.email, categoryAt: Date.now() });
+        await asUser(who, 'update', 'members/' + String(email).toLowerCase(), { category: need(a.group, 'the group'), categoryBy: who.email, categoryAt: Date.now(), ...via.edited() });
         return { ok: true };
       }
     }

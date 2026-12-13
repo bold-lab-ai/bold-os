@@ -41,7 +41,7 @@ or
 {"speak": true, "reason": "question" | "overlap" | "mistake", "why": "one sentence: why it's needed", "evidence": ["the address of each page it rests on, as your tools gave it"], "answer": "what you would post: two or three sentences of Markdown, linking the evidence"}`;
 
 const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);
-const person = (d) => !!(d && String(d.createdBy || '').trim() && d.source === 'site' && !d.viaAgent && !d.byAgent);
+const person = (d) => !!(d && String(d.createdBy || '').trim() && d.source === 'site' && !d.viaAgent && !(d.byAgent && d.byAgent.agent !== 'own'));
 const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi, '[email]');
 
