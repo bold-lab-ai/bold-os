@@ -124,3 +124,8 @@ test('Search finds a paper by its abstract and why, and a talk as before', () =>
 test('the rota template tells the page script when its rota is a paper rota', () => {
   assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.paper %\} data-paper="true"\{% endif %\}/);
 });
+
+test('only the reading group’s organisers set its presenters; the template tells the page script', () => {
+  assert.deepEqual(Rotas.all.map((r) => r.assign), [false, true]);
+  assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.assign %\} data-assign="true"\{% endif %\}/);
+});

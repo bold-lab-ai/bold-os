@@ -12,6 +12,9 @@
 //   search: its section in Search (search-box.js SCOPES, the agents' search tool's scope);
 //   paper: its presenters present a paper: a slot has its link, abstract and why it was chosen (PAPER
 //     below) beside its title, where the group meetings' has a project and slides;
+//   assign: its organisers set who presents: anyone in the roster, or someone outside it by name, on any
+//     slot, move a presenter to another slot, and record meetings already held (a past date that needn't be
+//     one of the series'); the group meetings' presenters claim, swap and are offered their slots;
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -22,7 +25,7 @@
   'use strict';
   var ROTAS = {
     'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', search: 'rota', first: true },
-    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group', paper: true },
+    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group', paper: true, assign: true },
   };
   var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
 
@@ -49,7 +52,7 @@
   // Each rota with its page, in the table's order: what the build makes their pages from.
   var all = Object.keys(ROTAS).map(function(page){
     var r = ROTAS[page];
-    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, paper: !!r.paper, first: !!r.first };
+    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, paper: !!r.paper, assign: !!r.assign, first: !!r.first };
   });
   // A paper rota's slot: its fields beyond the title, and how long each may be (the title's too).
   var PAPER = { title: 300, paperUrl: 2000, abstract: 5000, why: 600 };

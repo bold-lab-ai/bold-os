@@ -191,3 +191,17 @@ test('the agents read and give a paper on a paper rota, and never on the group m
   assert.deepEqual(t.calls, [{ name: 'groupRotaEdit', payload: { slotId: 's', revision: 1, topic: 'T', paperUrl: 'https://example.org/p', abstract: 'A', why: 'W', rota: READING } }]);
   assert.ok(['paperUrl', 'abstract', 'why'].every((k) => t.tool('group_rota').inputSchema.properties[k]));
 });
+
+test('the agents set and move a presenter through the page’s own calls', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'assign', slotId: 's', revision: 2, name: 'A Guest' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'assign', slotId: 's', revision: 3, presenterSlackId: 'U2' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'move', slotId: 's', otherSlotId: 'o', revision: 4, otherRevision: 0 });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 2, name: 'A Guest', rota: READING } },
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 3, presenterSlackId: 'U2', rota: READING } },
+    { name: 'groupRotaMove', payload: { slotId: 's', otherSlotId: 'o', revision: 4, otherRevision: 0, rota: READING } },
+  ]);
+  const enumOf = t.tool('group_rota').inputSchema.properties.action.enum;
+  assert.ok(enumOf.includes('assign') && enumOf.includes('move'));
+});

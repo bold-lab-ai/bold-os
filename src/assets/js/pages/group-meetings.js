@@ -9,6 +9,8 @@
   var ONE = rotaData.one || 'group meeting', THE = rotaData.the || 'the group meetings', ABOUT = rotaData.about || 'group meetings';
   // A paper rota (the reading group): a slot is a paper, with its link, abstract and why it was chosen.
   var PAPER = rotaData.paper === 'true';
+  // Where organisers set the presenters (the reading group): they assign and move them, and record meetings already held.
+  var ASSIGN = rotaData.assign === 'true';
   var forRota = function(data){ return IS_FIRST ? data || {} : Object.assign({ rota: PAGE }, data); };
   var call = function(name, data){ return firebase.app().functions('europe-west2').httpsCallable('groupRota' + name)(forRota(data)); };
   var seriesCall = function(action, id){ return firebase.app().functions('europe-west2').httpsCallable('eventSeries')({ action: action, id: id }); };
@@ -135,16 +137,18 @@
     var presenterHtml = hasProfile ? '<a href="person.html?id=' + encodeURIComponent(profileId) + '">' + esc(presenter) + '</a>' : esc(presenter);
     var sharedPhoto = assigned && !!s.presenterSlackId && !!BOLD.photo;
     var outcome = assigned && !future(m) ? (s.outcome === 'presented' ? 'Presented' : s.outcome === 'did-not-present' ? 'Did not present' : 'Unconfirmed') : '';
-    var menuControls = (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
+    var assignControls = ASSIGN && admin ? '<button type="button" class="btn-text" data-action="assign" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>' + (assigned ? 'Change presenter' : 'Set presenter') + '</button>' +
+      (assigned ? '<button type="button" class="btn-text" data-action="move" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>Move presenter</button>' : '') : '';
+    var menuControls = assignControls + (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
       (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
       (!own && !future(m) && admin ? '<button type="button" class="btn-text" data-action="outcome" data-id="' + esc(s.id) + '">Set outcome</button>' : '') +
       (s.origin === 'site' && s.revision === 0 && !assigned && admin ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '">Remove slot</button>' : '') +
       (!assigned && admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && !s.pendingActionId && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why, 'Only an empty upcoming slot can become a BOLD discussion') + '>Set as BOLD discussion</button>' : '');
-    var slotActions = (own ? declineHtml(s, can, why) : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
+    var slotActions = (own ? declineHtml(s, can, why) + (assignControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), assignControls) : '') : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3>' + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
-      '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
+      '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile && !(ASSIGN && !s.presenterSlackId && s.legacyName) ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
       (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
   }
   function meetingHtml(m, index){
@@ -288,13 +292,30 @@
         '<label>Link to the paper <input name="paperUrl" type="url" maxlength="2000" value="' + esc(s.paperUrl || '') + '" placeholder="https://…"></label>' +
         '<label>Abstract <textarea name="abstract" class="md-field no-tags" maxlength="5000" rows="6">' + esc(s.abstract || '') + '</textarea></label>' +
         '<label>Why this paper <textarea name="why" class="no-tags rota-short" maxlength="600" rows="2" placeholder="1–2 sentences that explain why you like this paper">' + esc(s.why || '') + '</textarea></label>' +
-        (access.admin && !mine(s) ? '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
+        (access.admin && !mine(s) ? ASSIGN ? '<label>Note (optional) <textarea name="auditNote" class="rota-short" maxlength="300"></textarea></label>' : '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
       if (['topic', 'paperUrl', 'abstract', 'why'].includes(focusField)) document.getElementById('rotaForm').elements[focusField].focus({ preventScroll: true });
       return;
     }
     if (action === 'edit') {
       showPanel('<h2>Edit talk</h2><form id="rotaForm" data-submit="Edit" data-id="' + esc(s.id) + '" data-draft-scope="rota:Edit:' + esc(s.id) + '"><label>Title <input name="topic" maxlength="140" value="' + esc(s.topic || '') + '"></label><label>Project <select name="projectId">' + projectOptions(s.projectId) + '</select></label><label>Slides URL <input name="slidesUrl" type="url" value="' + esc(s.slidesUrl || '') + '" placeholder="https://…"></label>' + (access.admin && !mine(s) ? '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
       if (['topic', 'projectId', 'slidesUrl'].includes(focusField)) document.getElementById('rotaForm').elements[focusField].focus({ preventScroll: true });
+    }
+    if (action === 'assign') {
+      var taken = slots.filter(function(x){ return x.meetingId === s.meetingId && x.id !== s.id; }).map(function(x){ return x.presenterSlackId; });
+      var roster = people.filter(function(p){ return taken.indexOf(p.slackId) === -1; }).sort(function(x, y){ return String(x.name).localeCompare(String(y.name)); });
+      showPanel('<h2>Presenter on ' + esc(fmt(s.meetingId)) + '</h2><form id="rotaForm" data-submit="Assign" data-id="' + esc(s.id) + '" data-draft-scope="rota:Assign:' + esc(s.id) + '">' +
+        '<label>From the roster <select name="presenterSlackId"><option value="">Nobody</option>' + roster.map(function(p){ return '<option value="' + esc(p.slackId) + '"' + (p.slackId === s.presenterSlackId ? ' selected' : '') + '>' + esc(p.name || p.slackId) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Or someone outside it, by name <input name="name" maxlength="120" value="' + esc(s.presenterSlackId ? '' : s.legacyName || '') + '"></label>' +
+        '<p class="event-form-hint">Nobody and no name opens the slot. A new presenter starts with no ' + (PAPER ? 'paper' : 'talk') + '. On a meeting already held, they are recorded as having presented.</p><button type="submit">Save presenter</button></form>');
+    }
+    if (action === 'move') {
+      var others = slots.filter(function(x){ return x.id !== s.id && !isDiscussion(x) && !x.pendingActionId; }).sort(function(x, y){ return x.meetingId.localeCompare(y.meetingId) || x.slotNumber - y.slotNumber; });
+      var upcomingFirst = others.filter(function(x){ return !past(meetings.filter(function(m){ return m.date === x.meetingId; })[0]); });
+      var targets = upcomingFirst.concat(others.filter(function(x){ return upcomingFirst.indexOf(x) === -1; }).reverse());
+      showPanel('<h2>Move ' + esc(name(s.presenterSlackId, s.legacyName)) + '</h2><form id="rotaForm" data-submit="Move" data-id="' + esc(s.id) + '" data-draft-scope="rota:Move:' + esc(s.id) + '">' +
+        '<label>To <select name="otherSlotId" required>' + targets.map(function(x){ var taken = x.presenterSlackId || x.legacyName || x.legacyMemberId;
+          return '<option value="' + esc(x.id) + '">' + esc(fmt(x.meetingId) + ' · Slot ' + x.slotNumber + ' · ' + (taken ? name(x.presenterSlackId, x.legacyName) : 'Open')) + '</option>'; }).join('') + '</select></label>' +
+        '<p class="event-form-hint">They take their ' + (PAPER ? 'paper' : 'talk') + ' with them. Whoever has that slot takes this one. Nobody is messaged.</p><button type="submit"' + disabled(targets.length, 'No other slot to move to') + '>Move presenter</button></form>');
     }
     if (action === 'recuse') showPanel('<h2>Decline slot</h2><form id="rotaForm" data-submit="Recuse" data-id="' + esc(s.id) + '" data-draft-scope="rota:Recuse:' + esc(s.id) + '"><label>Reason (private) <textarea name="reason" required maxlength="2000"></textarea></label><button type="submit">Decline slot</button></form>');
     if (action === 'swap') {
@@ -403,7 +424,7 @@
     if (action === 'meeting') {
       var m = button.dataset.date ? meetings.filter(function(x){ return x.date === button.dataset.date; })[0] || {} : {};
       var count = slots.filter(function(x){ return x.meetingId === m.date; }).length || 3;
-      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting" data-draft-scope="rota:SaveMeeting:' + esc(m.date || 'new') + '"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><p class="event-form-hint" id="rotaExistingMeetingNotice" role="status" hidden></p><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Meeting slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched presentation slots.</p><label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
+      showPanel('<h2>' + (m.date ? 'Edit meeting' : 'Add meeting') + '</h2><form id="rotaForm" data-submit="SaveMeeting" data-draft-scope="rota:SaveMeeting:' + esc(m.date || 'new') + '"><label>Date <input type="date" name="date" required' + (m.date ? ' readonly' : '') + ' value="' + esc(m.date || '') + '"></label><p class="event-form-hint" id="rotaExistingMeetingNotice" role="status" hidden></p><label>Season <select name="seasonId">' + seasons.map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.seasonId ? ' selected' : '') + '>' + esc(x.label || x.id) + '</option>'; }).join('') + '</select></label><label>Meeting slots <input type="number" name="slotCount" min="1" max="12" step="1" required value="' + count + '"></label><p class="event-form-hint">Reducing the count removes only unclaimed, untouched presentation slots.</p>' + (ASSIGN && !m.date ? '<p class="event-form-hint">A past date records a meeting already held.</p>' : '') + '<label>Location <input name="location" value="' + esc(m.location || '') + '"></label><button type="submit">Save meeting</button></form>'); return;
     }
     if (s) openAction(action, s, button.dataset.focus);
   });
@@ -412,7 +433,11 @@
     var f = e.target, data = Object.fromEntries(new FormData(f).entries());
     if (f.dataset.submit === 'SaveMeeting') data.slotCount = Number(data.slotCount);
     var s = slots.filter(function(x){ return x.id === f.dataset.id; })[0];
-    if (s && f.dataset.submit === 'RequestSwap') data.otherSlotId = s.id;
+    if (s && f.dataset.submit === 'Move') {
+      var other = slots.filter(function(x){ return x.id === data.otherSlotId; })[0];
+      data.slotId = s.id; data.revision = s.revision; data.otherRevision = other ? other.revision : -1;
+    }
+    else if (s && f.dataset.submit === 'RequestSwap') data.otherSlotId = s.id;
     else if (s) { data.slotId = s.id; data.revision = s.revision; }
     if (f.dataset.submit === 'RequestSwap') {
       BOLD.confirmAction({ title: 'Request a swap with ' + name(s.presenterSlackId) + '?', go: 'Send request', effects: ['Send ' + name(s.presenterSlackId) + ' a Slack message asking them to confirm or decline the swap'] }).then(function(ok){ if (ok) act('RequestSwap', data); });
