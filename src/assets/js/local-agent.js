@@ -6,7 +6,7 @@
 // installed (a page can't tell), gets the prompt by copying it, always shown.
 // The prompt says where the card is, never what people wrote in it: the agent reads it on BOLD.OS, as its person.
 // The choice is kept in this browser, as what's installed is this computer's.
-// BoldLocalAgent.cardPrompt({ title, num, url, project, card, repo }) → the prompt; linkOf(tool id, prompt, repo) → its
+// BoldLocalAgent.cardPrompt({ title, num, url, repo }) → the prompt; linkOf(tool id, prompt, repo) → its
 // link ('' if none); repoOf(workspace, card) → 'owner/name' or ''; ask({ title, prompt, repo, effects, go }) opens the
 // popup: go() does what `effects` says, → Promise.
 var BoldLocalAgent = (function(){
@@ -37,12 +37,18 @@ var BoldLocalAgent = (function(){
   }
   // Pure. One line of someone else's words (the title), without line breaks or characters that hide or turn text.
   function line(s){ return String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function bytes(s){ return enc(s).replace(/%../g, 'x').length; }
+  // Kept to MAX bytes, the title shortened to fit: on a Mac, Claude Code's link types its command, the prompt in base64,
+  // into a new terminal window, and macOS drops what's past 1,024 characters (2026-12-13: a prompt of 785 bytes was cut).
+  // 480 are 640 in base64, which leaves 384 for the rest of the command (134 to about 250).
+  var MAX = 480;
   function cardPrompt(o){
-    return 'Work with me on a card from BOLD.OS, our lab’s site: ' + (o.num ? '#' + o.num + ' ' : '') + '“' + line(o.title) + '”\n' +
-      o.url + '\n' + (o.repo ? 'Repository: https://github.com/' + o.repo + '\n' : '') + '\n' +
-      'Read the card and its conversation first, with the BOLD.OS tool `work`: actions `list` and `comments`, project_id "' + o.project + '", card_id "' + o.card + '". ' +
-      'If you don’t have that tool, tell me: I connect it from my BOLD.OS profile, under Agents.\n\n' +
-      'Then tell me your plan before you change anything. Ask me before you push, open a pull request or write anything on BOLD.OS. Once there’s a pull request, offer to link it to the card.';
+    var head = 'BOLD.OS card ' + (o.num ? '#' + o.num + ' ' : '') + '"', rest = '"\n' + o.url + '\n' + (o.repo ? 'Code: ' + o.repo + '\n' : '') + '\n' +
+      'Read it with the BOLD.OS tool `work`: list, then comments (the link has its project id and card). No such tool? Tell me to connect it: BOLD.OS profile, Agents.\n' +
+      'Plan with me first. Ask before you push, open a PR or post on BOLD.OS.';
+    var title = Array.from(line(o.title)), left = MAX - bytes(head + rest), short = title.slice();
+    while (short.length > 12 && bytes(short.join('') + (short.length < title.length ? '…' : '')) > left) short.pop();
+    return head + short.join('').trim() + (short.length < title.length ? '…' : '') + rest;
   }
 
   function saved(){ try { return localStorage.getItem(KEY) || ''; } catch (e){ return ''; } }

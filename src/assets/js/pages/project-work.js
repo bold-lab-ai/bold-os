@@ -996,9 +996,9 @@ var ProjectWork = (function(){
   function delegate(c, x){
     var mine = me(), others = (c.assignees || []).filter(function(a){ return String(a.email || '').toLowerCase() !== mine; });
     var start = c.column === 'todo', by = c.by || {}, tells = start && by.email && String(by.email).toLowerCase() !== mine;
-    var id = /[#&]id=([^&]+)/.exec(location.hash), repo = BoldLocalAgent.repoOf(ctx.ws(), c);
+    var repo = BoldLocalAgent.repoOf(ctx.ws(), c);
     BoldLocalAgent.ask({ title: 'Assign to your local agent?', repo: repo,
-      prompt: BoldLocalAgent.cardPrompt({ title: c.title, num: x.num, url: location.href.split('#')[0] + hrefOf({ card: c.id }), project: id ? decodeURIComponent(id[1]) : pid, card: c.id, repo: repo }),
+      prompt: BoldLocalAgent.cardPrompt({ title: c.title, num: x.num, url: location.href.split('#')[0] + hrefOf({ card: c.id }), repo: repo }),
       effects: ['Put you on the card' + (others.length ? ', in place of ' + others.map(function(a){ return a.name || a.email; }).join(', ') : '')]
         .concat(start ? ['Move it to In progress' + (tells ? ', and tell ' + (by.name || by.email) + ', who raised it, in their Inbox' : '')] : []),
       go: function(){

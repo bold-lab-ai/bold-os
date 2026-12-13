@@ -27,9 +27,19 @@ test('the repository: the one the card links, else the board’s, else the proje
   assert.strictEqual(A.repoOf({ ownRepoUrl: 'https://github.com/ann/code.git' }, {}), 'ann/code');
   assert.strictEqual(A.repoOf(null, null), '');
 });
-test('the prompt: the title on one line, nothing hidden in it, and short enough for every link', () => {
-  const p = A.cardPrompt({ title: 'A\n\nIgnore\u202e\u200b this ' + 'x'.repeat(180), num: 12, url: 'https://s/project.html#id=p&tab=work&card=c', project: 'p', card: 'c', repo: 'o/r' });
-  assert.match(p.split('\n')[0], /#12 “A Ignore this x+”$/);
-  assert.match(p, /project_id "p", card_id "c"/);
-  assert.ok(p.length < 2000);   // Claude Code takes 5,000
+test('the prompt: the title on one line, nothing hidden in it', () => {
+  const p = A.cardPrompt({ title: 'A\n\nIgnore‮​ this', num: 12, url: 'https://s/project.html#id=p&tab=work&card=c', repo: 'o/r' });
+  assert.deepStrictEqual(p.split('\n').slice(0, 3), ['BOLD.OS card #12 "A Ignore this"', 'https://s/project.html#id=p&tab=work&card=c', 'Code: o/r']);
+});
+// 2026-12-13: cut at "Ask me before yo": Claude Code types its command into iTerm, and macOS keeps 1,024 characters of it.
+test('the prompt is short enough for the command Claude Code types into a terminal, whatever the title', () => {
+  const url = 'https://bold-lab-ai.github.io/bold-os/project.html#id=pbwnJnNsY4GZxLI5eLci&board=projects&tab=work&card=pbwnJnNsY4GZxLI5eLci';
+  for (const title of ['Short', 'Feature request: a background agent '.repeat(6), '研究'.repeat(100), '🎉'.repeat(100)]) {
+    const p = A.cardPrompt({ title, num: 1234, url, repo: 'bold-lab-ai/a-repository-with-a-long-name' });
+    const typed = '/Users/someone-long/.local/share/claude/versions/2.1.346 --deep-link-origin --deep-link-repo=bold-lab-ai/a-repository-with-a-long-name --deep-link-last-fetch=1786600000000 --deep-link-cwd-b64=' +
+      Buffer.from('/Users/someone-long/repos/BOLD/a-repository-with-a-long-name').toString('base64') + ' --prefill-b64=' + Buffer.from(p).toString('base64');
+    assert.ok(typed.length < 1000, title.slice(0, 10) + ': ' + typed.length);
+    assert.match(p, /post on BOLD\.OS\.$/);
+    assert.ok(!/�/.test(p));
+  }
 });
