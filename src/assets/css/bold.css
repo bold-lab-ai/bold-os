@@ -943,6 +943,26 @@ agent-action{display:block;}
 .cx-more{margin-top:12px;}
 @media (max-width:600px){ .cx-row{flex-wrap:wrap; gap:2px 10px;} .cx-when{flex-basis:auto;} .cx-what{flex-basis:100%;} }
 .cx-bar-row[hidden], .view-toggle[hidden]{display:none;}
+/* Network › Produced and consumed (balance.js) */
+.bl-grid{fill:none; stroke:var(--line); stroke-width:1;}
+.bl-even{fill:none; stroke:var(--ink); stroke-width:1.2; opacity:.45;}
+.bl-tick{font-family:var(--sans); font-size:12px; fill:var(--muted); font-variant-numeric:tabular-nums;}
+.bl-side{font-family:var(--serif); font-style:italic; font-size:15px; fill:var(--ink-soft);}
+.bl-axis{font-family:var(--sans); font-size:12px; letter-spacing:.1em; text-transform:uppercase; fill:var(--ink-soft);}
+.bl-hit{fill:transparent;}
+.bl-svg .cx-mark{fill:color-mix(in srgb, currentColor 22%, var(--paper));}
+.bl-cols{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:18px 48px; margin:10px 0 14px;}
+.bl-ways h4{margin:0 0 4px; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink);}
+.bl-ways dl{margin:0;}
+.bl-ways dl > div{display:flex; justify-content:space-between; gap:16px; padding:6px 0; border-bottom:1px solid var(--line);}
+.bl-ways dd{margin:0; font-family:var(--sans); font-variant-numeric:tabular-nums;}
+.bl-ways .is-none{color:var(--muted);}
+.bl-table{margin-top:20px;}
+.bl-table summary{cursor:pointer; font-family:var(--sans); font-size:14px; color:var(--link);}
+.bl-table table{width:100%; border-collapse:collapse; margin-top:8px;}
+.bl-table th, .bl-table td{padding:7px 16px 7px 0; border-bottom:1px solid var(--line); text-align:left; font-weight:400;}
+.bl-table thead th{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.bl-table td{font-variant-numeric:tabular-nums;}
 .nw-admin{margin-top:24px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center;}
 
 /* Before an action that reaches outside BOLD.OS (BOLD.confirmAction in bold.js). */
