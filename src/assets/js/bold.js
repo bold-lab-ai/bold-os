@@ -802,7 +802,7 @@
     } },
   ];
   CREATE = [].concat.apply([], CREATE.map(function(c){
-    return !c.lists ? [c] : BoldCollections.all.map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: d.changes === 'staff' ? function(){ return BOLD.isFullWrite(); } : may(d.area, 'edit') }; });
+    return !c.lists ? [c] : BoldCollections.all.filter(function(d){ return d.create !== false; }).map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: d.changes === 'staff' ? function(){ return BOLD.isFullWrite(); } : may(d.area, 'edit') }; });
   }));
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
@@ -1248,15 +1248,17 @@
     if (!toggle || !views) return;
     var btns = toggle.querySelectorAll('.view-btn');
     function set(view){
-      if (view !== 'grid') view = 'list';
+      if (!toggle.querySelector('[data-view="' + view + '"]')) view = 'list';   // the list's own too (collections.js `views`)
       views.setAttribute('data-view', view);
       Array.prototype.forEach.call(btns, function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view)); });
       try { localStorage.setItem(key, view); } catch (e){}
     }
     Array.prototype.forEach.call(btns, function(b){ b.addEventListener('click', function(){ set(b.getAttribute('data-view')); }); });
     var saved = null; try { saved = localStorage.getItem(key); } catch (e){}
-    set(saved);
+    set(saved); toggle.boldShow = set;
   };
+
+  BOLD.mountViewToggle.show = function(toggle, view){ toggle.boldShow(view); };
 
   // ---------- who can see this page: a chip at its top right, and its panel ----------
   // The chip says who can see the page; it opens the page's row of the BOLDiquette's Who

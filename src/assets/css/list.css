@@ -8,7 +8,7 @@ main button{font-family:inherit;}
 /* ---------- article ---------- */
 main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
 /* ---------- actions: list/grid toggle left, register button right ---------- */
-.actions{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:28px;}
+.actions{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-top:28px;}
 /* The review board's button (audit-board.css .btn / .btn-primary). */
 .btn{
   font-family:inherit; font-weight:600; font-size:14px; color:var(--ink);
@@ -125,3 +125,10 @@ main .btn-text:hover{text-decoration-color:currentColor;}
 .li-section[hidden]{display:none;}
 .li-section .join-wrap{align-items:flex-start; margin-top:10px;}
 .ex-frame{display:block; width:100%; height:calc(100vh - 220px); min-height:480px; margin-top:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+/* One kind of its items at a time (collections.js `switch`): Projects' levels. */
+.list-switch{display:flex; align-items:center; flex-wrap:wrap; margin-top:18px;}
+.list-switch .view-btn{border:1px solid var(--line);}
+.list-switch .view-btn + .view-btn{border-left:none;}
+.list-switch .proj-count{margin-left:6px; color:var(--muted); font-weight:400;}
+.list-switch .proj-count:empty{display:none;}
+.tabs[hidden], .list-views[hidden]{display:none;}

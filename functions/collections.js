@@ -31,6 +31,11 @@
 //   reviews         each proposed change is reviewed by Claude too (functions/reviewer.js)
 //   idField         the field its id is kept in too
 //   tabs            a select: a tab for each of its options, and #<value> opens it; or [[key, label]], which the list's own inTab decides
+//   tab             the tab that opens first, on a list whose `tabs` are all it has: no All, and no On probation
+//   switch          [key, label, [[value, label]]]: buttons over the list for one kind of its items at a time, the first to start
+//   filters         filters that aren't a field's: [{ param (in the address), key (in an item's data; one value or several), all: 'All authors',
+//                   byCount }], their options what its items have
+//   views           ways to see it besides List and Grid: [[key, label]], drawn by its own `view` (BoldLists.extend)
 //   ids             an item's id is asked for when it's added: { label, hint, max, required, pattern, say }
 //   within          an `item` field: an item's page goes back to that one
 //   nav             the menu's link its pages are under, if not its own
@@ -62,8 +67,10 @@
 //
 // A list with pages of its own (How to) names them instead of `fields`: `stores`: [{ store: its Firestore
 // collection, id: the field with its id (if it keeps one), name: the field with its name (default: title), open: an item's page, one, seen: 'event' (hidden and visibleTo apply), mine: the
-// field with whose it is, group: the heading its items go under, under: one that's part of another item isn't listed }],
-// `add`: the form for a new one, `scripts`: what its rows say (assets/js/lists/<key>.js, BoldLists.extend).
+// field with whose it is, group: the heading its items go under, under: one that's part of another item isn't listed, at: (item) →
+// its page, where that's more than its id }],
+// `add`: the form for a new one (`addLabel`: what its button says; `create: false`: the + menu has its own entries for it). One closed to
+// the browser (Projects, the Problem Bank) gets its items from its server function: its own `watch` (BoldLists.extend). `scripts`: what its rows say (assets/js/lists/<key>.js, BoldLists.extend).
 (function(root, make){
   if (typeof module === 'object' && module.exports) module.exports = make();
   else root.BoldCollections = make();
@@ -111,6 +118,32 @@
       stores: [{ store: 'guides', id: 'slug', one: 'guide', open: 'guide.html?guide=' }],
       add: 'guide.html?new',
       scripts: ['lists/guides.js'],
+    },
+    // The Problem Bank: kept by functions/benchmark-registry.js, which gives out its problems without anyone's address.
+    problems: {
+      title: 'Problem Bank', one: 'problem', area: 'problem-bank', menu: 'none', create: false,
+      note: '', about: 'Open research problems, their projects, registered papers and verifiers.',
+      stores: [{ store: 'problemBank', id: 'id', one: 'problem', open: 'problem.html?problem=', text: 'objective' }],
+      add: 'problem-new.html',
+      // By its latest verifier's stage; an open one has none yet.
+      tabs: [['open', 'Open'], ['implemented', 'Implemented'], ['checked', 'Checked'], ['validated', 'Validated'], ['archived', 'Archived']], tab: 'open',
+      views: [['tree', 'By objective'], ['graph', 'Graph']],
+      styles: ['problem-steps', 'problem-tree', 'research-graph', 'lists/problems'],
+      scripts: ['problem-category.js', 'problem-projects.js', 'problem-papers.js', 'problem-tree.js', 'research-graph-model.js', 'research-graph.js', 'lists/problems.js'],
+    },
+    // Every project, wherever it lives: on its own (`projects`), or as a paper on a venue's board (functions/index.js getAllProjects, which
+    // gives whoever is below its View the titles).
+    projects: {
+      title: 'Projects', one: 'project', area: 'projects', areaWhat: 'titles', menu: 'none', create: false, mine: 'Mine (an author, or joined)',
+      note: '', about: 'Every project registered in BOLD.',
+      stores: [{ store: 'projects', id: 'pid', one: 'project', text: 'says', open: 'project.html#id=',
+        at: function(p){ return p.titleOnly ? '' : 'project.html#id=' + encodeURIComponent(p.projectId || p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : ''); } }],
+      add: 'projects-register.html', addLabel: '+ Propose…',
+      switch: ['level', 'Level', [['project', 'Stepping stones'], ['moonshot', 'Moonshots'], ['northstar', 'Northstars']]],
+      tabs: [['proposed', 'Proposed'], ['planned', 'Approved'], ['ongoing', 'Ongoing'], ['submission', 'In submission'], ['completed', 'Completed']], tab: 'ongoing',
+      filters: [{ param: 'author', key: 'people', all: 'All authors' }, { param: 'keyword', key: 'keywords', all: 'All keywords', byCount: true }],
+      styles: ['project-commitment', 'lists/projects'],
+      scripts: ['project-commitment.js', 'project-commitment-form.js', 'project-join.js', 'project-health.js', 'research-map.js', 'lists/projects.js'],
     },
     // What the lab computes on: the Compute entry of the side menu. Ours and others', which have little in common, so few
     // fields, and the rest in words. One we run lists its servers too, with their live numbers (lists/clusters.js).

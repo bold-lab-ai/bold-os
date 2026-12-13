@@ -99,6 +99,14 @@ const ok = (r, what) => { assert.ok(!r.refused, what + ': ' + r.refused); return
   assert.equal(await rules('eventSeries/' + se, 'PATCH', BEN, { title: { stringValue: 'z' } }), 403, 'a series past the server'); assert.equal(await rules('eventSeries/' + se, 'DELETE', PI), 403);
   ok(await call(BEN, { action: 'remove', ...S }), 'remove a series'); assert.equal(await sed(), undefined); assert.equal((await db.doc('events/' + se + '-1').get()).data().series, undefined, 'its occurrences stay, as events of their own');
 
+  // Kept by a server function of its own (Projects, the Problem Bank): never added or changed here.
+  await db.doc('problemBank/p1').set({ title: 'P', createdBy: ANA }); await db.doc('projects/p1').set({ title: 'P' });
+  for (const store of ['problemBank', 'projects']) {
+    no(await call(PI, { action: 'add', store, after: { title: 'x' } }), /its own page/, store + ' added'); no(await call(PI, { action: 'save', store, id: 'p1', after: { title: 'x' } }), /own page/, store + ' saved');
+    no(await call(PI, { action: 'remove', store, id: 'p1' }), /own page/, store + ' removed'); no(await call(PI, { action: 'act', act: 'release', store, id: 'p1' }), /Unknown action/, store + ' released'); no(await call(PI, { action: 'object', store, id: 'p1', reason: 'x' }), /probation is over/, store + ' objected to');
+  }
+  assert.equal(await rules('problemBank/p1', 'GET', PI), 403, 'the Problem Bank, read past its function');
+
   // staff: PIs and admins; an order set by hand; a file.
   no(await call(ANA, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }), /Only PIs/, 'a member adds a card');
   no(await call(PI, { action: 'add', store: 'serviceDesk', after: { title: 'A' } }, false), /./, 'without Slack');

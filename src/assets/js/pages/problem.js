@@ -268,6 +268,7 @@
     }).join('') + '</div>';
     html += '<div class="tab-panel" id="problemPanel" role="tabpanel" aria-labelledby="tab-' + tab + '">' + PANELS[tab]() + '</div>';
     el('problemBody').innerHTML = html; el('problemBody').hidden = false; el('detailMsg').hidden = true;
+    BoldLists.comments('problemBank', p.id, p);
     document.title = p.title + ' | BOLD Lab';
     wire();
     if (initialRelease && tab === 'releases') {

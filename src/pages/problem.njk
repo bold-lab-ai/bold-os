@@ -1,0 +1,18 @@
+---
+area: "problem-bank"
+title: "Problem | BOLD Lab"
+description: "An open research problem in the Problem Bank."
+sdk: ["firestore", "functions"]
+css: "project"
+styles: ["conversations", "list-item", "problem-steps", "problem-family-picker"]
+nav: "problems.html"
+scripts: ["markdown.js", "search-rank.js", "conversation-topics.js", "conversation-topic-picker.js", "conversations-forum.js", "talk.js", "people-select.js", "problem-category.js", "problem-projects.js", "problem-papers.js", "problem-family-picker.js", "pages/problem.js"]
+permalink: "problem.html"
+---
+{# One problem (?problem=<id>), laid out and edited as a project's page (project.html, project.css), with the comments every item of a collection has. #}
+<div class="detail" id="detail">
+  <a class="detail-back" href="problems.html">&larr; Back to Problem Bank</a>
+  <p class="detail-msg" id="detailMsg">Loading&hellip;</p>
+  <div id="problemBody" hidden></div>
+  {% include "partials/item-comments.njk" %}
+</div>

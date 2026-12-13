@@ -144,7 +144,15 @@ class GpuServer extends Item {
   } }; }
 }
 
-const KINDS = { events: Event, eventSeries: EventSeries, guides: Guide, gpuServers: GpuServer };
+// Kept by a server function of its own, which adds and changes it (benchmark-registry.js; index.js projectProposal…): here, only its
+// comments, and who sees them.
+class Kept extends Item {
+  cannotAdd(){ return cap(lists.an(this.store.one)) + ' is added on its own page.'; }
+  cannotChange(){ return 'It’s changed on its own page.'; }
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const KINDS = { events: Event, eventSeries: EventSeries, guides: Guide, problemBank: Kept, projects: Kept, gpuServers: GpuServer };
 
 function kinds(ctx, collections){
   const L = collections || lists, made = {};

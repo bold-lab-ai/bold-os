@@ -1,21 +1,8 @@
-/* Projects, and the pages that share its styles; what every list looks like is in list.css, which they load first. */
-.proj-keywords{display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:8px;}
-.kw-tag{
-  font-family:var(--sans); font-size:12px; color:var(--ink-soft); background:var(--wash);
-  border:none; border-radius:10px; padding:1px 9px; cursor:pointer;
-}
-.kw-tag:hover{background:color-mix(in srgb, var(--ink) 14%, transparent);}
-.kw-tag.active{background:var(--accent); color:var(--on-fill);}
-.kw-tag:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+/* The Calendar, and Conversations, which share these; what every list looks like is in list.css, which they load first. */
 .badge-stage{color:var(--link);}
-.badge-review-approved, .badge-rebuttal-sent, .badge-outcome-accepted{color:var(--success-text);}
-.badge-review-changes_requested, .badge-outcome-rejected{color:var(--danger-text);}
-.badge-review-in_review, .badge-rebuttal-writing{color:var(--warn-text);}
-.badge-rebuttal-waiting, .badge-outcome-withdrawn{color:var(--neutral-text);}
 .join-msg{font-family:var(--sans); font-size:13px; color:var(--muted); max-width:220px; text-align:right;}
 .join-msg:empty{display:none;}
 /* ---------- meetings page: one list per weekday ---------- */
-#projects[hidden]{display:none;}
 .meet-day{font-family:var(--serif); font-size:22px; font-weight:700; color:var(--ink); margin:32px 0 2px;}
 #meetings[hidden]{display:none;}
 #meetMsg{margin-top:20px;}
@@ -132,10 +119,3 @@ html.is-dragging-meeting, html.is-dragging-meeting *{cursor:grabbing !important;
 .cal-sub-panel .copy-box code{word-break:break-all; white-space:pre-wrap;}
 @media (max-width:560px){ .cal-sub-panel{margin-left:0;} }
 .cal-sub-panel .muted{color:var(--muted);}
-
-/* Stepping stones, moonshots, northstars (#248), and the Map. */
-.proj-levels{display:flex; align-items:center; flex-wrap:wrap; margin-top:18px;}
-.proj-levels .view-btn{border:1px solid var(--line);}
-.proj-levels .view-btn + .view-btn{border-left:none;}
-.proj-levels .proj-count{margin-left:6px; color:var(--muted); font-weight:400;}
-.proj-levels .proj-count:empty{display:none;}

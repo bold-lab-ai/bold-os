@@ -47,8 +47,8 @@ test('the page offers to join only a project the viewer is not on', () => {
 });
 
 test('the page refetches a cached list from before `joined` (no v 2)', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/projects.js'), 'utf8');
-  assert.match(src, /function hasAuthors\(d\)\{\s*return d\.v >= 5 &&/);
+  const src = fs.readFileSync(path.join(__dirname, '../src/assets/js/lists/projects.js'), 'utf8');
+  assert.match(src, /function whole\(d\)\{\s*return d\.v >= 5 &&/);
 });
 
 test('PAN-BOLD talks to the owner instead of asking to join (2026-11-03)', () => {

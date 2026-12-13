@@ -1,6 +1,4 @@
-/* The Problem Bank, as the Projects page (projects.css): keep them in step. A problem's
-   own page (problem.html) uses project.css as it is. */
-#pbMsg[hidden], #problems[hidden], #problems .proj-list[hidden], #pbMore[hidden], #pbClear[hidden]{display:none;}
+/* Adding a problem (problem-new.html). The Problem Bank is a list (list.css, lists/problems.css); a problem's page uses project.css. */
 
 /* ---------- the list: as projects.css ---------- */
 main{font-family:var(--sans); font-size:16px; line-height:1.55; max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
@@ -48,12 +46,6 @@ a.btn{display:inline-block; text-decoration:none;}
 }
 .proj-badges{display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:8px;}
 .proj-empty{margin:0; font-family:var(--sans); font-size:14px; color:var(--muted);}
-#pbMore{margin-top:16px;}
-/* grid, as Projects' */
-#problems[data-view="grid"] .proj-list:not([hidden]){display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px;}
-#problems[data-view="grid"] .proj-list > li{padding:16px; border:1px solid var(--line);}
-#problems[data-view="grid"] .proj-list li.proj-none{grid-column:1 / -1; padding:0; border:none;}
-
 /* badges: as Projects' */
 .badge{
   font-family:var(--sans); font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em;
@@ -81,9 +73,8 @@ a.btn{display:inline-block; text-decoration:none;}
 @media (max-width:600px){ .actions{align-items:flex-start;} }
 
 .pb-card-head{display:flex; align-items:flex-start; justify-content:space-between; gap:12px;}
-#problems .proj-main{flex:1;}
 .pb-missing{color:var(--warn-text,var(--ink)); white-space:nowrap;}
 .pb-add-verifier{display:inline-block; margin-top:8px; font-weight:600;}
 #pbInputs{min-width:0; margin:0; padding:0; border:0; display:grid; gap:16px;}
 #pbInputs button{justify-self:start;}
-#pbAdd[aria-disabled="true"], #openBenchmarkLite[aria-disabled="true"]{opacity:.55; cursor:default;}
+#openBenchmarkLite[aria-disabled="true"]{opacity:.55; cursor:default;}

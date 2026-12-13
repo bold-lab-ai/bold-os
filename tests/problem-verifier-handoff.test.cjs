@@ -27,7 +27,7 @@ async function page({configured, permitted, reason, confirm = true, handoff = to
   vm.runInNewContext(script,{BOLD,document,location,URL,URLSearchParams,BoldProblemCategory:require('../functions/problem-category'),
     firebase:{app:()=>({functions:()=>({httpsCallable:()=>callable})})},
     BOLDRegistryLinks:{defaults:urls,serviceUrl:v=>v,loadServiceUrls:async()=>urls},
-    BoldProblemPapers:{unavailableReason:()=>''}});
+    BoldLists:{comments(){}}, BoldProblemPapers:{unavailableReason:()=>''}});
   await new Promise(resolve=>setImmediate(resolve));
   const button = document.getElementById('addVerifier');
   return {document,requests,visits,button,launch:()=>button.onclick()};

@@ -188,6 +188,11 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('events/collaboration-week-2027-03-01', { slug: 'collaboration-week-2027-03-01', series: 'collaboration-week', title: 'Collaboration week', hidden: false, visibleTo: 'associate', startDate: '2027-03-01', endDate: '2027-03-05', place: 'London', createdBy: 'pi@example.com' });
   const card = (title, by, name) => ({ title, pid: title.toLowerCase().replace(/\W+/g, '-'), submittedBy: { name, email: by }, authors: [{ name, email: by }], authorEmails: [by],
     keywords: ['rl'], badges: [], abstract: 'A made-up project for the test copy.', status: 'ongoing', createdAt: Date.now() });
+  // The Problem Bank: one open, one archived, one with a verifier.
+  const problem = (n, title, more) => set('problemBank/ak-' + String(n).repeat(24), Object.assign({ title, objective: 'Find out whether ' + title.toLowerCase() + '.', significance: 'It matters.', difficulties: 'It’s hard.', existing_solutions: 'None.',
+    origin: 'problem_bank', stage: 'open', archived: false, task_kind: '', projects: [], details: { owner: 'Ines Internal', collaborators: '' }, notes: '', category: 'method', builds_benchmark: false, createdBy: 'internal@example.com', updatedBy: 'internal@example.com', createdAt: Date.now(), updatedAt: Date.now() }, more));
+  problem('a', 'Depth helps generalisation', { projects: [{ id: 'world-models', board: '', title: 'World models', stable_id: 'world-models' }] });
+  problem('b', 'Rewards can be learnt', { archived: true }); problem('c', 'Agents plan', { stage: 'checked', category: 'benchmark', builds_benchmark: true });
   set('projects/diverging-runs', card('Diverging runs', 'internal@example.com', 'Ines Internal'));
   set('projectWorkspaces/diverging-runs', { members: ['internal@example.com', 'associate@example.com'], joined: ['associate@example.com'], startedAt: Date.now() });
   set('projects/world-models', card('World models', 'pi@example.com', 'Pat PI'));

@@ -30,12 +30,13 @@ test('the pages name every page the table has', () => {
 });
 
 test('the Problem Bank’s pages, sidebar link and + menu are in its own area', () => {
-  for (const page of ['problems', 'problem', 'problem-new']) assert.match(read('src/pages/' + page + '.html'), /^---\narea: "problem-bank"\n/, page);
+  assert.equal(require('../functions/collections.js').get('problems').area, 'problem-bank');
+  for (const page of ['problem.njk', 'problem-new.html']) assert.match(read('src/pages/' + page), /^---\narea: "problem-bank"\n/, page);
   assert.match(read('src/_data/site.js'), /\{ label: 'Problem Bank', href: 'problems\.html', area: 'problem-bank' \}/);
   assert.match(read('src/assets/js/bold.js'), /\{ label: 'Open problem', href: 'problem-new\.html', can: may\('problem-bank', 'edit'\) \}/);
   // The roster is People's or Projects': without either, the definer's Edit is greyed out with the reason.
   assert.match(read('src/assets/js/pages/problem.js'), /aria-label="Problem definer"><\/select>', rosterUnavailable\(\)\);/);
-  for (const script of ['problems', 'problem', 'problem-new']) {
+  for (const script of ['problem', 'problem-new']) {
     const source = read('src/assets/js/pages/' + script + '.js');
     assert.doesNotMatch(source, /BOLD\.(can|cannotReason)\('projects', ?'edit'\)/, script);
     assert.match(source, /BOLD\.can\('problem-bank', ?'edit'\)/, script);

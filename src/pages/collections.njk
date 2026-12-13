@@ -9,6 +9,7 @@
     title: (d) => d.list.title + " | BOLD Lab",
     description: (d) => d.list.about,
     area: (d) => d.list.area,
+    areaWhat: (d) => d.list.areaWhat || "",
     styles: (d) => ["list", ...d.list.styles],
     nav: (d) => d.list.nav || "",
     scripts: (d) => [...d.list.scripts, "pages/list.js"],
@@ -29,9 +30,21 @@
     <div class="view-toggle" role="group" aria-label="View">
       <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
       <button type="button" class="view-btn" data-view="grid" aria-pressed="false">Grid</button>
+      {%- for v in list.views or [] %}
+      <button type="button" class="view-btn" data-view="{{ v[0] }}" aria-pressed="false">{{ v[1] }}</button>
+      {%- endfor %}
     </div>
-    {% if list.sort == 'order' %}<div class="list-does"><button type="button" class="btn" id="listOrder" disabled>Reorder</button>{% endif %}<a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">+ {{ 'Propose' if list.changes == 'review' else 'Add' }} a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}</a>{% if list.sort == 'order' %}</div>{% endif %}
+    {% if list.sort == 'order' %}<div class="list-does"><button type="button" class="btn" id="listOrder" disabled>Reorder</button>{% endif %}<a class="btn btn-primary is-off" id="listAdd" href="{{ list.add }}" aria-disabled="true">{% if list.addLabel %}{{ list.addLabel }}{% else %}+ {{ 'Propose' if list.changes == 'review' else 'Add' }} a{% if list.one[0] in 'aeiou' %}n{% endif %} {{ list.one }}{% endif %}</a>{% if list.sort == 'order' %}</div>{% endif %}
   </div>
+
+  {%- if list.switch %}
+
+  <div class="list-switch" role="group" aria-label="{{ list.switch[1] }}">
+    {%- for o in list.switch[2] %}
+    <button type="button" class="view-btn" data-switch="{{ o[0] }}" aria-pressed="false">{{ o[1] }}<span class="proj-count"></span></button>
+    {%- endfor %}
+  </div>
+  {%- endif %}
 
   <div class="filters" role="search">
     <input type="search" id="listSearch" placeholder="Search {{ list.plural }}" aria-label="Search {{ list.plural }}" autocomplete="off">
@@ -39,22 +52,29 @@
     <select class="list-mine" aria-label="Whose {{ list.plural }}"><option value="">All {{ list.plural }}</option><option value="mine">{{ list.mine if list.mine is string else 'Mine' }}</option></select>
     {%- endif %}
     {%- for f in list.fields or [] %}{% if f.filter and f.type == 'select' %}
-    <select class="list-filter" data-field="{{ f.key }}" aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option>
+    <select class="list-filter" data-param="{{ f.key }}" data-field="{{ f.key }}" aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option>
       {%- for o in f.options %}<option value="{{ o if o is string else o[0] }}">{{ o if o is string else o[1] }}</option>{% endfor %}</select>
     {%- elif f.filter %}
-    <select class="list-filter" data-field="{{ f.key }}" data-values aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option></select>
+    <select class="list-filter" data-param="{{ f.key }}" data-field="{{ f.key }}" data-values aria-label="Filter by {{ f.label }}"><option value="">{{ f.label }}: all</option></select>
     {%- endif %}{% endfor %}
+    {%- for f in list.filters or [] %}
+    <select class="list-filter" data-param="{{ f.param }}" data-field="{{ f.key }}" data-values{% if f.byCount %} data-by-count{% endif %} aria-label="Filter by {{ f.param }}"><option value="">{{ f.all }}</option></select>
+    {%- endfor %}
     <button type="button" class="btn-text" id="listClear" hidden>Clear filters</button>
   </div>
 
   <div class="tabs" role="tablist" aria-label="{{ list.title }}">
+    {%- if not list.tab %}
     <button class="tab active" type="button" id="tabAll" data-tab="all" role="tab" aria-selected="true" aria-controls="listAll">All<span class="proj-count" id="cntAll"></span></button>
+    {%- endif %}
     {%- if list.tabs %}{% for f in list.fields %}{% if list.tabs is string and f.key == list.tabs %}{% for o in f.options %}
     <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{% if o[2] %}<span class="tl-dot is-{{ o[2] }}" aria-hidden="true"></span>{% endif %}{{ o[1] }}<span class="proj-count"></span></button>
     {%- endfor %}{% endif %}{% endfor %}{% if list.tabs is not string %}{% for o in list.tabs %}
     <button class="tab" type="button" data-tab="{{ o[0] }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listAll">{{ o[1] }}<span class="proj-count"></span></button>
     {%- endfor %}{% endif %}{% endif %}
+    {%- if not list.tab %}
     <button class="tab" type="button" id="tabProbation" data-tab="{{ 'proposed' if list.changes == 'review' else 'probation' }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="listProbation">{{ 'Proposed' if list.changes == 'review' else 'On probation' }}<span class="proj-count" id="cntProbation"></span></button>
+    {%- endif %}
   </div>
 
   <p class="proj-msg" id="listMsg">Loading&hellip;</p>
@@ -62,5 +82,7 @@
     <div role="tabpanel" id="listAll" aria-labelledby="tabAll"></div>
     <div role="tabpanel" id="listProbation" aria-labelledby="tabProbation" hidden></div>
   </div>
+  <div id="listOther" hidden></div>
+  <div id="listBelow"></div>
 
 </main>

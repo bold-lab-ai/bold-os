@@ -7,7 +7,10 @@
 window.BoldLists = (function(){
   var esc = BOLD.escapeHtml, C = window.BoldCollections, extras = {};
 
-  // meta(row, ctx) → the grey line, plain text; badges(row) → words marked after the title;
+  // meta(row, ctx) → the grey line, plain text (metaHtml: with links); badges(row) → words marked after the title, or [words, class];
+  // watch(db, cb, fail) → stop: its documents, from its own server function; words(row) → more to search, in an array.
+  // view(el, key, text, db): one of its `views`, drawn in el with what's searched ('' when it isn't the one shown); viewed(key),
+  // as one is chosen; startView() → the one the address asks for; reset(), as someone else signs in. addHref(switch) → its form. below(el).
   // loaded(db, rows, redraw) → loads more for its rows (counts…); above(el, rows, docs, db) → draws something over the list.
   // also() → Promise of more rows that aren't its collection's; line(row) → HTML under a row; aside(row) → HTML on its right, whose
   // [data-act] buttons call act(button, row, redraw); isMine(row) → whether it's one of `mine`; inTab(row, tab) → for `tabs` that
@@ -59,7 +62,7 @@ window.BoldLists = (function(){
         if (s.under && d[s.under.field] && (docs[s.under.store] || []).some(function(p){ return p._id === d[s.under.field]; })) return;
         // A guide with a page of its own elsewhere (Get started, BOLD LLM).
         if (def.key === 'guides' && BOLD.GUIDE_PAGES[id]) return;
-        var page = s.seen === 'event' && d.page ? d.page : s.open + encodeURIComponent(id);
+        var page = s.at ? s.at(d) : s.seen === 'event' && d.page ? d.page : s.open + encodeURIComponent(id);
         out.push({ id: id, store: s.store, title: title || id, text: d[s.text || 'description'] || '', hidden: !!d.hidden, group: s.group || '', href: (s.to && s.to(d)) || page, page: page, data: d });
       });
     });
@@ -76,7 +79,7 @@ window.BoldLists = (function(){
     var v = def.flat(row.data), hay = [row.title, row.also ? row.text : ''].concat(def.search.map(function(k){
       var f = (def.fields || []).filter(function(x){ return x.key === k && x.type === 'select'; })[0];
       return f ? (optionsOf(def, k).filter(function(o){ return o[0] === v[k]; })[0] || [])[1] : v[k];
-    })).join(' ').toLowerCase();
+    }), extra(def.key).words ? extra(def.key).words(row) : []).join(' ').toLowerCase();
     return q.split(/\s+/).every(function(w){ return hay.indexOf(w) >= 0; });
   }
   function isMine(def, row, me){

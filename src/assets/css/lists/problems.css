@@ -1,0 +1,8 @@
+/* The Problem Bank's own (assets/js/lists/problems.js). */
+.badge-stage{color:var(--link);}
+.badge-approved{color:var(--success-text);}
+.pb-missing{color:var(--warn-text); white-space:nowrap;}
+.pb-add-verifier{display:inline-block; margin-top:8px; font-weight:600;}
+.pb-note{margin-top:28px; font-size:14px; color:var(--muted);}
+.pb-note summary{cursor:pointer; font-family:var(--sans); font-size:13.5px;}
+.pb-note ul{margin:8px 0 0; padding-left:20px;}
