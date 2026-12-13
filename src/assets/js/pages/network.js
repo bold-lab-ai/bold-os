@@ -1,5 +1,5 @@
 // Network (network.html, under People): everyone's interactions (connections.js), as a
-// Graph, as a Lineage (who brought whom into BOLD) or as what each produced and consumed (balance.js). Graph filters: kinds (joining,
+// Graph, as a Lineage (who brought whom into BOLD) or as what each contributed and used (balance.js). Graph filters: kinds (joining,
 // working together, talking, on the site) and groups of Who is BOLD (and outside BOLD),
 // each on or off, both people's groups on; since which day (a slider from 1 August 2026); and with or without things
 // (projects and papers, events, guides, skills). Find someone selects them. Clicking a person or thing selects it: its lines
@@ -29,7 +29,7 @@
     var graphOnly = view === 'graph', who = '<div class="cx-ctl-row">' + C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; })) + '</div>';
     var finder = '<div class="cx-ctl-row">' + C.pair('Find', '<input class="cx-field cx-find" type="search" id="nwFind" placeholder="' + (graphOnly ? 'Someone or something' : 'Someone') + '" aria-label="Find someone' + (graphOnly ? ' or something' : '') + '" list="nwPeople" value="' + esc(find) + '">') + '</div>';
     el('nwControls').innerHTML = '<div class="cx-ctl-row">' +
-      C.pair('View', C.seg('View', 'data-view', [['graph', 'Graph'], ['lineage', 'Lineage'], ['balance', 'Produced and consumed']], view)) +
+      C.pair('View', C.seg('View', 'data-view', [['graph', 'Graph'], ['lineage', 'Lineage'], ['balance', 'Contributed and used']], view)) +
       (graphOnly ? C.pair('Show', C.seg('Show', 'data-things', [['1', 'People and things'], ['0', 'People only']], things ? '1' : '0')) +
         C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
           '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>') : '') + '</div>' +
@@ -70,7 +70,7 @@
       (links.length > 12 ? '<p class="proj-meta">And ' + (links.length - 12) + ' more' + (h && !C.isThing(selected) ? ' on <a href="' + esc(h) + '">their Connections</a>' : '') + '.</p>' : '') + '</div>';
   }
 
-  // What each person produced and consumed: asked for when it's first opened.
+  // What each person contributed and used: asked for when it's first opened.
   function drawBalance(){
     if (!balance) {
       el('nwMsg').textContent = 'Loading…';
@@ -78,7 +78,7 @@
       if (asking) return;
       asking = true;
       firebase.app().functions('europe-west2').httpsCallable('contentBalance')({}).then(function(r){ balance = r.data; if (view === 'balance') drawBalance(); })
-        .catch(function(err){ console.error('[BOLD Network] contentBalance failed', err); if (view === 'balance') el('nwMsg').textContent = 'Couldn’t load what people produced and consumed. Try again in a moment.'; })
+        .catch(function(err){ console.error('[BOLD Network] contentBalance failed', err); if (view === 'balance') el('nwMsg').textContent = 'Couldn’t load what people contributed and used. Try again in a moment.'; })
         .then(function(){ asking = false; });
       return;
     }
@@ -89,7 +89,7 @@
     graph.hidden = !shown.length;
     graph.innerHTML = B.svg(shown, { dir: dir, me: me, selected: selected, narrow: graph.parentNode.clientWidth < 600, classOf: function(id){ return C.nodeClass(dir, { id: id }); } });
     var there = {}; shown.forEach(function(p){ there[C.nodeClass(dir, p)] = 1; });
-    el('nwLegend').innerHTML = B.legendHtml(BoldJoin.CATEGORIES.map(function(c){ return ['pp-' + c[0], c[1]]; }).concat([['is-outside', 'Outside BOLD']]).filter(function(x){ return there[x[0]]; }));
+    el('nwLegend').innerHTML = B.legendHtml(BoldJoin.CATEGORIES.map(function(c){ return ['pp-' + c[0], c[1]]; }).concat([['is-outside', 'Outside BOLD']]).filter(function(x){ return there[x[0]]; }), shown);
     el('nwPerson').innerHTML = B.detailsHtml(balance, shown, selected, function(e){ return C.hrefOf(dir, e, me); });
   }
 

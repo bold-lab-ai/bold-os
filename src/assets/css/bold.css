@@ -943,7 +943,7 @@ agent-action{display:block;}
 .cx-more{margin-top:12px;}
 @media (max-width:600px){ .cx-row{flex-wrap:wrap; gap:2px 10px;} .cx-when{flex-basis:auto;} .cx-what{flex-basis:100%;} }
 .cx-bar-row[hidden], .view-toggle[hidden]{display:none;}
-/* Network › Produced and consumed (balance.js) */
+/* Network › Contributed and used (balance.js) */
 .bl-grid{fill:none; stroke:var(--line); stroke-width:1;}
 .bl-even{fill:none; stroke:var(--ink); stroke-width:1.2; opacity:.45;}
 .bl-tick{font-family:var(--sans); font-size:12px; fill:var(--muted); font-variant-numeric:tabular-nums;}
@@ -955,9 +955,12 @@ agent-action{display:block;}
 .bl-ways h4{margin:0 0 4px; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink);}
 .bl-means{margin:0 0 8px; font-size:16px; line-height:1.45; color:var(--ink-soft);}
 .bl-ways{display:grid; grid-template-rows:subgrid; grid-row:span 3;}
-.bl-ways dl{margin:0 0 14px;}
-.bl-ways dl > div{display:flex; justify-content:space-between; gap:16px; padding:6px 0; border-bottom:1px solid var(--line);}
-.bl-ways dd{margin:0; font-family:var(--sans); font-variant-numeric:tabular-nums;}
+.bl-ways table{width:100%; border-collapse:collapse; margin:0 0 16px; align-self:start;}
+.bl-ways th, .bl-ways td{padding:6px 0 6px 14px; border-bottom:1px solid var(--line); text-align:right; font-weight:400; vertical-align:baseline;}
+.bl-ways th:first-child{padding-left:0; text-align:left;}
+.bl-ways thead th{font-family:var(--sans); font-size:12px; color:var(--muted); white-space:nowrap;}
+.bl-ways td{font-family:var(--sans); font-variant-numeric:tabular-nums;}
+.bl-size{flex:none; color:var(--ink-soft);}
 .bl-ways .is-none{color:var(--muted);}
 .bl-table{margin-top:20px;}
 .bl-table summary{cursor:pointer; font-family:var(--sans); font-size:14px; color:var(--link);}
