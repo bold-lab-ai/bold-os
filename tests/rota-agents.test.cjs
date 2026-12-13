@@ -205,3 +205,17 @@ test('the agents set and move a presenter through the page’s own calls', async
   const enumOf = t.tool('group_rota').inputSchema.properties.action.enum;
   assert.ok(enumOf.includes('assign') && enumOf.includes('move'));
 });
+
+test('the agents keep the pool and push presenters back through the page’s own calls', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'nominate' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'addRole', role: 'PhD student' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'accept', slackId: 'U2' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'shift', date: '2026-01-12' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaPool', payload: { action: 'nominate', rota: READING } },
+    { name: 'groupRotaPool', payload: { action: 'addRole', role: 'PhD student', rota: READING } },
+    { name: 'groupRotaPool', payload: { action: 'accept', slackId: 'U2', rota: READING } },
+    { name: 'groupRotaShift', payload: { date: '2026-01-12', rota: READING } },
+  ]);
+});

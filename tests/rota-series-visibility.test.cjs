@@ -26,7 +26,7 @@ async function page(seriesHidden, admin, options = {}) {
     rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
-    registered: true, slackId: 'U1', people: options.people || [], swaps: [] };
+    registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}) };
   const document = {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
@@ -43,7 +43,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -473,4 +473,69 @@ test('an organiser filling in someone’s paper may leave the note out', async (
   click(p, { action: 'edit', id: 'slot-1' });
   assert.match(p.panel.innerHTML, /<label>Note \(optional\) <textarea name="auditNote" class="rota-short" maxlength="300"><\/textarea><\/label>/);
   assert.doesNotMatch(p.panel.innerHTML, /name="auditNote" required/);
+});
+
+// The presenter pool and pushing back a week, on a rota whose organisers set the presenters.
+const tabTo = (p, name) => p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: name } }) } });
+const poolCalls = p => p.calls.filter(c => c.name === 'groupRotaPool').map(c => plain(c.data));
+
+test('whoever isn’t in the pool can put themselves forward, withdraw, and once in it leave', async () => {
+  for (const [pool, button, sent] of [
+    [{ member: false, nominated: false }, 'Nominate yourself to present', 'nominate'],
+    [{ member: false, nominated: true }, 'Withdraw', 'withdraw'],
+    [{ member: true, nominated: false }, 'Leave the presenter pool', 'leave'],
+  ]) {
+    const p = await page(false, false, { dataset: ASSIGN_PAGE, pool });
+    tabTo(p, 'info');
+    assert.match(p.body.innerHTML, new RegExp('data-action="pool" data-do="' + sent + '">' + button + '<'));
+    assert.doesNotMatch(p.body.innerHTML, /Resume rota participation|Leave future registration/);
+    click(p, { action: 'pool', do: sent });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(poolCalls(p), [{ rota: 'reading-group.html', action: sent }]);
+  }
+});
+
+test('the group meetings’ Info tab keeps its own participation buttons', async () => {
+  const p = await page(false, false);
+  tabTo(p, 'info');
+  assert.match(p.body.innerHTML, />Resume rota participation<\/button>.*>Leave future registration<\/button>/);
+  assert.doesNotMatch(p.body.innerHTML, /Nominate yourself|data-action="pool"/);
+});
+
+test('organisers see the pool and the backlog of who put themselves forward, each with its controls', async () => {
+  const pool = { member: false, nominated: false, members: ['U2', 'U3'], nominations: ['U1'], roles: ['Master student', 'PhD student'] };
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool });
+  tabTo(p, 'organisers');
+  const html = p.body.innerHTML;
+  assert.match(html, /<h3>Put themselves forward \(1\)<\/h3><ul class="rota-pool-list"><li><span>Me<\/span> <button[^>]*data-do="accept" data-slack="U1">Add to pool<\/button> <button[^>]*data-do="dismiss" data-slack="U1">Dismiss</);
+  // In the pool, by name: Abe (U3) before Zed (U2).
+  assert.match(html, /<h3>In the pool \(2\)<\/h3><ul class="rota-pool-list"><li><span>Abe<\/span> <button[^>]*data-do="remove" data-slack="U3">Remove<\/button><\/li><li><span>Zed</);
+  click(p, { action: 'pool', do: 'accept', slack: 'U1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(poolCalls(p), [{ rota: 'reading-group.html', action: 'accept', slackId: 'U1' }]);
+  // Adding: someone not in it yet, or everyone with a role, PhD students offered first.
+  click(p, { action: 'poolAdd' });
+  assert.match(p.panel.innerHTML, /<input type="hidden" name="action" value="add"><label>Who <select name="slackId" required><option value="U1">Me<\/option><\/select>/);
+  click(p, { action: 'poolAddRole' });
+  assert.match(p.panel.innerHTML, /name="action" value="addRole"><label>Role <select name="role" required><option value="Master student">Master student<\/option><option value="PhD student" selected>PhD student</);
+});
+
+test('the group meetings’ Organisers tab has no pool', async () => {
+  const p = await page(false, true);
+  tabTo(p, 'organisers');
+  assert.doesNotMatch(p.body.innerHTML, /rota-pool|Presenter pool/);
+});
+
+test('pushing presenters back asks first, says what it does, then calls for that date', async () => {
+  const p = await organiserPage([{ presenterSlackId: 'U2', ...FULL }]);
+  assert.match(p.body.innerHTML, /data-action="shift" data-date="2099-03-02">Push presenters back a week</);
+  click(p, { action: 'shift', date: paperDay });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms.length, 1);
+  assert.match(p.confirms[0].title, /^Push presenters back a week from /);
+  assert.match(p.confirms[0].effects.join(' | '), /a week later, with their paper, up to the first meeting with nobody on it \| This meeting’s slots open \| Nobody is messaged/);
+  assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaShift').data), { rota: 'reading-group.html', date: paperDay });
+  // Greyed out with why when nobody presents; not there at all for the group meetings.
+  assert.match((await organiserPage([{}])).body.innerHTML, /data-action="shift" data-date="2099-03-02" disabled title="Nobody presents at this meeting">/);
+  assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2' }], true, null)).body.innerHTML, /data-action="shift"/);
 });

@@ -813,13 +813,15 @@ module.exports = function(ctx){
       save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
       configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
       assign: ['Assign', ['slotId', 'revision', 'presenterSlackId', 'name']], move: ['Move', ['slotId', 'otherSlotId', 'revision', 'otherRevision']],
+      pool: ['Pool', ['poolAction', 'slackId', 'slackIds', 'role']], shift: ['Shift', ['date']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
       delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
     };
     const spec = table[action];
     if (!spec) throw httpError(400, 'Unknown rota action.');
     const payload = {};
-    spec[1].forEach((key) => { if (a[key] !== undefined) payload[key] = a[key]; });
+    // The pool's own action is `poolAction` here (`action` chooses pool): the callable's `action`.
+    spec[1].forEach((key) => { if (a[key] !== undefined) payload[key === 'poolAction' ? 'action' : key] = a[key]; });
     return act(who, 'groupRota' + spec[0], forRota(page, payload));
   }
 
@@ -891,11 +893,11 @@ module.exports = function(ctx){
         return clean(result);
       }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE + ' Where organisers set the presenters (the reading group), they assign a slot to someone in the roster (presenterSlackId) or outside it (name), or to nobody, and move a presenter with their paper to another slot (otherSlotId, otherRevision); nobody is messaged.',
-      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'assign', 'move', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE + ' Where organisers set the presenters (the reading group), they assign a slot to someone in the roster (presenterSlackId) or outside it (name), or to nobody, and move a presenter with their paper to another slot (otherSlotId, otherRevision); nobody is messaged. Its presenter pool (action pool, with poolAction): anyone who sees the rota nominates themselves, withdraws or leaves; organisers add people (slackId, slackIds) or everyone BOLD-internal with a role (addRole), remove them, and accept or dismiss a nomination. shift pushes everyone from a date on back a week, up to the first meeting with nobody on it.',
+      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'assign', 'move', 'pool', 'shift', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' }, otherRevision: { type: 'integer', description: 'For move: the other slot’s revision.' },
-        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), name: str('For assign: a presenter outside the roster, by name.'),
+        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), slackId: str('For pool add, remove, accept and dismiss: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), name: str('For assign: a presenter outside the roster, by name.'),
         topic: str('Talk topic, up to 140 characters (a paper’s title, up to 300, on a paper rota).'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), paperUrl: str('A paper rota’s slot (the reading group): the paper’s HTTPS link.'), abstract: str('A paper rota’s slot: the paper’s abstract, up to 5,000 characters.'), why: str('A paper rota’s slot: why this paper, one or two sentences.'), auditNote: str('Administrator correction note.'),
         reason: str('Private recusal reason.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),

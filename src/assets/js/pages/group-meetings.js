@@ -156,6 +156,7 @@
     var removable = m.origin === 'site' && rows.every(function(s){ return s.origin === 'site' && s.revision === 0 && !s.presenterSlackId && !s.legacyMemberId && !s.legacyName && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why && !s.pendingActionId && s.outcome === 'unconfirmed'; });
     var controls = access && access.admin ? '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' +
       '<button type="button" class="btn-text" data-action="skipMeeting" data-date="' + esc(m.date) + '"' + disabled(!past(m) && m.status !== 'skipped', m.status === 'skipped' ? 'This meeting is already skipped' : 'Only upcoming meetings can be skipped') + '>Skip meeting</button>' +
+      (ASSIGN ? '<button type="button" class="btn-text" data-action="shift" data-date="' + esc(m.date) + '"' + disabled(!past(m) && rows.some(function(s){ return s.presenterSlackId || s.legacyName; }), past(m) ? 'Only meetings to come can be pushed back' : 'Nobody presents at this meeting') + '>Push presenters back a week</button>' : '') +
       '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(removable, 'Only a new meeting with untouched open slots can be removed') + '>Remove meeting</button>' : '';
     return '<section class="rota-meeting' + (index === 0 && !archive ? ' is-next' : '') + '" id="date-' + esc(m.date) + '"><div class="rota-meeting-head has-actions"><div>' + (index === 0 && !archive ? '<span class="rota-meeting-eyebrow">Next meeting</span>' : '') + '<h2>' + esc(fmt(m.onDate || m.date)) + '</h2></div><p>' + esc(m.startTime || '') + (m.onDate && m.onDate !== m.date ? ' · Moved from ' + esc(fmt(m.date)) : '') + (m.status === 'skipped' ? ' · Skipped' + (m.skipReason ? ': ' + esc(m.skipReason) : '') : '') + '</p>' +
       (controls ? actionsHtml('rota-actions-meeting-' + m.date, 'Actions for meeting on ' + fmt(m.date), controls) : '') + '</div>' +
@@ -186,6 +187,14 @@
     return '<section class="rota-info"><div class="rota-info-head"><h2>About ' + esc(ABOUT) + '</h2>' + edit + '</div>' + content + '</section>' + participationHtml();
   }
   function participationHtml(){
+    if (ASSIGN) {
+      // The organisers draw the rota from a pool: say whether they're in it, and let anyone else put themselves forward.
+      var pool = access && access.pool || {}, known = access && access.slackId;
+      return '<section class="rota-participation"><h2>Your participation</h2><p>' + (pool.member ? 'You are in the presenter pool: the organisers may put you on the rota.' : pool.nominated ? 'You have put yourself forward to present. The organisers will see it.' : 'The organisers choose who presents. Put yourself forward if you’d like to.') + '</p><div class="rota-manage-controls">' +
+        (pool.member ? '<button type="button" class="btn-text" data-action="pool" data-do="leave">Leave the presenter pool</button>'
+          : pool.nominated ? '<button type="button" class="btn-text" data-action="pool" data-do="withdraw">Withdraw</button>'
+            : '<button type="button" class="btn-text" data-action="pool" data-do="nominate"' + disabled(known, 'Your Slack account is not uniquely matched in the roster') + '>Nominate yourself to present</button>') + '</div></section>';
+    }
     return '<section class="rota-participation"><h2>Your participation</h2><div class="rota-manage-controls">' +
       '<button type="button" class="btn-text" data-action="register"' + disabled(access && access.eligible && !access.registered, access && access.registered ? 'You are already in the presenter pool' : 'Only BOLD-internal members and above can present') + '>Resume rota participation</button>' +
       '<button type="button" class="btn-text" data-action="leave"' + disabled(access && access.registered, 'Join the rota before leaving future registration') + '>Leave future registration</button></div></section>';
@@ -195,7 +204,18 @@
       '<button type="button" class="btn-text" data-action="editSeries"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can edit the series') + '>Edit event series</button>' +
       '<button type="button" class="btn-text" data-action="seriesVisibility"' + disabled(access && access.admin && access.seriesId, 'Only a series organiser, PI or admin can change visibility') + '>' + (access && access.seriesHidden === false ? 'Hide event series' : 'Release event series') + '</button>' +
       '<button type="button" class="btn-text" data-action="season"' + disabled(access && access.admin, 'Only a rota administrator can edit a season') + '>Edit season</button>' +
-      '<button type="button" class="btn-text" data-action="meeting"' + disabled(access && access.admin, 'Only a rota administrator can add a meeting') + '>Add meeting</button></div></section>' + changelogHtml();
+      '<button type="button" class="btn-text" data-action="meeting"' + disabled(access && access.admin, 'Only a rota administrator can add a meeting') + '>Add meeting</button></div></section>' + (ASSIGN ? poolHtml() : '') + changelogHtml();
+  }
+  // The presenter pool, for the organisers of a rota that has one: who is in it, who put themselves forward.
+  function poolHtml(){
+    var pool = access && access.pool || {}, members = pool.members || [], nominations = pool.nominations || [];
+    var byName = function(x, y){ return name(x).localeCompare(name(y)); };
+    var row = function(id, controls){ return '<li><span>' + esc(name(id)) + '</span>' + controls + '</li>'; };
+    var button = function(what, id, label){ return ' <button type="button" class="btn-text" data-action="pool" data-do="' + what + '" data-slack="' + esc(id) + '">' + label + '</button>'; };
+    return '<section class="rota-pool"><h2>Presenter pool</h2><p>Whom the rota is drawn from. Being in it puts nobody on a slot.</p><div class="rota-manage-controls">' +
+      '<button type="button" class="btn-text" data-action="poolAdd">Add someone</button><button type="button" class="btn-text" data-action="poolAddRole"' + disabled((pool.roles || []).length, 'No BOLD-internal member has a role yet') + '>Add everyone with a role</button></div>' +
+      (nominations.length ? '<h3>Put themselves forward (' + nominations.length + ')</h3><ul class="rota-pool-list">' + nominations.map(function(id){ return row(id, button('accept', id, 'Add to pool') + button('dismiss', id, 'Dismiss')); }).join('') + '</ul>' : '') +
+      '<h3>In the pool (' + members.length + ')</h3>' + (members.length ? '<ul class="rota-pool-list">' + members.slice().sort(byName).map(function(id){ return row(id, button('remove', id, 'Remove')); }).join('') + '</ul>' : '<p>Nobody yet.</p>') + '</section>';
   }
   function loadChangelog(more){
     if (changesLoading) return;
@@ -400,6 +420,21 @@
           busy = false;
           return refresh().then(function(){ if (result.data && result.data.error) text('Saved on BOLD.OS, but Google Calendar said: ' + result.data.error); });
         }).catch(function(e){ busy = false; text(e.message || 'Could not skip the meeting.'); }); } });
+      return;
+    }
+    if (action === 'pool') { act('Pool', Object.assign({ action: button.dataset.do }, button.dataset.slack ? { slackId: button.dataset.slack } : {})); return; }
+    if (action === 'poolAdd') {
+      var inPool = access.pool && access.pool.members || [];
+      var outside = people.filter(function(p){ return inPool.indexOf(p.slackId) === -1; }).sort(function(x, y){ return String(x.name).localeCompare(String(y.name)); });
+      showPanel('<h2>Add to the presenter pool</h2><form id="rotaForm" data-submit="Pool"><input type="hidden" name="action" value="add"><label>Who <select name="slackId" required>' + outside.map(function(p){ return '<option value="' + esc(p.slackId) + '">' + esc(p.name || p.slackId) + '</option>'; }).join('') + '</select></label><button type="submit"' + disabled(outside.length, 'Everyone in the roster is in the pool') + '>Add to pool</button></form>'); return;
+    }
+    if (action === 'poolAddRole') {
+      showPanel('<h2>Add everyone with a role</h2><form id="rotaForm" data-submit="Pool"><input type="hidden" name="action" value="addRole"><label>Role <select name="role" required>' + (access.pool && access.pool.roles || []).map(function(r){ return '<option value="' + esc(r) + '"' + (r === 'PhD student' ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></label><p class="event-form-hint">Adds every BOLD-internal member and above with that role who isn’t in the pool yet. Add anyone else one by one.</p><button type="submit">Add them</button></form>'); return;
+    }
+    if (action === 'shift') {
+      var shiftDate = button.dataset.date;
+      BOLD.confirmAlways({ title: 'Push presenters back a week from ' + fmt(shiftDate) + '?', go: 'Push back', effects: ['Everyone presenting on this date and after presents a week later, with their ' + (PAPER ? 'paper' : 'talk') + ', up to the first meeting with nobody on it', 'This meeting’s slots open', 'Nobody is messaged'] })
+        .then(function(ok){ if (ok) act('Shift', { date: shiftDate }); });
       return;
     }
     if (action === 'leave') { act('Leave', {}); return; }

@@ -14,7 +14,9 @@
 //     below) beside its title, where the group meetings' has a project and slides;
 //   assign: its organisers set who presents: anyone in the roster, or someone outside it by name, on any
 //     slot, move a presenter to another slot, and record meetings already held (a past date that needn't be
-//     one of the series'); the group meetings' presenters claim, swap and are offered their slots;
+//     one of the series'), keep its presenter pool (groupRotaPools: whom they add, by person or by role, and
+//     who nominated themselves) and push presenters back a week; the group meetings' presenters claim, swap
+//     and are offered their slots, and its pool is everyone BOLD-internal who hasn't left it;
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -74,6 +76,33 @@
     if (s('why').length > PAPER.why) return 'Keep why you chose it to ' + PAPER.why + ' characters.';
     return '';
   }
+  // Pure: pushing presenters back a week from one meeting. `meetings`: the rota's meetings from that one on,
+  // in date order, each { date, slots: [{ id, slotNumber, taken, fixed }] } (taken: it has a presenter;
+  // fixed: a BOLD discussion or a change pending, which can't take one). Each meeting's presenters go to the
+  // same slot of the next, up to the first meeting after it with nobody on it, which takes the last ones.
+  // → { moves: [{ from, to }] } in the order to apply them (the last meeting's first), or { error }.
+  function shiftPlan(meetings){
+    meetings = meetings || [];
+    if (!meetings.length) return { error: 'No such meeting.' };
+    var taken = function(m){ return m.slots.some(function(s){ return s.taken; }); };
+    if (!taken(meetings[0])) return { error: 'Nobody presents at that meeting.' };
+    var end = -1, i;
+    for (i = 1; i < meetings.length; i++) if (!taken(meetings[i])) { end = i; break; }
+    if (end < 0) return { error: 'Add a meeting with open slots after the last one first.' };
+    var moves = [];
+    for (i = end - 1; i >= 0; i--) {
+      var next = meetings[i + 1], problem = '';
+      meetings[i].slots.filter(function(s){ return s.taken; }).forEach(function(s){
+        var to = next.slots.filter(function(x){ return x.slotNumber === s.slotNumber; })[0];
+        if (s.fixed) problem = 'A swap or offer is pending on ' + meetings[i].date + ': settle it first.';
+        else if (!to) problem = 'The meeting on ' + next.date + ' has no slot ' + s.slotNumber + '.';
+        else if (to.fixed) problem = 'Slot ' + s.slotNumber + ' on ' + next.date + ' is a BOLD discussion or has a change pending.';
+        else moves.push({ from: s.id, to: to.id });
+      });
+      if (problem) return { error: problem };
+    }
+    return { moves: moves };
+  }
   // Pure: "group meeting" → "Group meeting".
   function capital(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -92,5 +121,5 @@
   }
 
   return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
-    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem };
+    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan };
 });

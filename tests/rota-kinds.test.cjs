@@ -129,3 +129,30 @@ test('only the reading group’s organisers set its presenters; the template tel
   assert.deepEqual(Rotas.all.map((r) => r.assign), [false, true]);
   assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.assign %\} data-assign="true"\{% endif %\}/);
 });
+
+// ---------- pushing presenters back a week ----------
+// m('2099-01-05', 'A', '-'): a meeting with slot 1 taken and slot 2 open; '!' marks a slot that can't take anyone.
+const m = (date, ...slots) => ({ date, slots: slots.map((x, i) => ({ id: date + '/' + (i + 1), slotNumber: i + 1, taken: /^[A-Z]/.test(x), fixed: x.endsWith('!') })) });
+
+test('pushing back moves each meeting’s presenters to the next, up to the first with nobody on it', () => {
+  const plan = Rotas.shiftPlan([m('d1', 'A'), m('d2', 'B'), m('d3', '-'), m('d4', 'C')]);
+  // The last first, so that applying them in order never overwrites someone not yet moved; d4 is beyond the gap.
+  assert.deepEqual(plan, { moves: [{ from: 'd2/1', to: 'd3/1' }, { from: 'd1/1', to: 'd2/1' }] });
+  assert.deepEqual(Rotas.shiftPlan([m('d1', 'A'), m('d2', '-')]), { moves: [{ from: 'd1/1', to: 'd2/1' }] });
+});
+
+test('each presenter keeps their slot number; an open slot beside them moves nobody', () => {
+  assert.deepEqual(Rotas.shiftPlan([m('d1', 'A', '-', 'C'), m('d2', '-', '-', '-')]), { moves: [{ from: 'd1/1', to: 'd2/1' }, { from: 'd1/3', to: 'd2/3' }] });
+});
+
+test('pushing back is refused, whole, when there is nowhere to go', () => {
+  assert.match(Rotas.shiftPlan([]).error, /No such meeting/);
+  assert.match(Rotas.shiftPlan([m('d1', '-'), m('d2', '-')]).error, /Nobody presents/);
+  assert.match(Rotas.shiftPlan([m('d1', 'A')]).error, /Add a meeting with open slots after the last one/);
+  assert.match(Rotas.shiftPlan([m('d1', 'A'), m('d2', 'B')]).error, /Add a meeting/);
+  assert.match(Rotas.shiftPlan([m('d1', 'A', 'B'), m('d2', '-')]).error, /The meeting on d2 has no slot 2/);
+  // A swap or offer pending on someone who would move; a BOLD discussion where they would land.
+  assert.match(Rotas.shiftPlan([m('d1', 'A!'), m('d2', '-')]).error, /pending on d1/);
+  assert.match(Rotas.shiftPlan([m('d1', 'A'), m('d2', '-!')]).error, /Slot 1 on d2 is a BOLD discussion or has a change pending/);
+  assert.match(Rotas.shiftPlan([m('d1', 'A'), m('d2', 'B!'), m('d3', '-')]).error, /pending on d2/);
+});
