@@ -43,7 +43,7 @@
       var href = pageOf(e), title = href ? '<a href="' + esc(href) + '">' + esc(e.title) + '</a>' : esc(e.title);
       var by = person(e.by), proposed = person(e.proposedBy);
       what = title + ' ' + (KIND[e.kind] || 'changed') +
-        (by ? '<span class="cl-who">' + esc(by) + (proposed ? ', proposed by ' + esc(proposed) : '') + '</span>' : '') +
+        (by ? '<span class="cl-who">' + esc(by) + BOLD.agents.tagHtml(e) + (proposed ? ', proposed by ' + esc(proposed) : '') + '</span>' : '') +
         (e.note ? '<span class="cl-msg">' + esc(e.note) + '</span>' : '');
     }
     return '<li class="cl-item"><span class="cl-time">' + time(e.at) + '</span>' +

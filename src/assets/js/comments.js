@@ -222,7 +222,7 @@ window.BoldComments = (function(){
     function when(ms){ return BoldHistory.when(ms); }
     // A comment's author edits its text in place (editing: its id; drafts['e:' + id]).
     function metaHtml(c){
-      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' : '') + (c.byAgent && BOLD.agents ? ' · ' + BOLD.agents.markHtml(c) : '');
+      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : BOLD.agents && BOLD.agents.nameHtml(c) ? BOLD.agents.nameHtml(c) + ' ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' + (c.agentEdit && c.agentEdit.at === c.editedAt && !c.byAgent ? BOLD.agents.tagHtml({ byAgent: c.agentEdit }) : '') : '') + (BOLD.agents ? BOLD.agents.byHtml(c) : '');
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;
@@ -447,7 +447,7 @@ window.BoldComments = (function(){
             : 'Comment resolved by ' + esc(c.resolvedByName || c.resolvedBy || 'someone'),
           msg: c.proposalId || !c.quote ? 'On a proposed change' : '“' + esc(c.quote.length > 80 ? c.quote.slice(0, 80) + '…' : c.quote) + '”',
           body: '<div class="cm-history">' + all.map(function(r){
-            return '<p class="cm-meta"><strong>' + esc(r.by ? (r.by.name || r.by.email) : 'Someone') + '</strong> ' + esc(when(r.at)) + '</p><p class="cm-text">' + BoldMarkdown.plain(r.text) + '</p>';
+            return '<p class="cm-meta"><strong>' + esc(r.by ? (r.by.name || r.by.email) : 'Someone') + '</strong>' + BOLD.agents.tagHtml(r) + ' ' + esc(when(r.at)) + '</p><p class="cm-text">' + BoldMarkdown.plain(r.text) + '</p>';
           }).join('') + '</div>' };
       });
     }

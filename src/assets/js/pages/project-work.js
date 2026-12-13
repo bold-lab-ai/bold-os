@@ -218,7 +218,7 @@ var ProjectWork = (function(){
         : (c.links || []).some(function(l){ return l.type === 'proposal'; }) || linked.some(function(x){ return x.type === 'content'; }) ? 'content' : 'other');
       var waiting = on.length ? '' : linked.map(function(x){ return x.waiting; }).filter(Boolean)[0] || '';
       return { key: 'card:' + c.id, card: c, source: 'card', num: (remote.cardNumbers || {})[c.id], type: t, title: c.title, notes: c.notes, column: column, since: since, milestone: milestoneOf(c.milestone) ? c.milestone : '', labels: labelsOf(c),
-        by: c.by ? { name: c.by.name, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
+        by: c.by ? { name: c.by.name, ai: c.byAgent, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
     });
     remote.items.forEach(function(x){
       if (taken[x.ref]) return;
@@ -261,7 +261,7 @@ var ProjectWork = (function(){
   // From, Reviewer, Decides, Writes it, Assignee…; or what it waits for.
   function whoHtml(x){
     var lines = [];
-    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by));
+    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }));
     var roles = [], by = {};
     (x.on || []).forEach(function(p){
       var r = p.role || x.role || 'On it';
@@ -768,7 +768,7 @@ var ProjectWork = (function(){
       if (now2 && now2.images) data.images = now2.images;
       if (c) job = confirmDone(c, col).then(function(done){
         if (!done) throw { cancelled: true };
-        return cardsRef().doc(c.id).set(Object.assign({}, data, done, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
+        return cardsRef().doc(c.id).set(Object.assign({}, data, done, c.byAgent ? { byAgent: c.byAgent } : {}, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
       });
       else {
         var column = handColumn(form.querySelector('.wk-f-column').value);
@@ -853,22 +853,24 @@ var ProjectWork = (function(){
           '<datalist id="wkLabels">' + boardLabels().filter(function(l){ return mine.indexOf(l) < 0; }).map(function(l){ return '<option value="' + esc(l) + '">'; }).join('') + '</datalist></form>'
         : mine.length < MAX_LABELS && ok ? '<button type="button" class="wk-label wk-label-open" title="Add a label" aria-label="Add a label">+</button>' : '');
     }
-    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + '</span>';
+    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }) + '</span>' + (c ? BOLD.agents.editHtml(c, c.updatedAt) : '');
     var roles = [], byRole = {};
     (x.on || []).forEach(function(p){ var r = p.role || x.role || 'On it'; if (!byRole[r]) { byRole[r] = []; roles.push(r); } byRole[r].push(p); });
-    // A card's Assignee: its people, and an agent, where the board's cards can be built: assigning one starts it.
-    var agentRow = !!(c && canBuild());
+    // A card's Assignee: its people, and an agent: one of BOLD's, where the board's cards can be built (assigning one
+    // starts it), or the reader's own, on their computer (local-agent.js), on any board.
+    var agentRow = !!c, builds = !!(c && canBuild());
     roles.forEach(function(r){ if (!(agentRow && r === 'Assignee')) rows += row(r, byRole[r].map(name).join(', ')); });
     if (agentRow) {
       var on = build && build.id === c.id ? build.info().model : '', people = (byRole.Assignee || []).map(name);
-      var can = BOLD.can('projects', 'edit');
+      var can = BOLD.can('projects', 'edit') && (builds || ok);
       rows += row('Assignee', (people.length ? people.join(', ') : on ? '' : '<span class="detail-muted">Nobody</span>') +
-        ' <span class="wk-agent"><select class="wk-agent-pick" aria-label="Assign to an agent"' + (can ? '' : ' disabled title="' + esc(BOLD.cannotReason('projects', 'edit')) + '"') + '>' +
+        ' <span class="wk-agent"><select class="wk-agent-pick" aria-label="Assign to an agent"' + (can ? '' : ' disabled title="' + esc(why) + '"') + '>' +
         '<option value=""' + (on ? ' disabled' : '') + '>' + (on ? 'An agent' : 'No agent') + '</option>' +
-        BoldBuild.MODELS.map(function(m){ return '<option value="' + m.id + '"' + (m.id === on ? ' selected' : '') + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') +
+        (builds ? BoldBuild.MODELS : []).map(function(m){ return '<option value="' + m.id + '"' + (m.id === on ? ' selected' : '') + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') +
+        '<option value="local"' + (ok ? '' : ' disabled') + '>Your local agent…</option>' +
         '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>' +
         // How much it thinks: used to plan and write; looking around the code never takes more than Low.
-        (window.BoldEffort ? '<div class="wk-effort" title="Used to plan and write; looking around the code never takes more than Low">' +
+        (builds && window.BoldEffort ? '<div class="wk-effort" title="Used to plan and write; looking around the code never takes more than Low">' +
           BoldEffort.html({ value: build && build.id === c.id ? build.info().effort : 'low', aria: 'How much the agent thinks before each step' }) + '</div>' : ''));
     }
     if (!roles.length && x.waiting && x.column !== 'done') rows += row('Waiting for', x.waiting === 'a reviewer' ? 'Nobody yet' : esc(x.waiting.charAt(0).toUpperCase() + x.waiting.slice(1)));
@@ -943,6 +945,7 @@ var ProjectWork = (function(){
     var agentPick = el('.wk-agent-pick');
     if (agentPick) agentPick.addEventListener('change', function(){
       var v = agentPick.value;
+      if (v === 'local') { agentPick.value = build ? build.info().model : ''; delegate(c, x); return; }
       if (!v || !build) return;
       build.assign(v).then(function(r){ if (typeof r === 'string') msg = r; draw(); });
     });
@@ -988,6 +991,22 @@ var ProjectWork = (function(){
     var adopt = el('.wk-adopt');
     if (adopt) adopt.addEventListener('click', function(){ adoptItem(x, adopt); });
   }
+  // To the reader's own agent (local-agent.js): the card is theirs and, from To do, in progress; their agent opens on
+  // it. Nothing says an agent is on it: only its person knows whether it started, and what it does here says it's AI.
+  function delegate(c, x){
+    var mine = me(), others = (c.assignees || []).filter(function(a){ return String(a.email || '').toLowerCase() !== mine; });
+    var start = c.column === 'todo', by = c.by || {}, tells = start && by.email && String(by.email).toLowerCase() !== mine;
+    var repo = BoldLocalAgent.repoOf(ctx.ws(), c);
+    BoldLocalAgent.ask({ title: 'Assign to your local agent?', repo: repo,
+      prompt: BoldLocalAgent.cardPrompt({ title: c.title, num: x.num, url: location.href.split('#')[0] + hrefOf({ card: c.id }), repo: repo }),
+      effects: ['Put you on the card' + (others.length ? ', in place of ' + others.map(function(a){ return a.name || a.email; }).join(', ') : '')]
+        .concat(start ? ['Move it to In progress' + (tells ? ', and tell ' + (by.name || by.email) + ', who raised it, in their Inbox' : '')] : []),
+      go: function(){
+        // Read now, not as it opened: until the sign-in is confirmed the page knows only their email.
+        var m = ctx.me(), person = personByEmail(mine), user = BOLD.getAuth().currentUser;
+        return cardChange(c, Object.assign({ assignees: [{ email: mine, name: (person && person.name) || m.displayName || (user && user.displayName) || mine }], assigneeEmails: [mine] }, start ? { column: 'doing', movedAt: Date.now() } : {}));
+      } });
+  }
   function cardChange(c, data){
     var m = ctx.me();
     return cardsRef().doc(c.id).update(Object.assign(data, { updatedAt: Date.now(), updatedBy: m.email }));
@@ -1025,6 +1044,7 @@ var ProjectWork = (function(){
     var m = ctx.me(), now = Date.now();
     var data = {};
     ['title', 'notes', 'assignees', 'assigneeEmails', 'links', 'by', 'at'].forEach(function(k){ data[k] = c[k]; });
+    if (c.byAgent) data.byAgent = c.byAgent;
     if (c.images) data.images = c.images;
     if (c.milestone) data.milestone = c.milestone;
     data.kind = c.kind || '';

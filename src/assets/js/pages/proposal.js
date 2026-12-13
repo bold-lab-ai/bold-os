@@ -88,7 +88,7 @@
   var DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
   function dayOf(t){ return new Date(t).toLocaleDateString('en-GB', DAY); }
   function timeOf(t){ return new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-  function who(p){ return esc((p && (p.name || p.email)) || 'Someone'); }
+  function who(p){ return esc((p && (p.name || p.email)) || 'Someone') + BOLD.agents.tagHtml({ by: p }); }
 
   var live = function(){ return !!b && (b.status === 'open' || b.status === 'draft'); };
   function canEdit(){ return !!(me && live() && (BOLD.isFullWrite() || (b.contributors || []).indexOf(me) >= 0)); }
@@ -189,7 +189,7 @@
   }
   function conversationHtml(){
     var list = commits(), items = [];
-    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + (b.byAgent ? ' · ' + BOLD.agents.markHtml(b) : '') + '</p>' +
+    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + BOLD.agents.byHtml(b) + '</p>' +
       '<div class="pr-desc-body md-desc">' + (b.description ? md(b.description) : '<p class="pr-muted">No description.</p>') + '</div></article>');
     items.push('<ol class="pr-timeline">' + list.map(function(x){
       return '<li><span class="pr-dot" aria-hidden="true"></span><strong>' + who(x.by) + '</strong> committed <a href="#commits" data-tab="commits">' + esc(x.c.note || 'a change') + '</a> to ' + esc(pageName(x.page)) + ' · ' + esc(dayOf(x.at)) + '</li>';

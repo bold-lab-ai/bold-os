@@ -39,6 +39,7 @@ module.exports = function series(deps){
     googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
     normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL,
     GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople, onReleased } = deps;
+  const via = require('./agent-via');
   const { rank, VISIBILITY, VIS_RANK, VISIBILITY_NAMES } = require('./access');
   const Rotas = require('./rota-kinds');
   const INVITE_GROUPS = ['everyone', 'associate', 'internal', 'staff', 'exec'];
@@ -279,7 +280,7 @@ module.exports = function series(deps){
     const organiser = !!s && (s.organisers || []).indexOf(email) >= 0;
     if (!s || ((s.hidden || !(await access.seesIt(email, s))) && !full && !organiser)) throw new HttpsError('not-found', 'No such recurring event.');
     const change = organiser || full;
-    const stamp = { updatedAt: Date.now(), updatedBy: email };
+    const stamp = { updatedAt: Date.now(), updatedBy: email, ...via.edited() };
     switch (d.action) {
       case 'save': {
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins change it.');

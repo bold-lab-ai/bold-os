@@ -166,7 +166,7 @@
       ? '<div class="cal-pop-act"><button type="button" class="join-btn cal-series" data-action="' + ((m.x.joined || []).some(isMe) ? 'leave' : 'join') + '"' + (busy[keyOf(m)] ? ' disabled' : '') + '>' +
         ((m.x.joined || []).some(isMe) ? 'Leave' : 'Join') + '</button></div>'
       : '<p class="cal-pop-note">' + (m.mine ? 'You’re invited.' : 'Invited: its group and its organisers.') + '</p>';
-    else if (m.kind === 'meeting') html += '<p class="cal-pop-note">Set up by ' + esc((m.x.by && m.x.by.name) || 'someone') + ' for ' +
+    else if (m.kind === 'meeting') html += '<p class="cal-pop-note">Set up by ' + esc((m.x.by && m.x.by.name) || 'someone') + BOLD.agents.tagHtml(m.x) + ' for ' +
       (m.x.channelName ? '#' + esc(m.x.channelName) : 'a Slack conversation') + '. Any guest changes or cancels it in Google Calendar.</p>';
     else if (isMe(m.id)) html += '<p class="cal-pop-note">Your supervision meeting. <a href="profile.html#studies">Edit it</a>.</p>';
     else if (m.mine) html += '<p class="cal-pop-note">You’re in this meeting.</p>';

@@ -105,7 +105,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const discussion = s => s.slotType === 'discussion';
   const untouchedSlot = v => !discussion(v) && v.origin === 'site' && v.revision === 0 && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !v.topic && !v.projectId && !v.slidesUrl && v.outcome === 'unconfirmed' && !pending(v);
   const packageOf = s => ({ presenterSlackId: s.presenterSlackId || '', legacyMemberId: s.legacyMemberId || '', legacyName: s.legacyName || '', topic: s.topic || '', projectId: s.projectId || '', slidesUrl: s.slidesUrl || '' });
-  function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note }; }
+  function stamp(a, note) { return { updatedBy: a.email, updatedAt: now(), changeNote: note, ...require('./agent-via').edited() }; }
   async function details(request) {
     const a = await actor(request); const data = request.data || {};
     const ref = slotRef(data.slotId); const topic = clean(data.topic), projectId = clean(data.projectId), slidesUrl = clean(data.slidesUrl);

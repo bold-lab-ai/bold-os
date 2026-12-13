@@ -27,7 +27,12 @@
 // Slack workspace — see scratchpad test scripts referenced in the
 // changelog.
 
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = require('firebase-functions/v2/firestore');
+const plainTriggers = require('firebase-functions/v2/firestore');
+// What an agent's write sets off says it's AI (agent-via.js): every trigger is made by these. BOLD's own agents'
+// triggers are plainTriggers': what Sofya says of an agent's message is Sofya's.
+const agentVia = require('./agent-via');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated,
+  onDocumentUpdated: plainTriggers.onDocumentUpdated, onDocumentWritten: plainTriggers.onDocumentWritten, onDocumentWrittenWithAuthContext: plainTriggers.onDocumentWrittenWithAuthContext });
 const { onRequest, onCall: plainOnCall, HttpsError } = require('firebase-functions/v2/https');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -80,7 +85,12 @@ function viewingAs(email){
 function viewingTable(){ const v = viewing.getStore(); return (v && v.pages) || null; }
 function onCall(opts, fn){
   if (typeof opts === 'function') { fn = opts; opts = {}; }
-  return plainOnCall(opts, async (request, response) => {
+  return plainOnCall(opts, (request, response) => {
+    // Called by a tool the lab added, running for an agent (sandbox.js).
+    const agent = request.rawRequest && request.rawRequest.headers && request.rawRequest.headers['x-bold-agent'], who = (request.auth && request.auth.token) || {};
+    return agent ? agentVia.run(agentMarkOf(agent, who), () => answer(request, response)) : answer(request, response);
+  });
+  async function answer(request, response){
     const data = request.data;
     if (!data || typeof data !== 'object' || !('viewAs' in data || 'branch' in data)) return fn(request, response);
     const rest = Object.assign({}, data), group = rest.viewAs, branch = rest.branch;
@@ -96,7 +106,12 @@ function onCall(opts, fn){
     }
     if (!store.group && !store.pages) return fn(request, response);
     return viewing.run(store, () => fn(request, response));
-  });
+  }
+}
+// One of BOLD's agents, approved by the caller, or the caller's own.
+function agentMarkOf(id, who){
+  const a = require('./agent-list').agent(String(id));
+  return a ? { agent: a.id, name: a.name, approvedBy: who.name || '', at: Date.now() } : agentVia.own(who);
 }
 // In the emulator, Slack is pretended: every call is written to `slackOutbox` instead.
 require('./slack-outbox')(db);
@@ -815,7 +830,6 @@ function slackToPlain(text){
 }
 // Keeps a notification for each of `emails` (never fails what sent it). n: { text (mrkdwn or plain),
 // href?, feature, source, about? (what it's on, e.g. 'conversation:<id>') }.
-const agentVia = require('./agent-via');
 async function noteFor(emails, n){
   try {
     // Only whoever hears of its kind on BOLD.OS (Profile › Settings): neither their Inbox nor their computers otherwise.
@@ -1439,7 +1453,7 @@ async function handleMeetingSubmit(token, payload){
 async function queueMeeting(m, by, channel, channelName, from){
   const person = (await db.collection('people').doc(String(by.slackId)).get()).data() || {};
   return db.collection('oneOffMeetings').add(Object.assign({}, m, {
-    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }));
+    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }, agentVia.field()));
 }
 async function slackGet(token, method, params){
   const r = await fetch('https://slack.com/api/' + method + '?' + new URLSearchParams(params), { headers: { Authorization: 'Bearer ' + token } });
@@ -2181,7 +2195,7 @@ function onCommented(collection){
     if (!c) return;
     const ref = db.collection('commentQueue').doc(collection + '__' + event.params.slug);
     const item = { id: event.params.id, partId: String(c.partId || ''), parent: c.parent || null, proposalId: c.proposalId || null, quote: String(c.quote || '').slice(0, 200),
-      text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text), by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: c.at || Date.now() };
+      text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text), by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: c.at || Date.now() };
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const q = snap.exists ? snap.data() : { collection, slug: event.params.slug, items: [], firstAt: Date.now() };
@@ -2199,7 +2213,7 @@ function onCommentEdited(collection){
     if (!tagged.length) return;
     const ref = db.collection('commentQueue').doc(collection + '__' + event.params.slug);
     const item = { id: event.params.id, partId: String(c.partId || ''), parent: c.parent || null, proposalId: c.proposalId || null, quote: String(c.quote || '').slice(0, 200),
-      text: String(c.text || '').slice(0, 300), tagged, tagsOnly: true, by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: Date.now() };
+      text: String(c.text || '').slice(0, 300), tagged, tagsOnly: true, by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: Date.now() };
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const q = snap.exists ? snap.data() : { collection, slug: event.params.slug, items: [], firstAt: Date.now() };
@@ -2318,7 +2332,7 @@ function queueCardTalk(event, item){
   });
 }
 const talkItem = (id, c, extra) => Object.assign({ id, text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text),
-  by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: c.at || Date.now() }, extra || {});
+  by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: c.at || Date.now() }, extra || {});
 // ---------- Projects' titles and meetings, for whoever doesn't see the projects ----------
 // projectTitles/{pid}: what the Calendar shows of a project to someone with Projects' Edit
 // but not View (BOLD-associates, as the table has it): its title, when it meets and
@@ -2533,7 +2547,7 @@ async function proposedTable(path){
 // its line in the changelog are written with it: no function of its own to watch it (recordVersions, for the others).
 function listVersionOps(collection, slug, data, kind, ctx){
   const v = db.collection(collection).doc(slug).collection('versions').doc(), who = (email) => email ? { email, name: (ctx.names || {})[email] || '' } : null;
-  const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by) };
+  const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by), ...agentVia.field() };
   return [{ op: 'set', ref: v, data: Object.assign({ data }, brief) },
     { op: 'set', ref: db.collection('changelog').doc(v.id), data: Object.assign({ collection, docId: slug, title: String(data.title || slug) }, brief) }];
 }
@@ -2543,7 +2557,7 @@ function listVersionOps(collection, slug, data, kind, ctx){
 // by: who proposed it, note, now, creating: a new skill or tool }.
 async function acceptedOps(collection, slug, snap, q, ctx){
   const ref = db.collection(collection).doc(slug), ops = [];
-  const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by };
+  const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by, ...agentVia.edited() };
   const list = collectionsLib.of(collection), own = !!(list && list.def.own);
   if (q.kind === 'delete' && own) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
   if (q.kind === 'delete') {
@@ -2612,7 +2626,7 @@ exports.decideProposal = onCall(
         ops.forEach((o) => { if (o.op === 'delete') tx.delete(o.ref); else tx[o.op](o.ref, o.data); });
       }
       const status = data.accept ? 'accepted' : 'declined';
-      tx.update(qRef, { status, decidedBy: email, decidedByName: name, decidedAt: now });
+      tx.update(qRef, { status, decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: now });
       return { status };
     }).then((r) => { access.forget(); return r; });
   }
@@ -2652,7 +2666,7 @@ exports.branchCommit = onCall(async (request) => {
   const id = String(data.on || '');
   if (id && !branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const bref = id ? db.collection('branches').doc(id) : db.collection('branches').doc();
-  const now = Date.now(), by = { email, name };
+  const now = Date.now(), by = Object.assign({ email, name }, agentVia.current() ? { ai: true } : {});
   let status = data.draft === true ? 'draft' : 'open';
   await db.runTransaction(async (tx) => {
     const prefs = pagesOf.map((p) => db.doc(p + '/proposals/' + bref.id));
@@ -2665,12 +2679,12 @@ exports.branchCommit = onCall(async (request) => {
       const pages = (b.pages || []).concat(pagesOf.filter((p) => (b.pages || []).indexOf(p) < 0));
       if (pages.length > branchLib.MAX_PAGES) throw new HttpsError('failed-precondition', 'A branch changes ' + branchLib.MAX_PAGES + ' pages at most.');
       const contributors = (b.contributors || []).indexOf(email) >= 0 ? b.contributors : (b.contributors || []).concat([email]);
-      tx.update(bref, { pages, contributors, editedAt: now });
+      tx.update(bref, Object.assign({ pages, contributors, editedAt: now }, agentVia.edited()));
     } else {
       if (pagesOf.length > branchLib.MAX_PAGES) throw new HttpsError('failed-precondition', 'A branch changes ' + branchLib.MAX_PAGES + ' pages at most.');
       const title = branchLib.text(data.title || list[0].c.note, branchLib.MAX_TITLE);
       tx.set(bref, Object.assign({ title, description: branchLib.text(data.description, branchLib.MAX_DESCRIPTION), status, by, at: now, contributors: [email], pages: pagesOf, editedAt: now },
-        status === 'draft' ? { openedAsDraft: true } : {}));
+        status === 'draft' ? { openedAsDraft: true } : {}, agentVia.field()));
     }
     const props = ps.map((p) => (p.exists ? p.data() : null));
     props.forEach((p) => { if (p && p.status !== 'open' && p.status !== 'draft') throw new HttpsError('failed-precondition', 'That branch has been decided.'); });
@@ -2678,7 +2692,7 @@ exports.branchCommit = onCall(async (request) => {
       const k = pagesOf.indexOf(x.page);
       try { props[k] = branchLib.withCommit(props[k], x.page, bref.id, x.c, by, now + i, status); } catch (err) { branchErr(err); }
     });
-    props.forEach((p, k) => tx.set(prefs[k], p));
+    props.forEach((p, k) => tx.set(prefs[k], Object.assign(p, ps[k].exists ? agentVia.edited() : agentVia.field())));
   });
   // Its number (#12), as everything on BOLD.OS has one: kept on it too, for its page.
   let num = 0;
@@ -2714,7 +2728,7 @@ exports.branchMeta = onCall(async (request) => {
     if (data.withdraw) {
       if (!branchLib.canWithdraw(b, email, full)) throw new HttpsError('permission-denied', b.status !== 'open' ? 'It has already been decided.' : 'Only whoever opened it, or a PI or admin, can withdraw it.');
       const props = await Promise.all(branchProps(b, id).map((r) => tx.get(r)));
-      const closed = { status: 'withdrawn', decidedBy: email, decidedByName: String(request.auth.token.name || ''), decidedAt: now };
+      const closed = { status: 'withdrawn', decidedBy: email, decidedByName: agentVia.actor(String(request.auth.token.name || '')), decidedAt: now };
       props.forEach((p) => { if (p.exists && branchLib.isOpen(p.data())) tx.update(p.ref, closed); });
       tx.update(bref, closed);
       return { status: 'withdrawn' };
@@ -2804,7 +2818,7 @@ async function decideBranchAs(id, o){
     all.forEach((x) => { if (x.op === 'delete') tx.delete(x.ref); else tx[x.op](x.ref, x.data); });
     const status = o.accept ? 'accepted' : 'declined';
     const closed = o.auto ? { status, decidedBy: 'bold-os', decidedByName: 'BOLD.OS, after ' + branchLib.AUTO_DAYS + ' days without a decision', decidedAt: now, autoAccepted: true }
-      : { status, decidedBy: o.email, decidedByName: o.name, decidedAt: now };
+      : { status, decidedBy: o.email, decidedByName: agentVia.actor(o.name), decidedAt: now };
     props.forEach((p) => { if (p.exists && p.data().status === 'open') tx.update(p.ref, closed); });
     tx.update(bref, closed);
     return { status };
@@ -5379,7 +5393,7 @@ async function tellProposal(card, cardId){
 // and tells them.
 async function approveProposal(id, card, by, why){
   const ref = db.collection('projects').doc(id), prop = card.proposal || {}, note = by ? String(by.note || '') : '';
-  const decided = Object.assign({}, prop, { status: 'approved', decidedBy: by ? by.email : 'auto', decidedByName: by ? by.name : 'BOLD.OS', decidedAt: Date.now(), note });
+  const decided = Object.assign({}, prop, { status: 'approved', decidedBy: by ? by.email : 'auto', decidedByName: by ? agentVia.actor(by.name) : 'BOLD.OS', decidedAt: Date.now(), note });
   const fresh = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref), p = s.exists && s.data().proposal;
     if (!p || p.status !== 'proposed') return false;
@@ -5531,7 +5545,7 @@ exports.projectProposal = onCall(
       if (!(await approveProposal(id, card, { email, name, note }))) throw new HttpsError('failed-precondition', 'It\u2019s already been decided.');
       return { ok: true };
     }
-    const decided = Object.assign({}, prop, { status: 'declined', decidedBy: email, decidedByName: name, decidedAt: Date.now(), note });
+    const decided = Object.assign({}, prop, { status: 'declined', decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: Date.now(), note });
     await ref.update({ proposal: decided, updatedAt: Date.now() });
     await proposalNote(id, card, '**Declined**' + (note ? ': ' + note : '.'), email, name)
       .catch((err) => logger.warn('Writing to a proposal’s conversation failed', { error: String(err.message) }));
@@ -5727,7 +5741,7 @@ function requiredCommitment(value){
 // Save membership and the person's own answer together, also on retries.
 async function writeProjectMembership(wsRef, email, patch, commitment){
   const batch = db.batch();
-  batch.set(wsRef, patch, {merge: true});
+  batch.set(wsRef, Object.assign({}, patch, agentVia.edited()), {merge: true});
   const own = wsRef.collection('commitments').doc(email);
   if (commitment) batch.set(own, commitment);
   else batch.delete(own);
@@ -7819,7 +7833,7 @@ exports.skillPackage = onRequest(
 const TRACKED = ['skills', 'guides', 'handbook', 'agentTools', 'groupRotaSlots'];
 const rotaKinds = require('./rota-kinds');
 // probation: a guide's, kept or run out, isn't an edit of it.
-const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation'];
+const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation', 'byAgent', 'agentEdit'];
 
 function stableJson(v){
   if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -7874,13 +7888,14 @@ function recordVersions(collection){
       // A guide's change someone proposed and a PI/admin accepted: who proposed it.
       proposedBy: after && after.proposedBy ? await personFor(after.proposedBy) : null,
       authType: event.authType || '',
+      ...agentVia.field(),
     };
     const added = await event.data.after.ref.collection('versions').add(version);
     // The site's changelog (changelog.html) lists it too, in brief: a version
     // holds the whole document, too much to load dozens of at once.
     const entry = {
       at: version.at, by: version.by, note: version.note, kind, proposedBy: version.proposedBy,
-      collection, docId: event.params.id, title: String(src.title || src.name || event.params.id),
+      collection, docId: event.params.id, title: String(src.title || src.name || event.params.id), ...agentVia.field(),
     };
     if (collection === 'groupRotaSlots') {
       // What it says of a slot, and whether it lists it at all: rotaChangelog.
@@ -8422,7 +8437,7 @@ exports.decideJoinRequest = onCall(
       const status = d.accept ? 'approved' : 'declined';
       // Their inviter approving it confirms they invited them.
       const confirmed = inviter && d.accept ? { invitedBy: Object.assign({}, q.invitedBy, { status: 'confirmed', at: Date.now() }) } : {};
-      tx.update(ref, Object.assign({ status, decidedBy: email, decidedByName: name, decidedAt: Date.now() }, confirmed));
+      tx.update(ref, Object.assign({ status, decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: Date.now() }, confirmed));
       Object.assign(q, confirmed);
       if (d.accept) {
         // Their record in BOLD.OS: what they told us. They keep it up to date on their profile.
@@ -9546,7 +9561,7 @@ exports.letterRequest = onCall(
         requesterEmail: email, requesterName: myName, writerEmail, writerName: writer.name,
         drafterEmail: dr.drafter ? dr.drafter.email : '', drafterName: dr.drafter ? dr.drafter.name : '', draftAt: null,
         acknowledgedAt: null, open: true, at: now, updatedAt: now,
-      }));
+      }, agentVia.field()));
       const tag = await numberTag(ref.path), title = linkedTitle(slackText(n.request.purpose), letterUrl(ref.id));
       await tell(writerEmail, '✉️ ' + tag + slackText(myName) + ' asked you for a recommendation letter: ' +
         title + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.\n' +
@@ -9767,7 +9782,7 @@ exports.introRequest = onCall(
       const now = Date.now();
       const ref = await db.collection('introRequests').add({
         offerId, org: String(o.org || ''), area: String(o.area || ''), requesterEmail: email, requesterName: myName,
-        offererEmail, offererName: String((o.by && o.by.name) || offererEmail), why, status: 'asked', reply: '', at: now, updatedAt: now,
+        offererEmail, offererName: String((o.by && o.by.name) || offererEmail), why, status: 'asked', reply: '', at: now, updatedAt: now, ...agentVia.field(),
       });
       await tell(offererEmail, '🤝 ' + await numberTag(ref.path) + slackText(myName) + ' asked you for an introduction at ' + linkedTitle(slackText(o.org), introUrl(ref.id)) +
         ': “' + slackText(why.length > 300 ? why.slice(0, 300) + '…' : why) + '”');
@@ -10079,6 +10094,8 @@ async function syncInteractions(path, data){
 // Who consumed what (functions/monitor.js): its trigger, and what a document's interactions say of it (never the private ones).
 const monitor = require('./monitor')({ db, logger, onDocumentWritten, personFor, SITE_URL });
 exports.onConsumption = monitor.onConsumption;
+// What each person contributed and used (Network › Contributed and used; functions/balance.js).
+exports.contentBalance = require('./balance')({ db, onCall, HttpsError, signedInEmail, access }).contentBalance;
 async function syncUses(path, data){
   if (interactionsCol(path) !== 'interactions') return;
   const recs = await interactionRecords(path, data, {});
@@ -10421,11 +10438,11 @@ exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, asy
   await agentTags.syncReady(out.keys);   // which agents have a key
   return out;
 });
-exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
+exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
@@ -10433,21 +10450,21 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
-const agentTags = require('./agent-tags')({ db, onDocumentCreated, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
   secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
 exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
-const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
 exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
 exports.onSofyaWatchProject = sofyaWatch.onSofyaWatchProject;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
-const build = require('./build')({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
+const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
   keys: { sofya: () => BOLD_LLM_KEY.value(), claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;

@@ -203,7 +203,7 @@ service cloud.firestore {
       // Which of the BOLDiquette's groups they're in (Who is BOLD): set by PIs and admins
       // on the People page, never by the member.
       allow update: if hasFullWrite()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'categoryBy', 'categoryAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'categoryBy', 'categoryAt', 'agentEdit'])
         && request.resource.data.category in ['exec', 'internal', 'associate', 'staff', 'pan']
         && request.resource.data.categoryBy == email();
       allow delete: if false;
@@ -227,13 +227,13 @@ service cloud.firestore {
     // the two people only, every write through introRequest.
     match /introOffers/{id} {
       allow read: if may('service-desk', 'view');
-      allow create: if may('service-desk', 'edit') && request.resource.data.keys().hasOnly(['org', 'area', 'by', 'at', 'updatedAt'])
+      allow create: if may('service-desk', 'edit') && request.resource.data.keys().hasOnly(['org', 'area', 'by', 'at', 'updatedAt', 'byAgent'])
         && request.resource.data.by.email == email().lower() && request.resource.data.by.name is string
         && request.resource.data.org is string && request.resource.data.org.size() > 0 && request.resource.data.org.size() <= 120
         && request.resource.data.area is string && request.resource.data.area.size() <= 300
         && request.resource.data.at is number && request.resource.data.updatedAt is number;
       allow update: if may('service-desk', 'edit') && resource.data.by.email == email().lower()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['org', 'area', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['org', 'area', 'updatedAt', 'agentEdit'])
         && request.resource.data.org is string && request.resource.data.org.size() > 0 && request.resource.data.org.size() <= 120
         && request.resource.data.area is string && request.resource.data.area.size() <= 300
         && request.resource.data.updatedAt is number;
@@ -670,7 +670,7 @@ service cloud.firestore {
         allow write: if false;
       }
       function validPresentation(d) {
-        return d.keys().hasOnly(['title', 'type', 'date', 'presenter', 'occasion', 'slidesUrl', 'recordingUrl', 'by', 'at']) &&
+        return d.keys().hasOnly(['title', 'type', 'date', 'presenter', 'occasion', 'slidesUrl', 'recordingUrl', 'by', 'at', 'byAgent', 'agentEdit']) &&
           d.get('type', '') in ['', 'research-talk', 'pitch', 'keynote'] &&
           d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
           d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &&
@@ -707,7 +707,7 @@ service cloud.firestore {
         // doneQuiet: true when whoever moved it to Done chose not to tell whoever raised it.
         // milestone: the id of one of the board's milestones (work.milestones on the workspace), or ''.
         // labels: names, several a card ("Good first issue", 2026-11-05), unlike its one milestone.
-        return d.keys().hasOnly(['title', 'notes', 'kind', 'column', 'assignees', 'assigneeEmails', 'links', 'images', 'announce', 'doneQuiet', 'milestone', 'labels', 'by', 'at', 'updatedAt', 'updatedBy', 'movedAt']) &&
+        return d.keys().hasOnly(['title', 'notes', 'kind', 'column', 'assignees', 'assigneeEmails', 'links', 'images', 'announce', 'doneQuiet', 'milestone', 'labels', 'by', 'at', 'updatedAt', 'updatedBy', 'movedAt', 'byAgent', 'agentEdit']) &&
           d.get('labels', []) is list && d.get('labels', []).size() <= 10 &&
           d.get('announce', true) is bool && d.get('doneQuiet', false) is bool &&
           d.get('milestone', '') is string && d.get('milestone', '').size() <= 20 &&
@@ -956,7 +956,7 @@ service cloud.firestore {
       match /comments/{id} {
         allow read: if may(guideArea(slug), 'view');
         allow create: if may(guideArea(slug), 'edit') && request.resource.data.by.email == email()
-          && request.resource.data.keys().hasOnly(['partId', 'quote', 'prefix', 'suffix', 'text', 'by', 'at', 'parent', 'proposalId'])
+          && request.resource.data.keys().hasOnly(['partId', 'quote', 'prefix', 'suffix', 'text', 'by', 'at', 'parent', 'proposalId', 'byAgent'])
           && request.resource.data.partId is string && request.resource.data.at is number
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
           && ('parent' in request.resource.data
@@ -968,11 +968,11 @@ service cloud.firestore {
             ? request.resource.data.proposalId is string && exists(/databases/$(database)/documents/guides/$(slug)/proposals/$(request.resource.data.proposalId))
             : request.resource.data.quote is string && request.resource.data.quote.size() > 0 && request.resource.data.quote.size() <= 500);
         allow update: if may(guideArea(slug), 'edit') && (
-          (resource.data.by.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          (resource.data.by.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'agentEdit'])
             && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
             && (!('editedAt' in request.resource.data) || request.resource.data.editedAt is number))
           || ((resource.data.by.email == email() || hasFullWrite())
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'resolvedByName', 'resolvedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'resolvedByName', 'resolvedAt', 'agentEdit'])
             && request.resource.data.resolvedBy == email()));
         allow delete: if may(guideArea(slug), 'edit') && (resource.data.by.email == email() || hasFullWrite()
           || ('parent' in resource.data && resource.data.parent is string
@@ -1264,7 +1264,7 @@ service cloud.firestore {
       match /comments/{id} {
         allow read: if may('boldiquette', 'view');
         allow create: if may('boldiquette', 'edit') && request.resource.data.by.email == email()
-          && request.resource.data.keys().hasOnly(['partId', 'quote', 'prefix', 'suffix', 'text', 'by', 'at', 'parent', 'proposalId'])
+          && request.resource.data.keys().hasOnly(['partId', 'quote', 'prefix', 'suffix', 'text', 'by', 'at', 'parent', 'proposalId', 'byAgent'])
           && request.resource.data.partId is string && request.resource.data.at is number
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
           && ('parent' in request.resource.data
@@ -1276,11 +1276,11 @@ service cloud.firestore {
             ? request.resource.data.proposalId is string && exists(/databases/$(database)/documents/handbook/$(slug)/proposals/$(request.resource.data.proposalId))
             : request.resource.data.quote is string && request.resource.data.quote.size() > 0 && request.resource.data.quote.size() <= 500);
         allow update: if may('boldiquette', 'edit') && (
-          (resource.data.by.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          (resource.data.by.email == email() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'agentEdit'])
             && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
             && (!('editedAt' in request.resource.data) || request.resource.data.editedAt is number))
           || ((resource.data.by.email == email() || hasFullWrite())
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'resolvedByName', 'resolvedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'resolvedByName', 'resolvedAt', 'agentEdit'])
             && request.resource.data.resolvedBy == email()));
         allow delete: if isSignedIn() && (resource.data.by.email == email() || hasFullWrite()
           || ('parent' in resource.data && resource.data.parent is string

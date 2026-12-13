@@ -1,5 +1,5 @@
 // Network (network.html, under People): everyone's interactions (connections.js), as a
-// Graph or as a Lineage (who brought whom into BOLD). Graph filters: kinds (joining,
+// Graph, as a Lineage (who brought whom into BOLD) or as what each contributed and used (balance.js). Graph filters: kinds (joining,
 // working together, talking, on the site) and groups of Who is BOLD (and outside BOLD),
 // each on or off, both people's groups on; since which day (a slider from 1 August 2026); and with or without things
 // (projects and papers, events, guides, skills). Find someone selects them. Clicking a person or thing selects it: its lines
@@ -8,12 +8,13 @@
 // interactions; clicking a line (or All) lists every interaction behind it. PIs and admins
 // can rebuild every interaction from the documents they come from (rebuildInteractions).
 (function(){
-  var esc = BOLD.escapeHtml, C = window.BoldConnections;
+  var esc = BOLD.escapeHtml, C = window.BoldConnections, B = window.BoldBalance;
   var graph = document.getElementById('nwGraph');
-  if (!graph || !BOLD.getAuth() || !C || !window.BoldJoin) return;
+  if (!graph || !BOLD.getAuth() || !C || !B || !window.BoldJoin) return;
   var el = function(id){ return document.getElementById(id); };
   var all = null, dir = null, me = '', g = null, selected = '', why = '';
-  var view = 'graph', since = 0, things = true; // since: days after START (0: everything)
+  var view = 'graph', since = 0, things = true, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
+  var asking = false; // since: days after START (0: everything)
   // Kinds and groups add up: each is on or off, all on to start (people outside BOLD: 'outside').
   var kinds = { joining: true, working: true, talking: true, site: true }, groups = { outside: true };
   BoldJoin.CATEGORIES.forEach(function(c){ groups[c[0]] = true; });
@@ -25,19 +26,20 @@
 
   // View and Show: one choice each; Since: a slider by day; Kinds and Who: each on or off (connections.js).
   function controls(){
-    var graphOnly = view === 'graph';
+    var graphOnly = view === 'graph', who = '<div class="cx-ctl-row">' + C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; })) + '</div>';
+    var finder = '<div class="cx-ctl-row">' + C.pair('Find', '<input class="cx-field cx-find" type="search" id="nwFind" placeholder="' + (graphOnly ? 'Someone or something' : 'Someone') + '" aria-label="Find someone' + (graphOnly ? ' or something' : '') + '" list="nwPeople" value="' + esc(find) + '">') + '</div>';
     el('nwControls').innerHTML = '<div class="cx-ctl-row">' +
-      C.pair('View', C.seg('View', 'data-view', [['graph', 'Graph'], ['lineage', 'Lineage']], view)) +
+      C.pair('View', C.seg('View', 'data-view', [['graph', 'Graph'], ['lineage', 'Lineage'], ['balance', 'Contributed and used']], view)) +
       (graphOnly ? C.pair('Show', C.seg('Show', 'data-things', [['1', 'People and things'], ['0', 'People only']], things ? '1' : '0')) +
         C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
           '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>') : '') + '</div>' +
       (graphOnly ? '<div class="cx-ctl-row">' + C.pair('Kinds', C.chips('Kinds', 'data-kind', C.GROUPS, function(k){ return kinds[k]; })) + '</div>' +
-        '<div class="cx-ctl-row">' + C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; })) + '</div>' +
-        '<div class="cx-ctl-row">' + C.pair('Find', '<input class="cx-field cx-find" type="search" id="nwFind" placeholder="Someone or something" aria-label="Find someone or something" list="nwPeople" value="' + esc(find) + '">') + '</div>' : '');
+        who + finder : view === 'balance' ? who + finder : '');
   }
 
   function build(){
     if (view === 'lineage') { drawLineage(); return; }
+    if (view === 'balance') { drawBalance(); return; }
     var from = since ? dayOf(since).getTime() : 0;
     var inGroup = function(e){ return !e || C.isThing(e) || !!groups[dir[e] && dir[e].member ? dir[e].group : 'outside']; };
     // Lines between two things come with things, whatever the kinds and since.
@@ -68,7 +70,31 @@
       (links.length > 12 ? '<p class="proj-meta">And ' + (links.length - 12) + ' more' + (h && !C.isThing(selected) ? ' on <a href="' + esc(h) + '">their Connections</a>' : '') + '.</p>' : '') + '</div>';
   }
 
+  // What each person contributed and used: asked for when it's first opened.
+  function drawBalance(){
+    if (!balance) {
+      el('nwMsg').textContent = 'Loading…';
+      graph.hidden = true; el('nwLegend').innerHTML = ''; el('nwPerson').innerHTML = '';
+      if (asking) return;
+      asking = true;
+      firebase.app().functions('europe-west2').httpsCallable('contentBalance')({}).then(function(r){ balance = r.data; if (view === 'balance') drawBalance(); })
+        .catch(function(err){ console.error('[BOLD Network] contentBalance failed', err); if (view === 'balance') el('nwMsg').textContent = 'Couldn’t load what people contributed and used. Try again in a moment.'; })
+        .then(function(){ asking = false; });
+      return;
+    }
+    shown = B.rows(balance, function(e){ var d = dir[e]; return !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside']; }, function(e){ return C.nameOf(dir, e); });
+    if (!shown.some(function(p){ return p.id === selected; })) selected = '';
+    el('nwPeople').innerHTML = shown.map(function(p){ return '<option value="' + esc(p.name) + '">'; }).join('');
+    el('nwMsg').textContent = B.summary(shown, balance.since);
+    graph.hidden = !shown.length;
+    graph.innerHTML = B.svg(shown, { dir: dir, me: me, selected: selected, narrow: graph.parentNode.clientWidth < 600, classOf: function(id){ return C.nodeClass(dir, { id: id }); } });
+    var there = {}; shown.forEach(function(p){ there[C.nodeClass(dir, p)] = 1; });
+    el('nwLegend').innerHTML = B.legendHtml(BoldJoin.CATEGORIES.map(function(c){ return ['pp-' + c[0], c[1]]; }).concat([['is-outside', 'Outside BOLD']]).filter(function(x){ return there[x[0]]; }), shown);
+    el('nwPerson').innerHTML = B.detailsHtml(balance, shown, selected, function(e){ return C.hrefOf(dir, e, me); });
+  }
+
   function draw(){
+    if (view === 'balance') { drawBalance(); return; }
     var people = g.nodes.filter(function(v){ return !v.thing; }).length, stuff = g.nodes.length - people;
     var n = g.edges.reduce(function(s, e){ return s + e.n; }, 0);
     el('nwMsg').textContent = g.nodes.length ? people + ' people' + (stuff ? ' · ' + stuff + ' things' : '') + ' · ' + n + ' link' + (n === 1 ? '' : 's') + ' · Double click to open one' : 'No interactions for these filters.';
@@ -110,7 +136,7 @@
       selected = selected === id ? '' : id; draw();
     }
     // An empty part of the graph: nothing selected.
-    else if ((selected || why) && view === 'graph' && graph.contains(e.target)) { selected = ''; why = ''; draw(); }
+    else if ((selected || why) && view !== 'lineage' && graph.contains(e.target)) { selected = ''; why = ''; draw(); }
   });
   graph.addEventListener('keydown', function(e){
     var n = e.target.closest && e.target.closest('.cx-node');
@@ -131,7 +157,8 @@
     find = e.target.value;
     var q = find.trim().toLowerCase();
     var name = function(v){ return C.nameOf(dir, v.id, g).toLowerCase(); };
-    var hit = g.nodes.filter(function(v){ return name(v) === q; })[0] || g.nodes.filter(function(v){ return name(v).indexOf(q) >= 0; })[0];
+    var list = view === 'balance' ? shown || [] : g ? g.nodes : [];
+    var hit = q && (list.filter(function(v){ return name(v) === q; })[0] || list.filter(function(v){ return name(v).indexOf(q) >= 0; })[0]);
     if (hit) { selected = hit.id; draw(); }
   });
   el('nwRebuild').addEventListener('click', function(){

@@ -29,7 +29,7 @@ function asks(d){
 }
 // Pure: whether a message was just written on the site by a person themselves.
 function byPerson(d){
-  if (!d || d.viaAgent || d.byAgent || !String(d.createdBy || '').trim()) return false;
+  if (!d || d.viaAgent || (d.byAgent && d.byAgent.agent !== 'own') || !String(d.createdBy || '').trim()) return false;
   // said: just written, by commentConversation, as a conversation starts (its other copies are old).
   return d.source === 'site' || (d.source === 'comment' && d.said === true);
 }

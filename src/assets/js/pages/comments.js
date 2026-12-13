@@ -32,7 +32,7 @@
       var t = out[key] = out[key] || { key: key, page: page.path, msgs: [], where: col === 'guides' ? 'How to' : 'BOLDiquette',
         title: titles[page.path] || page.id,
         href: (col === 'guides' ? BOLD.guideHref(page.id) : page.id === 'boldiquette' ? 'boldiquette.html' : 'index.html') + '#c=' + encodeURIComponent(rootId) };
-      var msg = { by: c.by ? (c.by.name || c.by.email) : 'Someone', email: c.by ? String(c.by.email || '').toLowerCase() : '', text: c.text, at: c.at || 0 };
+      var msg = { by: (c.by ? (c.by.name || c.by.email) : 'Someone') + (c.byAgent ? ' (AI)' : ''), email: c.by ? String(c.by.email || '').toLowerCase() : '', text: c.text, at: c.at || 0 };
       if (c.parent) t.msgs.push(msg);
       else {
         t.msgs.unshift(msg);
@@ -74,7 +74,7 @@
       return Promise.all([g.card.get(), ws.get()]).then(function(r){
         if (!r[0].exists) return null;
         var c = r[0].data(), w = r[1].exists ? r[1].data() : {};
-        var msgs = g.docs.map(function(d){ var x = d.data(); return { id: d.id, by: x.by ? (x.by.name || x.by.email) : 'Someone', email: x.by ? String(x.by.email || '').toLowerCase() : '', text: x.text, at: x.at || 0 }; })
+        var msgs = g.docs.map(function(d){ var x = d.data(); return { id: d.id, by: (x.by ? (x.by.name || x.by.email) : 'Someone') + (x.byAgent ? ' (AI)' : ''), email: x.by ? String(x.by.email || '').toLowerCase() : '', text: x.text, at: x.at || 0 }; })
           .sort(function(a, b){ return a.at - b.at; });
         return { key: k, msgs: msgs, where: 'Board · ' + (w.title || 'a project'), title: c.title || 'A card', resolved: c.column === 'done',
           href: 'project.html#id=' + encodeURIComponent(w.cardId || ws.id) + (w.boardId ? '&board=' + encodeURIComponent(w.boardId) : '') + '&tab=work&card=' + encodeURIComponent(g.card.id) + '&c=' + encodeURIComponent(msgs[0].id) };

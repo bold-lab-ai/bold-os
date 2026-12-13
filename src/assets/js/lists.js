@@ -140,7 +140,7 @@ window.BoldLists = (function(){
     var mine = String(data.createdBy || '').toLowerCase() === mail().toLowerCase();
     var off = mine ? 'You added it: someone else keeps it or objects' : !BOLD.isFullWrite() && ['internal', 'staff', 'exec'].indexOf(BOLD.myGroup()) < 0 ? 'For BOLD-internal and above' : '';
     var dis = off ? ' disabled title="' + esc(off) + '"' : '';
-    return '<div class="li-probation" data-store="' + esc(store) + '" data-id="' + esc(id) + '"><p><strong>On probation until ' + esc(day(p.until)) + '.</strong> Added by ' + esc(p.by || 'someone') + (p.why ? ': “' + esc(p.why) + '”' : '.') + '</p>' +
+    return '<div class="li-probation" data-store="' + esc(store) + '" data-id="' + esc(id) + '"><p><strong>On probation until ' + esc(day(p.until)) + '.</strong> Added by ' + esc(p.by || 'someone') + BOLD.agents.tagHtml(data) + (p.why ? ': “' + esc(p.why) + '”' : '.') + '</p>' +
       '<div class="li-judge"><button type="button" class="btn-box li-keep"' + dis + '>Keep it</button><button type="button" class="btn-box li-object"' + dis + '>Object</button></div></div>';
   }
   document.addEventListener('click', function(e){

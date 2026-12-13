@@ -10,7 +10,7 @@ function setUp(){
   const doc = (p) => ({ id: p.split('/').pop(), get: async () => ({ data: () => docs[p] }), set: async (d) => { docs[p] = d; }, update: async (d) => { docs[p] = Object.assign({}, docs[p], d); } });
   const db = { doc, collection: (c) => ({ doc: (id) => doc(c + '/' + (id || 'a' + (++n))) }), runTransaction: async (f) => f({ get: (r) => r.get(), update: (r, d) => r.update(d) }) };
   const tool = (name, write, run, required) => ({ name, description: name, write, inputSchema: { type: 'object', properties: {}, required }, run: async (who, args) => { ran.push([name, who.email, who.write, via.current() && via.current().approvedBy]); return run ? run(who, args) : { ok: true, mail: 'x@y.com' }; } });
-  const tools = [tool('search', false), tool('work', true), tool('comments', true, (who) => { who.wrote.push('guides/g/comments/c1'); return { url: 'https://b.example/guide.html' }; }, ['page']),
+  const tools = [tool('search', false), tool('work', true), tool('comments', true, () => { Object.assign(docs['guides/g/comments/c1'], via.on('guides/g/comments', 'create')); return { url: 'https://b.example/guide.html' }; }, ['page']),
     tool('projects', true, () => { throw Object.assign(new Error('The title can’t be blank.'), { status: 400 }); })];
   const api = { list: async (who) => tools.filter((x) => !x.write || who.write), named: async (who, name) => tools.find((x) => x.name === name), describe: async (a) => (a.project_id ? { project_id: 'World models' } : {}), log: (who, name) => logged.push([who.prefix, name]) };
   return { docs, ran, logged, later: (ms) => { t += ms; }, m: A({ db, logger: { error(){}, warn(){} }, api, agentName: () => 'Sofya', now: () => t }) };
@@ -59,7 +59,7 @@ test('declined, old, or failing: nothing is done, and it says why', async () => 
 });
 test('what’s said while it runs is marked once; outside it, never', async () => {
   assert.equal(via.marked('Hi'), 'Hi'); assert.deepEqual(via.field(), {});
-  await via.run({ name: 'Sofya', approvedBy: 'Ann' }, async () => { await null; assert.equal(via.marked(via.marked('Hi')), 'Hi · by Sofya, approved by Ann'); });
+  await via.run({ name: 'Sofya', approvedBy: 'Ann' }, async () => { await null; assert.equal(via.marked(via.marked('Hi')), 'Hi · by Sofya (AI), approved by Ann'); });
   assert.equal(A.warnOf({ name: 'work' }, { action: 'remove' }), 'This can’t be undone.');
   assert.equal(A.titleOf('lab_meetings', { action: 'release' }), 'Lab meetings: release');
 });

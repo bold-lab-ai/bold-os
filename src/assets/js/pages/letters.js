@@ -193,10 +193,10 @@
     var asWriter = role === 'writer', asDrafter = role === 'drafter';
     var ack = q.acknowledgedAt ? '<span class="is-ok">Received ' + when(q.acknowledgedAt) + '</span>' : 'Not acknowledged yet';
     var meta = asWriter
-      ? 'Applicant: ' + esc(q.requesterName) + ' · asked ' + when(q.at) + (q.acknowledgedAt ? '' : ' · not acknowledged yet')
+      ? 'Applicant: ' + esc(q.requesterName) + BOLD.agents.tagHtml(q) + ' · asked ' + when(q.at) + (q.acknowledgedAt ? '' : ' · not acknowledged yet')
       : asDrafter
-        ? 'Applicant: ' + esc(q.requesterName) + ' · referee: ' + esc(q.writerName) + ' · asked ' + when(q.at)
-        : 'Referee: ' + esc(q.writerName) + ' · asked ' + when(q.at) + ' · ' + ack;
+        ? 'Applicant: ' + esc(q.requesterName) + BOLD.agents.tagHtml(q) + ' · referee: ' + esc(q.writerName) + ' · asked ' + when(q.at)
+        : 'Referee: ' + esc(q.writerName) + ' · asked' + BOLD.agents.tagHtml(q) + ' ' + when(q.at) + ' · ' + ack;
     var b = busy[q.id] ? ' disabled' : '';
     var controls = asWriter
       ? (q.acknowledgedAt ? '' : '<button type="button" class="btn-text lt-ack" data-id="' + esc(q.id) + '"' + b + '>Got it</button>')

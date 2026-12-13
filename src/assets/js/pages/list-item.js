@@ -64,7 +64,7 @@
     var on = mine(), list = waiting.filter(function(q){ return q !== on; });
     return (on ? '<p class="event-form-hint">' + (on.kind === 'delete' ? 'The proposed change you’re on removes it' : 'Shown as the proposed change you’re on makes it') + ': <a href="' + esc(BOLD.branchPage(on.id)) + '">see it</a>.</p>' : '') +
       list.map(function(q){
-        return '<p class="event-form-hint">' + esc((q.by && q.by.name) || 'Someone') + ' proposed ' + (q.kind === 'delete' ? 'removing' : 'changing') + ' it: <a href="' + esc(BOLD.branchPage(q.id)) + '">' + esc(q.note || 'see it') + '</a>.</p>';
+        return '<p class="event-form-hint">' + esc((q.by && q.by.name) || 'Someone') + BOLD.agents.tagHtml(q) + ' proposed ' + (q.kind === 'delete' ? 'removing' : 'changing') + ' it: <a href="' + esc(BOLD.branchPage(q.id)) + '">' + esc(q.note || 'see it') + '</a>.</p>';
       }).join('');
   }
   function render(){

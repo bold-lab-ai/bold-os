@@ -5,7 +5,7 @@
 // onChange(fn): called when the list changes (and at once, if it's loaded).
 // actionsHtml(ids): what an agent asks its person to approve (functions/agent-actions.js), each an <agent-action>: exactly
 // what it would do, Approve and No; then how it went. Only its person sees it. markHtml(x): what an agent made with
-// someone's approval (x.byAgent) says so.
+// someone's approval, or their own agent did (x.byAgent, functions/agent-via.js), says so; tagHtml(x): the AI tag alone.
 // stateHtml(m): what the agents a message tags are doing (m.agents, functions/agent-tags.js): working, or why one couldn't answer.
 (function(){
   var BASE = window.BOLD_AGENTS || [], list = BASE.slice(), listeners = [], loaded = false, unsub = null;
@@ -25,9 +25,23 @@
     actionsHtml: function(ids){
       return (Array.isArray(ids) ? ids : []).map(function(id){ return '<agent-action data-id="' + BOLD.escapeHtml(String(id)) + '"></agent-action>'; }).join('');
     },
+    // The tag after a name, for what an agent did: x.byAgent, or x.by.ai (a proposal's commits).
+    tagHtml: function(x){
+      var m = x && (x.byAgent || (x.by && x.by.ai && { name: (x.by.name || 'Someone') + '’s agent', agent: 'own' }));
+      return m ? ' <span class="mention-ai" title="' + BOLD.escapeHtml('By ' + (m.name || 'an agent') + (m.approvedBy ? ', approved by ' + m.approvedBy : '')) + '">AI</span>' : '';
+    },
+    // A message's: the tag next to its writer's name if their own agent wrote it (nameHtml), else who did (byHtml).
+    nameHtml: function(x){ return x && x.byAgent && x.byAgent.agent === 'own' ? BOLD.agents.tagHtml(x) : ''; },
+    byHtml: function(x){ return x && x.byAgent && x.byAgent.agent !== 'own' ? ' · ' + BOLD.agents.markHtml(x) : ''; },
+    // Its last change (made at `at`) was an agent's (x.agentEdit): said, until someone changes it again.
+    editHtml: function(x, at){
+      var m = x && x.agentEdit;
+      return m && m.at === at ? '<span class="ag-mark">Last changed by ' + BOLD.escapeHtml(m.name || 'an agent') + BOLD.agents.tagHtml({ byAgent: m }) + '</span>' : '';
+    },
     markHtml: function(x){
       var by = x && x.byAgent;
       if (!by) return '';
+      if (by.agent === 'own') return '<span class="ag-mark">by ' + BOLD.escapeHtml(by.name) + BOLD.agents.tagHtml(x) + '</span>';
       var name = BOLD.escapeHtml(by.name || 'an agent');
       return '<span class="ag-mark" title="' + name + ' did this, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '">by ' + name + ' <span class="mention-ai">AI</span>, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '</span>';
     },

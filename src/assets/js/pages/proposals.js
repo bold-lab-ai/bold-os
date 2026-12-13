@@ -42,7 +42,7 @@
       '<a class="prl-title" href="' + esc(BOLD.branchPage(b.id)) + '">' + esc(b.title || 'A proposed change') + '</a>' +
       (b.status !== 'open' ? ' <span class="pr-state pr-' + esc(b.status) + '">' + esc(STATE[b.status] || b.status) + '</span>' : '') +
       (on ? ' <span class="pr-state pr-open">You’re on it</span>' : '') +
-      '<p class="prl-meta">' + (b.num ? '#' + b.num + ' · ' : '') + 'by ' + esc((b.by && (b.by.name || b.by.email)) || 'someone') + ' · ' + when + ' · ' +
+      '<p class="prl-meta">' + (b.num ? '#' + b.num + ' · ' : '') + 'by ' + esc((b.by && (b.by.name || b.by.email)) || 'someone') + BOLD.agents.tagHtml(b) + ' · ' + when + ' · ' +
         esc((b.pages || []).map(pageName).join(', ')) + (people > 1 ? ' · ' + people + ' people' : '') + '</p></div>' +
       (live(b) ? '<div class="prl-act">' + (on ? '<button type="button" class="btn-text prl-main-btn">Back to main</button>'
         : '<button type="button" class="btn-text prl-switch" data-id="' + esc(b.id) + '" title="See the site as it would make it; what you change is added to it">View site</button>') + '</div>' : '') + '</li>';
