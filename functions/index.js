@@ -10450,11 +10450,14 @@ exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
 exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
-const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
 exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
 exports.onSofyaWatchProject = sofyaWatch.onSofyaWatchProject;
+exports.onSofyaWatchComment = sofyaWatch.onSofyaWatchComment;
+exports.sofyaWatchPast = sofyaWatch.sofyaWatchPast;
+exports.judgePast = sofyaWatch.judgePast;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,

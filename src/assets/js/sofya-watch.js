@@ -43,7 +43,7 @@ window.BoldWatch = (function(){
   // One decision to vote on: the question, and, once voted, what Sofya decided.
   function voteHtml(r){
     var v = mine(r), id = r.id;
-    if (!judged(r)) return '<p class="sw-note">' + (r.state === 'failed' ? 'Sofya couldn’t decide: the call failed.' : 'Sofya is deciding…') + '</p>';
+    if (!judged(r)) return '<p class="sw-note">' + (r.state === 'failed' ? 'Sofya couldn’t decide: the call failed.' : r.state === 'waiting' ? 'Waiting for Sofya.' : 'Sofya is deciding…') + '</p>';
     var html = '<p class="sw-ask">Should Sofya reply here?</p><p class="sw-marks">' +
       btn(id, 'should', 'yes', 'Yes', v && v.should === 'yes', v && tally(r, 'should', 'yes')) +
       btn(id, 'should', 'no', 'No', v && v.should === 'no', v && tally(r, 'should', 'no')) + '</p>';

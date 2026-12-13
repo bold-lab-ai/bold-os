@@ -4,7 +4,7 @@
   var esc = BOLD.escapeHtml, top = document.getElementById('swTop'), listEl = document.getElementById('swList'), tabs = document.getElementById('swTabs');
   if (!listEl || !BOLD.getAuth()) return;
   // seen: voted on while To vote is open, kept there (what Sofya decided shows under it) until the tab is left.
-  var list = null, byId = {}, seen = {}, on = null, me = null, started = false, error = '';
+  var list = null, byId = {}, seen = {}, on = null, me = null, started = false, error = '', counting = false;
   function all(){ return location.hash === '#all'; }
   function when(t){ return new Date(t || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
   function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
@@ -23,7 +23,8 @@
     a.download = 'unprompted-replies.json'; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
   }
   function scoreHtml(){
-    var s = BoldWatch.scores(list), todo = list.filter(function(r){ return BoldWatch.judged(r) && !BoldWatch.mine(r); }).length, parts = [];
+    var s = BoldWatch.scores(list), todo = list.filter(function(r){ return BoldWatch.judged(r) && !BoldWatch.mine(r); }).length, parts = [],
+      waiting = list.filter(function(r){ return r.state === 'waiting'; }).length;
     if (s.posts) {
       parts.push('<strong>' + (s.replied ? 'A reply was wanted ' + s.repliedWanted + ' of the ' + plural(s.replied, 'time', 'times') + ' it would reply' : 'It would reply to none') + '</strong>');
       parts.push(s.wantedN ? 'it would reply to ' + s.wantedReplied + ' of the ' + plural(s.wantedN, 'post', 'posts') + ' that wanted one' : 'no post wanted a reply');
@@ -31,7 +32,8 @@
     } else parts.push('<strong>No votes yet</strong>');
     if (todo) parts.push(todo + ' for you to vote on');
     return '<p class="sw-score">' + parts.join(' · ') + ' · <button type="button" class="btn-text" id="swDownload">Download</button></p>' +
-      (on === null ? '' : '<p class="sw-switch">' + (on ? 'Sofya is reading what’s new.' : 'It’s off.') + ' <button type="button" class="btn-box" id="swSwitch">' + (on ? 'Stop' : 'Start') + '</button></p>');
+      (on === null ? '' : '<p class="sw-switch">' + (on ? 'Sofya is reading what’s new' + (waiting ? ', and ' + plural(waiting, 'past post', 'past posts') + ' to go' : '') + '.' : 'It’s off.') + ' <button type="button" class="btn-box" id="swSwitch">' + (on ? 'Stop' : 'Start') + '</button>' +
+        (on && !waiting ? ' <button type="button" class="btn-box" id="swPast"' + (counting ? ' disabled' : '') + '>' + (counting ? 'Counting…' : 'Read past posts') + '</button>' : '') + '</p>');
   }
   function draw(){
     tabs.hidden = !BoldWatch.may();
@@ -48,9 +50,9 @@
     top.innerHTML = scoreHtml();
     var shown = all() ? list : list.filter(function(r){ return BoldWatch.judged(r) && (!BoldWatch.mine(r) || seen[r.id]); });
     listEl.innerHTML = shown.length ? '<ul class="proj-list sw-list">' + shown.map(function(r){
-      var href = r.kind === 'project' ? 'project.html#id=' + encodeURIComponent(r.project) : 'conversations.html#post=' + encodeURIComponent(r.pid) + (r.mid ? '&msg=' + encodeURIComponent(r.mid) : '');
+      var href = r.kind === 'comment' ? (r.page === 'handbook/boldiquette' ? 'boldiquette.html' : 'guide.html?guide=' + encodeURIComponent(r.page.split('/')[1])) + '#c=' + encodeURIComponent(r.comment) : r.kind === 'project' ? 'project.html#id=' + encodeURIComponent(r.project) : 'conversations.html#post=' + encodeURIComponent(r.pid) + (r.mid ? '&msg=' + encodeURIComponent(r.mid) : '');
       return '<li data-sw="' + esc(r.id) + '"><div><a class="proj-title" href="' + href + '">' + esc(r.title || 'Untitled') + '</a>' +
-        '<span class="proj-meta">' + (r.kind === 'project' ? 'New project' : r.mid ? 'Reply' : 'New conversation') + ' · ' + esc(r.name) + ' · ' + when(r.at) + '</span>' +
+        '<span class="proj-meta">' + (r.kind === 'project' ? 'New project' : r.kind === 'comment' ? 'Comment' : r.mid ? 'Reply' : 'New conversation') + ' · ' + esc(r.name) + ' · ' + when(r.at) + '</span>' +
         (r.excerpt ? '<blockquote class="sw-quote">' + esc(r.excerpt) + '</blockquote>' : '') + BoldWatch.voteHtml(r) + '</div></li>';
     }).join('') + '</ul>' : '<p class="proj-msg">' + (all() ? 'Nothing yet.' : 'Nothing for you to vote on.') + '</p>';
   }
@@ -58,11 +60,23 @@
     if (started || !BoldWatch.may()) { draw(); return; }
     started = true;
     var db = firebase.firestore(BOLD.getApp()), fail = function(err){ console.error('[BOLD Watch] loading failed', err); error = 'Couldn’t load it. Try reloading the page.'; draw(); };
-    BoldWatch.col().orderBy('at', 'desc').limit(500).onSnapshot(function(s){
+    BoldWatch.col().orderBy('at', 'desc').limit(2000).onSnapshot(function(s){
       list = s.docs.map(function(d){ var r = Object.assign({ id: d.id }, d.data()); byId[r.id] = r; return r; });
       draw();
     }, fail);
     if (BOLD.isFullWrite()) db.doc('settings/sofyaWatch').onSnapshot(function(d){ on = (d.data() || {}).on === true; draw(); }, fail);
+  }
+  // What was written before: how many first, then, once they say so, lined up (functions/sofya-watch.js judgePast).
+  function readPast(){
+    var past = function(d){ return firebase.app().functions('europe-west2').httpsCallable('sofyaWatchPast', { timeout: 300000 })(d).then(function(r){ return r.data.n; }); };
+    counting = true; draw();
+    past({ count: true }).then(function(n){
+      counting = false; draw();
+      if (!n) { window.alert('Sofya has read them all.'); return; }
+      return BOLD.confirmAlways({ title: 'Read past posts?', go: 'Read ' + n, effects: [
+        'Let Sofya read ' + plural(n, 'past post', 'past posts') + ': messages in open conversations, comments on the BOLDiquette and the guides, and projects, without asking whoever wrote them. Its requests are logged for training',
+        'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing'] }).then(function(ok){ if (ok) return past({}); });
+    }).catch(function(err){ console.error('[BOLD Watch] reading past posts failed', err); counting = false; draw(); window.alert('Couldn’t do that — try again.'); });
   }
   listEl.addEventListener('click', function(e){
     var b = e.target.closest('.sw-vote');
@@ -73,10 +87,11 @@
   });
   top.addEventListener('click', function(e){
     if (e.target.closest('#swDownload')) { download(); return; }
+    if (e.target.closest('#swPast')) { readPast(); return; }
     if (!e.target.closest('#swSwitch')) return;
     var to = !on;
     BOLD.confirmAlways({ title: to ? 'Start Unprompted Replies?' : 'Stop Unprompted Replies?', go: to ? 'Start' : 'Stop', effects: to
-      ? ['Let Sofya read every new message in open conversations, and every new project, without asking whoever wrote it. Its requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing']
+      ? ['Let Sofya read every new message in open conversations, every new comment on the BOLDiquette and the guides, and every new project, without asking whoever wrote it. Its requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing']
       : ['Sofya stops reading what’s new. What it decided so far, and the votes, stay here'] }).then(function(ok){
       if (ok) return firebase.firestore(BOLD.getApp()).doc('settings/sofyaWatch').set({ on: to, updatedBy: me, updatedAt: Date.now() });
     }).catch(function(err){ console.error('[BOLD Watch] switching failed', err); window.alert('Couldn’t save that — try again.'); });
