@@ -10081,8 +10081,10 @@ async function syncInteractions(path, data){
 // Who consumed what (functions/monitor.js): its trigger, and what a document's interactions say of it (never the private ones).
 const monitor = require('./monitor')({ db, logger, onDocumentWritten, personFor, SITE_URL });
 exports.onConsumption = monitor.onConsumption;
-// What each person contributed and used (Network › Contributed and used; functions/balance.js).
-exports.contentBalance = require('./balance')({ db, onCall, HttpsError, signedInEmail, access }).contentBalance;
+// What each person contributed and used, in numbers (Network › Contributed and used) and one by one (Network › Graph); functions/balance.js.
+const balance = require('./balance')({ db, onCall, HttpsError, signedInEmail, access });
+exports.contentBalance = balance.contentBalance;
+exports.contentGraph = balance.contentGraph;
 async function syncUses(path, data){
   if (interactionsCol(path) !== 'interactions') return;
   const recs = await interactionRecords(path, data, {});

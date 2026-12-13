@@ -1,0 +1,415 @@
+// Network › Graph: the people in BOLD and what's on BOLD.OS (projects, problems, conversations, guides, skills, events, servers),
+// joined by who made, took part in, used or viewed what, as a map to pan and zoom. What's joined pulls together, so a project,
+// its people and its conversations end up side by side. From contentGraph (functions/balance.js) and, between two people, the
+// interactions (connections.js). Choosing a person or a thing goes there and lists all it's joined to beside the map, each a
+// click away. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
+(function(root){
+  'use strict';
+  // The kinds of thing (papers are projects', verifiers problems', talks events' and so on): [key, label, the types in it, colour]. The shape says which (PATHS); the colour, only what sort: research,
+  // talk, or how we work. Three is as many as stay apart for everyone among scattered marks; events are plain ink.
+  var KINDS = [
+    ['project', 'Projects', ['project'], 'research'], ['problem', 'Problems', ['problem', 'benchmark'], 'research'],
+    ['conversation', 'Conversations', ['conversation', 'topic'], 'talk'], ['event', 'Events', ['series', 'event', 'session', 'talk'], 'plain'],
+    ['guide', 'Guides', ['handbook', 'guide', 'change'], 'work'], ['skill', 'Skills', ['skill', 'tool'], 'work'],
+    ['listed', 'Servers', ['gpu', 'experiment', 'desk-card'], 'work']
+  ];
+  var ONE = { project: 'Project', problem: 'Problem', benchmark: 'Verifier', conversation: 'Conversation', topic: 'Topic', series: 'Event series', event: 'Event', session: 'Session', talk: 'Talk',
+    handbook: 'BOLDiquette', guide: 'Guide', change: 'Proposed change', skill: 'Agent skill', tool: 'Agent tool', gpu: 'GPU server', clusters: 'Cluster', experiment: 'Experiment', 'desk-card': 'Service desk' };
+  var KIND_OF = {}, COLOUR = {};
+  KINDS.forEach(function(k){ COLOUR[k[0]] = k[3]; k[2].forEach(function(t){ KIND_OF[t] = k[0]; }); });
+  function kindOf(type){ return KIND_OF[type] || 'listed'; }
+  // Each mark, about 1 across from its middle.
+  var PATHS = {
+    person: 'M1 0A1 1 0 1 1 -1 0A1 1 0 1 1 1 0Z', project: 'M-.88 -.88H.88V.88H-.88Z', problem: 'M0 -1.12L1.06 .82H-1.06Z',
+    conversation: 'M-1.05 -.85H1.05V.5H-.1L-.6 1.05V.5H-1.05Z', event: 'M0 -1.22L1.22 0L0 1.22L-1.22 0Z', guide: 'M-.78 -1.06H.36L.78 -.64V1.06H-.78Z',
+    skill: 'M-.55 -.96H.55L1.1 0L.55 .96H-.55L-1.1 0Z', listed: 'M-.38 -1.05H.38V-.38H1.05V.38H.38V1.05H-.38V.38H-1.05V-.38H-.38Z'
+  };
+  // The lines: [key, label, dash]. Strongest first: what a line between two shows, when it's more than one.
+  var LINES = [['made', 'Made', []], ['did', 'Took part', [5, 3.5]], ['used', 'Used', [1.6, 3.4]], ['viewed', 'Viewed', [0.8, 5]], ['people', 'Between people', []]];
+  var RANK = { made: 0, did: 1, used: 2, people: 3, related: 4, viewed: 5 }, DASH = { related: [] };
+  LINES.forEach(function(l){ DASH[l[0]] = l[2]; });
+  // What each way says of somebody, next to a name.
+  var HOW = { project: 'an author', member: 'on its team', problem: 'added it', skill: 'added it', guide: 'added it', event: 'added it', listed: 'added it', offer: 'offered it', change: 'proposed it', talk: 'gave or led it', conversation: 'started it' };
+  var DID = { review: 'reviewed it', reply: 'replied', comment: 'commented', card: 'finished a card', change: 'changed it', talk: 'presented it' };
+  // Between two people, what happened on a thing is that thing's, but for these.
+  var DIRECT = { tagged: 1, supervises: 1, meeting: 1, introduced: 1, letter: 1, contact: 1, invited: 1, approved: 1, moved: 1 };
+
+  function seed(s){ var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
+
+  // Pure: what to draw. content: contentGraph's answer (or null); interactions: loadAll's; opts: { kinds, lines (on or off), person(email):
+  // whether to show them, from: the earliest time }. → { nodes: [{ id, kind, type, title, href, n }], edges: [{ a, b, rel, items }], byId, near }.
+  // Only what's joined to something is there.
+  function build(content, interactions, opts){
+    var byId = {}, edges = {}, near = {}, alone = !content || !KINDS.some(function(k){ return opts.kinds[k[0]]; });
+    var things = (content && content.things) || {}, kindOn = function(t){ return !!things[t] && !!opts.kinds[kindOf(t.split(':')[0])]; };
+    var node = function(id, thing){
+      if (byId[id]) return byId[id];
+      var t = thing && thing.split(':')[0];
+      return byId[id] = thing ? { id: id, thing: true, kind: kindOf(t), type: t, title: things[thing][0], href: things[thing][1], n: 0 } : { id: id, kind: 'person', n: 0 };
+    };
+    var edge = function(a, b, rel, item){
+      if (a === b) return;
+      var k = a < b ? a + ' ' + b : b + ' ' + a, e = edges[k] || (edges[k] = { a: a, b: b, rel: rel, items: [] });
+      if (RANK[rel] < RANK[e.rel]) e.rel = rel;
+      e.items.push(Object.assign({ rel: rel }, item));
+    };
+    ((content && content.people) || []).forEach(function(p){   // [email, thing, rel, how, at, n]
+      if (!opts.lines[p[2]] || !kindOn(p[1]) || !opts.person(p[0]) || (opts.from && p[4] < opts.from)) return;
+      node(p[0]); node('thing:' + p[1], p[1]); edge(p[0], 'thing:' + p[1], p[2], { how: p[3], at: p[4], n: p[5] });
+    });
+    // With only people on show, what they did together on a thing joins them.
+    if (opts.lines.people) interactions.forEach(function(x){
+      if (!x.from || !x.to || x.from === x.to || !(DIRECT[x.kind] || alone) || !opts.person(x.from) || !opts.person(x.to) || (opts.from && x.at < opts.from)) return;
+      node(x.from); node(x.to); edge(x.from, x.to, 'people', { at: x.at, n: 1, x: x });
+    });
+    // Two things joined: both there already, or one that is and what it's about.
+    ((content && content.links) || []).forEach(function(l){
+      var a = 'thing:' + l[0], b = 'thing:' + l[1];
+      if (!kindOn(l[0]) || !kindOn(l[1]) || (opts.from && !(byId[a] && byId[b]))) return;
+      node(a, l[0]); node(b, l[1]); edge(a, b, 'related', { how: l[2], at: 0, n: 1 });
+    });
+    var list = Object.keys(edges).map(function(k){ return edges[k]; });
+    list.forEach(function(e){ (near[e.a] = near[e.a] || []).push(e); (near[e.b] = near[e.b] || []).push(e); byId[e.a].n++; byId[e.b].n++; });
+    return { nodes: Object.keys(byId).map(function(id){ return byId[id]; }), edges: list, byId: byId, near: near };
+  }
+
+  // A force layout: everything pushes apart, lines pull together, and all of it is held gently to the middle. was: where things were
+  // before (a filter moves as little as it can). → { step(), done() }: step moves everything once.
+  function layout(g, was, aspect){
+    var n = g.nodes.length, x = new Float64Array(n), y = new Float64Array(n), vx = new Float64Array(n), vy = new Float64Array(n), at = {}, kept = 0;
+    g.nodes.forEach(function(v, i){
+      at[v.id] = i; var p = was[v.id];
+      if (p) { x[i] = p[0]; y[i] = p[1]; kept++; } else { var a = seed(v.id) * 6.2832, r = 30 + 16 * Math.sqrt(i); x[i] = NaN; y[i] = a; vx[i] = r; }
+    });
+    // Something new starts beside what it's joined to, else in a spiral.
+    g.nodes.forEach(function(v, i){
+      if (x[i] === x[i]) return;
+      var by = (g.near[v.id] || []).map(function(e){ return was[e.a === v.id ? e.b : e.a]; }).filter(Boolean)[0], a = y[i], r = vx[i];
+      x[i] = by ? by[0] + Math.cos(a) * 30 : Math.cos(a) * r; y[i] = by ? by[1] + Math.sin(a) * 30 : Math.sin(a) * r; vx[i] = 0;
+    });
+    var E = g.edges.map(function(e){
+      var a = at[e.a], b = at[e.b], na = g.byId[e.a].n, nb = g.byId[e.b].n;
+      return [a, b, (e.rel === 'viewed' ? 0.15 : 1) / Math.min(na, nb), 34 + 5 * Math.sqrt(Math.min(na, nb)), na / (na + nb)];
+    });
+    var size = g.nodes.map(function(v){ return radius(v) + 5; }), push = g.nodes.map(function(v){ return 90 + 22 * Math.sqrt(v.n); });
+    var alpha = kept > n * 0.6 ? 0.35 : 1, FAR = 420 * 420, gx = 0.035, gy = 0.035 * Math.min(2, Math.max(0.6, aspect || 1.4));
+    var out = function(){ g.nodes.forEach(function(v, i){ v.x = x[i]; v.y = y[i]; }); };
+    out();
+    return {
+      done: function(){ return alpha < 0.012 || !n; },
+      step: function(){
+        var i, j, dx, dy, d2, f, l;
+        for (i = 0; i < E.length; i++) {
+          var e = E[i], a = e[0], b = e[1];
+          dx = x[b] + vx[b] - x[a] - vx[a] || 0.01; dy = y[b] + vy[b] - y[a] - vy[a] || 0.01;
+          l = Math.sqrt(dx * dx + dy * dy); f = (l - e[3]) / l * alpha * e[2];
+          vx[b] -= dx * f * e[4]; vy[b] -= dy * f * e[4]; vx[a] += dx * f * (1 - e[4]); vy[a] += dy * f * (1 - e[4]);
+        }
+        for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
+          dx = x[j] - x[i]; dy = y[j] - y[i]; d2 = dx * dx + dy * dy;
+          if (d2 > FAR) continue;
+          if (d2 < 1) { dx = seed(g.nodes[i].id) - 0.5; dy = seed(g.nodes[j].id) - 0.5; d2 = 1; }
+          f = alpha / d2;
+          var room = size[i] + size[j];
+          if (d2 < room * room) f += (room - Math.sqrt(d2)) / Math.sqrt(d2) * 0.012;   // never on top of each other
+          vx[i] -= dx * f * push[j]; vy[i] -= dy * f * push[j]; vx[j] += dx * f * push[i]; vy[j] += dy * f * push[i];
+        }
+        for (i = 0; i < n; i++) {
+          vx[i] = (vx[i] - x[i] * gx * alpha) * 0.6; vy[i] = (vy[i] - y[i] * gy * alpha) * 0.6;
+          x[i] += vx[i]; y[i] += vy[i];
+        }
+        alpha += -alpha * 0.02;
+        out();
+      }
+    };
+  }
+  // How big a mark is: more joined, bigger.
+  function radius(v){ return (v.kind === 'person' ? 4.2 : 3.4) + Math.min(9, Math.sqrt(v.n) * 1.15); }
+
+  function icon(kind){ return '<svg class="cx-icon ng-icon ng-' + (COLOUR[kind] || 'person') + '" viewBox="-1.5 -1.5 3 3" aria-hidden="true"><path d="' + PATHS[kind] + '"></path></svg>'; }
+  function lineIcon(rel){ return '<svg class="ng-line" viewBox="0 0 22 6" aria-hidden="true"><path d="M1 3H21" stroke-dasharray="' + (DASH[rel] || []).join(' ') + '"></path></svg>'; }
+
+  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, onChoose(id) }.
+  function mount(host, opts){
+    var esc = BOLD.escapeHtml;
+    host.innerHTML = '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Arrow keys move, plus and minus zoom, 0 shows it all. The list beside it says what each is joined to."></canvas>' +
+      '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
+      '<button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
+    var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
+    var g = null, sim = null, places = {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
+    var still = matchMedia('(prefers-reduced-motion: reduce)');
+    Object.keys(PATHS).forEach(function(k){ shapes[k] = new Path2D(PATHS[k]); });
+
+    function colours(){
+      var s = getComputedStyle(shell), v = function(n){ return s.getPropertyValue(n).trim(); };
+      ink = { person: v('--ink'), plain: v('--ink-soft'), research: v('--ng-research'), talk: v('--ng-talk'), work: v('--ng-work'), paper: v('--paper'), accent: v('--link'), serif: v('--serif'), sans: v('--sans') };
+    }
+    function later(){ if (!frame) frame = requestAnimationFrame(tick); }
+    function tick(){
+      frame = 0;
+      if (!g || !W) return;
+      var t = performance.now(), more = false;
+      if (sim && !sim.done()) {
+        do sim.step(); while (!sim.done() && performance.now() - t < 11);
+        if (!touched) cam = fitted(g.nodes);
+        if (sim.done()) settled(); else more = true;
+      }
+      if (move) {
+        var p = Math.min(1, (t - move.t) / 450), q = 1 - Math.pow(1 - Math.max(0, p), 3), to = move.to();
+        cam = { x: move.from.x + (to.x - move.from.x) * q, y: move.from.y + (to.y - move.from.y) * q, k: move.from.k * Math.pow(to.k / move.from.k, q) };
+        if (p >= 1) move = null; else more = true;
+      }
+      draw();
+      if (more) later();
+    }
+    function settled(){ g.nodes.forEach(function(v){ places[v.id] = [v.x, v.y]; }); }
+    // The camera that shows all of `list`.
+    function fitted(list, most){
+      var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      list.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
+      if (!list.length) return { x: 0, y: 0, k: 1 };
+      return { x: (a + c) / 2, y: (b + d) / 2, k: Math.max(LEAST, Math.min(most || 1.8, (W - 90) / Math.max(1, c - a), (H - 80) / Math.max(1, d - b))) };
+    }
+    var LEAST = 0.08, MOST = 8;
+    function go(to){ touched = true; if (still.matches) { cam = to(); move = null; } else move = { from: cam, to: to, t: performance.now() }; later(); }
+    function zoom(by, px, py){
+      var k = Math.max(Math.min(LEAST * 2, fitted(g.nodes).k * 0.8), Math.min(MOST, cam.k * by));
+      if (k === cam.k) return false;
+      px = px === undefined ? W / 2 : px; py = py === undefined ? H / 2 : py;
+      cam = { x: cam.x + (px - W / 2) * (1 / cam.k - 1 / k), y: cam.y + (py - H / 2) * (1 / cam.k - 1 / k), k: k };
+      touched = true; move = null; later();
+      return true;
+    }
+    // Marks grow slower than the map, so zooming in spreads a crowd out.
+    function sizeNow(v){ return radius(v) * Math.max(0.55, Math.min(2.2, Math.pow(cam.k, 0.55))); }
+    function sx(v){ return (v.x - cam.x) * cam.k + W / 2; }
+    function sy(v){ return (v.y - cam.y) * cam.k + H / 2; }
+
+    function draw(){
+      var dpr = window.devicePixelRatio || 1, focus = hot || chosen, lit = {};
+      if (focus) { lit[focus] = 1; (g.near[focus] || []).forEach(function(e){ lit[e.a] = lit[e.b] = 1; }); }
+      if (chosen) { lit[chosen] = 1; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      // The lines, a style at a time; those of what's chosen over the rest.
+      [false, true].forEach(function(on){
+        if (on && !focus) return;
+        Object.keys(RANK).forEach(function(rel){
+          ctx.beginPath();
+          g.edges.forEach(function(e){
+            if (e.rel !== rel || (!!focus && (e.a === focus || e.b === focus)) !== on) return;
+            var a = g.byId[e.a], b = g.byId[e.b], ax = sx(a), ay = sy(a), bx = sx(b), by = sy(b);
+            if (Math.max(ax, bx) < 0 || Math.min(ax, bx) > W || Math.max(ay, by) < 0 || Math.min(ay, by) > H) return;
+            ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+          });
+          ctx.strokeStyle = ink.person; ctx.lineCap = 'round'; ctx.setLineDash(DASH[rel]);
+          ctx.lineWidth = on ? 1.5 : rel === 'made' || rel === 'people' ? 1 : 0.9;
+          ctx.globalAlpha = on ? 0.8 : (focus ? 0.05 : rel === 'viewed' ? 0.16 : rel === 'related' ? 0.2 : 0.3);
+          ctx.stroke();
+        });
+      });
+      ctx.setLineDash([]);
+      var seen = g.nodes.filter(function(v){ var r = 30, a = sx(v), b = sy(v); return a > -r && a < W + r && b > -r && b < H + r; });
+      seen.sort(function(a, b){ return (lit[a.id] || 0) - (lit[b.id] || 0) || a.n - b.n; }).forEach(function(v){
+        var r = sizeNow(v), c = v.thing ? ink[COLOUR[v.kind]] : ink.person;
+        ctx.globalAlpha = focus && !lit[v.id] ? 0.16 : 1;
+        ctx.setTransform(dpr * r, 0, 0, dpr * r, dpr * sx(v), dpr * sy(v));
+        ctx.lineWidth = 3 / r; ctx.strokeStyle = ink.paper; ctx.stroke(shapes[v.kind]);
+        ctx.fillStyle = c; ctx.fill(shapes[v.kind]);
+        if (v.id === chosen) { ctx.beginPath(); ctx.arc(0, 0, 1 + 6 / r, 0, 6.2832); ctx.lineWidth = 1.6 / r; ctx.strokeStyle = ink.accent; ctx.stroke(); }
+      });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      names(seen, lit, focus);
+      ctx.globalAlpha = 1;
+    }
+    // Names where there's room: what's chosen or pointed at, then what's joined to it, then whatever's joined to most.
+    function names(seen, lit, focus){
+      var boxes = [[W - 250, 0, W, 46]], free = function(b){ return !boxes.some(function(o){ return b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]; }); };
+      var first = function(v){ return v.id === hot ? 4 : v.id === chosen ? 3 : lit[v.id] ? 2 : v.thing ? 0 : 0.5; };
+      seen.forEach(function(v){ if (v.n > 5 || lit[v.id] || seen.length < 160) { var r = sizeNow(v), a = sx(v), b = sy(v); v.box = [a - r, b - r, a + r, b + r]; boxes.push(v.box); } else v.box = null; });
+      var left = focus ? 90 : Math.round(26 * Math.pow(Math.max(1, cam.k / Math.max(0.2, fitted(g.nodes).k)), 1.4));
+      seen.slice().sort(function(a, b){ return first(b) - first(a) || b.n * (b.thing ? 1 : 1.6) - a.n * (a.thing ? 1 : 1.6); }).forEach(function(v){
+        var must = v.id === hot || v.id === chosen;
+        if ((left <= 0 || (focus && !lit[v.id])) && !must) return;
+        var name = all[v.id] || (all[v.id] = opts.nameOf(v.id)), text = must || name.length < 34 ? name : name.slice(0, 32).trim() + '…';
+        ctx.font = (must ? '600 ' : '') + (v.thing ? '12px ' + ink.sans : '15px ' + ink.serif);
+        var w = ctx.measureText(text).width, r = sizeNow(v) + 4, a = sx(v), b = sy(v);
+        var spots = [[a + r, b - 8, a + r + w, b + 8], [a - r - w, b - 8, a - r, b + 8], [a - w / 2, b + r, a + w / 2, b + r + 16], [a - w / 2, b - r - 16, a + w / 2, b - r]];
+        var own = boxes.indexOf(v.box); if (own >= 0) boxes.splice(own, 1);
+        var at = spots.filter(function(s){ return s[0] > 2 && s[2] < W - 2 && free(s); })[0] || (must ? spots[a > W / 2 ? 1 : 0] : null);
+        if (own >= 0) boxes.push(v.box);
+        if (!at) return;
+        boxes.push(at); left--;
+        ctx.globalAlpha = 1; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = ink.paper; ctx.strokeText(text, at[0], (at[1] + at[3]) / 2);
+        ctx.fillStyle = v.thing ? ink.plain : ink.person; ctx.fillText(text, at[0], (at[1] + at[3]) / 2);
+      });
+    }
+
+    function under(px, py){
+      var best = null, near = Infinity;
+      if (g) g.nodes.forEach(function(v){ var d = Math.hypot(sx(v) - px, sy(v) - py) - sizeNow(v); if (d < 7 && d < near) { near = d; best = v; } });
+      return best;
+    }
+    function spot(e){ var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+    // Goes to `id` ('': nothing chosen). back: coming back to it, so it isn't another step.
+    function choose(id, back){
+      if (id && !g.byId[id]) return;
+      if (chosen && id && !back && id !== chosen) trail.push(chosen);
+      if (!id) trail = [];
+      chosen = id; hot = '';
+      list();
+      if (id) go(function(){ return fitted([g.byId[id]].concat((g.near[id] || []).map(function(e){ return g.byId[e.a === id ? e.b : e.a]; }))); });
+      else later();
+      if (opts.onChoose) opts.onChoose(id);
+    }
+    function day(ms){ return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; }
+    // What one is joined to, in the words of a line: "replied ×3 · 4 Dec".
+    function saysOf(e, rel){
+      return e.items.filter(function(i){ return i.rel === rel; }).sort(function(p, q){ return q.at - p.at; }).slice(0, 3).map(function(i){
+        if (i.x) return opts.says(i.x);
+        var t = rel === 'made' ? HOW[i.how] : rel === 'did' ? DID[i.how] : rel === 'used' ? (root.BoldThings && root.BoldThings.DID[i.how]) || 'used it' : '';
+        return esc([(t || '') + (i.n > 1 && t ? ' ×' + i.n : ''), day(i.at)].filter(Boolean).join(' · '));
+      }).filter(Boolean).join(', ');
+    }
+    function row(id, meta){ var v = g.byId[id]; return '<li><button type="button" data-go="' + esc(id) + '">' + icon(v.kind) + '<span>' + esc(opts.nameOf(id)) + '</span></button>' + (meta ? '<span class="proj-meta">' + meta + '</span>' : '') + '</li>'; }
+    var open = {};
+    function list(){
+      var v = chosen && g.byId[chosen];
+      if (!v) {
+        var top = function(people){ return g.nodes.filter(function(x){ return !x.thing === people; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8).map(function(x){ return row(x.id, x.n + ' joined'); }).join(''); };
+        var who = top(true), what = top(false);
+        side.innerHTML = '<p class="ng-hint">Choose a person or a thing to see what it’s joined to. Drag to move, scroll or pinch to zoom.</p>' +
+          (who ? '<h4>People joined to most</h4><ul>' + who + '</ul>' : '') + (what ? '<h4>Things joined to most</h4><ul>' + what + '</ul>' : '');
+        return;
+      }
+      var heads = v.thing ? { made: 'Whose it is', did: 'Took part', used: 'Used by', viewed: 'Viewed by', related: 'Joined to' } : { made: 'Made', did: 'Took part in', used: 'Used', viewed: 'Viewed', people: 'With' };
+      var href = opts.hrefOf(chosen), es = g.near[chosen] || [];
+      side.innerHTML = '<div class="ng-top">' + (trail.length ? '<button type="button" class="btn-text" data-ng="back">Back</button>' : '') + '<button type="button" class="btn-text" data-ng="close">Close</button></div>' +
+        '<p class="ng-type">' + icon(v.kind) + esc(v.thing ? ONE[v.type] || 'Thing' : opts.whoOf(chosen)) + '</p><h3>' + esc(opts.nameOf(chosen)) + '</h3>' +
+        (href ? '<p><a href="' + esc(href) + '">' + (v.thing ? 'Open it' : 'Open their page') + '</a></p>' : '') +
+        ['made', 'did', 'used', 'viewed', 'people', 'related'].map(function(rel){
+          var of = es.filter(function(e){ return e.items.some(function(i){ return i.rel === rel; }); }).map(function(e){
+            return { id: e.a === chosen ? e.b : e.a, says: saysOf(e, rel), at: e.items.reduce(function(m, i){ return i.rel === rel ? Math.max(m, i.at) : m; }, 0) };
+          }).sort(function(a, b){ return b.at - a.at || (g.byId[b.id].n - g.byId[a.id].n); });
+          if (!of.length) return '';
+          var most = open[rel] ? of.length : 10;
+          return '<h4>' + heads[rel] + ' <span>' + of.length + '</span></h4><ul>' + of.slice(0, most).map(function(o){ return row(o.id, o.says); }).join('') + '</ul>' +
+            (of.length > most ? '<button type="button" class="btn-text" data-more="' + rel + '">All ' + of.length + '</button>' : '');
+        }).join('');
+    }
+
+    // Pan with a drag, zoom with two fingers or the wheel, choose with a click, open with two.
+    var fingers = {}, drag = null, last = null;
+    canvas.addEventListener('pointerdown', function(e){
+      if (e.button) return;
+      canvas.setPointerCapture(e.pointerId); fingers[e.pointerId] = spot(e);
+      drag = { cam: cam, moved: Object.keys(fingers).length > 1 || (drag && drag.moved), from: spot(e) }; move = null;
+    });
+    canvas.addEventListener('pointermove', function(e){
+      var p = spot(e), ids = Object.keys(fingers);
+      if (!fingers[e.pointerId]) {
+        if (e.pointerType === 'touch') return;
+        var v = under(p[0], p[1]), id = v ? v.id : '';
+        canvas.style.cursor = id ? 'pointer' : '';
+        if (id !== hot) { hot = id; later(); }
+        return;
+      }
+      if (ids.length === 2) {
+        var o = fingers[ids[0] === String(e.pointerId) ? ids[1] : ids[0]], was = Math.hypot(fingers[e.pointerId][0] - o[0], fingers[e.pointerId][1] - o[1]), now = Math.hypot(p[0] - o[0], p[1] - o[1]);
+        fingers[e.pointerId] = p; if (was > 0) zoom(now / was, (p[0] + o[0]) / 2, (p[1] + o[1]) / 2);
+        return;
+      }
+      fingers[e.pointerId] = p;
+      if (!drag.moved && Math.hypot(p[0] - drag.from[0], p[1] - drag.from[1]) < 4) return;
+      if (!drag.moved) { drag.moved = true; hot = ''; canvas.classList.add('is-dragging'); }
+      if (drag.cam.k !== cam.k) { drag.cam = cam; drag.from = p; }
+      cam = { x: drag.cam.x - (p[0] - drag.from[0]) / cam.k, y: drag.cam.y - (p[1] - drag.from[1]) / cam.k, k: cam.k };
+      touched = true; later();
+    });
+    var up = function(e){
+      if (!fingers[e.pointerId]) return;
+      delete fingers[e.pointerId];
+      var left = Object.keys(fingers);
+      if (left.length) { drag = { cam: cam, moved: true, from: fingers[left[0]] }; return; }
+      canvas.classList.remove('is-dragging');
+      if (e.type === 'pointerup' && drag && !drag.moved) {
+        var p = spot(e), v = under(p[0], p[1]), id = v ? v.id : '', t = e.timeStamp;
+        // The first click of two moves the map, so the second counts wherever it lands.
+        if (last && t - last.t < 400 && Math.hypot(p[0] - last.p[0], p[1] - last.p[1]) < 5) { var h = last.id && opts.hrefOf(last.id); last = null; if (h) root.open(h, '_blank', 'noopener'); }
+        else { last = { t: t, p: p, id: id }; if (id !== chosen) choose(id); }
+      }
+      drag = null;
+    };
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', function(){ if (hot) { hot = ''; later(); } });
+    // As far out as it goes, the page scrolls on.
+    canvas.addEventListener('wheel', function(e){
+      if (!g) return;
+      var p = spot(e), d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      if (zoom(Math.exp(-Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.012 : 0.004)), p[0], p[1]) || e.ctrlKey) e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('keydown', function(e){
+      if (!g || e.ctrlKey || e.metaKey || e.altKey) return;
+      var by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (by) { cam = { x: cam.x + by[0] * 60 / cam.k, y: cam.y + by[1] * 60 / cam.k, k: cam.k }; touched = true; move = null; later(); }
+      else if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (e.key === '0') go(function(){ return fitted(g.nodes); });
+      else if (e.key === 'Escape' && chosen) choose(''); else return;
+      e.preventDefault();
+    });
+    shell.addEventListener('click', function(e){
+      var b = e.target.closest('button'), t = b && b.getAttribute('data-ng');
+      if (!b || !g) return;
+      if (b.hasAttribute('data-go')) { choose(b.getAttribute('data-go')); side.scrollTop = 0; }
+      else if (b.hasAttribute('data-more')) { open[b.getAttribute('data-more')] = 1; list(); }
+      else if (t === 'in') zoom(1.5); else if (t === 'out') zoom(1 / 1.5);
+      else if (t === 'fit') go(function(){ return fitted(g.nodes); });
+      else if (t === 'close') choose(''); else if (t === 'back') choose(trail.pop(), true);
+      else if (t === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else shell.requestFullscreen(); }
+    });
+    side.addEventListener('mouseover', function(e){ var b = e.target.closest('[data-go]'), id = b ? b.getAttribute('data-go') : ''; if (g && id !== hot) { hot = id; later(); } });
+    side.addEventListener('mouseleave', function(){ if (hot) { hot = ''; later(); } });
+    var full = shell.querySelector('[data-ng="full"]');
+    full.hidden = !shell.requestFullscreen;
+    document.addEventListener('fullscreenchange', function(){ full.textContent = document.fullscreenElement === shell ? 'Leave full screen' : 'Full screen'; });
+
+    // As wide as the page has room for, from the same left edge as the rest.
+    function fitPage(){
+      var page = host.closest('.shell-main');
+      if (page && host.parentNode) shell.style.width = Math.max(host.clientWidth, page.getBoundingClientRect().right - host.getBoundingClientRect().left - 32) + 'px';
+      if (window.innerWidth < 900) shell.style.width = '';
+    }
+    new ResizeObserver(function(){
+      var r = map.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      if (!r.width) return;
+      W = Math.round(r.width); H = Math.round(r.height);
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      if (g && !touched) cam = fitted(g.nodes);
+      later();
+    }).observe(map);
+    window.addEventListener('resize', fitPage); fitPage();
+    new MutationObserver(function(){ colours(); later(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    colours();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+
+    return {
+      // Draws `graph` (build's), from where things are now.
+      show: function(graph){
+        if (g) settled();
+        g = graph; all = {}; hot = '';
+        if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
+        trail = trail.filter(function(id){ return g.byId[id]; });
+        sim = layout(g, places, W && H ? W / H : 1.4);
+        // A first shape before anything's drawn; the rest settles in view (or not, for whoever prefers less motion).
+        var t = performance.now();
+        while (!sim.done() && (still.matches || performance.now() - t < 120)) sim.step();
+        if (sim.done()) settled();
+        if (!touched) cam = fitted(g.nodes);
+        fitPage(); list(); later();
+      },
+      choose: function(id){ choose(id); },
+      at: function(id){ var v = g && g.byId[id]; return v ? [sx(v), sy(v)] : null; }
+    };
+  }
+
+  root.BoldContentGraph = { KINDS: KINDS, LINES: LINES, kindOf: kindOf, build: build, layout: layout, icon: icon, lineIcon: lineIcon, mount: mount };
+})(window);

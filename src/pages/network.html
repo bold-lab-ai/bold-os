@@ -1,22 +1,23 @@
 ---
 area: "people"
 title: "Network | BOLD Lab"
-description: "Who has worked, talked and come to BOLD with whom."
+description: "How people and what’s on BOLD.OS are connected."
 sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["join-common.js", "connections.js", "balance.js", "pages/network.js"]
+scripts: ["join-common.js", "connections.js", "content-graph.js", "balance.js", "pages/network.js"]
 permalink: "network.html"
 nav: "network.html"
 ---
 <div class="hero">
   <h1>Network</h1>
-  <p class="hero-note">Everyone on BOLD.OS, who they've interacted with and on what, who brought whom into BOLD, and how much each person contributes and uses. Click someone to see more.</p>
+  <p class="hero-note">How people, projects, conversations and everything else on BOLD.OS are connected, who brought whom into BOLD, and how much each person contributes and uses.</p>
 </div>
 
 <main>
   <div class="cx-controls" id="nwControls"></div>
   <datalist id="nwPeople"></datalist>
   <p class="proj-msg" id="nwMsg">Loading&hellip;</p>
+  <div id="nwMap" hidden></div>
   <div class="cx-graph" id="nwGraph" hidden></div>
   <div id="nwLegend"></div>
   <div id="nwPerson"></div>
