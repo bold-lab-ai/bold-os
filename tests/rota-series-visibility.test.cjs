@@ -26,7 +26,7 @@ async function page(seriesHidden, admin, options = {}) {
     rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
-    registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}) };
+    registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}), ...(options.declines ? { declines: options.declines } : {}) };
   const document = {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
@@ -43,14 +43,14 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift' || name === 'groupRotaDraft') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaShift' || name === 'groupRotaDraft' || name === 'groupRotaRecuse') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
   const BOLD = {
     getAuth: () => ({}), getApp: () => ({}), escapeHtml: value => String(value || ''),
     onUser: fn => fn({ email: 'organiser@example.org' }),
-    confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
+    confirmAction: details => { confirms.push(details); return Promise.resolve(options.unticked ? { skip: options.unticked } : true); },
     confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
     switchTab: (_bar, _container, change) => change(),
   };
@@ -58,7 +58,9 @@ async function page(seriesHidden, admin, options = {}) {
   const file = (options.dataset && options.dataset.rota) || 'group-meetings.html';
   const location = { search: options.search || '', href: 'https://example.org/' + file + (options.search || ''), pathname: '/' + file };
   const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
-  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
+  // A form's fields, as a test gives them (`__fields` on the form).
+  class FormData { constructor(form) { this.form = form; } entries() { return Object.entries(this.form.__fields || {}); } }
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams, FormData,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
   return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location };
@@ -596,4 +598,80 @@ test('the group meetings have no drafts to draw', async () => {
   assert.doesNotMatch(p.body.innerHTML, /Draft · organisers only/);
   tabTo(p, 'organisers');
   assert.doesNotMatch(p.body.innerHTML, /Draw a rota|data-action="draft/);
+});
+
+// What the reading group's rota sends: asked first, on the page.
+
+test('declining says who reads the reason: the organisers there, nobody on the group meetings', async () => {
+  const p = await organiserPage([{ presenterSlackId: 'U1', ...FULL }], false);
+  click(p, { action: 'recuse', id: 'slot-1' });
+  assert.match(p.panel.innerHTML, /<label>Reason \(seen by the organisers\) <textarea name="reason" required/);
+  const g = await organiserPage([{ presenterSlackId: 'U1', topic: 'A talk' }], false, null);
+  click(g, { action: 'recuse', id: 'slot-1' });
+  assert.match(g.panel.innerHTML, /<label>Reason \(private\) <textarea name="reason" required/);
+});
+
+test('publishing offers to tell the presenters, and can leave it for later', async () => {
+  const open = async unticked => { const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot: draftSnapshot, unticked }); tabTo(p, 'organisers'); return p; };
+  const p = await open();
+  click(p, { action: 'draftPublish', season: 'draft-1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(plain(p.confirms[0].effects.find(e => e.key)), { key: 'tell', text: 'Send each presenter a Slack message with their date' });
+  assert.deepEqual(draftCalls(p), [{ rota: 'reading-group.html', action: 'publish', seasonId: 'draft-1' }]);
+  // The box unticked: published without the messages.
+  const q = await open({ tell: true });
+  click(q, { action: 'draftPublish', season: 'draft-1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(draftCalls(q), [{ rota: 'reading-group.html', action: 'publish', seasonId: 'draft-1', tell: false }]);
+});
+
+test('a rota published without telling its presenters offers to, asking first', async () => {
+  const snapshot = { ...draftSnapshot, seasons: [{ id: 'live', label: 'Now', publicationState: 'published', told: 'skipped' }, { id: 'old', label: 'Then', publicationState: 'published', told: 'sent' }] };
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot });
+  tabTo(p, 'organisers');
+  assert.match(p.body.innerHTML, /“Now” was published without telling its presenters\. <button[^>]*data-action="draftTell" data-season="live">Tell them</);
+  assert.doesNotMatch(p.body.innerHTML, /“Then” was published/);
+  click(p, { action: 'draftTell', season: 'live' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms[0].always, true);
+  assert.match(p.confirms[0].effects.join(' '), /Send each presenter still to come a Slack message with their date/);
+  assert.deepEqual(draftCalls(p), [{ rota: 'reading-group.html', action: 'tell', seasonId: 'live' }]);
+});
+
+test('organisers read who declined and why; the group meetings’ organisers are shown none', async () => {
+  const declines = [{ bySlackId: 'U2', date: '2099-03-02', slotNumber: 1, reason: 'Away that week', topic: 'A paper', at: 2 }];
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, declines });
+  tabTo(p, 'organisers');
+  assert.match(p.body.innerHTML, /<section class="rota-pool rota-declines"><h2>Declined<\/h2><ul class="rota-pool-list"><li><span><strong>Zed<\/strong> · [^<]*2099 · A paper<br>Away that week<\/span><\/li>/);
+  const none = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool });
+  tabTo(none, 'organisers');
+  assert.doesNotMatch(none.body.innerHTML, /rota-declines/);
+  const g = await page(false, true, { declines });
+  tabTo(g, 'organisers');
+  assert.doesNotMatch(g.body.innerHTML, /rota-declines|Away that week/);
+});
+
+test('the Info tab says what BOLD.OS sends a presenter on its own, on a paper rota', async () => {
+  const p = await page(false, false, { dataset: ASSIGN_PAGE, pool: { member: true, nominated: false } });
+  tabTo(p, 'info');
+  assert.match(p.body.innerHTML, /When a rota is published you’re told your date\. A week before your turn, on the Monday morning, BOLD\.OS asks you for your paper by that Friday, and reminds you at noon on the Wednesday and the Friday while it’s still missing\./);
+  const g = await page(false, false);
+  tabTo(g, 'info');
+  assert.doesNotMatch(g.body.innerHTML, /asks you for your paper/);
+});
+
+test('declining on such a rota asks first, saying the organisers are told; the group meetings’ declines as before', async () => {
+  const send = (p) => p.handlers.submit({ preventDefault() {}, target: { id: 'rotaForm', dataset: { submit: 'Recuse', id: 'slot-1' }, __fields: { reason: 'Away' } } });
+  const p = await organiserPage([{ presenterSlackId: 'U1', ...FULL }], false);
+  send(p);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms.length, 1);
+  assert.ok(!p.confirms[0].always, 'one or two people hear of it: “Don’t ask me again” may skip it');
+  assert.deepEqual(plain(p.confirms[0].effects), ['Open the slot and clear your paper from it', 'Tell the organisers, with your reason']);
+  assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaRecuse').data), { rota: 'reading-group.html', reason: 'Away', slotId: 'slot-1', revision: 1 });
+  const g = await organiserPage([{ presenterSlackId: 'U1', topic: 'A talk' }], false, null);
+  send(g);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(g.confirms.length, 0);
+  assert.deepEqual(plain(g.calls.find(c => c.name === 'groupRotaRecuse').data), { reason: 'Away', slotId: 'slot-1', revision: 1 });
 });

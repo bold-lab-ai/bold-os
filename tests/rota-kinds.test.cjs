@@ -217,3 +217,23 @@ test('never having presented outranks institutional balance: those who haven’t
   const order = Rotas.draftOrder(pool, { old1: '2026-01-05', old2: '2026-02-02' }, dice(0.3, 0.5, 0.1, 0.5, 0.2));
   assert.deepEqual(order, ['new2', 'new3', 'new1', 'old1', 'old2']);
 });
+
+// ---------- what a rota sends ----------
+test('each rota message is a feature of its own: listed under Pilots, grouped in Settings, and one people can turn off', () => {
+  const index = source('functions/index.js'), rota = source('functions/group-rota.js');
+  const kinds = require('../functions/notify-kinds').KINDS.flatMap((k) => k.items.flatMap((i) => i.features));
+  for (const key of ['rota-published', 'rota-turn', 'rota-organisers']) {
+    assert.match(index, new RegExp("'" + key + "': '"), key + ' in PILOTS');
+    assert.match(rota, new RegExp("'" + key + "'"), key + ' sent by the rota');
+    assert.match(source('src/assets/js/pages/settings.js'), new RegExp("'" + key + "'"), key + ' in a Settings group');
+    assert.ok(kinds.includes(key), key + ' in a notification kind');
+  }
+  // Each goes through pilotSlack, so it starts in pilot; none posts to Slack directly.
+  assert.match(rota, /pilotSlack\(botToken\.value\(\), TELLS\[kind\]\[0\], TELLS\[kind\]\[1\]/);
+  assert.doesNotMatch(rota, /chat\.postMessage/);
+  // The morning's reminders are the server's own: not something the agents' API can call.
+  assert.match(index, /k !== 'groupRotaTurns' && k !== 'groupRotaTurnReminders'/);
+  // Monday's ask goes at 09:00, Wednesday's and Friday's reminders at 12:00, London time.
+  assert.match(rota, /groupRotaTurns: onSchedule\(\{ schedule: '0 9 \* \* 1', timeZone: 'Europe\/London'/);
+  assert.match(rota, /groupRotaTurnReminders: onSchedule\(\{ schedule: '0 12 \* \* 3,5', timeZone: 'Europe\/London'/);
+});

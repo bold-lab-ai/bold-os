@@ -126,6 +126,7 @@ const refused = async (fn, r, want, message) => assert.rejects(() => fn(r), e =>
 
   // ---------- publishing ----------
   await refused(rota.groupRotaDraft, req(mail('N1'), { rota: RG, action: 'publish', seasonId: first.id }), 'permission-denied');
+  assert.equal(sends.length, 0, 'drawing, rearranging and discarding message nobody');
   await draft({ action: 'publish', seasonId: first.id });
   assert.equal((await db.collection('groupMeetingSeasons').doc(first.id).get()).data().publicationState, 'published');
   assert.equal((await seenBy(mail('N1'))).length, 6);
@@ -135,7 +136,8 @@ const refused = async (fn, r, want, message) => assert.rejects(() => fn(r), e =>
   const mine = drawn[0];
   await rota.groupRotaEdit(req(mail(mine[1]), { rota: RG, slotId: rg + '-' + mine[0] + '-slot-1', revision: 0, topic: 'My paper' }));
 
-  assert.equal(sends.length, 0, 'drawing and publishing message nobody yet');
+  // Publishing told each of the six their date (tests/rota-messages.emulator.cjs says what).
+  assert.equal(sends.length, 6);
   console.log('Rota draft emulator test passed: a rota drawn from the pool, as a draft, then published.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

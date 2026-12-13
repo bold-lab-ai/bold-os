@@ -229,3 +229,13 @@ test('the agents draw, publish and discard a draft rota through the page’s own
     { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', rota: READING } },
   ]);
 });
+
+test('the agents publish a draft with or without telling its presenters', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'publish', seasonId: 'draft-x', tell: false });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'tell', seasonId: 'draft-x' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', tell: false, rota: READING } },
+    { name: 'groupRotaDraft', payload: { action: 'tell', seasonId: 'draft-x', rota: READING } },
+  ]);
+});

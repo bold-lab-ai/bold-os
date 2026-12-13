@@ -223,7 +223,7 @@
     ['Requests', ['join-requests', 'inviter-confirm', 'group-requests', 'invite-link-reminder', 'agent-requests']],
     ['Service desk', ['letters', 'introductions']],
     ['Lists', ['list-added', 'probation-objected', 'probation-kept']],
-    ['Events', ['series-added', 'series-due', 'rota-swaps', 'rota-offers', 'rota-reminders']],
+    ['Events', ['series-added', 'series-due', 'rota-swaps', 'rota-offers', 'rota-reminders', 'rota-published', 'rota-turn', 'rota-organisers']],
   ];
   // testers: everyone's, for every pilot; pilotTesters: { feature: [emails] }, for that one too.
   function pilotNow(){
