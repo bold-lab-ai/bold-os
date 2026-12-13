@@ -23,7 +23,7 @@ async function page(seriesHidden, admin, options = {}) {
   const elements = {
     rotaBody: body, rotaMessage: message, rotaMeta: { textContent: '' },
     rotaSearch: { addEventListener() {} },
-    rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel,
+    rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel, rotaAnnounceCopy: { innerHTML: '' },
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
     registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}), ...(options.declines ? { declines: options.declines } : {}) };
@@ -53,6 +53,7 @@ async function page(seriesHidden, admin, options = {}) {
     confirmAction: details => { confirms.push(details); return Promise.resolve(options.unticked ? { skip: options.unticked } : true); },
     confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
     switchTab: (_bar, _container, change) => change(),
+    copyBoxHtml: text => '<div class="copy-box"><pre><code>' + text + '</code></pre></div>',
   };
   const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
   const file = (options.dataset && options.dataset.rota) || 'group-meetings.html';
@@ -60,10 +61,10 @@ async function page(seriesHidden, admin, options = {}) {
   const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
   // A form's fields, as a test gives them (`__fields` on the form).
   class FormData { constructor(form) { this.form = form; } entries() { return Object.entries(this.form.__fields || {}); } }
-  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams, FormData,
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, BoldRotas: require('../functions/rota-kinds'), URL, URLSearchParams, FormData,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location };
+  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location, elements };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
@@ -674,4 +675,32 @@ test('declining on such a rota asks first, saying the organisers are told; the g
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(g.confirms.length, 0);
   assert.deepEqual(plain(g.calls.find(c => c.name === 'groupRotaRecuse').data), { reason: 'Away', slotId: 'slot-1', revision: 1 });
+});
+
+// The announcement an organiser drafts from a slot's paper, to post themselves.
+test('a paper rota’s organiser drafts the session’s announcement from its paper, to change and copy', async () => {
+  const p = await organiserPage([{ presenterSlackId: 'U2', ...FULL }]);
+  assert.match(p.body.innerHTML, /data-action="announce" data-id="slot-1">Draft announcement</);
+  click(p, { action: 'announce', id: 'slot-1' });
+  const html = p.panel.innerHTML;
+  // The session is far off in this test: "on Monday 2nd March".
+  const text = '@channel on Monday 2nd March, Zed will present A paper title at the reading group. Zed says: “It bears on our work.”\n\nPaper: https://example.org/paper\n\nAbstract: What it finds.';
+  assert.ok(html.includes('<textarea id="rotaAnnounce" class="no-tags rota-announce" rows="12">' + text + '</textarea>'), html);
+  assert.ok(html.includes('<div id="rotaAnnounceCopy"><div class="copy-box"><pre><code>' + text + '</code></pre></div></div>'));
+  assert.match(html, /Nothing is sent from here\. Copy it and post it in Slack yourself/);
+  // What they type is what the copy box holds.
+  p.handlers.input({ target: { id: 'rotaAnnounce', value: 'My own words' } });
+  assert.equal(p.elements.rotaAnnounceCopy.innerHTML, '<div class="copy-box"><pre><code>My own words</code></pre></div>');
+  // Drafting it calls nothing: no message, no save.
+  assert.deepEqual(p.calls.map(c => c.name), ['groupRotaPage']);
+  assert.equal(p.confirms.length, 0);
+});
+
+test('with no paper title yet the announcement is greyed out, with why; nobody else is offered it', async () => {
+  const waiting = await organiserPage([{ presenterSlackId: 'U2' }]);
+  assert.match(waiting.body.innerHTML, /data-action="announce" data-id="slot-1" disabled title="Its presenter hasn’t given the paper’s title yet">/);
+  // Not on an open slot, not to someone who isn't an organiser, not on the group meetings.
+  assert.doesNotMatch((await organiserPage([{}])).body.innerHTML, /data-action="announce"/);
+  assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2', ...FULL }], false)).body.innerHTML, /data-action="announce"/);
+  assert.doesNotMatch((await organiserPage([{ presenterSlackId: 'U2', topic: 'A talk' }], true, null)).body.innerHTML, /data-action="announce"|Draft announcement/);
 });

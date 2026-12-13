@@ -139,6 +139,9 @@
     var outcome = assigned && !future(m) ? (s.outcome === 'presented' ? 'Presented' : s.outcome === 'did-not-present' ? 'Did not present' : 'Unconfirmed') : '';
     var assignControls = ASSIGN && admin ? '<button type="button" class="btn-text" data-action="assign" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>' + (assigned ? 'Change presenter' : 'Set presenter') + '</button>' +
       (assigned ? '<button type="button" class="btn-text" data-action="move" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>Move presenter</button>' : '') : '';
+    // A paper rota's organisers draft the session's announcement from its paper, to post themselves.
+    var announceControl = PAPER && admin && assigned && future(m) ? '<button type="button" class="btn-text" data-action="announce" data-id="' + esc(s.id) + '"' + disabled(!!s.topic, 'Its presenter hasn’t given the paper’s title yet') + '>Draft announcement</button>' : '';
+    assignControls += announceControl;
     var menuControls = assignControls + (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
       (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
@@ -365,6 +368,13 @@
           return '<option value="' + esc(x.id) + '">' + esc(fmt(x.meetingId) + ' · Slot ' + x.slotNumber + ' · ' + (taken ? name(x.presenterSlackId, x.legacyName) : 'Open')) + '</option>'; }).join('') + '</select></label>' +
         '<p class="event-form-hint">They take their ' + (PAPER ? 'paper' : 'talk') + ' with them. Whoever has that slot takes this one. Nobody is messaged.</p><button type="submit"' + disabled(targets.length, 'No other slot to move to') + '>Move presenter</button></form>');
     }
+    if (action === 'announce') {
+      var session = meetings.filter(function(x){ return x.date === s.meetingId; })[0] || {};
+      var londonToday = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/London' }).slice(0, 10);
+      var draftText = BoldRotas.announcement(PAGE, { name: name(s.presenterSlackId, s.legacyName), title: s.topic, paperUrl: s.paperUrl, abstract: s.abstract, why: s.why }, session.onDate || s.meetingId, londonToday);
+      showPanel('<h2>Announcement for ' + esc(fmt(session.onDate || s.meetingId)) + '</h2><label>Change it as you like <textarea id="rotaAnnounce" class="no-tags rota-announce" rows="12">' + esc(draftText) + '</textarea></label>' +
+        '<p class="event-form-hint">Nothing is sent from here. Copy it and post it in Slack yourself; type the @ before a name again there to tag them.</p><div id="rotaAnnounceCopy">' + BOLD.copyBoxHtml(draftText) + '</div>');
+    }
     if (action === 'recuse') showPanel('<h2>Decline slot</h2><form id="rotaForm" data-submit="Recuse" data-id="' + esc(s.id) + '" data-draft-scope="rota:Recuse:' + esc(s.id) + '"><label>' + (ASSIGN ? 'Reason (seen by the organisers)' : 'Reason (private)') + ' <textarea name="reason" required maxlength="2000"></textarea></label><button type="submit">Decline slot</button></form>');
     if (action === 'swap') {
       var sources = ownSlots();
@@ -538,6 +548,12 @@
     act(f.dataset.submit, data);
   });
   body.addEventListener('input', function(e){
+    // The announcement's copy box holds what the organiser has typed.
+    if (e.target && e.target.id === 'rotaAnnounce') {
+      var box = document.getElementById('rotaAnnounceCopy');
+      if (box) box.innerHTML = BOLD.copyBoxHtml(e.target.value);
+      return;
+    }
     var input = e.target, form = input && input.form;
     if (!form || form.id !== 'rotaForm' || form.dataset.submit !== 'SaveMeeting' || input.name !== 'date' || input.readOnly) return;
     var existing = meetings.filter(function(m){ return m.date === input.value; })[0];

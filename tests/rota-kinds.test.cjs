@@ -237,3 +237,46 @@ test('each rota message is a feature of its own: listed under Pilots, grouped in
   assert.match(rota, /groupRotaTurns: onSchedule\(\{ schedule: '0 9 \* \* 1', timeZone: 'Europe\/London'/);
   assert.match(rota, /groupRotaTurnReminders: onSchedule\(\{ schedule: '0 12 \* \* 3,5', timeZone: 'Europe\/London'/);
 });
+
+// ---------- the announcement draft ----------
+const paper = { name: 'Ada Example', title: 'A Paper', paperUrl: 'https://example.org/p', abstract: 'It finds things.', why: 'It bears on our work.' };
+
+test('the announcement says when, who and what, then why, the link and the abstract', () => {
+  assert.equal(Rotas.announcement('reading-group.html', paper, '2026-12-21', '2026-12-14'),
+    '@channel next Monday (21st December), Ada Example will present A Paper at the reading group. Ada says: “It bears on our work.”\n\nPaper: https://example.org/p\n\nAbstract: It finds things.');
+});
+
+test('a fortnight or more ahead it is the date alone, with no brackets', () => {
+  assert.match(Rotas.announcement('reading-group.html', paper, '2026-12-21', '2026-12-07'), /^@channel on Monday 21st December, Ada Example will present/);
+  assert.match(Rotas.announcement('reading-group.html', paper, '2026-12-21', '2026-12-08'), /^@channel next Monday \(21st December\), /);
+});
+
+test('the day is said as someone would: today, tomorrow, next weekday', () => {
+  const said = (date, today) => Rotas.dayPhrase(date, today);
+  assert.equal(said('2026-12-21', '2026-12-21'), 'today');
+  assert.equal(said('2026-12-21', '2026-12-20'), 'tomorrow');
+  assert.equal(said('2026-12-21', '2026-12-19'), 'next Monday');   // two days before
+  assert.equal(said('2026-12-21', '2026-12-18'), 'next Monday');   // the Friday before
+  assert.equal(said('2026-12-21', '2026-12-15'), 'next Monday');   // six days before
+  assert.equal(said('2026-12-21', '2026-12-14'), 'next Monday');   // a week before
+  assert.equal(said('2026-12-21', '2026-12-08'), 'next Monday');   // thirteen days
+  assert.equal(said('2026-12-21', '2026-12-07'), 'on Monday');     // a fortnight or more
+  assert.equal(said('2026-12-21', '2026-12-25'), 'on Monday');     // already held
+  assert.equal(said('2026-12-24', '2026-12-21'), 'next Thursday');
+});
+
+test('dates carry their ordinal: 1st, 2nd, 3rd, 4th, 11th to 13th, 21st to 23rd, 31st', () => {
+  const day = (date) => /\((\d+\w\w) /.exec(Rotas.announcement('reading-group.html', paper, date, date))[1];
+  assert.deepEqual(['2026-03-01', '2026-03-02', '2026-03-03', '2026-03-04', '2026-03-11', '2026-03-12', '2026-03-13', '2026-03-21', '2026-03-22', '2026-03-23', '2026-03-30', '2026-03-31'].map(day),
+    ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '30th', '31st']);
+});
+
+test('what the presenter hasn’t given yet is left out, not written as blank', () => {
+  assert.equal(Rotas.announcement('reading-group.html', { name: 'Ada Example', title: 'A Paper' }, '2026-12-21', '2026-12-20'),
+    '@channel tomorrow (21st December), Ada Example will present A Paper at the reading group.');
+  assert.equal(Rotas.announcement('reading-group.html', { name: 'Ada Example', title: 'A Paper', abstract: '  Spaces around.  ' }, '2026-12-21', '2026-12-20'),
+    '@channel tomorrow (21st December), Ada Example will present A Paper at the reading group.\n\nAbstract: Spaces around.');
+  assert.match(Rotas.announcement('reading-group.html', {}, '2026-12-21', '2026-12-20'), /someone will present a paper at the reading group\.$/);
+  assert.equal(Rotas.announcement('nothing.html', paper, '2026-12-21', '2026-12-20'), '');
+  assert.equal(Rotas.announcement('reading-group.html', paper, 'not a date', '2026-12-20'), '');
+});

@@ -77,6 +77,29 @@
     if (s('why').length > PAPER.why) return 'Keep why you chose it to ' + PAPER.why + ' characters.';
     return '';
   }
+  // Pure: a draft of the announcement of a paper rota's session, for its organiser to change and post themselves
+  // (nothing is sent from BOLD.OS). `s`: { name, title, paperUrl, abstract, why }; `date`: the session's day and
+  // `today` London's, both YYYY-MM-DD. "@channel next Monday (30th November), Ada will present <title> at the
+  // reading group." then why they chose it, in their words, the paper's link and its abstract; each part only
+  // if it's there.
+  var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function ordinal(n){ var t = n % 100; return n + (t >= 11 && t <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+  // "today", "tomorrow", "next Monday" (within a fortnight), else "on Monday".
+  function dayPhrase(date, today){
+    var d = new Date(date + 'T12:00:00Z'), days = Math.round((d - new Date(today + 'T12:00:00Z')) / 86400000), name = WEEKDAYS[d.getUTCDay()];
+    return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days > 1 && days < 14 ? 'next ' + name : 'on ' + name;
+  }
+  function announcement(page, s, date, today){
+    var rota = rotaOf(page), d = new Date(date + 'T12:00:00Z'), t = function(v){ return String(v || '').trim(); };
+    if (!rota || isNaN(d)) return '';
+    s = s || {};
+    var why = t(s.why), first = t(s.name).split(/\s+/)[0], when = dayPhrase(date, today || date), on = ordinal(d.getUTCDate()) + ' ' + MONTHS[d.getUTCMonth()];
+    // "next Monday (21st December)", but further off the date is all there is to say: "on Monday 21st December".
+    var lead = '@channel ' + when + (when.indexOf('on ') === 0 ? ' ' + on : ' (' + on + ')') + ', ' + (t(s.name) || 'someone') + ' will present ' + (t(s.title) || 'a paper') + ' at ' + rota.the + '.';
+    return [lead + (why ? ' ' + (first ? first + ' says: ' : '') + '“' + why + '”' : ''), t(s.paperUrl) ? 'Paper: ' + t(s.paperUrl) : '', t(s.abstract) ? 'Abstract: ' + t(s.abstract) : '']
+      .filter(Boolean).join('\n\n');
+  }
   // Pure: the order a rota is drawn in from its pool. `pool`: [{ id, institution }]; `last`: { id: the date
   // (YYYY-MM-DD) they last presented }; `random`: () => [0, 1), Math.random on the server.
   // Whoever has never presented comes first, in random order, institutions mixed: none of them follows
@@ -147,5 +170,5 @@
   }
 
   return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
-    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan, draftOrder: draftOrder };
+    PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan, draftOrder: draftOrder, announcement: announcement, dayPhrase: dayPhrase };
 });

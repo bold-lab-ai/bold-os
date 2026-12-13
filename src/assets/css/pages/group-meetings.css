@@ -58,6 +58,9 @@
 .rota-abstract summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rota-abstract .md-desc { margin-top: 4px; }
 .rota-panel textarea.rota-short { min-height: 3.2rem; }
+/* The announcement an organiser drafts, and the box to copy it from. */
+.rota-panel textarea.rota-announce { min-height: 14rem; font: 400 13.5px/1.5 var(--sans); }
+#rotaAnnounceCopy pre { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
 /* The presenter pool, on the Organisers tab. */
 .rota-pool h3 { margin: 1rem 0 .3rem; font: 600 13px/1.3 var(--sans); color: var(--ink-soft); }
 .rota-pool-list { list-style: none; margin: 0; padding: 0; max-width: 34rem; }
