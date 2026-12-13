@@ -951,9 +951,11 @@ agent-action{display:block;}
 .bl-axis{font-family:var(--sans); font-size:12px; letter-spacing:.1em; text-transform:uppercase; fill:var(--ink-soft);}
 .bl-hit{fill:transparent;}
 .bl-svg .cx-mark{fill:color-mix(in srgb, currentColor 22%, var(--paper));}
-.bl-cols{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:18px 48px; margin:10px 0 14px;}
+.bl-cols{display:grid; grid-auto-rows:auto; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:0 48px; margin:10px 0 18px;}
 .bl-ways h4{margin:0 0 4px; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink);}
-.bl-ways dl{margin:0;}
+.bl-means{margin:0 0 8px; font-size:16px; line-height:1.45; color:var(--ink-soft);}
+.bl-ways{display:grid; grid-template-rows:subgrid; grid-row:span 3;}
+.bl-ways dl{margin:0 0 14px;}
 .bl-ways dl > div{display:flex; justify-content:space-between; gap:16px; padding:6px 0; border-bottom:1px solid var(--line);}
 .bl-ways dd{margin:0; font-family:var(--sans); font-variant-numeric:tabular-nums;}
 .bl-ways .is-none{color:var(--muted);}

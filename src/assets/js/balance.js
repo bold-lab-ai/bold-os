@@ -81,9 +81,15 @@
       }).join('') + '</svg>';
   }
 
+  // What counts as each, as functions/balance.js counts it.
+  var MEANS = {
+    made: 'Everything someone writes or adds on BOLD.OS, one each. A change to a page counts from when it’s proposed, unless it’s declined or withdrawn. An event series counts once, not at every occurrence.',
+    used: 'Everything someone else made that was on their screen for 10 seconds or that they used: copied it, opened its code, slides, paper or a link, reviewed or commented on it. Once each, however often they come back. What they made or work on themselves doesn’t count.',
+    neither: 'What someone’s own agent does counts as theirs. Not counted: anything private (letters, requests, private conversations, hidden events), profiles, pages that only list things, going to meetings, and what Sofya writes by itself.'
+  };
   // Every way, with its numbers, and everyone as a table.
-  function waysHtml(title, ways, of){
-    return '<section class="bl-ways"><h4>' + title + '</h4><dl>' + ways.map(function(w){ var n = of[w[0]] || 0; return '<div' + (n ? '' : ' class="is-none"') + '><dt>' + esc(w[1]) + '</dt><dd>' + num(n) + '</dd></div>'; }).join('') + '</dl></section>';
+  function waysHtml(title, means, ways, of){
+    return '<section class="bl-ways"><h4>' + title + '</h4><p class="bl-means">' + means + '</p><dl>' + ways.map(function(w){ var n = of[w[0]] || 0; return '<div' + (n ? '' : ' class="is-none"') + '><dt>' + esc(w[1]) + '</dt><dd>' + num(n) + '</dd></div>'; }).join('') + '</dl></section>';
   }
   function detailsHtml(b, list, selected, hrefOf){
     if (!list.length) return '';
@@ -94,8 +100,8 @@
     });
     var link = function(r){ var h = hrefOf(r.id); return h ? '<a href="' + esc(h) + '">' + esc(r.name) + '</a>' : esc(r.name); };
     return '<div class="md-group"><h3>' + (one ? link(one) : 'Everyone shown') + ' <span class="proj-meta">' + esc(ratio(s.p, s.c)) + '</span></h3>' +
-      '<div class="bl-cols">' + waysHtml('Produced: ' + num(s.p), b.made, made) + waysHtml('Consumed: ' + num(s.c), b.used, used) + '</div>' +
-      '<p class="proj-meta">Consumed: each thing made by someone else, once, if it was on their screen for 10 seconds or they used it. What’s private isn’t counted.</p></div>' +
+      '<div class="bl-cols">' + waysHtml('Produced: ' + num(s.p), MEANS.made, b.made, made) + waysHtml('Consumed: ' + num(s.c), MEANS.used, b.used, used) + '</div>' +
+      '<p class="bl-means">' + MEANS.neither + '</p></div>' +
       '<details class="bl-table"><summary>As a table</summary><div class="cx-scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Produced</th><th scope="col">Consumed</th><th scope="col">Ratio</th></tr></thead><tbody>' +
       list.map(function(r){ return '<tr><th scope="row">' + link(r) + '</th><td>' + num(r.p) + '</td><td>' + num(r.c) + '</td><td>' + esc(ratio(r.p, r.c)) + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
   }
