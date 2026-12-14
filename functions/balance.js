@@ -6,13 +6,13 @@
 // different things of others they viewed or used, from the monitor (functions/monitor.js), in points too (USE). Reach:
 // how many others viewed or used what they made. All since SINCE, the first whole day the monitor ran: what was viewed
 // before isn't known, so what was made before isn't counted either (but it reaches people now).
-// Left out: what's private (letters, introductions asked for, requests, private conversations, hidden events), what
-// Sofya writes by itself, pages that only list things, and what the monitor never says whose it is (countOnly).
-// A person's own agent counts as them.
+// Left out: what's private (letters, introductions asked for, requests, private conversations, hidden events), pages that only list things, and what the monitor never says whose it is (countOnly).
+// A person's own agent counts as them; BOLD's AI agents (agent-list.js) as themselves.
 const T = require('./monitor-things');
 const lists = require('./collections').all;
 const { makersOf, isOpen } = require('./monitor')._internal;
 const embeddings = require('./embeddings');
+const Agents = require('./agent-list');
 
 const SINCE = Date.UTC(2026, 11, 11);
 const KEEP_MS = 5 * 60 * 1000;
@@ -93,9 +93,10 @@ function madeOf(path, d, parent, emailOf){
     if (d.column === 'done') add('card', d.assigneeEmails, d.movedAt || d.updatedAt, 'projects', '', 'project:' + s[1]);
   } else if (n === 6 && top === 'projectWorkspaces' && s[2] === 'work' && s[4] === 'comments') add('comment', d.by, d.at, 'projects', '', 'project:' + s[1]);
   else if (n === 4 && top === 'conversations' && s[2] === 'messages') {
-    if (parent && parent.private === false && (d.source === 'site' || d.said)) add('reply', d.createdBy, d.at, 'conversations', '', 'conversation:' + s[1]);
+    const ai = Agents.emailOf(Agents.writerOf(d));
+    if (parent && parent.private === false && (ai || d.source === 'site' || d.said)) add('reply', ai || d.createdBy, d.at, 'conversations', '', 'conversation:' + s[1]);
   } else if (n === 4 && PAGE_AREA[top] && s[2] === 'comments') {
-    if (!d.agent) add('comment', d.by || d.email, d.at, PAGE_AREA[top], '', PAGE_TYPE[top] + ':' + s[1]);
+    add('comment', Agents.emailOf(Agents.writerOf({ agent: d.agent })) || d.by || d.email, d.at, PAGE_AREA[top], '', PAGE_TYPE[top] + ':' + s[1]);
   } else if (n === 4 && PAGE_AREA[top] && s[2] === 'proposals') {
     // Whoever decided on one from before branches (a branch says who itself, once for all its pages).
     if (!d.branch && ['accepted', 'declined'].indexOf(d.status) >= 0) add('review', d.decidedBy, d.decidedAt, PAGE_AREA[top], '', PAGE_TYPE[top] + ':' + s[1]);
@@ -212,7 +213,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
       Promise.all(top.map((c) => db.collection(c).select(...FIELDS).get())),
       db.collection('changelog').select('kind', 'collection', 'docId', 'by', 'at', 'proposedBy').get(),
       db.collectionGroup('cards').select('submittedBy', 'authorEmails', 'createdAt', 'updatedAt', 'projectId', 'discussion', 'checklist', 'reviewers', 'jrReviewState', 'srReviewState', 'title').get(),
-      Promise.all(['presentations', 'work', 'comments', 'messages'].map((c) => db.collectionGroup(c).select('by', 'email', 'at', 'agent', 'createdBy', 'source', 'said', 'presenter', 'occasion', 'column', 'assigneeEmails', 'movedAt', 'updatedAt').get())),
+      Promise.all(['presentations', 'work', 'comments', 'messages'].map((c) => db.collectionGroup(c).select('by', 'email', 'at', 'agent', 'model', 'createdBy', 'source', 'said', 'presenter', 'occasion', 'column', 'assigneeEmails', 'movedAt', 'updatedAt').get())),
       db.collectionGroup('proposals').select('by', 'at', 'status', 'kind', 'branch', 'changes', 'commits', 'decidedBy', 'decidedAt').get(),
       db.collection('people').select('name', 'email').get(),
       db.collection('consumption').get(),

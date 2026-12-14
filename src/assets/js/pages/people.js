@@ -2,7 +2,7 @@
 // profile), in two tabs: By role (PIs, adjuncts, Fellows, postdocs and students first,
 // then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
-// with BOLD's AI agents last (agents.js), and a third, Agents (#agents: the agents people have, "Ada's agent",
+// BOLD's AI agents among them (role: Agent), and a third, Agents (#agents: the agents people have, "Ada's agent",
 // one for each token on their profile, functions/api.js apiTokens 'agents', each opening its page, agent.html);
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
@@ -37,17 +37,11 @@
     var name = sid ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(sid) + '">' + esc(m.name || m.email) + '</a>' : '<span class="proj-title">' + esc(m.name || m.email) + '</span>';
     var photo = '<span class="member-photo" data-id="' + esc(sid || '') + '" data-name="' + esc(m.name || m.email) + '">' + esc(BOLD.photo.initials(m.name || m.email)) + '</span>';
     // pp-head: the name line; pp-meta, pp-interests, pp-links: the lines under it (the grid's cards show the first two).
-    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + tag + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
+    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + (m.agent ? '<span class="type-badge">AI</span> ' : '') + tag + (m.agent && BOLD.agents && BOLD.agents.get(m.agent) && !BOLD.agents.get(m.agent).ready ? ' <span class="badge">Not set up</span>' : '') + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
       (meta ? '<span class="proj-meta pp-meta" title="' + esc([m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · ')) + '">' + meta + '</span>' : '') +
       (m.interests ? '<span class="proj-meta pp-interests" title="' + esc(m.interests) + '">' + esc(m.interests) + '</span>' : '') +
       (l ? '<span class="proj-meta pp-links">' + l + '</span>' : '') +
-      (staff && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
-  }
-
-  // An AI agent (agents.js), listed as anyone is, marked AI.
-  function agentHtml(a){
-    return '<li><div class="pp-person-row"><span class="member-photo" data-id="" data-name="' + esc(a.name) + '">' + esc(BOLD.photo.initials(a.name)) + '</span><div><span class="pp-head">' +
-      '<span class="proj-title">' + esc(a.name) + '</span> <span class="type-badge">AI</span>' + (a.ready ? '' : ' <span class="badge">Not set up</span>') + '</span></div></div></li>';
+      (staff && !m.agent && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
   }
 
   // The agents people have: whose, then what it's called. One nobody owns goes by its own name.
@@ -94,17 +88,15 @@
     var shown = members.filter(visible).filter(function(m){
       return !q || [m.name, m.institution, m.interests, m.basedIn, m.role, BoldJoin.categoryLabel(BoldJoin.groupOf(m))].join(' ').toLowerCase().indexOf(q) !== -1;
     });
-    var agents = !BOLD.agents ? [] : BOLD.agents.all().filter(function(a){ return !q || (a.name + ' AI agent').toLowerCase().indexOf(q) !== -1; });
-    var agentsHtml = agents.length ? '<div class="proj-group"><h3>AI<span class="proj-count">' + agents.length + '</span></h3><ul class="proj-list">' + agents.map(agentHtml).join('') + '</ul></div>' : '';
     if (!members.length) { root.innerHTML = '<p class="proj-msg">Nobody has added their details yet.</p>'; return; }
-    if (!shown.length && !agents.length) { root.innerHTML = '<p class="proj-msg">Nobody matches.</p>'; return; }
+    if (!shown.length) { root.innerHTML = '<p class="proj-msg">Nobody matches.</p>'; return; }
     var section = function(label, group){
       return group.length ? '<div class="proj-group"><h3>' + esc(label) + '<span class="proj-count">' + group.length + '</span></h3><ul class="proj-list">' + group.map(personHtml).join('') + '</ul></div>' : '';
     };
     if (view() === 'group') {
       root.innerHTML = BoldJoin.CATEGORIES.map(function(c){
         return section(c[1], shown.filter(function(m){ return BoldJoin.groupOf(m) === c[0]; }));
-      }).join('') + agentsHtml;
+      }).join('');
       BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
       return;
     }
@@ -112,7 +104,7 @@
     var roleOf = function(m){ return order.indexOf(m.role) === -1 ? 'Other' : m.role; };
     root.innerHTML = order.map(function(r){
       return section(BoldJoin.roleHeading(r), shown.filter(function(m){ return roleOf(m) === r; }));
-    }).join('') + agentsHtml;
+    }).join('');
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
 

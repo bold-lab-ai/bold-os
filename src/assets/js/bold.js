@@ -106,9 +106,9 @@
   // show text as it's stored; this turns the tags in it into links wherever it
   // appears, except in boxes being edited, code and .no-tags.
   BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+|agent:[a-z]+)\)/g;
-  // An AI agent's (agents.js) is its name alone.
+  // An AI agent's (agents.js) opens its page.
   BOLD.tagHtml = function(name, id){
-    if (id.indexOf('agent:') === 0) return '<span class="md-mention">@' + BOLD.escapeHtml(name) + '</span>';
+    if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="person.html?id=agent-' + id.slice(6) + '">@' + BOLD.escapeHtml(name) + '</a>';
     return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + BOLD.escapeHtml(name) + '</a>';
   };
   var TAG_SKIP = 'textarea, input, script, style, pre, code, [contenteditable], .no-tags';

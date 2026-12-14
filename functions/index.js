@@ -833,7 +833,7 @@ function slackToPlain(text){
 async function noteFor(emails, n){
   try {
     // Only whoever hears of its kind on BOLD.OS (Profile › Settings): neither their Inbox nor their computers otherwise.
-    const all = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
+    const all = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter((e) => e && !require('./agent-list').isAgent(e))));
     const hears = await Promise.all(all.map(async (e) => notifyKinds.wants(await notifyPrefsOf(e), n.feature, 'os')));
     const list = all.filter((e, i) => hears[i]);
     if (!list.length) return;
@@ -4941,6 +4941,7 @@ async function projectTemplates(){
 async function googleAddressesFor(emails){
   const out = [];
   for (const e of emails){
+    if (require('./agent-list').isAgent(e)) continue;   // an AI agent gets no invitations
     const snap = await db.collection('googleLinks').doc(e).get();
     const d = snap.exists ? snap.data() : {};
     const list = Array.isArray(d.inviteTo) && d.inviteTo.length ? d.inviteTo : [d.google ? String(d.google).toLowerCase() : e];
@@ -7470,7 +7471,11 @@ async function syncPeopleFromSlack(token){
   const accounts = await allAccountEmails();
   for (let i = 0; i < people.length; i++) people[i] = withAccountEmail(people[i], accounts[people[i].slackId]);
   const gone = members.filter(u => u.deleted || !ours(u)).map(u => u.id);
-  const existing = await db.collection('people').get();
+  const agentList = require('./agent-list');
+  await agentList.ensure(db);
+  // BOLD's AI agents are on the roster and not on Slack: never taken off it here.
+  const roster = await db.collection('people').get(), existing = { docs: roster.docs.filter(d => !d.data().agent) };
+  existing.size = existing.docs.length;
   const current = {};
   existing.docs.forEach(d => { current[d.id] = d.data(); });
 
@@ -8270,7 +8275,7 @@ async function joinInviterEmails(){
   const out = new Set();
   if (level !== 'none') {
     const need = require('./access').rank(level);
-    (await db.collection('members').get()).docs.forEach((m) => { if (require('./access').rank(groupOf(m.data())) >= need) out.add(m.id.toLowerCase()); });
+    (await db.collection('members').get()).docs.forEach((m) => { if (!m.data().agent && require('./access').rank(groupOf(m.data())) >= need) out.add(m.id.toLowerCase()); });   // not an AI agent: it couldn't decide
     (await rolesEmails('pis')).concat(await rolesEmails('admins')).forEach((e) => out.add(String(e).toLowerCase()));
   }
   inviterCache = out; inviterAt = Date.now();
@@ -8745,7 +8750,7 @@ exports.onMemberGroup = onDocumentWritten(
   async function(event){
     const before = event.data.before.exists ? event.data.before.data() : null;
     const after = event.data.after.exists ? event.data.after.data() : null;
-    if (!after) return;
+    if (!after || after.agent) return;   // an AI agent has no Slack, and no first week
     const g = groupOf(after);
     // A group up (or their first, PAN-BOLD): its first week starts. Else, their details saved: look again.
     const email = String(event.params.email).toLowerCase(), up = !before || (GROUP_RANK[g] || 0) > (GROUP_RANK[groupOf(before)] || 0);
@@ -8856,7 +8861,7 @@ exports.testAccount = onCall(
       if (to === email) throw new HttpsError('invalid-argument', 'That’s you: give your second account’s address.');
       if (await realFullWrite(to)) throw new HttpsError('failed-precondition', 'That’s a PI’s or admin’s account.');
       const p = await db.collection('people').where('email', '==', to).limit(1).get();
-      if (p.empty) throw new HttpsError('failed-precondition', 'No one in the BOLD Slack has that address: join the Slack with it first.');
+      if (p.empty || p.docs[0].data().agent) throw new HttpsError('failed-precondition', 'No one in the BOLD Slack has that address: join the Slack with it first.');
       if ((await col.doc(to).get()).exists) throw new HttpsError('already-exists', 'It’s someone else’s test account.');
       await col.doc(to).set({ owner: email, at: Date.now() });
       await db.collection('members').doc(to).set({ test: true, testOf: email, name: p.docs[0].data().name || to, email: to }, { merge: true });
@@ -8987,7 +8992,7 @@ exports.onboarding = onCall(
     // On someone else's project (BOLD-associate's step): not one they submitted.
     wss.docs.forEach((x) => (x.data().members || []).forEach((e) => { e = String(e).toLowerCase(); if (submitter[x.id] !== e && submitter[String(x.data().cardId || '')] !== e) onProject[e] = true; }));
     const facts = seriesFacts(series.docs);
-    const people = await Promise.all(members.docs.filter((x) => !x.data().test).map(async (x) => {
+    const people = await Promise.all(members.docs.filter((x) => !x.data().test && !x.data().agent).map(async (x) => {
       const e = x.id.toLowerCase(), group = await access.groupFor(e);
       return Object.assign({ email: e, name: x.data().name || e, group }, onboardingSteps(group, { email: e, member: x.data(), marks: mark[e] || {}, read: !!read[e],
         inProject: !!onProject[e], owns: !!owns[e], series: facts }));

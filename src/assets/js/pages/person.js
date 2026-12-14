@@ -63,7 +63,7 @@
       // Your own page is your profile.
       if (email === String(user.email || '').toLowerCase()) { location.replace('profile.html' + location.hash); return; }
       personEmail = email; viewer = String(user.email || '').toLowerCase(); showTab();
-      document.getElementById('personName').textContent = person.name || email;
+      document.getElementById('personName').innerHTML = esc(person.name || email) + (person.agent ? ' <span class="type-badge">AI</span>' : '');
       BOLD.photo.mount(document.getElementById('personPhoto'), id, person.name || 'Member');
       document.title = (person.name || 'Person') + ' | BOLD Lab';
       return Promise.all([
@@ -82,10 +82,12 @@
         actions.innerHTML = '<a class="btn-box is-primary" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + encodeURIComponent(id) + '">Message me on Slack</a>' +
           (booking ? '<a class="btn-box" href="' + esc(booking) + '" target="_blank" rel="noopener">Book time with me</a>'
             : '<a class="btn-box" href="' + esc(gcal) + '" target="_blank" rel="noopener" title="Opens a new event in your Google Calendar with ' + esc(first || 'them') + ' invited; Find a time shows when they’re busy if they share their calendar with you">Find a time in Google Calendar</a>');
-        actions.hidden = false;
+        // An AI agent has no Slack or calendar: it's tagged, in any conversation or comment.
+        if (person.agent) actions.innerHTML = '';
+        actions.hidden = !!person.agent;
         var projects = r[2].docs.map(function(d){ return { id: d.id, data: d.data() }; })
           .sort(function(a, b){ return String(a.data.title).localeCompare(String(b.data.title)); });
-        root.innerHTML = m ? BoldJoin.factsHtml(m, { other: true, name: person.name || m.name, email: email, group: BoldJoin.groupBadge(BoldJoin.groupOf(m)) })
+        root.innerHTML = m ? BoldJoin.factsHtml(m, { other: true, name: person.name || m.name, email: person.agent ? '' : email, group: BoldJoin.groupBadge(BoldJoin.groupOf(m)) })
             : BoldJoin.factsHtml({}, { other: true, name: person.name, email: email }) + '<p class="proj-msg">They haven’t added their details yet.</p>';
         showProjects(projects, email);
         if (s) { document.getElementById('personStudies').innerHTML = studiesHtml(s); document.querySelector('#personTabs [href="#studies"]').hidden = false; }

@@ -21,6 +21,9 @@
     all: function(){ return list.slice(); },
     get: get,
     name: function(id){ var a = get(id); return a ? a.name : id; },
+    // Its page, as a person's (functions/agent-list.js personId), and who wrote a message if an agent did (writerOf), or null.
+    href: function(id){ return 'person.html?id=agent-' + encodeURIComponent(id); },
+    writer: function(m){ return !m || m.createdBy ? null : get(typeof m.agent === 'string' ? m.agent : m.source === 'build' ? m.model : m.source === 'bold-llm' ? 'sofya' : ''); },
     onChange: function(fn){ listeners.push(fn); if (loaded) fn(); },
     actionsHtml: function(ids){
       return (Array.isArray(ids) ? ids : []).map(function(id){ return '<agent-action data-id="' + BOLD.escapeHtml(String(id)) + '"></agent-action>'; }).join('');

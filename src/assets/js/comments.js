@@ -222,7 +222,7 @@ window.BoldComments = (function(){
     function when(ms){ return BoldHistory.when(ms); }
     // A comment's author edits its text in place (editing: its id; drafts['e:' + id]).
     function metaHtml(c){
-      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : BOLD.agents && BOLD.agents.nameHtml(c) ? BOLD.agents.nameHtml(c) + ' ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' + (c.agentEdit && c.agentEdit.at === c.editedAt && !c.byAgent ? BOLD.agents.tagHtml({ byAgent: c.agentEdit }) : '') : '') + (BOLD.agents ? BOLD.agents.byHtml(c) : '');
+      return '<strong>' + (c.agent && BOLD.agents ? '<a href="' + BOLD.agents.href(c.agent) + '">' + esc((c.by || {}).name || BOLD.agents.name(c.agent)) + '</a>' : esc(c.by ? (c.by.name || c.by.email) : 'Someone')) + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : BOLD.agents && BOLD.agents.nameHtml(c) ? BOLD.agents.nameHtml(c) + ' ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' + (c.agentEdit && c.agentEdit.at === c.editedAt && !c.byAgent ? BOLD.agents.tagHtml({ byAgent: c.agentEdit }) : '') : '') + (BOLD.agents ? BOLD.agents.byHtml(c) : '');
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;

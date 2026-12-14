@@ -12,9 +12,9 @@ window.BoldJoin = (function(){
     var list = Array.isArray(roles) && roles.length ? roles : ROLES;
     var out = PEOPLE_FIRST.slice();
     list.forEach(function(r){
-      if (r && out.indexOf(r) === -1 && r !== 'Other' && r !== 'Alumni') out.push(r);
+      if (r && out.indexOf(r) === -1 && r !== 'Other' && r !== 'Alumni' && r !== 'Agent') out.push(r);
     });
-    return out.concat(['Other', 'Alumni']);
+    return out.concat(['Other', 'Alumni', 'Agent']);   // Agent: BOLD's AI agents (functions/agent-list.js), nobody's to choose
   }
   function roleHeading(r){
     if (r === 'PI') return 'PIs';
@@ -264,7 +264,7 @@ window.BoldJoin = (function(){
       var href = /^https?:\/\//.test(u) ? u : 'https://' + u;
       return /^https?:\/\/[^\s<>"]+$/.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(u) + '</a>' : esc(u);
     }).join(' · ');
-    return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', esc(o.email || d.email || '')) +
+    return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
         row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
         row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
       group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || ''), 'contact') +

@@ -148,3 +148,20 @@ test('Sofya, tagged, asks to do something: it waits for whoever tagged it, under
   assert.match(s.asked[1].body.messages.filter((m) => m.role === 'tool')[0].content, /^Not done/);
   assert.deepEqual(T.asks(msg('@[Sofya](agent:sofya) hi', { byAgent: { agent: 'sofya' } })), []);   // what it wrote never wakes it
 });
+
+test('agents are members: role Agent, BOLD-exec by default, made once; what is changed on People stays', async () => {
+  const docs = { ['members/' + L.emailOf('claude')]: { category: 'internal', role: 'Agent' } };
+  const at = (p) => ({ get: async () => ({ exists: p in docs, data: () => docs[p] }), set: async (d) => { docs[p] = d; } });
+  const db = { collection: (c) => ({ doc: (id) => at(c + '/' + id) }) };
+  await L.ensure(db, 5);
+  assert.deepEqual(docs['people/agent-sofya'], { name: 'Sofya', email: 'sofya@agents.invalid', agent: 'sofya' });
+  const m = docs['members/sofya@agents.invalid'];
+  assert.equal(m.role, 'Agent'); assert.equal(m.category, 'exec');
+  assert.equal(docs['members/claude@agents.invalid'].category, 'internal');
+  assert.equal(Object.keys(docs).length, L.IDS.length * 2);
+});
+test('an agent’s address is known as one, and who wrote a message: a person, or which agent', () => {
+  assert.ok(L.isAgent('Sofya@agents.invalid')); assert.ok(!L.isAgent('sofya@example.com')); assert.ok(!L.isAgent('')); assert.equal(L.emailOf('nobody'), '');
+  assert.equal(L.writerOf({ createdBy: '', source: 'agent', agent: 'gpt' }), 'gpt'); assert.equal(L.writerOf({ createdBy: '', source: 'build', model: 'sofya' }), 'sofya');
+  assert.equal(L.writerOf({ createdBy: '', source: 'bold-llm' }), 'sofya'); assert.equal(L.writerOf({ createdBy: 'a@x.com', agent: 'sofya' }), ''); assert.equal(L.writerOf({ createdBy: '', source: 'slack' }), '');
+});

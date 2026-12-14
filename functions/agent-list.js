@@ -1,6 +1,8 @@
 'use strict';
 
-// BOLD's AI agents, the one list of them: users like any other, in People and tagged by name. Everything that names or
+// BOLD's AI agents, the one list of them: members like any other (2026-12-14), each with its records in `people` and
+// `members` (ensure): their role is Agent, their group BOLD-exec unless it's changed on People. They can't sign in, and have
+// no Slack or email: emailOf is an address that can't receive anything, only what their records go by. Tagged by name. Everything that names or
 // runs one reads it here (the server), or as BOLD.agents (the site: src/_data/agents.js, src/assets/js/agents.js).
 // Pure but for load. maker, external: whose servers it runs on; one outside BOLD reads only what everyone in BOLD can.
 // ready: whether it can answer, without a key of the lab's; with one, agents/{id}.ready (agent-tags.js syncReady).
@@ -41,6 +43,29 @@ function tagged(text){
 }
 // Pure: an agent's built-in entry.
 const agent = (id) => AGENTS.filter((a) => a.id === id)[0] || null;
+// Pure: an agent's address, its id on the roster (its page: person.html?id=), and whether an address is an agent's.
+const MAIL = '@agents.invalid';
+const emailOf = (id) => IDS.indexOf(id) >= 0 ? id + MAIL : '';
+const personId = (id) => 'agent-' + id;
+const isAgent = (email) => String(email || '').toLowerCase().endsWith(MAIL);
+// Pure: which agent wrote a message (a conversation's, a comment), '' if a person did: by name (agent), building a card
+// (model), or in Talking to BOLD.
+function writerOf(d){
+  if (!d || String(d.createdBy || '').trim()) return '';
+  const id = typeof d.agent === 'string' ? d.agent : d.source === 'build' ? d.model : d.source === 'bold-llm' ? 'sofya' : '';
+  return IDS.indexOf(id) >= 0 ? id : '';
+}
+// Pure: its records, as they're made.
+const recordsOf = (a, at) => ({ person: { name: a.name, email: emailOf(a.id), agent: a.id }, member: { name: a.name, email: emailOf(a.id), agent: a.id, role: 'Agent', category: 'exec', institution: a.maker, createdAt: at } });
+// Their records, made where missing (a new agent's, the next time the roster syncs); what's been changed since stays.
+async function ensure(db, now){
+  for (const a of AGENTS) {
+    const r = recordsOf(a, now || Date.now()), person = db.collection('people').doc(personId(a.id)), member = db.collection('members').doc(r.person.email);
+    const was = (await person.get()).data();
+    if (!was || was.name !== a.name || was.email !== r.person.email) await person.set(r.person);
+    if (!(await member.get()).exists) await member.set(r.member);
+  }
+}
 const untag = (text) => String(text || '').replace(ANY_TAG, '@$1');
 
-module.exports = { AGENTS, MODELS, IDS, merge, load, tagged, agent, untag, ANY_TAG };
+module.exports = { AGENTS, MODELS, IDS, merge, load, tagged, agent, untag, ANY_TAG, emailOf, personId, isAgent, writerOf, recordsOf, ensure };

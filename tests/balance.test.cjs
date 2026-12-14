@@ -144,3 +144,11 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   const g = G.build(content, met, on('')), sim = G.layout(g, {}, 1.5); while (!sim.done()) sim.step();
   for (const a of g.nodes) for (const b of g.nodes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10, a.id + ' on ' + b.id);
 });
+test('an AI agent’s replies and comments are its own', () => {
+  const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');
+  const open = { private: false };
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'agent', agent: 'sofya', at: 1 }, open)[0].who, 'sofya@agents.invalid');
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'build', model: 'sofya', at: 1 }, open)[0].who, 'sofya@agents.invalid');
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'agent', agent: 'sofya', at: 1 }, { private: true }).length, 0);
+  assert.equal(madeOf('guides/g/comments/c', { agent: 'claude', by: { email: '', name: 'Claude' }, at: 1 })[0].who, 'claude@agents.invalid');
+});

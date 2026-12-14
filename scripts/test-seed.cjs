@@ -146,6 +146,8 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
       at: Date.now() - day, keyHash: require('crypto').createHash('sha256').update(DEMO_JOIN_KEY).digest('hex'), emailed: true, error: '' } });
   // A test account (Linked accounts) of Pat's: on no graph (#227).
   set('people/UTESTTA', { name: 'Pat PI (test)', email: 'pat.test@example.com', slackId: 'UTESTTA' });
+  const agents = require('../functions/agent-list');
+  agents.AGENTS.forEach((x) => { const r = agents.recordsOf(x, nowMs); set('people/' + agents.personId(x.id), r.person); set('members/' + r.member.email, r.member); });
   set('members/pat.test@example.com', { name: 'Pat PI (test)', email: 'pat.test@example.com', test: true, testOf: 'pi@example.com', category: 'pan', categoryBy: 'pi@example.com', categoryAt: t0,
     invitedBy: { email: 'pi@example.com', name: 'Pat PI', status: 'confirmed' } });
   require('../functions/conversation-topics').starters.forEach(({ id, name, icon }) => set('conversationTopics/' + id, { name, icon }));

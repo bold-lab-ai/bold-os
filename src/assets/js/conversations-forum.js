@@ -185,10 +185,12 @@ window.BoldConversations = (function(){
     function fillFilters(){
       if (!posts || !filtersEl) return;
       var uniq = function(a){ var seen = {}; return a.filter(function(v){ if (!v || seen[v]) return false; seen[v] = 1; return true; }).sort(function(a, b){ return String(a).localeCompare(String(b)); }); };
+      // BOLD's AI agents from the start, as their replies (like everyone's) are read only once the filters open.
+      var agents = BOLD.agents ? BOLD.agents.all().filter(function(a){ return a.ready; }).map(function(a){ return a.name; }) : [];
       var projects = {}; posts.forEach(function(x){ if (x.project) projects[x.project] = x.projectTitle || x.project; });
       var choices = {
         author: [['', 'Started by anyone']].concat(uniq(posts.map(function(x){ return x.name; })).map(function(n){ return [n, 'Started by ' + n]; })),
-        with: [['', 'With anyone']].concat(uniq([].concat.apply([], posts.map(people))).map(function(n){ return [n, 'With ' + n]; })),
+        with: [['', 'With anyone']].concat(uniq([].concat.apply(agents, posts.map(people))).map(function(n){ return [n, 'With ' + n]; })),
         project: [['', 'Any project'], ['-', 'No project']].concat(Object.keys(projects).sort(function(a, b){ return projects[a].localeCompare(projects[b]); }).map(function(k){ return [k, projects[k]]; })),
         vis: [['', 'Open or private'], ['open', 'Open'], ['private', 'Private']]
       };
@@ -438,11 +440,11 @@ window.BoldConversations = (function(){
     // The author: their profile (person.html), found by their email, or, for a Slack reply, by their name.
     function by(m, avatar){
       // One of BOLD's AI agents (agents.js).
-      var ag = !m.createdBy && window.BOLD.agents && BOLD.agents.get(typeof m.agent === 'string' ? m.agent : m.source === 'build' ? m.model : m.source === 'bold-llm' ? 'sofya' : '');
+      var ag = BOLD.agents && BOLD.agents.writer(m);
       var id = idByEmail[String(m.createdBy || '').toLowerCase()] || (!m.createdBy && m.source === 'slack' && idOf[m.name]) || '';
       var n = ag ? esc(ag.name) : esc(m.name || 'someone') + (m.viaAgent ? '’s agent <span class="mention-ai">AI</span>' : '');
       if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
-      return (ag ? '<span class="bs-author">' + n + '</span> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + (BOLD.agents ? BOLD.agents.nameHtml(m) : '') + ' · ' + ago(m.at) +
+      return (ag ? '<a class="bs-author" href="' + BOLD.agents.href(ag.id) + '">' + n + '</a> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + (BOLD.agents ? BOLD.agents.nameHtml(m) : '') + ' · ' + ago(m.at) +
         // Changed after it was written (Edit): said, with when on hover.
         (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '') + (BOLD.agents ? BOLD.agents.byHtml(m) : '');
     }
