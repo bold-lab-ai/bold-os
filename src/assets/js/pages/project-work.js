@@ -9,6 +9,7 @@
 // column of the card's and theirs; a pull request that closes an issue ("Closes #5")
 // takes it in. project.js mounts it (ProjectWork.start, then attach on each render);
 // its DOM is kept between renders, so an open editor survives the page redrawing.
+// What it showed last time is kept in this browser (BOLD.kept) and shown at once, while it asks again.
 // Each card, and each GitHub issue or pull request, has its own page in the tab
 // (#…&tab=work&card=<id>, &item=<owner/repo#n>): a description (Markdown) and images
 // (Storage, work/<pid>/<card>/…; storage.rules), then its conversation (talk.js; a
@@ -32,7 +33,8 @@ var ProjectWork = (function(){
   var root = document.createElement('div');
   root.className = 'wk';
   var cards = [], cardsLoaded = false, unsub = null;
-  var remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
+  var cardsOld = false, cardsSure = false; // cardsOld: they're last time's (BOLD.kept); cardsSure: the server has answered
+  var remote = { items: [], errors: [], at: 0, loading: false, loaded: false }; // old: last time's, until projectWork answers
   var who = '';            // the person filter: an email or a GitHub login ('' all)
   var type = '';           // the type filter: code, content, request ('' all)
   var query = '';          // the search box's text
@@ -134,14 +136,22 @@ var ProjectWork = (function(){
     if (pid === c.pid) return;
     pid = c.pid;
     if (unsub) unsub();
-    cards = []; cardsLoaded = false; remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
-    unsub = cardsRef().onSnapshot(function(snap){
+    cards = []; cardsLoaded = cardsOld = cardsSure = false; remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
+    showKept();
+    unsub = cardsRef().onSnapshot({ includeMetadataChanges: true }, function(snap){
+      // The browser's copy may hold only some of them: what's on show stays until the server answers.
+      if (snap.metadata.fromCache && !cardsSure && snap.size < cards.length) return;
+      var sure = cardsSure || !snap.metadata.fromCache;
+      var same = cardsLoaded && !cardsOld && sure === cardsSure && !snap.docChanges().length;
       cards = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
-      cardsLoaded = true;
+      cardsLoaded = true; cardsOld = false; cardsSure = sure;
+      if (same) return;
       draw();
+      keep();
     }, function(err){
       console.error('[BOLD Lab] loading the work board failed', err);
-      cardsLoaded = true; msg = 'The board’s cards couldn’t load — reload to try again.';
+      if (err && err.code === 'permission-denied') { cards = []; BOLD.kept.drop(); }
+      cardsLoaded = cardsSure = true; cardsOld = false; msg = 'The board’s cards couldn’t load — reload to try again.';
       draw();
     });
     fetchRemote(false);
@@ -149,6 +159,32 @@ var ProjectWork = (function(){
       snap.docs.forEach(function(d){ var e = String(d.data().email || '').toLowerCase(); if (e) slackIds[e] = d.id; });
       draw();
     }).catch(function(err){ console.error('[BOLD Lab] loading the roster failed', err); });
+  }
+  // Last time's board, until the latest is here: whichever of its two parts hasn't come yet.
+  function showKept(){
+    var p = pid;
+    BOLD.kept.get('work:' + p).then(function(k){
+      if (!k || pid !== p) return;
+      var v = k.value;
+      if (!cardsSure && v.cards.length > cards.length) { cards = v.cards; cardsLoaded = cardsOld = true; }
+      if (!remote.at) Object.assign(remote, { items: v.items, repos: v.repos, cardNumbers: v.cardNumbers, at: v.at, loaded: true, old: true });
+      draw();
+    });
+  }
+  // Kept once both parts are the server's, a moment after the last change.
+  var keepTimer = null;
+  function keep(){
+    clearTimeout(keepTimer);
+    var p = pid;
+    keepTimer = setTimeout(function(){
+      if (pid !== p || !p || !cardsSure || !remote.at || remote.old) return;
+      BOLD.kept.set('work:' + p, { cards: cards, items: remote.items, repos: remote.repos, cardNumbers: remote.cardNumbers, at: remote.at });
+    }, 300);
+  }
+  // When what's from GitHub and the site is from: the time, and the day if it isn't today's.
+  function updatedText(at){
+    var d = new Date(at), time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return 'Updated ' + (d.toDateString() === new Date().toDateString() ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ') + time;
   }
   function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); backLink(); }
   function endTalk(){ if (talk) talk.stop(); talk = null; if (build) build.stop(); build = null; }
@@ -178,12 +214,17 @@ var ProjectWork = (function(){
   function fetchRemote(fresh){
     if (remote.loading || !pid) return;
     remote.loading = true; draw();
-    call()({ project: pid, fresh: !!fresh }).then(function(r){
+    var p = pid;
+    call()({ project: p, fresh: !!fresh }).then(function(r){
+      if (pid !== p) return;
       var d = r.data || {};
       remote = { items: d.items || [], errors: d.errors || [], at: d.at || Date.now(), repos: d.repos || [], cardNumbers: d.cardNumbers || {}, loading: false, loaded: true };
       draw();
+      keep();
     }).catch(function(err){
       console.error('[BOLD Lab] projectWork failed', err);
+      if (pid !== p) return;
+      if (/permission-denied|unauthenticated/.test(err && err.code)) { BOLD.kept.drop(); remote.items = []; remote.at = 0; }
       remote.loading = false; remote.loaded = true;
       remote.errors = [(err && err.message) || 'GitHub and the proposals couldn’t load — try again.'];
       draw();
@@ -603,7 +644,7 @@ var ProjectWork = (function(){
       filters: [{ key: 'type', label: 'Type', value: type, options: typeOptions }, { key: 'who', label: 'Person', value: who, options: personOptions }]
         .concat(milestones().length ? [{ key: 'milestone', label: 'Milestone', value: milestone, options: milestoneOptions }] : [])
         .concat(boardLabels().length ? [{ key: 'label', label: 'Label', value: label, options: labelOptions }] : []),
-      extra: '<span class="wk-tools"><span class="detail-muted">' + (remote.loading ? 'Updating\u2026' : remote.at ? 'Updated ' + new Date(remote.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '') + '</span>' +
+      extra: '<span class="wk-tools"><span class="detail-muted">' + (remote.loading ? 'Updating\u2026' : remote.at ? updatedText(remote.at) : '') + '</span>' +
         '<button class="btn-text" type="button" data-wk="refresh"' + (remote.loading ? ' disabled' : '') + '>Refresh</button>' +
         '<a class="btn-text wk-open" href="' + esc(hrefOf({ milestones: true })) + '">Milestones</a>' +
         '<button class="btn-text" type="button" data-wk="settings">Board settings</button></span>' });
@@ -810,7 +851,7 @@ var ProjectWork = (function(){
     var keepEditor = root.querySelector('.wk-editor');
     if (keepEditor) keepEditor.remove();
     var back = '<a class="detail-back wk-back" href="' + esc(hrefOf(null)) + '">&larr; Back to the board</a>';
-    var loading = view.card ? !cardsLoaded || (remote.loading && !remote.loaded) : !remote.loaded;
+    var loading = view.card ? !cardsSure : !remote.loaded || (remote.old && remote.loading);
     if (!x) {
       root.innerHTML = '<div class="wk-page">' + back + '<p class="detail-muted">' + (loading ? 'Loading…'
         : view.card ? 'This card isn’t on the board any more.' : 'This isn’t on the board (closed, or not in its repositories).' +
