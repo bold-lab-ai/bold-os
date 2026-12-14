@@ -426,7 +426,13 @@ window.BoldConversations = (function(){
     var postOf = function(id){ return (posts || []).filter(function(p){ return p.id === id; })[0]; };
     var msgOf = function(pid, id){ return pid === id ? postOf(pid) : (pid === openId ? messageById.get(id) : null); };
 
+    function ratingHtml(m){
+      var pid = openId, p = pid && postOf(pid);
+      return p && m.id !== pid && BOLD.agents ? BOLD.agents.rateHtml(m, 'conversations/' + pid + '/messages/' + m.id, p.source === 'bold-llm' ? false : undefined) : '';
+    }
     function vote(m, inline){
+      // Sofya's answers are rated under them instead (ratingHtml).
+      if (ratingHtml(m)) return '';
       var v = (m.votes || {})[me.uid] || 0;
       var disabled = canPost ? '' : ' disabled', why = canPost ? '' : esc(BOLD.cannotReason('conversations', 'edit'));
       return '<div role="group" aria-label="Votes" class="bs-vote' + (inline ? ' bs-vote-inline' : '') + (v > 0 ? ' is-up' : v < 0 ? ' is-down' : '') + '">' +
@@ -529,7 +535,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + ratingHtml(m) + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){

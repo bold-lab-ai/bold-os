@@ -22,7 +22,7 @@ const TOOLS = ['search', 'read_page', 'my_items', 'comments'].map((name) => ({ n
 function setUp(docs, o){
   const db = fakeDb(docs), asked = [];
   const post = async (url, init) => { const body = JSON.parse(init.body); asked.push({ url, body }); const m = (o && o.say && o.say(body)) || { content: 'Forty-two, @[Ann](U1).' }; return { ok: m.status === undefined, status: m.status || 200, json: async () => m.status ? { error: { message: 'no' } } : { choices: [{ message: m }] } }; };
-  const api = require('../functions/agent-tags.js')({ db, post, onDocumentCreated: (a, f) => f, FieldValue: { serverTimestamp: () => 99 }, logger: { error(){} }, guideArea: () => 'guides',
+  const api = require('../functions/agent-tags.js')({ db, post, onDocumentCreated: (a, f) => f, onCall: (f) => f, FieldValue: { serverTimestamp: () => 99 }, logger: { error(){} }, guideArea: () => 'guides',
     access: { levelOf: async (p) => ((o && o.levels) || {})[p] || 'everyone', can: async () => true }, claudeKey: async () => 'k', keyFor: async () => 'k', sofyaKey: () => 'k', secrets: [],
     chatTools: () => ['search', 'read_page', 'my_items'].map((name) => ({ name, description: '', input_schema: {} })), runChatTool: async (who, name) => ({ who: who.email, name, mail: 'x@y.com' }),
     agentActions: require('../functions/agent-actions.js')({ db, logger: { error(){} }, agentName: () => 'Sofya', api: { list: async () => TOOLS, named: async (who, name) => TOOLS.find((t) => t.name === name), describe: async () => ({}), log(){} } }) });
@@ -164,4 +164,23 @@ test('an agent’s address is known as one, and who wrote a message: a person, o
   assert.ok(L.isAgent('Sofya@agents.invalid')); assert.ok(!L.isAgent('sofya@example.com')); assert.ok(!L.isAgent('')); assert.equal(L.emailOf('nobody'), '');
   assert.equal(L.writerOf({ createdBy: '', source: 'agent', agent: 'gpt' }), 'gpt'); assert.equal(L.writerOf({ createdBy: '', source: 'build', model: 'sofya' }), 'sofya');
   assert.equal(L.writerOf({ createdBy: '', source: 'bold-llm' }), 'sofya'); assert.equal(L.writerOf({ createdBy: 'a@x.com', agent: 'sofya' }), ''); assert.equal(L.writerOf({ createdBy: '', source: 'slack' }), '');
+});
+test('rating an answer of Sofya’s: by whoever reads it, theirs alone, taken back; nobody else’s message, nor a private one they’re not in', async () => {
+  const T = require('../functions/agent-tags.js'), DEL = Symbol('del'), HttpsError = class extends Error {};
+  const docs = { 'conversations/p': { private: false }, 'conversations/p/messages/s': { createdBy: '', source: 'agent', agent: 'sofya', votes: { u1: -1 } }, 'conversations/p/messages/a': { createdBy: 'ann@x.com', source: 'site' },
+    'conversations/q': { private: true, createdBy: 'bo@x.com', readers: ['U2'] }, 'conversations/q/messages/s': { createdBy: '', source: 'bold-llm' }, 'people/U1': { email: 'ann@x.com', slackId: 'U1' }, 'people/U2': { email: 'cy@x.com', slackId: 'U2' },
+    'guides/g/comments/c': { agent: 'sofya', by: { email: '', name: 'Sofya' } } };
+  const doc = (p) => ({ get: async () => ({ id: p.split('/').pop(), data: () => docs[p] }), collection: (c) => col(p + '/' + c),
+    update: async (d) => { for (const k of Object.keys(d)) { const [f, u] = k.split('.'), m = docs[p][f] = Object.assign({}, docs[p][f]); if (d[k] === DEL) delete m[u]; else m[u] = d[k]; } } });
+  const col = (p) => ({ doc: (id) => doc(p + '/' + id), where: (f, op, v) => ({ get: async () => ({ docs: Object.keys(docs).filter((k) => k.startsWith(p + '/') && docs[k][f] === v).map((k) => ({ id: k.split('/').pop(), data: () => docs[k] })) }) }) });
+  const { rate } = T({ db: { collection: col }, onDocumentCreated: (a, f) => f, onCall: (f) => f, HttpsError, callerEmail: () => '', FieldValue: { delete: () => DEL }, logger: {}, guideArea: () => 'guides',
+    access: { requireAccess: async (e, area) => { if (e === 'out@x.com') throw new HttpsError('no'); } }, secrets: [] })._;
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', should: 'no', rating: 'up' });
+  const m = docs['conversations/p/messages/s'];
+  assert.equal(m.marks.u1.should, 'no'); assert.equal(m.marks.u1.rating, 'up'); assert.equal(m.marks.u1.name, 'Ann'); assert.equal(m.votes.u1, undefined);
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s' }); assert.equal(docs['conversations/p/messages/s'].marks.u1, undefined);
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'guides/g/comments/c', rating: 'down' }); assert.equal(docs['guides/g/comments/c'].marks.u1.rating, 'down');
+  await rate('cy@x.com', 'u2', 'Cy', { path: 'conversations/q/messages/s', rating: 'up' }); assert.equal(docs['conversations/q/messages/s'].marks.u2.rating, 'up');
+  for (const [e, d] of [['ann@x.com', { path: 'conversations/p/messages/a', rating: 'up' }], ['ann@x.com', { path: 'conversations/q/messages/s', rating: 'up' }], ['out@x.com', { path: 'conversations/p/messages/s', rating: 'up' }],
+    ['ann@x.com', { path: 'conversations/p/messages/s', rating: 'great' }], ['ann@x.com', { path: 'projects/p/messages/s', rating: 'up' }], ['ann@x.com', { path: 'members/x', rating: 'up' }]]) await assert.rejects(rate(e, 'u1', 'A', d), JSON.stringify(d));
 });

@@ -84,7 +84,7 @@ function systemOf(a, o){
       : '\n' + KNOWS + '\n' + guidance(o.by) + '\n- Others read this thread too: don’t bring in anything private of ' + o.by + '’s they didn’t ask about.');
 }
 
-module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, guideArea, claudeKey, keyFor, sofyaKey, secrets, chatTools, runChatTool, agentActions, post, anthropic }){
+module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea, claudeKey, keyFor, sofyaKey, secrets, chatTools, runChatTool, agentActions, post, anthropic }){
   // For the local test copy only: where the models' answers come from (functions/.env.local).
   const testBase = process.env.FUNCTIONS_EMULATOR === 'true' && process.env.AGENTS_TEST_BASE;
   if (testBase && !post) post = (url, init) => fetch(url, init);
@@ -255,10 +255,35 @@ module.exports = function({ db, onDocumentCreated, FieldValue, logger, access, g
     });
   }
 
+  // What somebody thinks of an answer of Sofya's they can read (agents.js rateHtml): whether it should have answered there
+  // (should: 'yes' | 'no' | ''), and whether the answer was good (rating: 'up' | 'down' | ''). Theirs, kept with the answer
+  // (marks.{uid}, as Unprompted Replies keeps its votes, but apart from them); both empty takes it back.
+  async function rate(email, uid, name, d){
+    const none = () => new HttpsError('not-found', 'No such answer.'), s = String(d.path || '').split('/'), v = { should: String(d.should || ''), rating: String(d.rating || '') };
+    if (s.length !== 4 || s.some((x) => !/^[A-Za-z0-9_-]{1,200}$/.test(x)) || ['', 'yes', 'no'].indexOf(v.should) < 0 || ['', 'up', 'down'].indexOf(v.rating) < 0) throw new HttpsError('invalid-argument', 'No such answer.');
+    if (s[0] === 'conversations' && s[2] === 'messages') {
+      const p = (await db.collection(s[0]).doc(s[1]).get()).data();
+      if (!p) throw none();
+      if (p.private === false) await access.requireAccess(email, 'conversations', 'view');
+      else if (String(p.createdBy || '').toLowerCase() !== email) {
+        const me = (await db.collection('people').where('email', '==', email).get()).docs[0];
+        if (!me || (p.readers || []).indexOf(me.data().slackId || me.id) < 0) throw none();
+      }
+    } else if ((s[0] === 'handbook' || s[0] === 'guides') && s[2] === 'comments') await access.requireAccess(email, s[0] === 'handbook' ? 'boldiquette' : guideArea(s[1]), 'view');
+    else throw none();
+    const ref = db.collection(s[0]).doc(s[1]).collection(s[2]).doc(s[3]), m = (await ref.get()).data();
+    if (!m || Agents.writerOf(m) !== 'sofya') throw none();
+    // A vote of theirs from before this is replaced by it.
+    await ref.update(Object.assign({ ['marks.' + uid]: v.should || v.rating ? Object.assign(v, { name: String(name || '').slice(0, 200), at: Date.now() }) : FieldValue.delete() },
+      (m.votes || {})[uid] ? { ['votes.' + uid]: FieldValue.delete() } : {}));
+    return { ok: true };
+  }
+  const rateAnswer = onCall((request) => rate(callerEmail(request), request.auth.uid, request.auth.token.name, request.data || {}));
+
   const opts = { secrets, timeoutSeconds: 300, memory: '512MiB' };
   const onAgentTagged = onDocumentCreated(Object.assign({ document: 'conversations/{pid}/messages/{mid}' }, opts), (e) => e.data && inConversation(e.params.pid, e.params.mid, e.data.data()));
   const onAgentTaggedPost = onDocumentCreated(Object.assign({ document: 'conversations/{pid}' }, opts), (e) => e.data && inConversation(e.params.pid, '', e.data.data()));
   const onAgentTaggedComment = onDocumentCreated(Object.assign({ document: '{col}/{slug}/comments/{id}' }, opts), (e) => e.data && onComment(e.params.col, e.params.slug, e.params.id, e.data.data()));
-  return { onAgentTagged, onAgentTaggedPost, onAgentTaggedComment, syncReady, _: { inConversation, onComment } };
+  return { onAgentTagged, onAgentTaggedPost, onAgentTaggedComment, rateAnswer, syncReady, _: { inConversation, onComment, rate } };
 };
 Object.assign(module.exports, { asks, repliesTo, refusal, transcript, answerText, failure, systemOf });

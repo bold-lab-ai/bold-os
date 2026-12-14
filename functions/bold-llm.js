@@ -224,8 +224,8 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
       pid = ref.id; last = pid;
     }
     const { said, asked } = await answer(email, name, turns, (await lab()).models, intent, effort, before);
-    await reply(pid, last, Object.assign({ body: said, name: BOLD_NAME, createdBy: '' }, asked.length ? { actions: asked } : {}));
-    return { conversation: pid, text: said, actions: asked };
+    const id = await reply(pid, last, Object.assign({ body: said, name: BOLD_NAME, createdBy: '' }, asked.length ? { actions: asked } : {}));
+    return { conversation: pid, id, text: said, actions: asked };
   }
 
   // An answer in Talking to BOLD: the prompt, today's letter and inputs, the conversation; every tool they have (agent-actions.js).

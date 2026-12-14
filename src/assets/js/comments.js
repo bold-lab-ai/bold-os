@@ -237,6 +237,7 @@ window.BoldComments = (function(){
       var can = mine(c) || opts.fullWrite();
       return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) + '</p>' +
         '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' + (BOLD.agents ? BOLD.agents.stateHtml(c) : '') +
+        (BOLD.agents ? BOLD.agents.rateHtml(c, opts.ref.path + '/comments/' + c.id) : '') +
         (can ? '<p class="cm-actions">' + editButton(c) +
           '<button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button></p>' : '') + '</div>';
     }

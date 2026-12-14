@@ -801,6 +801,12 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 #swTabs[hidden]{display:none;}
 .sw-score{font-family:var(--sans); font-size:17px; margin:0 0 4px;}
 .sw-switch{font-family:var(--sans); font-size:14px; color:var(--muted); margin:0 0 20px;}
+/* Rating Sofya's answers (agents.js rateHtml). */
+.ag-rate{display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin:8px 0 2px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.ag-rate-set{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px;}
+.ag-rate-btn{padding:1px 8px; border:1px solid var(--line); border-radius:var(--radius); background:none; font:inherit; line-height:1.6; color:var(--ink-soft); cursor:pointer;}
+.ag-rate-btn:hover, .ag-rate-btn:focus-visible{border-color:var(--ink-soft); color:var(--ink);}
+.ag-rate-btn[aria-pressed="true"]{background:var(--ink); border-color:var(--ink); color:var(--surface);}
 /* What an agent tagged in a message is doing (agents.js stateHtml). */
 .ag-state{margin:6px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .ag-state.is-failed{color:var(--danger-text);}

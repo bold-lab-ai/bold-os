@@ -10453,11 +10453,12 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
-const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
   secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
 exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
+exports.rateAnswer = agentTags.rateAnswer;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
 const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],

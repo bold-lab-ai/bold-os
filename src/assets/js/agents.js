@@ -48,6 +48,16 @@
       var name = BOLD.escapeHtml(by.name || 'an agent');
       return '<span class="ag-mark" title="' + name + ' did this, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '">by ' + name + ' <span class="mention-ai">AI</span>, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '</span>';
     },
+    // Rating what Sofya wrote, wherever it writes, by whoever reads it: should it have answered there, and was the answer
+    // good. Each person's, kept with the answer (marks, by uid: { should, rating, name, at }, as Unprompted Replies keeps
+    // its votes; functions/agent-tags.js rateAnswer). What others said shows once you have. path: the answer's document.
+    // ask: false where it was asked itself (the home page's talk): only whether it's good.
+    rateHtml: function(m, path, ask){
+      var a = BOLD.agents.writer(m);
+      if (!a || a.id !== 'sofya' || !path) return '';
+      rated[path] = m;
+      return '<span class="ag-rate" data-rate="' + BOLD.escapeHtml(path) + '"' + (ask === false ? ' data-ask="no"' : '') + '>' + rateInner(path, ask) + '</span>';
+    },
     stateHtml: function(m){
       var x = m && m.agents, asks = BOLD.agents.actionsHtml(m && m.actions);
       if (!x || typeof x !== 'object') return asks;
@@ -61,6 +71,31 @@
       }).join('');
     },
   };
+  // The answers on the page that can be rated ({ path: as last drawn }) and what you've just said of them (until it's read back).
+  var rated = {}, said = {};
+  function uid(){ var u = BOLD.getAuth && BOLD.getAuth() && BOLD.getAuth().currentUser; return u ? u.uid : ''; }
+  // Pure but for said: everyone's marks on it, { uid: { should, rating } }; its votes from before this count as ratings.
+  function marksOf(path){
+    var m = rated[path] || {}, out = {}, me = uid();
+    Object.keys(m.votes || {}).forEach(function(k){ out[k] = { should: '', rating: m.votes[k] > 0 ? 'up' : 'down' }; });
+    Object.keys(m.marks || {}).forEach(function(k){ out[k] = m.marks[k]; });
+    if (said[path] && me) out[me] = said[path];
+    return out;
+  }
+  function rateInner(path, ask){
+    var all = marksOf(path), mine = all[uid()] || {}, done = !!(mine.should || mine.rating);
+    var btn = function(field, value, text, label){
+      var n = Object.keys(all).filter(function(k){ return all[k] && all[k][field] === value; }).length;
+      return '<button type="button" class="ag-rate-btn" data-field="' + field + '" data-value="' + value + '" aria-pressed="' + (mine[field] === value) + '" aria-label="' + label + '" title="' + label + '">' + text + (done && n ? ' ' + n : '') + '</button>';
+    };
+    return (ask === false ? '' : '<span class="ag-rate-set">Should Sofya have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, it should have') + btn('should', 'no', 'No', 'No, it shouldn’t have') + '</span>') +
+      '<span class="ag-rate-set">' + (ask === false ? '' : 'Its answer: ') + btn('rating', 'up', '👍', 'A good answer') + btn('rating', 'down', '👎', 'Not a good answer') + '</span>';
+  }
+  function redraw(path){
+    Array.prototype.forEach.call(document.querySelectorAll('.ag-rate'), function(el){
+      if (el.getAttribute('data-rate') === path) el.innerHTML = rateInner(path, el.getAttribute('data-ask') === 'no' ? false : undefined);
+    });
+  }
   // An action waiting for its person (agentAction, functions/api.js: theirs alone), wherever it's shown.
   var WAITED = 6 * 60000;   // one under way longer than this didn't finish (agentAction runs 5 minutes at most)
   function actionHtml(d){
@@ -116,9 +151,23 @@
     customElements.define('agent-action', AgentAction);
   }
   if (!BOLD.onUser) return;
+  // A click: yours; the same again takes it back.
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('.ag-rate-btn'), el = b && b.closest('.ag-rate');
+    if (!el || !uid()) return;
+    var path = el.getAttribute('data-rate'), was = marksOf(path)[uid()] || {}, f = b.getAttribute('data-field'), v = b.getAttribute('data-value');
+    var now = { should: was.should || '', rating: was.rating || '' }, before = said[path];
+    now[f] = now[f] === v ? '' : v;
+    said[path] = now; redraw(path);
+    firebase.app().functions('europe-west2').httpsCallable('rateAnswer')({ path: path, should: now.should, rating: now.rating }).catch(function(err){
+      console.error('[BOLD Agents] rating an answer failed', err);
+      if (said[path] === now) { if (before) said[path] = before; else delete said[path]; redraw(path); }
+      window.alert('Couldn’t save that — try again.');
+    });
+  });
   BOLD.onUser(function(user){
     if (unsub) { unsub(); unsub = null; }
-    signedIn = user || null; last = {}; asking = {}; live.forEach(follow);
+    signedIn = user || null; last = {}; asking = {}; said = {}; live.forEach(follow);
     if (!user) return;
     try {
       unsub = firebase.firestore(BOLD.getApp()).collection('agents').onSnapshot(function(snap){

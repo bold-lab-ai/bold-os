@@ -429,7 +429,8 @@
     var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
     function item(m, isNew){
-      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(m.text) + '</div>' + BOLD.agents.actionsHtml(m.actions) + '</li>';
+      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(m.text) + '</div>' + BOLD.agents.actionsHtml(m.actions) +
+        (m.id && m.conv ? BOLD.agents.rateHtml({ source: 'bold-llm' }, 'conversations/' + m.conv + '/messages/' + m.id, false) : '') + '</li>';
     }
     function save(){ try { sessionStorage.setItem(LOG, JSON.stringify(log.slice(-40))); sessionStorage.setItem(INTENT, intent); } catch (e){} }
     // BOLD LLM's answer (homeLetter 'ask'), or what went wrong. The talk is kept as a private conversation of theirs
@@ -476,16 +477,16 @@
         .then(function(r){
           var d = r.data || {};
           if (d.conversation && d.conversation !== conv) { conv = d.conversation; try { sessionStorage.setItem(CONV, conv); } catch (e){} }
-          return { text: String(d.text || ''), actions: d.actions || [] };
+          return { text: String(d.text || ''), actions: d.actions || [], id: d.id || '', conv: d.conversation || '' };
         })
         .catch(function(err){ console.error('[BOLD Lab] Sofya’s answer failed', err); return (err && err.message && err.code !== 'functions/internal') ? err.message : 'Sofya couldn’t answer just now — try again.'; });
     }
     // Sofya's answer writes itself out, word by word, as a model streams.
-    function stream(full, actions){
-      var m = { who: 'bold', text: full, actions: actions || [] };
+    function stream(full, actions, id, at){
+      var m = { who: 'bold', text: full, actions: actions || [], id: id || '', conv: at || '' };
       log.push(m); save();
       list.hidden = false;
-      list.insertAdjacentHTML('beforeend', item({ who: 'bold', text: '', actions: actions }, true));
+      list.insertAdjacentHTML('beforeend', item(Object.assign({}, m, { text: '' }), true));
       var el = list.lastElementChild.querySelector('.ha-text'), parts = full.split(/(\s+)/), n = 0;
       drawAround();
       if (still) { el.innerHTML = md(full); return; }
@@ -508,7 +509,7 @@
         if (p) p.remove();
         send.disabled = false;
         if (typeof a === 'string') a = { text: a };
-        stream(a.text || 'Nothing to say to that.', a.actions);
+        stream(a.text || 'Nothing to say to that.', a.actions, a.id, a.conv);
       });
     }
     form.addEventListener('submit', function(e){

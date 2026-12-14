@@ -106,7 +106,7 @@ a.bs-author:hover, a.bs-author:focus-visible{text-decoration:underline; text-und
 .bs-node{position:relative; min-width:0;}
 .bs-top > .bs-node + .bs-node{margin-top:8px;}
 .bs-node > .bs-line{position:relative; padding:var(--comment-pad) 0 12px;}
-.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
+.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform,.ag-rate){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
 /* The one you're reasoning about with your agent: an ink bar. */
 .bs-line.is-about{box-shadow:inset 3px 0 0 var(--ink);}
 .bs-line .bs-text{margin:2px 0 0; font-size:14px;}
