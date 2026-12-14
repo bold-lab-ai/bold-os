@@ -160,6 +160,8 @@ const SLACK_BOT_TOKEN = defineSecret('SLACK_BOT_TOKEN');
 // with the "Signing Secret" from the Slack app's Basic Information page,
 // same pattern as SLACK_BOT_TOKEN.
 const SLACK_SIGNING_SECRET = defineSecret('SLACK_SIGNING_SECRET');
+// The lab's Google account (googleToken): up here as `meeting` takes it too.
+const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 
 // Same region as the Firestore database (europe-west2, see firebase.json)
 // — keeps the trigger close to the data it reads/writes. maxInstances is
@@ -1491,9 +1493,12 @@ async function meetingChannel(token, slackId, channel){
 // + Add meeting (Calendar) and the agents' `meetings` tool: /meeting from BOLD.OS. channels: yours;
 // invitees: whom one would invite; add: { channel, title, date, time (London), minutes, every, notes, link },
 // queued as /meeting's (onOneOffMeeting makes the event and Google emails the invitations: the page asks first).
-exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
+// update: { id, title, time, minutes, date or day } and cancel: { id }: one already made, by whoever set it up, PIs
+// and admins (changeMeeting).
+exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'calendar', 'view');
+  if (d.action === 'update' || d.action === 'cancel') return changeMeeting(email, d);
   const slackId = await slackIdForEmail(email);
   if (!slackId) throw new HttpsError('failed-precondition', 'BOLD.OS doesn’t know your Slack account yet.');
   const token = SLACK_BOT_TOKEN.value();
@@ -1509,6 +1514,40 @@ exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
   const ref = await queueMeeting(m, { email, slackId }, c.id, c.name, 'calendar');
   return { id: ref.id, invites: names.length, when: slackMeeting.whenText(m.start, m.minutes, m.every) };
 });
+
+// Google first, then the record: one Google refused stays as it was. Google emails the guests a new time or the
+// cancellation, not a new title (calendarUpdates).
+async function changeMeeting(email, d){
+  const id = String(d.id || '');
+  if (!/^[A-Za-z0-9]{1,40}$/.test(id)) throw new HttpsError('invalid-argument', 'Which meeting?');
+  const ref = db.collection('oneOffMeetings').doc(id), rec = (await ref.get()).data();
+  if (!rec || !rec.eventId) throw new HttpsError('not-found', 'That meeting isn’t there any more.');
+  if (String((rec.by && rec.by.email) || '').toLowerCase() !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only whoever set it up, PIs and admins can change it.');
+  const url = CAL + '/' + encodeURIComponent(rec.eventId), gone = (err) => err.status === 404 || err.status === 410;
+  const failed = (err) => {
+    logger.warn('Changing a meeting failed', { id, error: String(err && err.message || err) });
+    return new HttpsError('unavailable', isCalendarLimit(err) ? 'Google’s limit for the lab’s calendar was reached: try again in a few hours.' : 'Google Calendar couldn’t change it — try again.');
+  };
+  // Without its event it's off everyone's Calendar here too.
+  const off = () => ref.update({ eventId: FieldValue.delete(), cancelledAt: Date.now(), cancelledBy: email, ...agentVia.edited() });
+  if (d.action === 'cancel') {
+    if (slackMeeting.isOver(rec, Date.now())) throw new HttpsError('failed-precondition', 'It’s over.');
+    try { await googleFetch('DELETE', url + '?sendUpdates=all'); } catch (err){ if (!gone(err)) throw failed(err); }
+    await off();
+    return { ok: true };
+  }
+  const c = slackMeeting.changeOf(rec, d, Date.now());
+  if (c.error) throw new HttpsError('invalid-argument', c.error);
+  if (!Object.keys(c.event).length) return { ok: true, emailed: false };
+  let missing = false;
+  try {
+    missing = (await googleFetch('GET', url)).status === 'cancelled';
+    if (!missing) await googleFetch('PATCH', url + '?sendUpdates=' + calendarUpdates(c.event), c.event);
+  } catch (err){ if (!gone(err)) throw failed(err); missing = true; }
+  if (missing) { await off(); throw new HttpsError('failed-precondition', 'It was cancelled in Google Calendar already.'); }
+  await ref.update({ ...c.patch, updatedAt: Date.now(), updatedBy: email, ...agentVia.edited() });
+  return { ok: true, emailed: !!c.event.start };
+}
 
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
@@ -4353,7 +4392,6 @@ exports.joinProjectChannel = onCall(
 // Google account, with the scopes calendar.events, meetings.space.settings,
 // drive.file and gmail.send
 // (functions/tools/google-token.js makes it).
-const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 const { FieldValue } = require('firebase-admin/firestore');
 const PROJECT_TZ = 'Europe/London';
 const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -4610,8 +4648,8 @@ exports.onOneOffMeeting = onDocumentCreated({ document: 'oneOffMeetings/{id}', s
     if (!d.link){ const o = await openMeetOnce(ev, ev.id, '', 'meeting ' + event.params.id); ev = o.ev; notOpen = !o.code; }
     const meet = d.link || ev.hangoutLink || '';
     await event.data.ref.set({ doneAt: Date.now(), meetUrl: meet }, { merge: true });
-    await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + (ev.htmlLink ? linkedTitle(slackText(d.title), ev.htmlLink) : '*' + slackText(d.title) + '*') +
-      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.' +
+    await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + linkedTitle(slackText(d.title), SITE_URL + 'calendar.html?meeting=' + event.params.id) +
+      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account; change or cancel it on the BOLD.OS Calendar.' +
       (notOpen ? ' BOLD.OS couldn’t make its Google Meet open to everyone, so people outside the lab’s account knock first: open its Calendar event and set Meeting access to Open.' : ''));
   } catch (err){
     logger.warn('A meeting from /meeting failed', { id: event.params.id, error: String(err && err.message || err) });

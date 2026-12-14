@@ -113,6 +113,8 @@ html.is-dragging-meeting, html.is-dragging-meeting *{cursor:grabbing !important;
 .cal-scope label{display:flex; align-items:center; gap:6px; cursor:pointer;}
 .cal-e-row{display:flex; flex-wrap:wrap; gap:6px;}
 .cal-e-row input, .cal-e-row select{font:inherit; font-size:14px; padding:4px 6px; color:var(--ink); background:var(--surface); border:1px solid var(--line);}
+.cal-e-title{flex:1; min-width:0;}
+.cal-e-row + .cal-e-row{margin-top:6px;}
 .cal-e-act{display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px;}
 .cal-pop-label{display:block; margin-top:12px; font-family:var(--sans); font-size:13px; color:var(--ink-soft);}
 .cal-pop-label textarea{display:block; width:100%; box-sizing:border-box; margin-top:6px; font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); background:var(--paper, #fff); resize:vertical;}

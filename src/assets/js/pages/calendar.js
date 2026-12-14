@@ -8,7 +8,8 @@
   // - recurring events every few weeks: the released ones (eventSeries of kind 'meeting';
   //   functions/series.js, series.html), joined from their card when they're opt-in;
   // - meetings set up with /meeting in Slack or + Add meeting (meeting-new.html): oneOffMeetings,
-  //   to their guests alone; once or every 1–4 weeks, changed by any guest in Google Calendar.
+  //   to their guests alone; once or every 1–4 weeks, changed and cancelled here by whoever set them up, PIs and admins
+  //   (the `meeting` callable). calendar.html?meeting=<id> opens one's card.
   // Events and recurring events not released yet show, greyed and marked Hidden, to whoever
   // sees them on Events (PIs and admins, their organisers, whoever added them): the same
   // queries as lists.js. A hidden recurring event has no Google Calendar event yet.
@@ -72,7 +73,9 @@
     if (all || shown('meeting')) (data.meeting || []).forEach(function(x){
       if (!x.meeting || !x.eventId || x.error) return;
       out.push({ kind: 'meeting', id: x.id, title: x.title, href: '', meeting: x.meeting, once: !x.every, mine: true, paused: false, start: x.eventStart || '',
-        meetUrl: x.meetUrl || '', people: x.invited || (x.guests || []).length, moved: {}, canEdit: false, x: x });
+        meetUrl: x.meetUrl || '', people: x.invited || (x.guests || []).length, moved: {}, x: x,
+        // Whoever set it up, PIs and admins, until it's over; the server checks.
+        canEdit: (isMe(x.by && x.by.email) || BOLD.isFullWrite()) && !!(x.every || x.start + x.minutes * 60000 > Date.now()) });
     });
     return out;
   }
@@ -120,6 +123,7 @@
     // Not while a meeting is being dragged (live data would redraw the block from under the pointer): after.
     if (drag && drag.on) { drag.redraw = true; return; }
     if (data.project === null && data.study === null && data.event === null) return;
+    openAsked();
     var ms = meetings(), evs = events();
     if (view === 'list' && !ms.length && !evs.filter(function(x){ return !E.isPast(x); }).length) {
       el('meetMsg').textContent = 'Nothing coming up.';
@@ -148,11 +152,13 @@
       '<div class="proj-badges">' + kindBadge(m.kind) + (m.w ? groupBadge(m.w) : '') + pausedBadge(m) + ownBadge(m) + '</div>' +
       titleHtml(m, 'proj-title') + '<span class="proj-meta">' + meta.join(' \u00b7 ') + '</span>';
     // This date of it (a block of the week), moved or not; and changing it, for whoever may.
-    if (o) html += '<p class="cal-pop-when">This occurrence: ' + esc(occText(o.date, o.time, o.minutes)) +
+    if (o && !m.once) html += '<p class="cal-pop-when">This occurrence: ' + esc(occText(o.date, o.time, o.minutes)) +
       (o.cancelled ? ' <span class="badge">Cancelled</span>' : o.moved ? ' <span class="badge">Moved</span> <span class="cal-pop-from">from ' + esc(occText(o.orig, m.meeting.time)) + '</span>' : '') + '</p>';
     if (m.canEdit && !m.paused && !(m.hidden && pop.orig)) {
       var off = busy[keyOf(m)] ? ' disabled' : '', one = o && m.start;
       html += pop.edit ? editHtml(m, o)
+        : m.kind === 'meeting' ? '<div class="cal-e-act"><button type="button" class="btn-text cal-change"' + off + '>Edit meeting</button>' +
+          '<button type="button" class="btn-text cal-cancel-all"' + off + '>Cancel meeting</button></div>'
         : one && o.cancelled ? '<div class="cal-e-act"><button type="button" class="btn-text cal-restore"' + off + '>Restore occurrence</button></div>'
         : '<div class="cal-e-act">' + (one ? '<button type="button" class="btn-text cal-change"' + off + '>Edit occurrence</button>' +
             '<button type="button" class="btn-text cal-cancel-one"' + off + '>Cancel occurrence</button>'
@@ -167,7 +173,7 @@
         ((m.x.joined || []).some(isMe) ? 'Leave' : 'Join') + '</button></div>'
       : '<p class="cal-pop-note">' + (m.mine ? 'You’re invited.' : 'Invited: its group and its organisers.') + '</p>';
     else if (m.kind === 'meeting') html += '<p class="cal-pop-note">Set up by ' + esc((m.x.by && m.x.by.name) || 'someone') + BOLD.agents.tagHtml(m.x) + ' for ' +
-      (m.x.channelName ? '#' + esc(m.x.channelName) : 'a Slack conversation') + '. Any guest changes or cancels it in Google Calendar.</p>';
+      (m.x.channelName ? '#' + esc(m.x.channelName) : 'a Slack conversation') + '.' + (m.canEdit ? '' : ' They, PIs and admins can change it.') + '</p>';
     else if (isMe(m.id)) html += '<p class="cal-pop-note">Your supervision meeting. <a href="profile.html#studies">Edit it</a>.</p>';
     else if (m.mine) html += '<p class="cal-pop-note">You’re in this meeting.</p>';
     else if (asked[m.id]) html += '<p class="cal-pop-note">You asked to join. <button type="button" class="btn-text cal-withdraw"' + (busy[m.id] ? ' disabled' : '') + '>Withdraw</button></p>';
@@ -190,7 +196,8 @@
     for (var n = 15; n <= 240; n += 15) lens.push(n);
     if (lens.indexOf(+e.minutes) < 0) lens.push(+e.minutes);
     var once = e.scope === 'once' && o;
-    var scopes = o && m.start ? '<div class="cal-scope" role="radiogroup" aria-label="Which occurrences">' +
+    var own = m.kind === 'meeting';   // once, or every date: no choice between them; and its title
+    var scopes = own ? '<div class="cal-e-row"><input type="text" class="cal-e-title" maxlength="200" aria-label="Title" value="' + esc(e.title) + '"' + off + '></div>' : o && m.start ? '<div class="cal-scope" role="radiogroup" aria-label="Which occurrences">' +
       '<label><input type="radio" name="calScope" value="once"' + (once ? ' checked' : '') + off + '> This occurrence (' + esc(dayText(o.orig)) + ')</label>' +
       '<label><input type="radio" name="calScope" value="series"' + (once ? '' : ' checked') + off + '> All occurrences</label></div>' : '';
     var when = once ? '<input type="date" class="cal-e-date" value="' + esc(e.date) + '" aria-label="Day"' + off + '>'
@@ -200,7 +207,7 @@
       '<input type="time" class="cal-e-time" step="900" value="' + esc(e.time) + '" aria-label="Time"' + off + '>' +
       '<select class="cal-e-min" aria-label="How long"' + off + '>' + lens.map(function(n){ return '<option value="' + n + '"' + (n === +e.minutes ? ' selected' : '') + '>' + (n < 60 ? n + ' min' : n % 60 ? Math.floor(n / 60) + ' h ' + (n % 60) : n / 60 + (n === 60 ? ' hour' : ' hours')) + '</option>'; }).join('') + '</select></div>' +
       (away() ? '<p class="cal-pop-note">The day and time here are London\u2019s.</p>' : '') +
-      '<p class="cal-pop-note">' + (once ? 'Only this occurrence changes.' : 'All occurrences change' + (moves ? '; the ' + (moves === 1 ? 'one' : moves) + ' moved or cancelled on ' + (moves === 1 ? 'its' : 'their') + ' own ' + (moves === 1 ? 'goes' : 'go') + ' back to the new time' : '') + '.') +
+      '<p class="cal-pop-note">' + (own ? (once ? '' : 'All occurrences change.') : once ? 'Only this occurrence changes.' : 'All occurrences change' + (moves ? '; the ' + (moves === 1 ? 'one' : moves) + ' moved or cancelled on ' + (moves === 1 ? 'its' : 'their') + ' own ' + (moves === 1 ? 'goes' : 'go') + ' back to the new time' : '') + '.') +
       ' Google emails its ' + (m.people === 1 ? 'guest' : m.people + ' guests') + ' the new time.</p>' +
       '<div class="cal-e-act"><button type="button" class="join-btn cal-e-save"' + off + '>' + (busy[k] ? 'Saving…' : 'Save') + '</button>' +
       '<button type="button" class="btn-text cal-e-cancel"' + off + '>Cancel</button>' +
@@ -212,6 +219,7 @@
     var v = function(c){ var i = box.querySelector(c); return i ? i.value : null; };
     var sc = box.querySelector('input[name=calScope]:checked');
     if (sc) pop.edit.scope = sc.value;
+    if (v('.cal-e-title') !== null) pop.edit.title = v('.cal-e-title');
     if (v('.cal-e-date')) pop.edit.date = v('.cal-e-date');
     if (v('.cal-e-day')) pop.edit.day = v('.cal-e-day');
     if (v('.cal-e-time')) pop.edit.time = v('.cal-e-time');
@@ -222,12 +230,14 @@
     var o = pop.orig ? occIn(m, addDays(pop.orig, -62), addDays(pop.orig, 62)).filter(function(x){ return x.orig === pop.orig; })[0] : null;
     pop.edit = edit || (o && m.start ? { scope: 'once', date: o.date, time: o.time, minutes: o.minutes, day: weekdayOf(o.date) }
       : { scope: 'series', date: '', time: m.meeting.time, minutes: m.meeting.minutes, day: m.meeting.day });
+    if (m.kind === 'meeting') { pop.edit.title = m.title; if (!m.once) pop.edit.scope = 'series'; }
     msgs[keyOf(m)] = '';
     render();
   }
   // back: this occurrence back at its own time (or restored, if cancelled); cancel: this occurrence cancelled.
   function saveEdit(m, back, cancel){
     readEdit();
+    if (m.kind === 'meeting') { saveMeeting(m); return; }
     var e = pop.edit || { scope: 'once' }, k = keyOf(m), orig = pop.orig, once = (e.scope === 'once' || back || cancel) && orig;
     if (!back && !cancel && (!/^\d\d:\d\d$/.test(e.time || '') || (once && !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')))) { msgs[k] = 'Choose a day and a time.'; renderPop(); return; }
     var payload = { kind: m.kind, id: m.id, board: m.w ? (m.w.boardId || null) : null, scope: once ? 'once' : 'series' };
@@ -251,6 +261,49 @@
       console.error('[BOLD Lab] changing the meeting failed', err);
       busy[k] = false; msgs[k] = esc((err && err.message) || 'That didn’t work — try again.'); render();
     });
+  }
+  // One from /meeting or + Add meeting: its title, day, time and length, or cancelled (the `meeting` callable).
+  function emails(m){ return 'Google emails its ' + (m.people === 1 ? 'guest' : m.people + ' guests'); }
+  function saveMeeting(m){
+    var e = pop.edit, k = keyOf(m), keep = pop, mt = m.meeting;
+    if (!String(e.title || '').trim()) { msgs[k] = 'Give it a title.'; renderPop(); return; }
+    if (!/^\d\d:\d\d$/.test(e.time || '') || (m.once && !/^\d{4}-\d{2}-\d{2}$/.test(e.date || ''))) { msgs[k] = 'Choose a day and a time.'; renderPop(); return; }
+    var payload = { action: 'update', id: m.id, title: e.title.trim(), time: e.time, minutes: +e.minutes };
+    if (m.once) payload.date = e.date; else payload.day = e.day;
+    if (e.time === mt.time && +e.minutes === +mt.minutes && (m.once ? e.date === m.start : e.day === mt.day)) { sendMeeting(m, payload); return; }
+    BOLD.confirmAlways({ title: 'Change “' + m.title + '”?', go: 'Change', effects: ['Move it in everyone’s Google Calendar: ' + emails(m) + ' the new time'] })
+      .then(function(ok){ if (ok) { pop = keep; sendMeeting(m, payload); } });
+  }
+  function cancelMeeting(m){
+    var keep = pop;
+    BOLD.confirmAlways({ title: 'Cancel “' + m.title + '”?', go: 'Cancel meeting', no: 'Keep it', effects: ['Cancel ' + (m.once ? 'it' : 'all its occurrences') + ' in everyone’s Google Calendar: ' + emails(m)] })
+      .then(function(ok){ if (ok) { pop = keep; sendMeeting(m, { action: 'cancel', id: m.id }); } });
+  }
+  function sendMeeting(m, payload){
+    var k = keyOf(m), call;
+    busy[k] = true; msgs[k] = ''; render();
+    try { call = firebase.app().functions('europe-west2').httpsCallable('meeting')(payload); } catch (err){ call = Promise.reject(err); }
+    call.then(function(r){
+      busy[k] = false;
+      if (pop && pop.key === k) { pop.edit = null; pop.orig = m.once && payload.date ? payload.date : null; }
+      msgs[k] = 'Saved' + (r && r.data && r.data.emailed ? ': ' + emails(m) : '') + '.';
+      render();
+    }).catch(function(err){
+      console.error('[BOLD Lab] changing the meeting failed', err);
+      busy[k] = false; msgs[k] = esc((err && err.message) || 'That didn’t work — try again.'); render();
+    });
+  }
+  // calendar.html?meeting=<id>: its week, with its card open, once it's loaded.
+  var asking = new URLSearchParams(location.search).get('meeting');
+  function openAsked(){
+    if (!asking || !data.meeting) return;
+    var m = meetings(true).filter(function(x){ return x.kind === 'meeting' && x.id === asking; })[0];
+    asking = null;
+    if (!m) return;
+    var today = iso(new Date()), o = m.once ? null : occIn(m, today, addDays(today, 62))[0], day = o ? o.orig : m.start;
+    view = 'week'; kind = 'all'; press('.view-btn[data-view]', 'data-view', view); press('.kind-btn', 'data-kind', kind);
+    weekOffset = Math.floor(Math.round((Date.parse(here(day, m.meeting.time).date) - Date.parse(iso(monday(0)))) / 86400000) / 7);
+    pop = { key: keyOf(m), orig: day, rect: el('meetings').getBoundingClientRect() };
   }
   // In the window (position:fixed): under its meeting, or above it when there's no room
   // below, and never past an edge. Found again by its key, as a redraw replaces the block.
@@ -308,7 +361,7 @@
         html += '<li' + (greyed(m) ? ' class="is-paused"' : '') + '><div class="proj-main">' + titleHtml(m, 'proj-title') +
           '<span class="proj-meta">' + meta.join(' · ') + '</span>' +
           '<div class="proj-badges">' + kindBadge(m.kind) + (m.w ? groupBadge(m.w) : '') + pausedBadge(m) + ownBadge(m) + '</div></div>' +
-          (m.kind === 'project' ? joinHtml(m.w) : m.kind === 'series' ? (m.mine || m.hidden || !(m.x.invite && m.x.invite.mode === 'join') ? '' : '<div class="join-wrap"><button type="button" class="join-btn cal-open" data-key="' + esc(keyOf(m)) + '">Join</button></div>') : m.mine ? '' : '<div class="join-wrap"><button type="button" class="join-btn cal-open" data-key="' + esc(keyOf(m)) + '">' + (asked[m.id] ? 'Asked' : 'Ask to join') + '</button></div>') + '</li>';
+          (m.kind === 'project' ? joinHtml(m.w) : m.kind === 'meeting' ? (m.canEdit ? '<div class="join-wrap"><button type="button" class="join-btn cal-open" data-key="' + esc(keyOf(m)) + '"' + (m.once ? ' data-orig="' + esc(m.start) + '"' : '') + '>Edit</button></div>' : '') : m.kind === 'series' ? (m.mine || m.hidden || !(m.x.invite && m.x.invite.mode === 'join') ? '' : '<div class="join-wrap"><button type="button" class="join-btn cal-open" data-key="' + esc(keyOf(m)) + '">Join</button></div>') : m.mine ? '' : '<div class="join-wrap"><button type="button" class="join-btn cal-open" data-key="' + esc(keyOf(m)) + '">' + (asked[m.id] ? 'Asked' : 'Ask to join') + '</button></div>') + '</li>';
       });
       html += '</ul>';
     });
@@ -456,10 +509,10 @@
       groups.forEach(function(g){
         g.items.forEach(function(b){
           var m = b.m, o = b.o, n = g.lanes.length, tag = m.href ? 'a' : 'span';
-          var drag = m.canEdit && !m.paused && !m.hidden && m.start && !o.cancelled;
+          var drag = m.canEdit && (m.kind !== 'meeting' || m.once) && !m.paused && !m.hidden && m.start && !o.cancelled;
           html += '<' + tag + ' class="week-block cal-' + m.kind + (m.mine ? ' is-mine' : '') + (greyed(m) || o.cancelled ? ' is-paused' : '') + (o.moved ? ' is-moved' : '') + (o.cancelled ? ' is-cancelled' : '') + (drag ? ' is-draggable' : '') + (pend && pend.m === m && pend.orig === o.orig ? ' is-drag-source' : '') + '" data-key="' + esc(keyOf(m)) + '" data-orig="' + o.orig + '" draggable="false"' + (m.href ? ' href="' + esc(m.href) + '"' : '') +
             ' style="top:' + y(b.s) + 'px;height:' + Math.max(18, y(b.e) - y(b.s) - 2) + 'px;' +
-            'left:calc(' + (b.lane * 100 / n) + '% + 2px);width:calc(' + (100 / n) + '% - 4px)" title="' + esc(m.title + ' · ' + (o.cancelled ? 'This occurrence is cancelled · ' : '') + (o.moved ? occText(o.date, o.time, o.minutes) + ', moved from ' + dayText(here(o.orig, m.meeting.time).date) + ' · ' : '') + (m.ev ? occText(o.date, o.time, o.minutes) + (m.ev.place ? ' · ' + m.ev.place : '') : whenOf(m)) + ' · ' + KIND_LABELS[m.kind] + (m.hidden ? ' · Hidden' : m.paused ? ' · Paused' : '') + (m.meeting.link ? ' · Own link' : '') + (drag ? ' · Drag to move this occurrence' : '')) + '">' +
+            'left:calc(' + (b.lane * 100 / n) + '% + 2px);width:calc(' + (100 / n) + '% - 4px)" title="' + esc(m.title + ' · ' + (o.cancelled ? 'This occurrence is cancelled · ' : '') + (o.moved ? occText(o.date, o.time, o.minutes) + ', moved from ' + dayText(here(o.orig, m.meeting.time).date) + ' · ' : '') + (m.ev ? occText(o.date, o.time, o.minutes) + (m.ev.place ? ' · ' + m.ev.place : '') : whenOf(m)) + ' · ' + KIND_LABELS[m.kind] + (m.hidden ? ' · Hidden' : m.paused ? ' · Paused' : '') + (m.meeting.link ? ' · Own link' : '') + (drag ? (m.once ? ' · Drag to move it' : ' · Drag to move this occurrence') : '')) + '">' +
             '<span class="week-time">' + esc(b.t) + '</span> ' + esc(m.title) + (o.cancelled ? ' <span class="badge">Cancelled</span>' : o.moved ? ' <span class="badge">Moved</span>' : '') + (m.w ? ' ' + groupBadge(m.w) : '') + (m.meeting.link ? ' ' + ownBadge(m) : '') + '</' + tag + '>';
         });
       });
@@ -518,6 +571,7 @@
     if (m && pz && !pz.disabled) { pauseOrResume(m, pz.getAttribute('data-action')); return; }
     if (m && e.target.closest('.cal-change')) { startEdit(m); return; }
     if (m && e.target.closest('.cal-e-cancel')) { pop.edit = null; render(); return; }
+    if (m && e.target.closest('.cal-cancel-all')) { cancelMeeting(m); return; }
     if (m && e.target.closest('.cal-e-save')) { saveEdit(m, false); return; }
     if (m && e.target.closest('.cal-e-back, .cal-restore')) { saveEdit(m, true); return; }
     if (m && e.target.closest('.cal-cancel-one')) {

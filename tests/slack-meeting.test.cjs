@@ -162,3 +162,43 @@ test('what the Calendar page draws: once ends on its day; repeating keeps every'
   assert.deepStrictEqual(M.calendarOf({ start: Date.UTC(2026, 10, 16, 14), minutes: 60, every: 2, link: 'https://zoom.us/j/1' }),
     { meeting: { day: 'MO', time: '14:00', minutes: 60, every: 2, link: 'https://zoom.us/j/1' }, eventStart: '2026-11-16' });
 });
+
+// ---------- changed from the Calendar ----------
+const ONCE = { title: 'Options', start: Date.UTC(2026, 11, 14, 16), minutes: 30, link: '', every: 0 };   // Mon 14 Dec 2026, 16:00
+const MORNING = Date.UTC(2026, 11, 14, 11);
+
+test('a meeting changed: only what changed goes to Google', () => {
+  const same = { title: 'Options', date: '2026-12-14', time: '16:00', minutes: 30 };
+  assert.deepStrictEqual(M.changeOf(ONCE, same, MORNING), { patch: {}, event: {} });
+  assert.deepStrictEqual(M.changeOf(ONCE, Object.assign({}, same, { title: ' Skills ' }), MORNING), { patch: { title: 'Skills' }, event: { summary: 'Skills' } });
+  const c = M.changeOf(ONCE, Object.assign({}, same, { date: '2026-12-15', time: '17:00', minutes: 45 }), MORNING);
+  assert.deepStrictEqual(c.patch, { start: Date.UTC(2026, 11, 15, 17), minutes: 45, meeting: { day: 'TU', time: '17:00', minutes: 45, every: 1, until: '2026-12-15' }, eventStart: '2026-12-15' });
+  assert.deepStrictEqual(Object.keys(c.event), ['start', 'end']);
+  assert.strictEqual(c.event.start.dateTime, '2026-12-15T17:00:00.000Z');
+  assert.strictEqual(c.event.end.dateTime, '2026-12-15T17:45:00.000Z');
+});
+
+test('what a change refuses', () => {
+  const to = { title: 'Options', date: '2026-12-14', time: '16:00', minutes: 30 };
+  assert.match(M.changeOf(ONCE, Object.assign({}, to, { title: ' ' }), MORNING).error, /title/);
+  assert.match(M.changeOf(ONCE, Object.assign({}, to, { time: '25:00' }), MORNING).error, /day and a time/);
+  assert.match(M.changeOf(ONCE, Object.assign({}, to, { date: '' }), MORNING).error, /day and a time/);
+  assert.match(M.changeOf(ONCE, Object.assign({}, to, { time: '09:00' }), MORNING).error, /past/);
+  assert.match(M.changeOf(ONCE, Object.assign({}, to, { minutes: 7 }), MORNING).error, /how long/);
+  assert.match(M.changeOf(ONCE, to, ONCE.start + 31 * 60000).error, /over/);
+  // Under way: its title still changes.
+  assert.deepStrictEqual(M.changeOf(ONCE, Object.assign({}, to, { title: 'New' }), ONCE.start + 20 * 60000).patch, { title: 'New' });
+});
+
+test('a repeating one changes from its next date, keeping its weeks and London time', () => {
+  const rec = { title: 'Sync', start: Date.UTC(2026, 10, 30, 16), minutes: 30, link: '', every: 2 };   // Mondays 30 Nov, 14 Dec, 28 Dec…
+  const to = { title: 'Sync', day: 'WE', time: '10:00', minutes: 30 };
+  assert.strictEqual(M.changeOf(rec, to, MORNING).patch.eventStart, '2026-12-16');
+  // On Monday evening the next is the 28th: that week's Wednesday.
+  assert.strictEqual(M.changeOf(rec, to, Date.UTC(2026, 11, 14, 20)).patch.eventStart, '2026-12-30');
+  // This week's date still to come, but the new time gone already: two weeks on.
+  assert.strictEqual(M.changeOf(rec, Object.assign({}, to, { day: 'MO' }), MORNING).patch.eventStart, '2026-12-28');
+  const summer = M.changeOf(rec, to, Date.UTC(2027, 3, 1, 9));
+  assert.strictEqual(summer.event.start.dateTime, summer.patch.eventStart + 'T10:00:00');
+  assert.strictEqual(summer.event.recurrence, undefined);
+});
