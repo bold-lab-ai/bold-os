@@ -2,6 +2,8 @@
 
 A card on BOLD.OS's own board, built by an AI agent in the card's conversation. Anyone who can edit Projects and sees the project can press **Build this**, stop it, change its AI, and mark its pull request ready for review. From then on the agent reads and answers every message in the card's conversation, so anyone who can write in Conversations takes part (one that needs nothing of it, it answers with "—", which isn't posted). It's told who wrote each reply from their sign-in, not from the name on it. A person reviews and merges it: the agent never does.
 
+It also starts from any page: select some text, **Ask Sofya to change it** (`change-request.js`), which adds the card and presses Build this.
+
 ## How it works
 
 1. `buildSession` (`functions/build.js`) keeps the session (`projectWorkspaces/{pid}/work/{card}/build/session`, the turn it's working on in `messages/`, shown live under the conversation; read by whoever sees the project, written only by the server), and has GitHub start `.github/workflows/build.yml` (`repository_dispatch`, as the BOLD.OS GitHub App).

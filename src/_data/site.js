@@ -1,4 +1,5 @@
 import lists from '../../functions/collections.js';
+import osReport from '../../functions/os-report.js';
 
 // Site-wide constants. The one place the Firebase config, SDK version, repo URL
 // and navigation are defined — layouts and partials read these, pages never repeat them.
@@ -37,6 +38,8 @@ export default {
   // BOLD's Slack workspace (not a secret: it's in every Slack web address). Named on sign-in so
   // Slack signs returning people straight in, without its consent screen (bold.js BOLD.signIn).
   slackTeam: 'T0B7DUVFEM8',
+  // BOLD OS's own project, whose board change-request.js adds to.
+  osBoard: osReport.BOARD,
   // Desktop notifications' Web Push key: set on the site (Settings › Notifications, settings/webPush);
   // this one only if that's empty (e.g. the local test copy).
   webPushKey: '',

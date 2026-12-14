@@ -189,6 +189,8 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
 
     if (action === 'start'){
       const model = modelOf(), now = Date.now(), max = await limits();
+      // Started, but its machine never came (GitHub failed, or the day's limit): its first message is still waiting.
+      if (s && s.kick && !awake(s, now)){ await wake(ref); return {}; }
       if (s && !(await over())) throw new HttpsError('already-exists', 'It’s being built already.');
       if (!(await talkOf(ref).get()).exists) throw new HttpsError('failed-precondition', 'This card has no conversation yet: it starts when someone who can write in Conversations opens the card.');
       await db.runTransaction(async (tx) => {

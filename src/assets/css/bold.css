@@ -811,6 +811,16 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .ag-fb-others{max-height:30vh; overflow-y:auto;}
 .ag-fb-others .sw-who{margin-top:14px;}
 .ag-fb-how{font-weight:400; color:var(--muted);}
+/* What you can do with selected text (select-bar.js), and asking Sofya to change it (change-request.js). */
+.sel-bar{position:absolute; z-index:110; display:flex; width:max-content; background:var(--ink); border-radius:var(--radius); box-shadow:0 6px 18px color-mix(in srgb, var(--shade) 25%, transparent);}
+.sel-bar button{display:inline-flex; align-items:center; gap:5px; padding:5px 10px; cursor:pointer; font-family:var(--sans); font-size:12.5px; white-space:nowrap; color:var(--surface); background:none; border:none;}
+.sel-bar button + button{border-left:1px solid color-mix(in srgb, var(--surface) 30%, transparent);}
+.sel-bar button:hover, .sel-bar button:focus-visible{text-decoration:underline;}
+.cr-quote{margin:0 0 8px; padding:2px 0 2px 12px; border-left:2px solid var(--line); font-family:var(--serif); font-size:15px; line-height:1.4; color:var(--ink-soft); max-height:6.5em; overflow-y:auto; white-space:pre-line; overflow-wrap:anywhere;}
+.cr-with{display:flex; gap:6px; align-items:center; margin:0 0 14px; font-size:13px; color:var(--ink-soft);}
+.cr .slack-msg-hint{margin:8px 0 0; font-size:13px;}
+.cr .confirm-actions{margin-top:16px;}
+.cr .confirm-actions a{text-decoration:none;}
 /* What an agent tagged in a message is doing (agents.js stateHtml). */
 .ag-state{margin:6px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .ag-state.is-failed{color:var(--danger-text);}

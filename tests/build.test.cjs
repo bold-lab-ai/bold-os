@@ -131,6 +131,23 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   assert.deepEqual(asked.body.stream_options, { include_usage: true });
 });
 
+test('a build whose machine never came starts again, once; one at work or done with its first message doesn’t', async () => {
+  const at = 'projectWorkspaces/p/work/c/build/session', docs = { 'projectWorkspaces/p': { work: { on: true, repos: ['bold-os'] } }, 'projectWorkspaces/p/work/c': { column: 'doing' },
+    [at]: { state: 'failed', kick: 'Pat', model: 'sofya', startedAt: Date.now(), seenAt: Date.now() } };
+  const sent = [], db = fakeDb(docs), doc = db.doc;
+  db.doc = (p) => Object.assign(doc(p), p === at ? { parent: { parent: doc('projectWorkspaces/p/work/c') } } : {});
+  const b = make(docs, { db, callerEmail: () => 'pi@example.com', access: { requireAccess: async () => {} }, requireSeesProject: async () => {}, nameOf: async () => 'Pat',
+    HttpsError: class extends Error { constructor(code, m){ super(m); this.code = code; } }, githubApp: async (how, where) => { sent.push(how + ' ' + where); } });
+  const start = () => b.buildSession({ data: { project: 'p', card: 'c', action: 'start', model: 'sofya' } });
+  await start();
+  assert.deepEqual(sent, ['POST /repos/o/bold-os/dispatches']);
+  assert.equal(docs[at].state, 'starting');
+  await assert.rejects(start(), { code: 'already-exists' });
+  Object.assign(docs[at], { state: 'asleep', kick: '' });
+  await assert.rejects(start(), { code: 'already-exists' });
+  assert.equal(sent.length, 1);
+});
+
 test('a build turn replies under the latest message it was handed that is still there', () => {
   const have = new Set(['a', 'b', 'c']);
   assert.equal(B.replyParent(['a', 'b'], have, 'c', 'post'), 'b');
