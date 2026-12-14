@@ -73,8 +73,7 @@
     if (!map) map = G.mount(el('nwMap'), {
       places: places, onSettled: function(p){ if (content && !setNow()) BOLD.kept.set('networkPlaces', p); },
       nameOf: function(id){ return C.nameOf(dir, id, g); }, hrefOf: function(id){ return C.hrefOf(dir, id, me, g); },
-      says: function(x){ return C.sentence(x, dir, me) + (x.at ? ' · ' + C.day(x.at) : ''); },
-      whoOf: function(e){ var d = dir[e], c = d && d.member && BoldJoin.CATEGORIES.filter(function(k){ return k[0] === d.group; })[0]; return c ? c[1] : 'Outside BOLD'; }, classOf: function(e){ return C.nodeClass(dir, { id: e }); }
+      classOf: function(e){ return C.nodeClass(dir, { id: e }); }
     });
     map.show(g, asWas === true);
     // What each mark and line is, of those that are on (the filters, which say it too, may be closed).
