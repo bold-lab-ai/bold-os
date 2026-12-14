@@ -116,7 +116,7 @@
     var why = !access ? 'Sign in to use this action' : access.reason || 'Only the assigned presenter may use this action for an upcoming slot';
     var swapSources = !own ? ownSlots() : [];
     var swapReason = !s.presenterSlackId ? 'This slot has no presenter' : !future(m) ? 'Only upcoming slots can be swapped' : s.pendingActionId ? 'A change is already pending' : !swapSources.length ? 'You need your own upcoming slot' : access && access.reason || 'An active eligible rota registration is required';
-    var swapReady = !!s.presenterSlackId && future(m) && !s.pendingActionId && !!swapSources.length && !!access && (access.registered && access.eligible || access.preview);
+    var swapReady = !!s.presenterSlackId && future(m) && !s.pendingActionId && !!swapSources.length && !!access && (ASSIGN || access.registered && access.eligible || access.preview);
     var editAllowed = can || admin && assigned && !s.pendingActionId;
     var editButton = function(field, label, missing){ return '<button type="button" class="rota-field-button' + (missing ? ' is-missing' : '') + '" data-action="edit" data-focus="' + field + '" data-id="' + esc(s.id) + '" aria-label="' + esc(missing ? label : 'Edit ' + ({ topic: 'title', projectId: 'project', paperUrl: 'paper link', abstract: 'abstract', why: 'reason' }[field] || 'slides')) + '"' + disabled(editAllowed, why) + '>' + esc(label) + '</button>'; };
     var slide = s.slidesUrl ? '<a data-rota-slides-link href="' + esc(s.slidesUrl) + '" target="_blank" rel="noopener">Slides <span class="rota-resource-arrow" aria-hidden="true">↗</span></a>' : own ? editButton('slidesUrl', 'Add slides', true) : '';
@@ -311,7 +311,7 @@
     var visible = filtered.slice(0, visibleCount);
     var remaining = filtered.length - visible.length;
     var more = remaining ? '<div class="rota-more"><span>Showing ' + visible.length + ' of ' + filtered.length + ' meetings</span><button type="button" class="btn-text" data-action="moreMeetings">Show ' + Math.min(10, remaining) + ' more</button></div>' : '';
-    var notice = meetingTab && access && !access.eligible ? '<p class="rota-alert">BOLD-internal members and above can present. Everyone with Events access can view released meeting details.</p>' : '';
+    var notice = meetingTab && access && !access.eligible && !ASSIGN ? '<p class="rota-alert">BOLD-internal members and above can present. Everyone with Events access can view released meeting details.</p>' : '';
     var pendingSwaps = access ? (access.swaps || []).filter(function(s){ return s.status === 'pending'; }) : [];
     var meetingList = (filtered.length ? visible.map(meetingHtml).join('') + more : '<p>' + (search ? 'No meetings match.' : archive ? 'No past meetings yet.' : 'No upcoming meetings.') + '</p>');
     var content = meetingTab ? notice +
@@ -517,7 +517,7 @@
       var count = meetings.filter(function(m){ return m.seasonId === draftId; }).length;
       var ask = action === 'draftPublish'
         ? BOLD.confirmAction({ title: 'Publish “' + draftName + '”?', go: 'Publish rota', always: true, effects: ['Show its ' + count + ' meeting' + (count === 1 ? '' : 's') + ' and who presents at each to everyone who sees ' + THE, { key: 'tell', text: 'Send each presenter a Slack message with their date' }, 'It can’t be made a draft again: change it on the rota from then on'] })
-        : BOLD.confirmAlways(action === 'draftAgain' ? { title: 'Draw “' + draftName + '” again?', go: 'Draw again', effects: ['Draw a new order from the pool, from the same first date', 'Whatever you rearranged in this draft is lost'] }
+        : BOLD.confirmAlways(action === 'draftAgain' ? { title: 'Draw “' + draftName + '” again?', go: 'Draw again', effects: ['Draw a new order from the pool, from the same first date (the next one, if that has passed)', 'Whatever you rearranged in this draft is lost'] }
           : { title: 'Discard “' + draftName + '”?', go: 'Discard draft', effects: ['Remove this draft and its ' + count + ' meeting' + (count === 1 ? '' : 's') + '. Nobody else has seen them'] });
       ask.then(function(ok){ if (ok) act('Draft', Object.assign({ action: action === 'draftPublish' ? 'publish' : action === 'draftAgain' ? 'draw' : 'discard', seasonId: draftId },
         action === 'draftPublish' && ok.skip && ok.skip.tell ? { tell: false } : {})); });
@@ -573,6 +573,8 @@
     }
     else if (s && f.dataset.submit === 'RequestSwap') data.otherSlotId = s.id;
     else if (s) { data.slotId = s.id; data.revision = s.revision; }
+    // The form opens with the slot's presenter in one field: with both filled, the other is the one just given.
+    if (s && f.dataset.submit === 'Assign' && data.presenterSlackId && data.name) { if (s.presenterSlackId) data.presenterSlackId = ''; else if (s.legacyName) data.name = ''; }
     if (f.dataset.submit === 'RequestSwap') {
       BOLD.confirmAction({ title: 'Request a swap with ' + name(s.presenterSlackId) + '?', go: 'Send request', effects: ['Send ' + name(s.presenterSlackId) + ' a Slack message asking them to confirm or decline the swap'] }).then(function(ok){ if (ok) act('RequestSwap', data); });
       return;

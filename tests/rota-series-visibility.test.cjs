@@ -26,7 +26,7 @@ async function page(seriesHidden, admin, options = {}) {
     rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel, rotaAnnounceCopy: { innerHTML: '' },
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
-    registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}), ...(options.declines ? { declines: options.declines } : {}) };
+    registered: true, slackId: 'U1', people: options.people || [], swaps: [], ...(options.pool ? { pool: options.pool } : {}), ...(options.declines ? { declines: options.declines } : {}), ...(options.access || {}) };
   const document = {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
@@ -43,7 +43,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaAsk' || name === 'groupRotaShift' || name === 'groupRotaDraft' || name === 'groupRotaRecuse') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaPool' || name === 'groupRotaAsk' || name === 'groupRotaShift' || name === 'groupRotaDraft' || name === 'groupRotaRecuse' || name === 'groupRotaAssign') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -786,4 +786,35 @@ test('the Info tab lists who is in the pool, by name, to everyone; their own nom
   // The group meetings' Info tab has no such list.
   const group = await page(false, false, {}); tabTo(group, 'info');
   assert.doesNotMatch(group.body.innerHTML, /rota-pool-title|In the presenter pool/);
+});
+
+test('where organisers set the presenters, a presenter who isn’t BOLD-internal can ask to swap, and isn’t told only BOLD-internal present', async () => {
+  const snapshot = { meetings: [{ date: '2099-02-02', startTime: '16:00', status: 'scheduled' }, { date: '2099-02-09', startTime: '16:00', status: 'scheduled' }], seasons: [], members: [],
+    slots: [{ id: 'mine', meetingId: '2099-02-02', slotNumber: 1, presenterSlackId: 'U1', revision: 0 }, { id: 'theirs', meetingId: '2099-02-09', slotNumber: 1, presenterSlackId: 'U2', revision: 0 }] };
+  const associate = { eligible: false, registered: false, reason: '' };
+  const p = await page(false, false, { dataset: ASSIGN_PAGE, people: roster, snapshot, access: associate });
+  assert.match(p.body.innerHTML, /data-action="swap" data-id="theirs"/);
+  assert.doesNotMatch(p.body.innerHTML, /data-action="swap" data-id="theirs"[^>]*disabled/);
+  assert.doesNotMatch(p.body.innerHTML, /BOLD-internal members and above can present/);
+  // The group meetings, as before: only BOLD-internal members present and swap there.
+  const g = await page(false, false, { people: roster, snapshot, access: { ...associate, reason: 'Only BOLD-internal members and above can present' } });
+  assert.match(g.body.innerHTML, /data-action="swap" data-id="theirs"[^>]*disabled/);
+  assert.match(g.body.innerHTML, /BOLD-internal members and above can present/);
+});
+
+test('setting a presenter sends the field just filled in, not also the one the form opened with', async () => {
+  const sent = async (slot, fields) => {
+    const p = await organiserPage([slot]);
+    p.handlers.submit({ preventDefault() {}, target: { id: 'rotaForm', dataset: { submit: 'Assign', id: 'slot-1' }, __fields: fields } });
+    await new Promise(resolve => setImmediate(resolve));
+    const { presenterSlackId, name } = plain(p.calls.find(c => c.name === 'groupRotaAssign').data);
+    return [presenterSlackId, name];
+  };
+  // Someone from the roster presents: a name typed in replaces them.
+  assert.deepEqual(await sent({ presenterSlackId: 'U2' }, { presenterSlackId: 'U2', name: 'A Visitor' }), ['', 'A Visitor']);
+  // Someone from outside presents: a person chosen from the roster replaces them.
+  assert.deepEqual(await sent({ presenterSlackId: '', legacyName: 'A Visitor' }, { presenterSlackId: 'U3', name: 'A Visitor' }), ['U3', '']);
+  // One field only: sent as given.
+  assert.deepEqual(await sent({ presenterSlackId: 'U2' }, { presenterSlackId: 'U3', name: '' }), ['U3', '']);
+  assert.deepEqual(await sent({ presenterSlackId: '', legacyName: 'A Visitor' }, { presenterSlackId: '', name: 'Another Visitor' }), ['', 'Another Visitor']);
 });

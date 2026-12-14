@@ -104,6 +104,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       people: roster.docs.map(d => ({ slackId: d.id, name: d.data().name || '', email: clean(d.data().email).toLowerCase() })) };
   }
   const requirePresenter = a => { if (!a.registered || !a.eligible) error('permission-denied', 'An active eligible rota registration is required.'); };
+  // Where organisers set the presenters, whoever they put on a slot swaps it; elsewhere, an active registration.
+  const maySwap = (series, status) => !!series.rota.assign || !!status.registered;
   const requireAdmin = a => { if (!a.admin) error('permission-denied', 'Only a rota administrator can do this.'); };
   const pending = s => !!s.pendingActionId;
   const discussion = s => s.slotType === 'discussion';
@@ -180,7 +182,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return { ok: true };
   }
   async function requestSwap(request) {
-    const a = await actor(request); requirePresenter(a);
+    const a = await actor(request); if (!a.series.rota.assign) requirePresenter(a);
     const d = request.data || {}, first = slotRef(d.slotId), second = slotRef(d.otherSlotId);
     if (first.id === second.id) error('invalid-argument', 'Choose another slot.');
     const target = await second.get();
@@ -191,7 +193,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (!left.exists || !right.exists) error('not-found', 'Slot not found.');
       const x = left.data(), y = right.data();
       const [mx, my] = await Promise.all([tx.get(meetingRef(a.seriesId, x.meetingId)), tx.get(meetingRef(a.seriesId, y.meetingId))]);
-      if (x.seriesId !== a.seriesId || y.seriesId !== a.seriesId || discussion(x) || discussion(y) || x.presenterSlackId !== a.slackId || !y.presenterSlackId || y.presenterSlackId !== target.data().presenterSlackId || y.presenterSlackId === a.slackId || !recipient.registered || pending(x) || pending(y) || !mx.exists || !my.exists || !upcoming(mx.data(), a.series) || !upcoming(my.data(), a.series)) error('failed-precondition', 'These slots cannot be swapped.');
+      if (x.seriesId !== a.seriesId || y.seriesId !== a.seriesId || discussion(x) || discussion(y) || x.presenterSlackId !== a.slackId || !y.presenterSlackId || y.presenterSlackId !== target.data().presenterSlackId || y.presenterSlackId === a.slackId || !maySwap(a.series, recipient) || pending(x) || pending(y) || !mx.exists || !my.exists || !upcoming(mx.data(), a.series) || !upcoming(my.data(), a.series)) error('failed-precondition', 'These slots cannot be swapped.');
       const deadline = Math.min(expiresAt, Date.parse(mx.data().date + 'T00:00:00Z'), Date.parse(my.data().date + 'T00:00:00Z'));
       tx.create(swapRef, { slotId: first.id, otherSlotId: second.id, slotRevision: x.revision, otherRevision: y.revision, requesterSlackId: a.slackId, recipientSlackId: y.presenterSlackId, createdAt: now(), expiresAt: deadline, status: 'pending', notificationState: 'queued' });
       tx.update(first, { pendingActionId: swapRef.id }); tx.update(second, { pendingActionId: swapRef.id });
@@ -219,7 +221,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const x = left.data(), y = right.data();
       if (!x || !y) error('failed-precondition', 'A slot is missing.');
       const [mx, my] = await Promise.all([tx.get(meetingRef(series.id, x.meetingId)), tx.get(meetingRef(series.id, y.meetingId))]);
-      const valid = x.seriesId === series.id && y.seriesId === series.id && !discussion(x) && !discussion(y) && x.revision === s.slotRevision && y.revision === s.otherRevision && x.pendingActionId === id && y.pendingActionId === id && x.presenterSlackId === s.requesterSlackId && y.presenterSlackId === s.recipientSlackId && requester.registered && recipient.registered && mx.exists && my.exists && upcoming(mx.data(), series) && upcoming(my.data(), series) && now() < s.expiresAt;
+      const valid = x.seriesId === series.id && y.seriesId === series.id && !discussion(x) && !discussion(y) && x.revision === s.slotRevision && y.revision === s.otherRevision && x.pendingActionId === id && y.pendingActionId === id && x.presenterSlackId === s.requesterSlackId && y.presenterSlackId === s.recipientSlackId && maySwap(series, requester) && maySwap(series, recipient) && mx.exists && my.exists && upcoming(mx.data(), series) && upcoming(my.data(), series) && now() < s.expiresAt;
       result = valid ? decision : now() >= s.expiresAt ? 'expired' : 'invalidated';
       if (result === 'confirmed') {
         tx.update(lref, { ...packageOf(y), ...paperOf(series, y), revision: x.revision + 1, pendingActionId: '', updatedBy: 'slack:' + bySlackId, updatedAt: now(), changeNote: 'Swap confirmed' });
@@ -358,9 +360,13 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
         const twice = (peers, own, id) => !!id && peers.docs.some(p => p.id !== own && p.data().presenterSlackId === id);
         if (twice(py, second.id, x.presenterSlackId) || twice(px, first.id, y.presenterSlackId)) error('failed-precondition', 'Someone would present twice at one meeting.');
       }
-      const all = v => ({ ...packageOf(v), ...paperOf(a.series, v), outcome: v.outcome || 'unconfirmed' });
-      tx.update(first, { ...all(y), revision: x.revision + 1, ...stamp(a, 'Presenter moved by an organiser') });
-      tx.update(second, { ...all(x), revision: y.revision + 1, ...stamp(a, 'Presenter moved by an organiser') });
+      // The outcome stays with the meeting, as when an organiser sets a presenter (assign): at one already held,
+      // whoever is moved onto it presented; a slot left open, or one to come, has no outcome yet.
+      const [mx, my] = await Promise.all([tx.get(meetingRef(a.seriesId, x.meetingId)), tx.get(meetingRef(a.seriesId, y.meetingId))]);
+      const held = m => m.exists && when(m.data(), a.series).status !== 'skipped' && !upcoming(m.data(), a.series);
+      const all = (v, m) => ({ ...packageOf(v), ...paperOf(a.series, v), outcome: (v.presenterSlackId || v.legacyName || v.legacyMemberId) && held(m) ? 'presented' : 'unconfirmed' });
+      tx.update(first, { ...all(y, mx), revision: x.revision + 1, ...stamp(a, 'Presenter moved by an organiser') });
+      tx.update(second, { ...all(x, my), revision: y.revision + 1, ...stamp(a, 'Presenter moved by an organiser') });
     });
     return { ok: true };
   }
@@ -478,10 +484,12 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     if (date < londonNow().slice(0, 10)) error('failed-precondition', 'Only meetings to come can be pushed back.');
     let moved = 0;
     await db.runTransaction(async tx => {
-      const [ms, ss] = await Promise.all([tx.get(meetings.where('series', '==', a.seriesId)), tx.get(slots.where('seriesId', '==', a.seriesId))]);
-      // From that meeting on; a skipped one after it is passed over (the one itself may be the skipped one).
-      const from = ms.docs.map(m => m.data()).filter(m => m.date === date || (m.date > date && when(m, a.series).status !== 'skipped')).sort((x, y) => x.date.localeCompare(y.date));
-      if (!from.length || from[0].date !== date) error('not-found', 'No such meeting.');
+      const [ms, ss, drafts] = await Promise.all([tx.get(meetings.where('series', '==', a.seriesId)), tx.get(slots.where('seriesId', '==', a.seriesId)), tx.get(seasons.where('publicationState', '==', 'draft'))]);
+      // From that meeting on; a skipped one after it is passed over (the one itself may be the skipped one),
+      // and so is one in a draft when that meeting is published (or published, when it's in a draft).
+      const all = ms.docs.map(m => m.data()), inDraft = m => drafts.docs.some(s => s.id === m.seasonId), first = all.find(m => m.date === date);
+      if (!first) error('not-found', 'No such meeting.');
+      const from = all.filter(m => m === first || (m.date > date && when(m, a.series).status !== 'skipped' && inDraft(m) === inDraft(first))).sort((x, y) => x.date.localeCompare(y.date));
       const byId = new Map(ss.docs.map(s => [s.id, s]));
       const plan = Rotas.shiftPlan(from.map(m => ({ date: m.date, slots: ss.docs.filter(s => s.data().meetingId === m.date).map(s => { const v = s.data();
         return { id: s.id, slotNumber: v.slotNumber, taken: !discussion(v) && !!(v.presenterSlackId || v.legacyName || v.legacyMemberId), fixed: discussion(v) || pending(v) }; }) })));
@@ -612,7 +620,9 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     }
     // What a drawing starts from: asked for now, or as the draft was drawn before (Draw again).
     const drawn = (had && had.data().drawn) || {};
-    const start = action === 'draw' ? clean(d.start) || drawn.start || '' : '', label = clean(d.label) || (had && had.data().label) || '';
+    // Drawn again once its first date has passed: from the rota's next date, a whole number of weeks on.
+    const onward = date => { const day = new Date(date + 'T12:00:00Z'); while (day.toISOString().slice(0, 10) < today) day.setUTCDate(day.getUTCDate() + 7); return day.toISOString().slice(0, 10); };
+    const start = action !== 'draw' ? '' : clean(d.start) || (iso(drawn.start) ? onward(drawn.start) : ''), label = clean(d.label) || (had && had.data().label) || '';
     const spare = d.spare === undefined || d.spare === null || d.spare === '' ? Number(drawn.spare) || 0 : Number(d.spare);
     let order = [], dates = [];
     if (action === 'draw') {
@@ -643,8 +653,10 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (season.exists && (!ownsSeason(a.series, season.data()) || season.data().publicationState !== 'draft')) error('aborted', 'That rota changed. Reload it first.');
       // The draft's own meetings and their slots go: a draft is nobody's but the organisers'.
       const mine = oldMeetings.docs.filter(m => m.data().seasonId === id), gone = new Set(mine.map(m => m.data().date));
+      const going = oldSlots.docs.filter(s => gone.has(s.data().meetingId));
+      if (going.some(s => pending(s.data()))) error('failed-precondition', 'A swap or offer is pending in this draft: settle it first.');
       mine.forEach(m => tx.delete(m.ref));
-      oldSlots.docs.filter(s => gone.has(s.data().meetingId)).forEach(s => tx.delete(s.ref));
+      going.forEach(s => tx.delete(s.ref));
       if (action === 'discard') { if (season.exists) tx.delete(ref); return; }
       if (dates.some(date => oldMeetings.docs.some(m => m.data().date === date && m.data().seasonId !== id))) error('aborted', 'A meeting was added on one of those dates. Draw again.');
       tx.set(ref, { series: a.seriesId, label, regularTime: (season.exists && season.data().regularTime) || '', location: (season.exists && season.data().location) || '', rotationDescription: (season.exists && season.data().rotationDescription) || '',
@@ -751,7 +763,10 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     if (!/^[a-z0-9-]{1,64}$/.test(id) || !clean(d.label) || clean(d.label).length > 120 || clean(d.rotationDescription).length > 2000 || !['draft', 'published'].includes(state)) error('invalid-argument', 'Check the season details.');
     const seasonRef = db.collection('groupMeetingSeasons').doc(id), had = await seasonRef.get();
     if (had.exists && !ownsSeason(a.series, had.data())) error('already-exists', 'Another rota has a season with that ID: choose another.');
-    if (state === 'draft' && (await meetings.where('series', '==', a.seriesId).get()).docs.some(doc => doc.data().seasonId === id)) error('failed-precondition', 'A season with published meetings cannot become a draft.');
+    // A drawn draft (groupRotaDraft) keeps its meetings as a draft, and is published there, where its presenters are told.
+    const drawnDraft = had.exists && !!had.data().drawn && had.data().publicationState === 'draft';
+    if (drawnDraft && state !== 'draft') error('failed-precondition', 'Publish a drawn rota with its Publish button, which asks whether to tell its presenters.');
+    if (!drawnDraft && state === 'draft' && (await meetings.where('series', '==', a.seriesId).get()).docs.some(doc => doc.data().seasonId === id)) error('failed-precondition', 'A season with published meetings cannot become a draft.');
     await seasonRef.set({ series: a.seriesId, label: clean(d.label), regularTime: clean(d.regularTime), location: clean(d.location), rotationDescription: clean(d.rotationDescription), publicationState: state, ...stamp(a, 'Season details updated') }, { merge: true });
     return { ok: true };
   }
@@ -788,13 +803,13 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const shown = assigned.docs.map(d => d.data()).filter(v => v.seriesId === a.seriesId && dates.has(v.meetingId)).map(v => v.presenterSlackId);
     // Where organisers set the presenters, they choose from the whole roster.
     // The presenter pool's names go to whoever sees the rota.
-    const pool = a.series.rota.assign ? await poolFor(a, memberships, assigned) : null;
+    const [pool, declines] = await Promise.all([a.series.rota.assign ? poolFor(a, memberships, assigned) : null, a.series.rota.assign && a.admin ? declinesFor(a) : null]);
     const visibleIds = new Set(shown.concat(a.admin || people ? activePeople.map(p => p.slackId) : [], a.admin && a.series.rota.assign ? a.people.map(p => p.slackId) : [], pool ? pool.members : []).filter(Boolean));
     return { slackId: a.slackId, seriesId: a.seriesId, rota: a.series.page, seriesHidden: !!a.series.hidden, registered: a.registered, eligible: a.eligible, admin: a.admin, canSeeDrafts: a.canSeeDrafts,
       people: a.people.filter(p => visibleIds.has(p.slackId)).map(p => ({ slackId: p.slackId, name: p.name, eligible: activePeople.some(x => x.slackId === p.slackId) })),
-      reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
+      reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : a.series.rota.assign ? '' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
       ...(pool ? { pool } : {}),
-      ...(a.series.rota.assign && a.admin ? { declines: await declinesFor(a) } : {}),
+      ...(declines ? { declines } : {}),
       swaps: [...ownSwaps.docs, ...offeredSwaps.docs].filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i).map(s => ({ id: s.id, ...s.data() })) };
   }
   // Who declined a slot of this rota and why, newest first: for its organisers, where they set the presenters.
