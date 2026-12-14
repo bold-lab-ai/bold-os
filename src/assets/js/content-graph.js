@@ -1,8 +1,8 @@
 // Network › Graph: the people in BOLD and what's on BOLD.OS (projects, problems, conversations, guides, skills, events, servers),
 // joined by who made, took part in, used or viewed what, as a map to pan and zoom. What's joined pulls together, so a project,
 // its people and its conversations end up side by side; so does what's similar (functions/embeddings.js), joined or not. From contentGraph (functions/balance.js) and, between two people, the
-// interactions (connections.js). Choosing a person or a thing goes there and lists all it's joined to beside the map, each a
-// click away. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
+// interactions (connections.js). Choosing a person or a thing goes there and lights up what's joined to it. Drawn on a canvas
+// (thousands of lines); Find and the arrow keys do the same without it.
 (function(root){
   'use strict';
   // The kinds of thing (papers are projects', verifiers problems', talks events' and so on): [key, label, the types in it].
@@ -11,8 +11,6 @@
     ['event', 'Events', ['series', 'event', 'session', 'talk']], ['guide', 'Guides', ['handbook', 'guide', 'change']], ['skill', 'Skills', ['skill', 'tool']],
     ['listed', 'Servers', ['gpu', 'experiment', 'desk-card']]
   ];
-  var ONE = { project: 'Project', problem: 'Problem', benchmark: 'Verifier', conversation: 'Conversation', topic: 'Topic', series: 'Event series', event: 'Event', session: 'Session', talk: 'Talk',
-    handbook: 'BOLDiquette', guide: 'Guide', change: 'Proposed change', skill: 'Agent skill', tool: 'Agent tool', gpu: 'GPU server', clusters: 'Cluster', experiment: 'Experiment', 'desk-card': 'Service desk' };
   var KIND_OF = {};
   KINDS.forEach(function(k){ k[2].forEach(function(t){ KIND_OF[t] = k[0]; }); });
   function kindOf(type){ return KIND_OF[type] || 'listed'; }
@@ -34,9 +32,6 @@
   var LINES = [['made', 'Made', []], ['did', 'Took part', [5, 3.5]], ['used', 'Used', [1.6, 3.4]], ['viewed', 'Viewed', [0.8, 5]], ['people', 'Between people', []], ['alike', 'Similar', [7, 3, 0.1, 3]]];
   var RANK = { made: 0, did: 1, used: 2, people: 3, related: 4, viewed: 5, alike: 6 }, DASH = { related: [] };
   LINES.forEach(function(l){ DASH[l[0]] = l[2]; });
-  // What each way says of somebody, next to a name.
-  var HOW = { project: 'an author', member: 'on its team', problem: 'added it', skill: 'added it', guide: 'added it', event: 'added it', listed: 'added it', offer: 'offered it', change: 'proposed it', talk: 'gave or led it', conversation: 'started it' };
-  var DID = { review: 'reviewed it', reply: 'replied', comment: 'commented', card: 'finished a card', change: 'changed it', talk: 'presented it' };
   // Between two people, what happened on a thing is that thing's, but for these.
   var DIRECT = { tagged: 1, supervises: 1, meeting: 1, introduced: 1, letter: 1, contact: 1, invited: 1, approved: 1, moved: 1 };
 
@@ -147,15 +142,18 @@
   function icon(kind, cls){ return '<svg class="cx-icon ng-icon ' + (cls || (kind === 'person' ? '' : 'is-thing')) + '" viewBox="-1.4 -1.4 2.8 2.8" aria-hidden="true"><path class="ng-out" d="' + ICONS[kind][0] + '"></path>' + (ICONS[kind][1] ? '<path d="' + ICONS[kind][1] + '"></path>' : '') + '</svg>'; }
   function lineIcon(rel){ return '<svg class="ng-line" viewBox="0 0 22 6" aria-hidden="true"><path d="M1 3H21" stroke-dasharray="' + (DASH[rel] || []).join(' ') + '"></path></svg>'; }
 
-  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, classOf(email): its class, onChoose(id),
+  // The map and its tools, in one piece.
+  function shellHtml(){
+    return '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Drag or use two fingers to move, pinch or use a mouse’s wheel to zoom, arrow keys move, plus and minus zoom, 0 shows it all."></canvas>' +
+      '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
+      '<button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div></div>';
+  }
+  // The map in `host`. opts: { nameOf(id), hrefOf(id), classOf(email): its class, onChoose(id),
   // places: where things were last time, { id: [x, y] }, and onSettled(places): where they've come to rest }.
   function mount(host, opts){
-    var esc = BOLD.escapeHtml;
-    host.innerHTML = '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Arrow keys move, plus and minus zoom, 0 shows it all. The list beside it says what each is joined to."></canvas>' +
-      '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
-      '<button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
-    var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
-    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
+    host.innerHTML = shellHtml();
+    var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, ctx = canvas.getContext('2d');
+    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
     var still = matchMedia('(prefers-reduced-motion: reduce)');
     Object.keys(ICONS).forEach(function(k){ shapes[k] = ICONS[k].map(function(d){ return d && new Path2D(d); }); });
 
@@ -278,54 +276,14 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     }
     function spot(e){ var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
-    // Goes to `id` ('': nothing chosen). back: coming back to it, so it isn't another step.
-    function choose(id, back){
+    // Goes to `id` ('': nothing chosen).
+    function choose(id){
       if (id && !g.byId[id]) return;
-      if (chosen && id && !back && id !== chosen) trail.push(chosen);
-      if (!id) trail = [];
       chosen = id; hot = '';
-      list();
       if (id) go(function(){ return fitted([g.byId[id]].concat((g.near[id] || []).map(function(e){ return g.byId[e.a === id ? e.b : e.a]; }))); });
       else later();
       if (opts.onChoose) opts.onChoose(id);
     }
-    function day(ms){ return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; }
-    // What one is joined to, in the words of a line: "replied ×3 · 4 Dec".
-    function saysOf(e, rel){
-      return e.items.filter(function(i){ return i.rel === rel; }).sort(function(p, q){ return q.at - p.at; }).slice(0, 3).map(function(i){
-        if (i.x) return opts.says(i.x);
-        var t = rel === 'made' ? HOW[i.how] : rel === 'did' ? DID[i.how] : rel === 'used' ? (root.BoldThings && root.BoldThings.DID[i.how]) || 'used it' : '';
-        return esc([(t || '') + (i.n > 1 && t ? ' ×' + i.n : ''), day(i.at)].filter(Boolean).join(' · '));
-      }).filter(Boolean).join(', ');
-    }
-    function markOf(v){ return icon(v.kind, v.thing ? '' : opts.classOf(v.id)); }
-    function row(id, meta){ var v = g.byId[id]; return '<li><button type="button" data-go="' + esc(id) + '">' + markOf(v) + '<span>' + esc(opts.nameOf(id)) + '</span></button>' + (meta ? '<span class="proj-meta">' + meta + '</span>' : '') + '</li>'; }
-    var open = {};
-    function list(){
-      var v = chosen && g.byId[chosen];
-      if (!v) {
-        var top = function(people){ return g.nodes.filter(function(x){ return !x.thing === people; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8).map(function(x){ return row(x.id, x.n + ' joined'); }).join(''); };
-        var who = top(true), what = top(false);
-        side.innerHTML = '<p class="ng-hint">Choose a person or a thing to see what it’s joined to. Drag or use two fingers to move, pinch or use a mouse’s wheel to zoom.</p>' +
-          (who ? '<h4>People joined to most</h4><ul>' + who + '</ul>' : '') + (what ? '<h4>Things joined to most</h4><ul>' + what + '</ul>' : '');
-        return;
-      }
-      var heads = v.thing ? { made: 'Whose it is', did: 'Took part', used: 'Used by', viewed: 'Viewed by', related: 'Joined to', alike: 'Similar, not joined' } : { made: 'Made', did: 'Took part in', used: 'Used', viewed: 'Viewed', people: 'With', alike: 'Similar, not joined' };
-      var href = opts.hrefOf(chosen), es = g.near[chosen] || [];
-      side.innerHTML = '<div class="ng-top">' + (trail.length ? '<button type="button" class="btn-text" data-ng="back">Back</button>' : '') + '<button type="button" class="btn-text" data-ng="close">Close</button></div>' +
-        '<p class="ng-type">' + markOf(v) + esc(v.thing ? ONE[v.type] || 'Thing' : opts.whoOf(chosen)) + '</p><h3>' + esc(opts.nameOf(chosen)) + '</h3>' +
-        (href ? '<p><a href="' + esc(href) + '">' + (v.thing ? 'Open it' : 'Open their page') + '</a></p>' : '') +
-        ['made', 'did', 'people', 'related', 'alike', 'used', 'viewed'].map(function(rel){
-          var of = es.filter(function(e){ return e.items.some(function(i){ return i.rel === rel; }); }).map(function(e){
-            return { id: e.a === chosen ? e.b : e.a, says: saysOf(e, rel), at: rel === 'alike' ? e.items[0].how : e.items.reduce(function(m, i){ return i.rel === rel ? Math.max(m, i.at) : m; }, 0) };
-          }).sort(function(a, b){ return b.at - a.at || (g.byId[b.id].n - g.byId[a.id].n); });
-          if (!of.length) return '';
-          var most = open[rel] ? of.length : 10;
-          return '<h4>' + heads[rel] + ' <span>' + of.length + '</span></h4><ul>' + of.slice(0, most).map(function(o){ return row(o.id, o.says); }).join('') + '</ul>' +
-            (of.length > most ? '<button type="button" class="btn-text" data-more="' + rel + '">All ' + of.length + '</button>' : '');
-        }).join('');
-    }
-
     // Pan with a drag (either button) or two fingers on a trackpad, zoom with a pinch or a mouse's wheel, choose with a click, open with two.
     var fingers = {}, drag = null, last = null;
     canvas.addEventListener('pointerdown', function(e){
@@ -405,15 +363,10 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     shell.addEventListener('click', function(e){
       var b = e.target.closest('button'), t = b && b.getAttribute('data-ng');
       if (!b || !g) return;
-      if (b.hasAttribute('data-go')) { choose(b.getAttribute('data-go')); side.scrollTop = 0; }
-      else if (b.hasAttribute('data-more')) { open[b.getAttribute('data-more')] = 1; list(); }
-      else if (t === 'in') zoom(1.5); else if (t === 'out') zoom(1 / 1.5);
+      if (t === 'in') zoom(1.5); else if (t === 'out') zoom(1 / 1.5);
       else if (t === 'fit') go(function(){ return fitted(g.nodes); });
-      else if (t === 'close') choose(''); else if (t === 'back') choose(trail.pop(), true);
       else if (t === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else shell.requestFullscreen(); }
     });
-    side.addEventListener('mouseover', function(e){ var b = e.target.closest('[data-go]'), id = b ? b.getAttribute('data-go') : ''; if (g && id !== hot) { hot = id; later(); } });
-    side.addEventListener('mouseleave', function(){ if (hot) { hot = ''; later(); } });
     var full = shell.querySelector('[data-ng="full"]');
     full.hidden = !shell.requestFullscreen;
     document.addEventListener('fullscreenchange', function(){ full.textContent = document.fullscreenElement === shell ? 'Leave full screen' : 'Full screen'; });
@@ -442,8 +395,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       show: function(graph, asWas){
         if (g) settled();
         g = graph; all = {}; hot = '';
-        if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
-        trail = trail.filter(function(id){ return g.byId[id]; });
+        if (chosen && !g.byId[chosen]) chosen = '';
         sim = layout(g, places, W && H ? W / H : 1.4);
         if (asWas && g.nodes.every(function(v){ return places[v.id]; })) sim = null;
         // A first shape before anything's drawn; the rest settles in view (or not, for whoever prefers less motion).
@@ -451,12 +403,12 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         while (sim && !sim.done() && (still.matches || performance.now() - t < 120)) sim.step();
         if (sim && sim.done()) rested();
         if (!touched) cam = fitted(g.nodes);
-        fitPage(); list(); later();
+        fitPage(); later();
       },
       choose: function(id){ choose(id); },
       at: function(id){ var v = g && g.byId[id]; return v ? [sx(v), sy(v)] : null; }
     };
   }
 
-  root.BoldContentGraph = { KINDS: KINDS, LINES: LINES, kindOf: kindOf, build: build, layout: layout, icon: icon, lineIcon: lineIcon, mount: mount };
+  root.BoldContentGraph = { KINDS: KINDS, LINES: LINES, kindOf: kindOf, build: build, layout: layout, icon: icon, lineIcon: lineIcon, shellHtml: shellHtml, mount: mount };
 })(window);

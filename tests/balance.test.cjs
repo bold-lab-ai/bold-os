@@ -144,6 +144,12 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   const g = G.build(content, met, on('')), sim = G.layout(g, {}, 1.5); while (!sim.done()) sim.step();
   for (const a of g.nodes) for (const b of g.nodes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10, a.id + ' on ' + b.id);
 });
+test('the map: its shell has no list beside it', () => {
+  const ctx = { window: {}, BOLD: {}, Math, Float64Array }; vm.runInNewContext(fs.readFileSync(__dirname + '/../src/assets/js/content-graph.js', 'utf8'), ctx);
+  const html = ctx.window.BoldContentGraph.shellHtml();
+  assert.ok(!html.includes('ng-side'), 'the right column is gone');
+  assert.ok(html.includes('ng-shell') && html.includes('ng-map') && html.includes('ng-tools'));
+});
 test('an AI agent’s replies and comments are its own', () => {
   const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');
   const open = { private: false };
