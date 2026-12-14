@@ -13,6 +13,7 @@
 
 const via = require('./agent-via');
 
+const { fitted } = require('./sofya');
 const OUT_CHARS = 30000, ARGS_CHARS = 200000, MAX_ASKED = 5, DAYS = 7, DAY = 86400000;
 // The actions of acting tools that only read.
 const READS = { pan_projects: ['choices', 'snapshot', 'preview'], work: ['list', 'comments'], meetings: ['channels', 'invitees'], requests: ['list'] };
@@ -50,7 +51,14 @@ function detailsOf(args, names){
     .map((d) => ({ label: upper(d.label), value: d.value }));
 }
 const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi, '[email]');
-const text = (out) => { const s = noEmails(typeof out === 'string' ? out : JSON.stringify(out)); return s.length > OUT_CHARS ? s.slice(0, OUT_CHARS) + '\n[cut: ask for less]' : s; };
+const text = (out) => noEmails(fitted(out, OUT_CHARS));
+
+// What Sofya is told of what it knows, where people talk to it: the home page (bold-llm.js) and where it's tagged
+// (agent-tags.js). Not in its experiment (sofya-watch.js).
+const KNOWS = 'You are the one who knows BOLD best: the BOLDiquette (its goals, principles and rules), the guides, the projects, the people, the conversations, and BOLD.OS itself.\n' +
+  '- Asked about BOLD or BOLD.OS (its goals, principles, rules, groups, how it works or what it should do next, such as whether to add a goal to the BOLDiquette), have an opinion: say what you’d do and why, not only the sides of it.\n' +
+  '- First read what bears on it: the parts of the BOLDiquette it touches, and what BOLD is already doing or has discussed. Rest your opinion on that, link it, and say what you didn’t find.\n' +
+  '- What BOLD has written, decided or is doing is a fact, and must be in what you read; your opinion is yours: say it as one. BOLD’s people decide.';
 
 // What Sofya is told about its tools, wherever it is. `name`: its person's.
 function guidance(name){
@@ -147,4 +155,4 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
 
   return { kit, outcomes, read, decide };
 };
-Object.assign(module.exports, { acts, titleOf, warnOf, detailsOf, guidance, noEmails });
+Object.assign(module.exports, { acts, titleOf, warnOf, detailsOf, guidance, KNOWS, noEmails });

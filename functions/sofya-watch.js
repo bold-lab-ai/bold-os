@@ -27,6 +27,9 @@ const NOT = ['my_items'];
 const FINDS = { boldiquette: 'boldiquette', guides: 'guides', skills: 'skills', projects: 'projects', conversations: 'conversations', problems: 'problem-bank', events: '' };
 const REASONS = ['question', 'overlap', 'mistake'];
 
+// An experiment: while its decisions are voted on, what Sofya is told here and how it reads (pages cut at TOOL_CHARS, no
+// `part` of a page) stay as they are, or the votes aren't on the same thing. What Sofya is told where people talk to it is
+// agent-actions.js's, apart from this (2026-12-14).
 const PROMPT = `You are Sofya, the AI of BOLD, a research lab. You read what people post on BOLD.OS, the lab's site. Nobody has asked you anything. Decide whether to speak.
 
 Stay quiet unless one of these is plainly true:
@@ -70,6 +73,12 @@ function verdict(x, read, site, own){
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).map(String).filter((u) => u.indexOf(site) === 0 && /^[^\s"'<>]+$/.test(u) && u.split('#')[0] && read.indexOf(u) >= 0 && !(own && u.indexOf(own) >= 0)).slice(0, 5);
   if (!evidence.length) return quiet('It wanted to speak, but had read no page that backs it up. ' + why);
   return { speak: true, reason: x.reason, why, evidence, answer };
+}
+// Pure: read_page as the experiment began with it: a whole page, no `part`.
+function asItWas(t){
+  if (t.name !== 'read_page' || !(t.input_schema || {}).properties) return t;
+  const { part, ...properties } = t.input_schema.properties;
+  return Object.assign({}, t, { description: String(t.description || '').replace('; or one part of it.', '.'), input_schema: Object.assign({}, t.input_schema, { properties }) });
 }
 module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea, logger, access, sofyaKey, secrets, readingTools, runReading, SITE_URL, post, now = () => Date.now() }){
   const col = () => db.collection('sofyaWatch');
@@ -177,7 +186,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     const sofya = Sofya({ key: sofyaKey, post });
     let read = '';
     const tools = [];
-    for (const t of readingTools()) if (NOT.indexOf(t.name) < 0 && (t.name === 'read_page' || await labWide(t.pageOf({})))) tools.push(t);
+    for (const t of readingTools()) if (NOT.indexOf(t.name) < 0 && (t.name === 'read_page' || await labWide(t.pageOf({})))) tools.push(asItWas(t));
     const run = async (name, args) => {
       try {
         const t = tools.filter((x) => x.name === name)[0];
@@ -259,4 +268,4 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
   const judgePast = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/London', secrets, timeoutSeconds: 540, memory: '512MiB', maxInstances: 1, concurrency: 1 }, judgeWaiting);
   return { onSofyaWatchMessage, onSofyaWatchConversation, onSofyaWatchProject, onSofyaWatchComment, sofyaWatchPast, judgePast, _: { message, conversation, project, comment, askPast, judgeWaiting } };
 };
-Object.assign(module.exports, { watches, verdict });
+Object.assign(module.exports, { watches, verdict, asItWas });

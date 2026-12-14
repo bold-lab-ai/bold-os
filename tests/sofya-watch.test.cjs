@@ -145,3 +145,8 @@ test('a comment on a guide is judged, with the part it’s on; not where not all
   assert.equal(shut.docs['sofyaWatch/c-guides-g-c1'], undefined);
   const ai = setUp(docs(), [quiet]); await ai.api.comment('guides', 'g', 'c1', null, Object.assign({}, c, { agent: 'sofya' })); assert.equal(ai.asked.length, 0);
 });
+test('its experiment reads as it began: read_page without `part`, whatever the tool takes elsewhere', () => {
+  const t = { name: 'read_page', description: 'In full; or one part of it.', input_schema: { type: 'object', properties: { page: {}, part: {} }, required: ['page'] } };
+  assert.deepEqual(W.asItWas(t), { name: 'read_page', description: 'In full.', input_schema: { type: 'object', properties: { page: {} }, required: ['page'] } });
+  assert.ok(t.input_schema.properties.part);
+});

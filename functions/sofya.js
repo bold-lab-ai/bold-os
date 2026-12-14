@@ -31,6 +31,16 @@ function lastJson(text){
   const blocks = String(text || '').match(/```json\s*([\s\S]*?)```/g);
   return blocks ? JSON.parse(blocks[blocks.length - 1].replace(/^```json\s*|```$/g, '')) : jsonOf(text);
 }
+// Pure: what a tool returned, as the model reads it, `max` characters at most. A page too long for that (read_page) is given
+// as its parts' titles, to read one at a time: cut off, all past the first few would never be seen.
+function fitted(out, max){
+  const s = typeof out === 'string' ? out : JSON.stringify(out) || '';
+  if (s.length <= max) return s;
+  const cut = (x) => x.length > max ? x.slice(0, max) + '\n[cut: ask for less]' : x;
+  if (!out || !Array.isArray(out.parts) || out.parts.length < 2) return cut(s);
+  return cut(JSON.stringify(Object.assign({ note: 'Too long to show whole: these are its parts. Read the ones you need, each with read_page and its id as `part`.' }, out,
+    { parts: out.parts.map((p) => ({ id: p.id, section: p.section, title: p.title })) })));
+}
 // Pure: a tool call's arguments (a JSON string) → an object.
 function argsOf(call){
   try { const a = JSON.parse((call && call.function && call.function.arguments) || '{}'); return a && typeof a === 'object' ? a : {}; }
@@ -125,3 +135,4 @@ module.exports.said = said;
 module.exports.jsonOf = jsonOf;
 module.exports.lastJson = lastJson;
 module.exports.argsOf = argsOf;
+module.exports.fitted = fitted;

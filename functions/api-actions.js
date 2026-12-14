@@ -113,6 +113,11 @@ module.exports = function(ctx){
     const proposals = (await db.collection(pg.col).doc(pg.slug).collection('proposals').where('status', '==', 'open').get()).docs
       .map((d) => { const q = d.data(); return { id: d.id, commits: q.kind === 'batch' ? (q.changes || []).map((c) => ({ kind: c.kind, part_id: c.partId || '', note: c.note || '', by: (c.by && c.by.name) || '' })) : undefined,
         kind: q.kind, part_id: q.partId || '', title: (q.after && q.after.title) || (q.before && q.before.title) || '', note: q.note || '', by: (q.by && q.by.name) || '', url: url('proposal.html?b=' + encodeURIComponent(d.id)) }; });
+    if (a.part) {
+      const p = partOf(pg, String(a.part));
+      return { title: pg.data.title, url: url(pg.href + '#' + (pg.col === 'guides' ? 'p-' : '') + p.id), parts: [{ id: p.id, section: p.section || '', title: p.title, body: p.body }],
+        open_proposals: proposals.filter((q) => q.part_id === p.id || (q.commits || []).some((c) => c.part_id === p.id)) };
+    }
     return {
       title: pg.data.title, description: pg.data.description || '', url: url(pg.href),
       parts: (pg.data.parts || []).map((p) => ({ id: p.id, section: p.section || '', title: p.title, body: p.body })),
@@ -867,8 +872,8 @@ module.exports = function(ctx){
         return act(who,'benchmarkRegistry',{action:views[view],cursor});
       } },
 
-    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes.',
-      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).') }, ['page']), run: readPage },
+    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes; or one part of it.',
+      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).'), part: str('Only this part: its id.') }, ['page']), run: readPage },
     { name: 'list_skills', description: 'The lab’s Claude skills (Skills page).', inputSchema: S({}, []), run: listSkills },
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];

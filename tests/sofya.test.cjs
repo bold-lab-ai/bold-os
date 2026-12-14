@@ -78,3 +78,16 @@ test('a failure is thrown, for Claude to step in', async () => {
   const srv = server([{ status: 503, json: { error: { message: 'down' } } }]);
   await assert.rejects(S({ key: () => 'k', post: srv.post }).letter('x', 'y', {}), /503: down/);
 });
+test('a page too long to show whole comes as its parts’ titles, not cut off', () => {
+  const { fitted } = require('../functions/sofya.js'), assert = require('node:assert');
+  const page = { title: 'B', url: 'u', parts: [{ id: 'a', section: 'S', title: 'One', body: 'x'.repeat(900) }, { id: 'b', section: 'S', title: 'Last', body: 'y'.repeat(900) }] };
+  assert.equal(fitted(page, 5000), JSON.stringify(page));
+  const got = JSON.parse(fitted(page, 1000)); assert.deepEqual(got.parts.map((p) => [p.id, p.title, p.body]), [['a', 'One', undefined], ['b', 'Last', undefined]]); assert.match(got.note, /part/);
+  assert.match(fitted('z'.repeat(2000), 1000), /\[cut/);
+});
+test('where people talk to Sofya it has opinions on BOLD; the other AIs and its experiment aren’t told so', () => {
+  const assert = require('node:assert'), T = require('../functions/agent-tags.js'), o = { by: 'Ann', where: 'a thread' };
+  assert.match(T.systemOf({ name: 'Sofya' }, o), /have an opinion/);
+  assert.doesNotMatch(T.systemOf({ name: 'GPT', external: true }, o), /have an opinion/);
+  assert.doesNotMatch(require('fs').readFileSync(require.resolve('../functions/sofya-watch.js'), 'utf8'), /KNOWS\b.*\+|have an opinion/);
+});
