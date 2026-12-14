@@ -51,6 +51,29 @@
 .rota-slot-details .rota-claim { display: inline-block; margin-top: 3px; }
 .rota-slot-details .rota-resources { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 3px; font: 400 11.5px/1.4 var(--sans); }
 .rota-resource-arrow { font-size: .95em; }
+/* A paper rota's slot: why the paper was chosen, and its abstract, closed until asked for. */
+.rota-slot-details .rota-why { margin-top: 5px; font: 400 13px/1.45 var(--serif); font-style: italic; color: var(--ink-soft); overflow-wrap: anywhere; }
+.rota-abstract { margin-top: 5px; font: 400 13.5px/1.5 var(--serif); color: var(--ink); }
+.rota-abstract summary { font: 400 11.5px/1.4 var(--sans); color: var(--link); cursor: pointer; }
+.rota-abstract summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rota-abstract .md-desc { margin-top: 4px; }
+.rota-panel textarea.rota-short { min-height: 3.2rem; }
+/* The announcement an organiser drafts, and the box to copy it from. */
+.rota-panel textarea.rota-announce { min-height: 14rem; padding: .5rem .6rem; font: 400 13.5px/1.5 var(--sans); color: var(--ink); background: var(--paper); border: 1px solid var(--line); }
+#rotaAnnounceCopy pre { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
+/* A slot with no "Slot 1" heading (one slot, organisers set the presenters): its outcome stays on the right. */
+.rota-slot-head > .rota-outcome:only-child { margin-left: auto; }
+/* Who asks to present at an open slot, on the slot. */
+.rota-ask { margin: 3px 0 0; font: 400 .85rem/1.4 var(--sans); color: var(--ink-soft); }
+/* The presenter pool, on the Organisers tab. */
+.rota-pool { max-width: var(--article-max); margin-bottom: 2rem; }
+.rota-pool h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+.rota-pool h3, .rota-pool-title { margin: 1rem 0 .3rem; font: 600 13px/1.3 var(--sans); color: var(--ink-soft); }
+.rota-pool-list { list-style: none; margin: 0; padding: 0; max-width: 34rem; }
+.rota-pool-list li { display: flex; align-items: baseline; gap: .6rem; padding: .25rem 0; border-bottom: 1px solid var(--line); }
+.rota-pool-list li span { flex: 1; }
+/* A draft rota's meetings, marked for the organisers who alone see them. */
+.rota-meeting .rota-meeting-eyebrow.rota-draft-mark { color: var(--muted); }
 .rota-resource-missing { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 2px; }
 .rota-resource-missing:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rota-resource-hint { position: fixed; z-index: 1000; pointer-events: none; padding: 4px 7px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); box-shadow: 0 3px 9px color-mix(in srgb, var(--shade) 16%, transparent); white-space: nowrap; font: 12px/1.3 var(--sans); }

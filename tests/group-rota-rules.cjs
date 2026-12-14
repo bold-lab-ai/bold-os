@@ -62,7 +62,11 @@ const writePhoto = (id, token, path = `rota-profiles/${id}/portrait`) => fetch(r
     ['eligibility hidden', await get('groupRotaEligibility/U1', one), 403],
     ['delivery hidden', await get('groupRotaNotifications/n1', one), 403],
     ['PI decline', await get('groupRotaDeclines/decline', jwt('pi@example.org', 'UP1')), 200],
-    ['PI swap', await get('groupRotaSwaps/swap', jwt('pi@example.org', 'UP1')), 200]
+    ['PI swap', await get('groupRotaSwaps/swap', jwt('pi@example.org', 'UP1')), 200],
+    // A rota's presenter pool is the server's: its page shows it through groupRotaPool.
+    ['pool hidden', await get('groupRotaPools/reading-group-test', one), 403],
+    ['pool hidden from admins too', await get('groupRotaPools/reading-group-test', adm), 403],
+    ['direct pool write denied', await write('groupRotaPools/reading-group-test', adm), 403]
   ];
   // Without Events' View, not even their own.
   await db.collection('settings').doc('access').set({ pages: { events: { view: 'exec', edit: 'exec' } } });

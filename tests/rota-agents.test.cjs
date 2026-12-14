@@ -179,3 +179,73 @@ test('the agents’ search has each rota’s section, scoped to its own series',
   assert.match(api, /s\.seriesId === series\._id && dates\.has\(s\.meetingId\)/);
   assert.match(api, /item\(rota\.search, x\.title, x\.label, x\.text, x\.href\)/);
 });
+
+test('the agents read and give a paper on a paper rota, and never on the group meetings’', async () => {
+  const lab = { ...LAB, slots: LAB.slots.map((s) => ({ ...s, paperUrl: 'https://example.org/p', abstract: 'An abstract', why: 'A reason' })) };
+  const reading = (await tools(lab).tool('list_group_rota').run(who, { rota: READING })).slots[0];
+  assert.deepEqual([reading.topic, reading.paper, reading.abstract, reading.why], ['A paper', 'https://example.org/p', 'An abstract', 'A reason']);
+  const group = (await tools(lab).tool('list_group_rota').run(who, {})).slots[0];
+  for (const k of ['paper', 'abstract', 'why']) assert.equal(k in group, false, k);
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'edit', slotId: 's', revision: 1, topic: 'T', paperUrl: 'https://example.org/p', abstract: 'A', why: 'W' });
+  assert.deepEqual(t.calls, [{ name: 'groupRotaEdit', payload: { slotId: 's', revision: 1, topic: 'T', paperUrl: 'https://example.org/p', abstract: 'A', why: 'W', rota: READING } }]);
+  assert.ok(['paperUrl', 'abstract', 'why'].every((k) => t.tool('group_rota').inputSchema.properties[k]));
+});
+
+test('the agents set and move a presenter through the page’s own calls', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'assign', slotId: 's', revision: 2, name: 'A Guest' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'assign', slotId: 's', revision: 3, presenterSlackId: 'U2' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'move', slotId: 's', otherSlotId: 'o', revision: 4, otherRevision: 0 });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 2, name: 'A Guest', rota: READING } },
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 3, presenterSlackId: 'U2', rota: READING } },
+    { name: 'groupRotaMove', payload: { slotId: 's', otherSlotId: 'o', revision: 4, otherRevision: 0, rota: READING } },
+  ]);
+  const enumOf = t.tool('group_rota').inputSchema.properties.action.enum;
+  assert.ok(enumOf.includes('assign') && enumOf.includes('move'));
+});
+
+test('the agents ask to present, and answer who asks, through the page’s own call', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'ask', askAction: 'ask', slotId: 's' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'ask', askAction: 'approve', slotId: 's', slackId: 'U2' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAsk', payload: { action: 'ask', slotId: 's', rota: READING } },
+    { name: 'groupRotaAsk', payload: { action: 'approve', slotId: 's', slackId: 'U2', rota: READING } },
+  ]);
+});
+
+test('the agents keep the pool and push presenters back through the page’s own calls', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'nominate' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'addRole', role: 'PhD student' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'pool', poolAction: 'accept', slackId: 'U2' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'shift', date: '2026-01-12' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaPool', payload: { action: 'nominate', rota: READING } },
+    { name: 'groupRotaPool', payload: { action: 'addRole', role: 'PhD student', rota: READING } },
+    { name: 'groupRotaPool', payload: { action: 'accept', slackId: 'U2', rota: READING } },
+    { name: 'groupRotaShift', payload: { date: '2026-01-12', rota: READING } },
+  ]);
+});
+
+test('the agents draw, publish and discard a draft rota through the page’s own call', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'draw', label: 'Spring', start: '2027-01-14', spare: 1 });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'publish', seasonId: 'draft-x' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaDraft', payload: { action: 'draw', label: 'Spring', start: '2027-01-14', spare: 1, rota: READING } },
+    { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', rota: READING } },
+  ]);
+});
+
+test('the agents publish a draft with or without telling its presenters', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'publish', seasonId: 'draft-x', tell: false });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'draft', draftAction: 'tell', seasonId: 'draft-x' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', tell: false, rota: READING } },
+    { name: 'groupRotaDraft', payload: { action: 'tell', seasonId: 'draft-x', rota: READING } },
+  ]);
+});

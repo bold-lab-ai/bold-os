@@ -804,7 +804,7 @@ module.exports = function(ctx){
     }
     const table = {
       register: ['Register', []], leave: ['Leave', []],
-      edit: ['Edit', ['slotId', 'revision', 'topic', 'projectId', 'slidesUrl', 'auditNote']],
+      edit: ['Edit', ['slotId', 'revision', 'topic', 'projectId', 'slidesUrl', 'paperUrl', 'abstract', 'why', 'auditNote']],
       claim: ['Claim', ['slotId']], recuse: ['Recuse', ['slotId', 'revision', 'reason']],
       request_swap: ['RequestSwap', ['slotId', 'otherSlotId']],
       cancel_swap: ['CancelSwap', ['id']], retry_swap: ['RetrySwap', ['id']],
@@ -813,13 +813,16 @@ module.exports = function(ctx){
       save_season: ['SaveSeason', ['id', 'label', 'regularTime', 'location', 'rotationDescription', 'publicationState']],
       save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
       configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
+      assign: ['Assign', ['slotId', 'revision', 'presenterSlackId', 'name']], move: ['Move', ['slotId', 'otherSlotId', 'revision', 'otherRevision']],
+      pool: ['Pool', ['poolAction', 'slackId', 'slackIds', 'role']], ask: ['Ask', ['askAction', 'slotId', 'slackId']], shift: ['Shift', ['date']], draft: ['Draft', ['draftAction', 'seasonId', 'label', 'start', 'spare', 'tell']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
       delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
     };
     const spec = table[action];
     if (!spec) throw httpError(400, 'Unknown rota action.');
     const payload = {};
-    spec[1].forEach((key) => { if (a[key] !== undefined) payload[key] = a[key]; });
+    // The pool's own action is `poolAction` here (`action` chooses pool): the callable's `action`.
+    spec[1].forEach((key) => { if (a[key] !== undefined) payload[key === 'poolAction' || key === 'draftAction' || key === 'askAction' ? 'action' : key] = a[key]; });
     return act(who, 'groupRota' + spec[0], forRota(page, payload));
   }
 
@@ -836,7 +839,7 @@ module.exports = function(ctx){
   }
   async function listGroupRota(who, a){
     const [seasons, meetings, slots, people, seriesList] = await Promise.all([lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people(), lab.series()]);
-    const page = rotaPage(a), series = seriesList.find((s) => s.page === page);
+    const page = rotaPage(a), rota = Rotas.rotaOf(page), series = seriesList.find((s) => s.page === page);
     const manager = series && ((series.organisers || []).includes(who.email) || await isFullWrite(who.email));
     if (!series || (!manager && (series.hidden || !(await seesEvent(who.email, series))))) return { url: url(page), seasons: [], meetings: [], slots: [] };
     const published = new Set(seasons.filter((s) => Rotas.ownsSeason(page, series._id, s) && (manager || s.publicationState === 'published')).map((s) => s._id));
@@ -851,7 +854,7 @@ module.exports = function(ctx){
           status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url(page + '?date=' + m.date) }; }),
       slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, slot_type: s.slotType === 'discussion' ? 'discussion' : 'presentation',
         presenter: s.slotType === 'discussion' ? 'BOLD' : names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: s.slotType === 'discussion' ? false : !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
-        topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
+        topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', ...(rota.paper ? { paper: s.paperUrl || '', abstract: s.abstract || '', why: s.why || '' } : {}), outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
         url: url(page + '?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
   }
 
@@ -891,12 +894,13 @@ module.exports = function(ctx){
         return clean(result);
       }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE,
-      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE + ' Where organisers set the presenters (the reading group), they assign a slot to someone in the roster (presenterSlackId) or outside it (name), or to nobody, and move a presenter with their paper to another slot (otherSlotId, otherRevision); nobody is messaged. Its presenter pool (action pool, with poolAction): anyone who sees the rota nominates themselves, withdraws or leaves; organisers add people (slackId, slackIds) or everyone BOLD-internal with a role (addRole), remove them, and accept or dismiss a nomination. There an open slot isn’t claimed but asked for (action ask, with askAction and slotId): anyone who sees the rota asks or withdraws, which sends its organisers a Slack message; an organiser approves (slackId: whose request), which puts them on the slot and in the pool, or declines, each sending whoever asked a Slack message. shift pushes everyone from a date on back a week, up to the first meeting with nobody on it. draft (with draftAction) draws a draft rota from the pool (label, start, spare; or seasonId to draw one again), seen by organisers only, then publishes or discards it (seasonId); publishing shows it to everyone who sees the rota and sends each presenter a Slack message with their date (tell: false to leave that for later, then draftAction tell). Declining a slot there tells its organisers, with the reason.',
+      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'assign', 'move', 'pool', 'ask', 'shift', 'draft', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
-        revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
-        topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),
-        reason: str('Private recusal reason.'),
+        revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' }, otherRevision: { type: 'integer', description: 'For move: the other slot’s revision.' },
+        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), askAction: ACTIONS(['ask', 'withdraw', 'approve', 'decline']), slackId: str('For pool add, remove, accept and dismiss, and ask approve and decline: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), draftAction: ACTIONS(['draw', 'publish', 'discard', 'tell']), tell: { type: 'boolean', description: 'For draft publish: false publishes without messaging the presenters.' }, start: str('For draft draw: the first date, YYYY-MM-DD, one of the rota’s own.'), spare: { type: 'integer', minimum: 0, maximum: 12, description: 'For draft draw: open weeks at the end.' }, name: str('For assign: a presenter outside the roster, by name.'),
+        topic: str('Talk topic, up to 140 characters (a paper’s title, up to 300, on a paper rota).'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), paperUrl: str('A paper rota’s slot (the reading group): the paper’s HTTPS link.'), abstract: str('A paper rota’s slot: the paper’s abstract, up to 5,000 characters.'), why: str('A paper rota’s slot: why this paper, one or two sentences.'), auditNote: str('Administrator correction note.'),
+        reason: str('Recusal reason: private on the group meetings, seen by the organisers where they set the presenters.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
         date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),

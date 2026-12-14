@@ -1604,6 +1604,9 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'rota-published': 'A rota published, or a request to present answered: each presenter told their date',
+  'rota-turn': 'A presenter’s turn next week: asked for their paper on the Monday, reminded on the Wednesday and the Friday while it’s missing',
+  'rota-organisers': 'A rota’s organisers told a presenter declined, someone asks to present, or a paper or presenter is missing',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -10339,7 +10342,7 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, listItems: exports.listItems, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
     moveMeeting: exports.moveMeeting,
-    ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps').map(k => [k, exports[k]])) }) });
+    ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps' && k !== 'groupRotaTurns' && k !== 'groupRotaTurnReminders').map(k => [k, exports[k]])) }) });
 exports.apiTokens = agentApi.apiTokens;
 exports.boldApi = agentApi.boldApi;
 exports.agentAction = agentApi.agentAction;   // what Sofya asks to do, approved or not (functions/agent-actions.js)
