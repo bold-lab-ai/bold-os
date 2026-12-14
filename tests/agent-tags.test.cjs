@@ -149,14 +149,14 @@ test('Sofya, tagged, asks to do something: it waits for whoever tagged it, under
   assert.deepEqual(T.asks(msg('@[Sofya](agent:sofya) hi', { byAgent: { agent: 'sofya' } })), []);   // what it wrote never wakes it
 });
 
-test('agents are members: role Agent, BOLD-exec by default, made once; what is changed on People stays', async () => {
+test('agents are members: role Agent, Sofya in BOLD-exec and those outside BOLD in BOLD-associate, made once; what is changed on People stays', async () => {
   const docs = { ['members/' + L.emailOf('claude')]: { category: 'internal', role: 'Agent' } };
   const at = (p) => ({ get: async () => ({ exists: p in docs, data: () => docs[p] }), set: async (d) => { docs[p] = d; } });
   const db = { collection: (c) => ({ doc: (id) => at(c + '/' + id) }) };
   await L.ensure(db, 5);
   assert.deepEqual(docs['people/agent-sofya'], { name: 'Sofya', email: 'sofya@agents.invalid', agent: 'sofya' });
   const m = docs['members/sofya@agents.invalid'];
-  assert.equal(m.role, 'Agent'); assert.equal(m.category, 'exec');
+  assert.equal(m.role, 'Agent'); assert.equal(m.category, 'exec'); assert.equal(docs['members/gpt@agents.invalid'].category, 'associate');
   assert.equal(docs['members/claude@agents.invalid'].category, 'internal');
   assert.equal(Object.keys(docs).length, L.IDS.length * 2);
 });
