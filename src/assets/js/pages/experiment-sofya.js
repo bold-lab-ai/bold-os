@@ -13,6 +13,8 @@
     var W = BoldWatch, rows = list.map(function(r){
       var v = W.votes(r);
       return { id: r.id, kind: r.kind, title: r.title, excerpt: r.excerpt, at: new Date(r.at || 0).toISOString(),
+        // past: judged later, with the rest of the site as it was then, not as it was posted.
+        past: !!r.past, judged_at: r.judgedAt ? new Date(r.judgedAt).toISOString() : '',
         decision: r.state === 'spoke' ? 'reply' : r.state === 'quiet' ? 'quiet' : r.state, reason: r.reason || '', why: r.why || '', answer: r.answer || '', evidence: r.evidence || [],
         replied_later: !!r.answered, should_reply: { yes: v.filter(function(x){ return x.should === 'yes'; }).length, no: v.filter(function(x){ return x.should === 'no'; }).length },
         reply_rating: { up: v.filter(function(x){ return x.rating === 'up'; }).length, down: v.filter(function(x){ return x.rating === 'down'; }).length },
