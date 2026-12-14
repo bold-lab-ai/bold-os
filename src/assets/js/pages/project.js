@@ -785,7 +785,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     return p && p.slackId ? '<a href="person.html?id=' + encodeURIComponent(p.slackId) + '">' + n + '</a>' : n;
   }
   // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
-  var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
+  var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Contributor', 'Contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
     needPeople();
     var list = team().map(function(a){ return { name: a.name, email: a.email, commitment: a.email ? commitments[a.email.toLowerCase()] : null }; });
