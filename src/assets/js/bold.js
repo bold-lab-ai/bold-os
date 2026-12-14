@@ -517,6 +517,7 @@
   function dropCopy(a){ indexedDB.deleteDatabase('firestore/' + a.name + '/' + a.options.projectId + '/main'); }
   // Signed out, or someone else: their copy goes, and the page starts again without it.
   function copyFor(user){
+    keptFor((user && user.email) || '');
     if (!copyOf) {
       // Another tab's, or one from before.
       try { var was = localStorage.getItem(COPY); if (was !== null && was !== ((user && user.email) || '')) { localStorage.setItem(COPY, '-'); dropCopy(app); } } catch (e){}
@@ -536,8 +537,48 @@
       var sig = JSON.stringify([a.e, a.group, !!a.fullWrite, a.pages || {}]), was = localStorage.getItem('boldCopySig');
       localStorage.setItem('boldCopySig', sig);
       if (was && was !== sig && localStorage.getItem(COPY) !== null) localStorage.setItem(COPY, '-');   // whichever tab has it
+      if (was && was !== sig) keptFor('');
     } catch (e){}
   }
+  // What a page takes long to get (Network), kept whole in this browser to show at once next time, while it asks again:
+  // BOLD.kept.get(key) → { at, value } or null, BOLD.kept.set(key, value), BOLD.kept.drop(). Wiped as the copy above is.
+  // Not in a preview, nor while viewing as a group. localStorage boldKept: whose it is.
+  var KEPT = 'boldKept';
+  function keptFor(me){
+    try {
+      var was = localStorage.getItem(KEPT);
+      if (was === null || was === me) return;
+      localStorage.removeItem(KEPT); indexedDB.deleteDatabase(KEPT);
+    } catch (e){}
+  }
+  function keptDo(mode, fn){
+    return new Promise(function(ok, no){
+      var o = indexedDB.open(KEPT, 1);
+      o.onupgradeneeded = function(){ o.result.createObjectStore('kept'); };
+      o.onerror = function(){ no(o.error); };
+      o.onsuccess = function(){
+        var d = o.result, t = d.transaction('kept', mode), r = fn(t.objectStore('kept'));
+        d.onversionchange = function(){ d.close(); };   // another tab is wiping it
+        t.oncomplete = function(){ d.close(); ok(r.result); };
+        t.onerror = t.onabort = function(){ d.close(); no(t.error); };
+      };
+    });
+  }
+  function keptBy(){ return (window.BOLD_PREVIEW && window.BOLD_PREVIEW.db) || BOLD.viewAs() || !window.indexedDB || !current ? '' : current.email || ''; }
+  BOLD.kept = {
+    get: function(key){
+      var me = keptBy();
+      try { if (!me || localStorage.getItem(KEPT) !== me) return Promise.resolve(null); } catch (e){ return Promise.resolve(null); }
+      return keptDo('readonly', function(s){ return s.get(key); }).then(function(x){ return x && x.by === me && keptBy() === me ? x : null; }).catch(function(){ return null; });
+    },
+    set: function(key, value){
+      var me = keptBy();
+      if (!me) return Promise.resolve();
+      try { keptFor(me); localStorage.setItem(KEPT, me); } catch (e){ return Promise.resolve(); }
+      return keptDo('readwrite', function(s){ return s.put({ by: me, at: Date.now(), value: value }, key); }).catch(function(e){ console.warn('[BOLD Lab] not kept in this browser', e); });
+    },
+    drop: function(){ keptFor(''); }
+  };
 
   // The local test copy only (window.BOLD_TEST, set by a BOLD_TEST=1 build): Firestore and every
   // region's Functions in the emulators, before anything reads or calls.

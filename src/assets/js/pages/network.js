@@ -2,7 +2,7 @@
 // to pan and zoom: content-graph.js), as a Lineage (who brought whom into BOLD) or as what each contributed and used
 // (balance.js). The Graph's filters: kinds of thing, kinds of line and groups of Who is BOLD (and outside BOLD), each on or
 // off, and since which day (a slider from 1 August 2026). Find someone or something goes there. PIs and admins can rebuild every interaction from the documents they
-// come from (rebuildInteractions).
+// come from (rebuildInteractions). What it showed last time is kept in this browser (BOLD.kept) and shown at once, while it asks again.
 (function(){
   var esc = BOLD.escapeHtml, C = window.BoldConnections, B = window.BoldBalance, G = window.BoldContentGraph;
   var graph = document.getElementById('nwGraph');
@@ -10,7 +10,8 @@
   var el = function(id){ return document.getElementById(id); };
   var all = null, dir = null, me = '', g = null, selected = '', map = null, content = null, missing = false; // content: contentGraph's answer; missing: it couldn't be loaded
   var view = ['lineage', 'balance'].indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : 'graph', since = 0, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
-  var asking = false; // since: days after START (0: everything)
+  var old = 0, stale = false, places = null; // old: when what's on show was kept, until the latest is here; stale: the latest couldn't be had; places: where the map's things were
+  // since: days after START (0: everything)
   // Each is on or off (people outside BOLD: 'outside').
   var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true, alike: true }, groups = { outside: true };
   G.KINDS.forEach(function(k){ kinds[k[0]] = true; });
@@ -47,10 +48,17 @@
         '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
-  function build(){
+  var said = '';
+  function say(text){ said = text; el('nwMsg').textContent = text + oldText(old, stale); }
+  // What's on show is from last time: since when, and whether newer is coming.
+  function oldText(at, failed){
+    return !at ? '' : ' · ' + (failed ? 'Couldn’t get the latest. ' : 'Getting the latest. ') + 'This is from ' + new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function build(asWas){
     el('nwMap').hidden = view !== 'graph';
     if (view === 'lineage') { drawLineage(); return; }
-    if (view === 'balance') { drawBalance(); return; }
+    if (view === 'balance') { if (!asked && (!balance || balanceOld)) { balanceStale = false; askBalance(); } drawBalance(); return; }
     graph.hidden = true; el('nwPerson').innerHTML = '';
     var from = since ? dayOf(since).getTime() : 0;
     g = G.build(content, all, { kinds: kinds, lines: lines, from: from, person: function(e){
@@ -58,38 +66,46 @@
       return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
     var people = g.nodes.filter(function(v){ return !v.thing; }).length, count = function(n, one, many){ return n.toLocaleString('en-GB') + ' ' + (n === 1 ? one : many); };
-    el('nwMsg').textContent = (missing ? 'Couldn’t load what’s on BOLD.OS, so these are only people. Try reloading the page. ' : '') +
-      (g.nodes.length ? [count(people, 'person', 'people'), count(g.nodes.length - people, 'thing', 'things'), count(g.edges.filter(function(e){ return e.rel !== 'alike'; }).length, 'line', 'lines')].join(' · ') : 'Nothing for these filters.');
+    say((missing ? 'Couldn’t load what’s on BOLD.OS, so these are only people. Try reloading the page. ' : '') +
+      (g.nodes.length ? [count(people, 'person', 'people'), count(g.nodes.length - people, 'thing', 'things'), count(g.edges.filter(function(e){ return e.rel !== 'alike'; }).length, 'line', 'lines')].join(' · ') : 'Nothing for these filters.'));
     el('nwPeople').innerHTML = g.nodes.map(function(v){ return '<option value="' + esc(C.nameOf(dir, v.id, g)) + '">'; }).join('');
     el('nwMap').hidden = !g.nodes.length;
     if (!map) map = G.mount(el('nwMap'), {
+      places: places, onSettled: function(p){ if (content && !setNow()) BOLD.kept.set('networkPlaces', p); },
       nameOf: function(id){ return C.nameOf(dir, id, g); }, hrefOf: function(id){ return C.hrefOf(dir, id, me, g); },
       says: function(x){ return C.sentence(x, dir, me) + (x.at ? ' · ' + C.day(x.at) : ''); },
       whoOf: function(e){ var d = dir[e], c = d && d.member && BoldJoin.CATEGORIES.filter(function(k){ return k[0] === d.group; })[0]; return c ? c[1] : 'Outside BOLD'; }, classOf: function(e){ return C.nodeClass(dir, { id: e }); }
     });
-    map.show(g);
+    map.show(g, asWas === true);
     // What each mark and line is, of those that are on (the filters, which say it too, may be closed).
     var keys = function(list, on, icon){ return list.filter(function(x){ return on[x[0]]; }).map(function(x){ return '<span class="cx-key">' + icon(x[0]) + '<span>' + esc(x[1]) + '</span></span>'; }).join(''); };
     var marks = keys(G.KINDS, kinds, function(k){ return G.icon(k); }), drawn = keys(linesNow(), lines, G.lineIcon);
     el('nwLegend').innerHTML = g.nodes.length ? C.bar([marks ? ['Things', marks] : null, drawn ? ['Lines', drawn] : null, C.groupsRow()], 'cx-legend') : '';
   }
 
-  // What each person contributed and used: asked for when it's first opened.
+  // What each person contributed and used: asked for when it's first opened, last time's on show meanwhile.
+  var asked = false, balanceOld = 0, balanceStale = false;
+  function askBalance(){
+    asked = true;
+    BOLD.kept.get('balance').then(function(k){ if (k && !balance) { balance = k.value; balanceOld = k.at; if (view === 'balance') drawBalance(); } });
+    firebase.app().functions('europe-west2').httpsCallable('contentBalance')({}).then(function(r){ balance = r.data; balanceOld = 0; BOLD.kept.set('balance', balance); })
+      .catch(function(err){
+        console.error('[BOLD Network] contentBalance failed', err);
+        asked = false;   // asked again when it's next opened
+        if (/permission-denied|unauthenticated/.test(err && err.code)) { BOLD.kept.drop(); balance = null; balanceOld = 0; }
+        balanceStale = true;
+      }).then(function(){ if (view === 'balance' && all) drawBalance(); });
+  }
   function drawBalance(){
     if (!balance) {
-      el('nwMsg').textContent = 'Loading…';
+      el('nwMsg').textContent = balanceStale ? 'Couldn’t load what people contributed and used. Try again in a moment.' : 'Loading…';
       graph.hidden = true; el('nwLegend').innerHTML = ''; el('nwPerson').innerHTML = '';
-      if (asking) return;
-      asking = true;
-      firebase.app().functions('europe-west2').httpsCallable('contentBalance')({}).then(function(r){ balance = r.data; if (view === 'balance') drawBalance(); })
-        .catch(function(err){ console.error('[BOLD Network] contentBalance failed', err); if (view === 'balance') el('nwMsg').textContent = 'Couldn’t load what people contributed and used. Try again in a moment.'; })
-        .then(function(){ asking = false; });
       return;
     }
     shown = B.rows(balance, function(e){ var d = dir[e]; return !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside']; }, function(e){ return C.nameOf(dir, e); });
     if (!shown.some(function(p){ return p.id === selected; })) selected = '';
     el('nwPeople').innerHTML = shown.map(function(p){ return '<option value="' + esc(p.name) + '">'; }).join('');
-    el('nwMsg').textContent = B.summary(shown, balance.since);
+    el('nwMsg').textContent = B.summary(shown, balance.since) + oldText(balanceOld, balanceStale);
     graph.hidden = !shown.length;
     graph.innerHTML = B.svg(shown, { dir: dir, me: me, selected: selected, narrow: graph.parentNode.clientWidth < 600, classOf: function(id){ return C.nodeClass(dir, { id: id }); } });
     var there = {}; shown.forEach(function(p){ there[C.nodeClass(dir, p)] = 1; });
@@ -99,7 +115,7 @@
 
   function drawLineage(){
     var html = C.lineageHtml(all, dir, me);
-    el('nwMsg').textContent = html ? 'Who brought whom into BOLD: whoever invited them, else their point of contact, else a supervisor, else who approved them. Then their moves between groups.' : 'Nobody’s lineage is known yet.';
+    say(html ? 'Who brought whom into BOLD: whoever invited them, else their point of contact, else a supervisor, else who approved them. Then their moves between groups.' : 'Nobody’s lineage is known yet.');
     graph.hidden = !html;
     graph.innerHTML = html;
     el('nwLegend').innerHTML = '';
@@ -183,20 +199,44 @@
     });
   });
 
+  // What it showed last time, drawn while load() asks for the latest.
+  function showOld(){
+    return Promise.all([BOLD.kept.get('network'), BOLD.kept.get('networkPlaces')]).then(function(r){
+      if (!r[0] || all) return;
+      var v = r[0].value;
+      content = v.content; dir = v.dir; all = v.all; old = r[0].at; places = (r[1] && r[1].value) || null;
+      controls(); build(true); similar(content.similar);
+    });
+  }
   function load(){
-    // Asked again once if it fails: without it, there are only people to show.
+    // Asked again once if it fails: without it, there are only people to show (or what it was last time).
     var ask = function(){ return firebase.app().functions('europe-west2').httpsCallable('contentGraph')({}); };
-    var things = ask().catch(function(){ return new Promise(function(ok){ setTimeout(ok, 1500); }).then(ask); }).then(function(r){ content = r.data; missing = false; })
-      .catch(function(err){ console.error('[BOLD Network] contentGraph failed', err); missing = true; });
-    return Promise.all([C.loadAll(), dir ? dir : C.directory(), things]).then(function(r){ dir = r[1]; all = C.withoutTests(r[0], dir); controls(); build(); similar(content && content.similar); });
+    var refused = function(err){ return /permission-denied|unauthenticated/.test(err && err.code); };
+    var things = ask().catch(function(err){ if (refused(err)) throw err; return new Promise(function(ok){ setTimeout(ok, 1500); }).then(ask); }).then(function(r){ return r.data; })
+      .catch(function(err){ console.error('[BOLD Network] contentGraph failed', err); if (refused(err)) { BOLD.kept.drop(); old = 0; content = null; } return null; });
+    return Promise.all([C.loadAll(), C.directory(), things]).then(function(r){
+      if (!r[2] && old) throw new Error('contentGraph');
+      var was = old && JSON.stringify([content, dir, all]), now = C.withoutTests(r[0], r[1]);
+      missing = !r[2]; content = r[2]; dir = r[1]; all = now; old = 0; stale = false;
+      if (content) BOLD.kept.set('network', { content: content, dir: dir, all: all });
+      if (!el('nwControls').contains(document.activeElement)) controls();   // not from under whoever's typing in Find
+      // The same as last time: only the line that said so goes.
+      if (was && was === JSON.stringify([content, dir, all])) { if (view !== 'balance') el('nwMsg').textContent = said; }
+      else build();
+      similar(content && content.similar);
+    });
   }
 
   BOLD.onUser(function(user){
     if (!user) return;
     me = String(user.email || '').toLowerCase();
     controls();
+    showOld().catch(function(err){ console.error('[BOLD Network] last time’s', err); });
     load().catch(function(err){
       console.error('[BOLD Network] loading failed', err);
+      if (err && err.code === 'permission-denied') { BOLD.kept.drop(); old = 0; }
+      if (old) { stale = true; if (view !== 'balance') say(said); return; }
+      el('nwMap').hidden = graph.hidden = true;
       el('nwMsg').textContent = 'Couldn’t load the network. Try reloading the page.';
     });
     firebase.app().functions('europe-west2').httpsCallable('getMyAccess')({}).then(function(r){ el('nwAdmin').hidden = !r.data.fullWrite; }).catch(function(){});

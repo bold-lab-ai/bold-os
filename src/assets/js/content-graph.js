@@ -141,20 +141,21 @@
     };
   }
   // How big a mark is: more joined, bigger.
-  function radius(v){ return (v.kind === 'person' ? 4.2 : 4.4) + Math.min(9, Math.sqrt(v.n) * 1.1); }
+  function radius(v){ return (v.kind === 'person' ? 3.6 : 3.2) + Math.min(8, Math.sqrt(v.n) * 0.9); }
 
   // cls: a person's group (.pp-), its colour.
   function icon(kind, cls){ return '<svg class="cx-icon ng-icon ' + (cls || (kind === 'person' ? '' : 'is-thing')) + '" viewBox="-1.4 -1.4 2.8 2.8" aria-hidden="true"><path class="ng-out" d="' + ICONS[kind][0] + '"></path>' + (ICONS[kind][1] ? '<path d="' + ICONS[kind][1] + '"></path>' : '') + '</svg>'; }
   function lineIcon(rel){ return '<svg class="ng-line" viewBox="0 0 22 6" aria-hidden="true"><path d="M1 3H21" stroke-dasharray="' + (DASH[rel] || []).join(' ') + '"></path></svg>'; }
 
-  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, classOf(email): its class, onChoose(id) }.
+  // The map and its list in `host`. opts: { nameOf(id), hrefOf(id), says(interaction): a sentence as HTML, whoOf(email): their group in words, classOf(email): its class, onChoose(id),
+  // places: where things were last time, { id: [x, y] }, and onSettled(places): where they've come to rest }.
   function mount(host, opts){
     var esc = BOLD.escapeHtml;
     host.innerHTML = '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Arrow keys move, plus and minus zoom, 0 shows it all. The list beside it says what each is joined to."></canvas>' +
       '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
       '<button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
     var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
-    var g = null, sim = null, places = {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
+    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
     var still = matchMedia('(prefers-reduced-motion: reduce)');
     Object.keys(ICONS).forEach(function(k){ shapes[k] = ICONS[k].map(function(d){ return d && new Path2D(d); }); });
 
@@ -171,7 +172,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (sim && !sim.done()) {
         do sim.step(); while (!sim.done() && performance.now() - t < 11);
         if (!touched) cam = fitted(g.nodes);
-        if (sim.done()) settled(); else more = true;
+        if (sim.done()) rested(); else more = true;
       }
       if (move) {
         var p = Math.min(1, (t - move.t) / 450), q = 1 - Math.pow(1 - Math.max(0, p), 3), to = move.to();
@@ -182,6 +183,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (more) later();
     }
     function settled(){ g.nodes.forEach(function(v){ places[v.id] = [v.x, v.y]; }); }
+    function rested(){ settled(); if (opts.onSettled) opts.onSettled(places); }
     // The camera that shows all of `list`.
     function fitted(list, most){
       var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
@@ -224,8 +226,8 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
             ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) * bow, (ay + by) / 2 + (bx - ax) * bow, bx, by);
           });
           ctx.strokeStyle = ink.ink; ctx.lineCap = 'round'; ctx.setLineDash(DASH[rel]);
-          ctx.lineWidth = on ? 1.5 : rel === 'made' || rel === 'people' ? 1 : 0.9;
-          ctx.globalAlpha = on ? (rel === 'alike' ? 0.45 : 0.8) : (focus ? 0.05 : rel === 'viewed' ? 0.16 : rel === 'related' ? 0.2 : 0.3);
+          ctx.lineWidth = on ? 1 : 0.5;
+          ctx.globalAlpha = on ? (rel === 'alike' ? 0.45 : 0.8) : (focus ? 0.03 : rel === 'viewed' ? 0.09 : rel === 'related' ? 0.14 : 0.2);
           ctx.stroke();
         });
       });
@@ -235,11 +237,11 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         var r = sizeNow(v), on = v.id === chosen, cls = v.thing ? 'thing' : opts.classOf(v.id), c = on ? ink.ink : ink[cls] || ink.other, out = shapes[v.kind][0], inside = shapes[v.kind][1], fade = focus ? (lit[v.id] ? 1 : 0.22) : v.thing && r < 6.5 ? 0.62 : 1;   // from afar, people first
         ctx.setTransform(dpr * r, 0, 0, dpr * r, dpr * sx(v), dpr * sy(v)); ctx.lineJoin = 'round';
         ctx.globalAlpha = 1; ctx.fillStyle = ink.paper; ctx.fill(out);   // the lines stop at its edge
-        ctx.globalAlpha = fade * (on ? 1 : v.id === hot ? 0.55 : 0.2); ctx.fillStyle = c; ctx.fill(out);
-        ctx.globalAlpha = fade; ctx.strokeStyle = c; ctx.lineWidth = (v.thing ? 1.2 : 1.6) / r;
+        ctx.globalAlpha = fade * (on ? 1 : v.id === hot ? 0.55 : 0.16); ctx.fillStyle = c; ctx.fill(out);
+        ctx.globalAlpha = fade; ctx.strokeStyle = c; ctx.lineWidth = (v.thing ? 0.7 : 1) / r;
         if (cls === 'is-outside') ctx.setLineDash([2 / r, 2 / r]);
         ctx.stroke(out); ctx.setLineDash([]);
-        if (inside && r >= 6.5) { if (on) ctx.strokeStyle = ink.paper; ctx.lineWidth = 1.1 / r; ctx.stroke(inside); }
+        if (inside && r >= 6.5) { if (on) ctx.strokeStyle = ink.paper; ctx.lineWidth = 0.7 / r; ctx.stroke(inside); }
       });
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       names(seen, lit, focus);
@@ -417,17 +419,18 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
 
     return {
-      // Draws `graph` (build's), from where things are now.
-      show: function(graph){
+      // Draws `graph` (build's), from where things are now; asWas: just where they were last time, if that's known of them all.
+      show: function(graph, asWas){
         if (g) settled();
         g = graph; all = {}; hot = '';
         if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
         trail = trail.filter(function(id){ return g.byId[id]; });
         sim = layout(g, places, W && H ? W / H : 1.4);
+        if (asWas && g.nodes.every(function(v){ return places[v.id]; })) sim = null;
         // A first shape before anything's drawn; the rest settles in view (or not, for whoever prefers less motion).
         var t = performance.now();
-        while (!sim.done() && (still.matches || performance.now() - t < 120)) sim.step();
-        if (sim.done()) settled();
+        while (sim && !sim.done() && (still.matches || performance.now() - t < 120)) sim.step();
+        if (sim && sim.done()) rested();
         if (!touched) cam = fitted(g.nodes);
         fitPage(); list(); later();
       },

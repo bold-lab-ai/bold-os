@@ -932,6 +932,7 @@ agent-action{display:block;}
 .cx-sample{width:26px; height:8px; overflow:visible;}
 .cx-sample .cx-edge{opacity:.75; stroke-width:1.4;}
 .cx-icon{width:13px; height:13px; overflow:visible;}
+.cx-legend .cx-ring{stroke-width:1.1;}
 .cx-icon .cx-mark{fill:var(--paper); stroke:var(--ink-soft); stroke-width:1.2;}
 .cx-ring{fill:var(--paper); stroke:currentColor; stroke-width:1.6;}
 .cx-icon.pp-pan, .cx-icon.is-outside{color:var(--muted);}
@@ -991,14 +992,14 @@ agent-action{display:block;}
 .ng-side li .proj-meta{display:block; margin-left:23px;}
 .ng-icon{flex:none; width:15px; height:15px;}
 .ng-icon.is-thing{color:var(--ink-soft);}
-.ng-icon path{fill:none; stroke:currentColor; stroke-width:.2; stroke-linecap:round; stroke-linejoin:round;}
+.ng-icon path{fill:none; stroke:currentColor; stroke-width:.14; stroke-linecap:round; stroke-linejoin:round;}
 .ng-icon .ng-out{fill:color-mix(in srgb, currentColor 20%, var(--paper));}
 .ng-icon.is-outside .ng-out{stroke-dasharray:.35 .35;}
 .ng-side li button .ng-icon{align-self:flex-start; margin-top:3px;}
 .view-btn .ng-icon, .view-btn .ng-line{margin-right:7px; vertical-align:middle;}
 .view-btn .ng-icon{margin-top:-3px;}
 .ng-line{width:22px; height:6px; overflow:visible;}
-.ng-line path{fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round;}
+.ng-line path{fill:none; stroke:currentColor; stroke-width:1; stroke-linecap:round;}
 @media (max-width:899px){ .ng-shell{grid-template-columns:minmax(0, 1fr); height:auto;} .ng-map{height:62vh; min-height:340px;} .ng-side{border-left:0; border-top:1px solid var(--line); max-height:60vh;} }
 /* Network › Contributed and used (balance.js) */
 .bl-grid{fill:none; stroke:var(--line); stroke-width:1;}
