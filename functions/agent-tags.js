@@ -276,6 +276,15 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
     // A vote of theirs from before this is replaced by it.
     await ref.update(Object.assign({ ['marks.' + uid]: v.should || v.rating ? Object.assign(v, { name: String(name || '').slice(0, 200), at: Date.now() }) : FieldValue.delete() },
       (m.votes || {})[uid] ? { ['votes.' + uid]: FieldValue.delete() } : {}));
+    // The message it answers may be on Unprompted Replies too: whether Sofya should have answered is the same question there,
+    // so it's their vote there as well (via: 'answer', as they'd seen the answer), for whoever votes there. Not the rating:
+    // that's of these words, not of what it would have said.
+    if (s[0] === 'conversations' && m.parent && await access.can(email, 'agents', 'edit')) {
+      const there = db.collection('sofyaWatch').doc('m-' + s[1] + '-' + (m.parent === s[1] ? 'post' : m.parent)), w = (await there.get()).data();
+      const had = w && (w.marks || {})[uid];
+      if (w && v.should) await there.update({ ['marks.' + uid]: { should: v.should, rating: (had && had.rating) || '', name: String(name || '').slice(0, 200), at: Date.now(), via: 'answer' } });
+      else if (had && had.via === 'answer') await there.update({ ['marks.' + uid]: FieldValue.delete() });
+    }
     return { ok: true };
   }
   const rateAnswer = onCall((request) => rate(callerEmail(request), request.auth.uid, request.auth.token.name, request.data || {}));

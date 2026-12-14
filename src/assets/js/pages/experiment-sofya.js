@@ -16,7 +16,9 @@
         // past: judged later, with the rest of the site as it was then, not as it was posted.
         past: !!r.past, judged_at: r.judgedAt ? new Date(r.judgedAt).toISOString() : '',
         decision: r.state === 'spoke' ? 'reply' : r.state === 'quiet' ? 'quiet' : r.state, reason: r.reason || '', why: r.why || '', answer: r.answer || '', evidence: r.evidence || [],
-        replied_later: !!r.answered, should_reply: { yes: v.filter(function(x){ return x.should === 'yes'; }).length, no: v.filter(function(x){ return x.should === 'no'; }).length },
+        replied_later: !!r.answered, should_reply: { yes: v.filter(function(x){ return x.should === 'yes'; }).length, no: v.filter(function(x){ return x.should === 'no'; }).length,
+          // Given under Sofya's real answer, so not blind (functions/agent-tags.js rate).
+          not_blind: v.filter(function(x){ return x.via === 'answer'; }).length },
         reply_rating: { up: v.filter(function(x){ return x.rating === 'up'; }).length, down: v.filter(function(x){ return x.rating === 'down'; }).length },
         wanted: W.wanted(r), decision_reward: W.decisionReward(r), reply_reward: W.replyReward(r) };
     });

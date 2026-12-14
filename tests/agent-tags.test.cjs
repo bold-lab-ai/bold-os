@@ -167,18 +167,24 @@ test('an agent’s address is known as one, and who wrote a message: a person, o
 });
 test('rating an answer of Sofya’s: by whoever reads it, theirs alone, taken back; nobody else’s message, nor a private one they’re not in', async () => {
   const T = require('../functions/agent-tags.js'), DEL = Symbol('del'), HttpsError = class extends Error {};
-  const docs = { 'conversations/p': { private: false }, 'conversations/p/messages/s': { createdBy: '', source: 'agent', agent: 'sofya', votes: { u1: -1 } }, 'conversations/p/messages/a': { createdBy: 'ann@x.com', source: 'site' },
+  const docs = { 'conversations/p': { private: false }, 'conversations/p/messages/s': { createdBy: '', source: 'agent', agent: 'sofya', parent: 'a', votes: { u1: -1 } }, 'conversations/p/messages/a': { createdBy: 'ann@x.com', source: 'site' },
     'conversations/q': { private: true, createdBy: 'bo@x.com', readers: ['U2'] }, 'conversations/q/messages/s': { createdBy: '', source: 'bold-llm' }, 'people/U1': { email: 'ann@x.com', slackId: 'U1' }, 'people/U2': { email: 'cy@x.com', slackId: 'U2' },
+    'sofyaWatch/m-p-a': { state: 'quiet', marks: { u9: { should: 'yes' } } },
     'guides/g/comments/c': { agent: 'sofya', by: { email: '', name: 'Sofya' } } };
   const doc = (p) => ({ get: async () => ({ id: p.split('/').pop(), data: () => docs[p] }), collection: (c) => col(p + '/' + c),
     update: async (d) => { for (const k of Object.keys(d)) { const [f, u] = k.split('.'), m = docs[p][f] = Object.assign({}, docs[p][f]); if (d[k] === DEL) delete m[u]; else m[u] = d[k]; } } });
   const col = (p) => ({ doc: (id) => doc(p + '/' + id), where: (f, op, v) => ({ get: async () => ({ docs: Object.keys(docs).filter((k) => k.startsWith(p + '/') && docs[k][f] === v).map((k) => ({ id: k.split('/').pop(), data: () => docs[k] })) }) }) });
   const { rate } = T({ db: { collection: col }, onDocumentCreated: (a, f) => f, onCall: (f) => f, HttpsError, callerEmail: () => '', FieldValue: { delete: () => DEL }, logger: {}, guideArea: () => 'guides',
-    access: { requireAccess: async (e, area) => { if (e === 'out@x.com') throw new HttpsError('no'); } }, secrets: [] })._;
+    access: { requireAccess: async (e, area) => { if (e === 'out@x.com') throw new HttpsError('no'); }, can: async (e) => e === 'ann@x.com' }, secrets: [] })._;
   await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', should: 'no', rating: 'up' });
   const m = docs['conversations/p/messages/s'];
   assert.equal(m.marks.u1.should, 'no'); assert.equal(m.marks.u1.rating, 'up'); assert.equal(m.marks.u1.name, 'Ann'); assert.equal(m.votes.u1, undefined);
+  // On Unprompted Replies too: whether it should have answered, not the rating; nobody's who doesn't vote there; taken back, gone.
+  const there = () => docs['sofyaWatch/m-p-a'].marks;
+  assert.equal(there().u1.should, 'no'); assert.equal(there().u1.rating, ''); assert.equal(there().u1.via, 'answer');
+  await rate('cy@x.com', 'u2', 'Cy', { path: 'conversations/p/messages/s', should: 'no' }); assert.equal(there().u2, undefined);
   await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s' }); assert.equal(docs['conversations/p/messages/s'].marks.u1, undefined);
+  assert.equal(there().u1, undefined); assert.equal(there().u9.should, 'yes');
   await rate('ann@x.com', 'u1', 'Ann', { path: 'guides/g/comments/c', rating: 'down' }); assert.equal(docs['guides/g/comments/c'].marks.u1.rating, 'down');
   await rate('cy@x.com', 'u2', 'Cy', { path: 'conversations/q/messages/s', rating: 'up' }); assert.equal(docs['conversations/q/messages/s'].marks.u2.rating, 'up');
   for (const [e, d] of [['ann@x.com', { path: 'conversations/p/messages/a', rating: 'up' }], ['ann@x.com', { path: 'conversations/q/messages/s', rating: 'up' }], ['out@x.com', { path: 'conversations/p/messages/s', rating: 'up' }],
