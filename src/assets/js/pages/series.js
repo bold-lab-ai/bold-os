@@ -296,7 +296,10 @@
     };
     if (!s || s.hidden || (ed && isEditions(s))) { send(); return; }
     BOLD.confirmAlways({ title: 'Save it?', go: 'Save', effects: [ed ? 'Cancel its Google Calendar invite: Google emails everyone invited the cancellation'
-      : isEditions(s) ? 'Make its Google Calendar invite: Google emails everyone invited' : 'Change it on Google Calendar: Google emails everyone invited the change'] })
+      : isEditions(s) ? 'Make its Google Calendar invite: Google emails everyone invited'
+      // `ownInvite`: an invite BOLD.OS doesn't run, until its link is taken out.
+      : s.ownInvite ? (meeting.link ? 'Change it on BOLD.OS only: its own Google Calendar invite stays as it is'
+        : 'Make a new Google Calendar invite, with a new Google Meet: Google emails everyone invited. Delete the old invite yourself') : 'Change it on Google Calendar: Google emails everyone invited the change'] })
       .then(function(ok){ if (ok) send(); });
   }
 

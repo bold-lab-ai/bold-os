@@ -141,7 +141,7 @@ module.exports = function series(deps){
     const s = (await ref.get()).data();
     if (!s) return null;
     // One that uses an invite of its own (`ownInvite`: the group meetings, 2026-11-19): BOLD.OS
-    // never makes, changes or sends a Google Calendar invite for it; `meeting.link` is that invite's.
+    // never makes, changes or sends a Google Calendar invite for it; `meeting.link` is that invite's, and saving it without one has BOLD.OS make its own.
     if (s.ownInvite) return s;
     // Without an invite there's no Calendar series, unless it just lost its invite.
     if (s.kind === 'editions' && !s.eventId) return s;
@@ -159,18 +159,26 @@ module.exports = function series(deps){
         return kept.concat(addrs.filter((m) => !kept.some((a) => lower(a.email) === m)).map((m) => ({ email: m })));
       };
       if (want && !s.eventId) {
+        // With dates moved or cancelled already, its guests are added once Google has those: they're invited to what's on.
+        const moved = Object.keys(s.meetingMoved || {}).length > 0 && !s.pausedAt;
         let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
           // Every guest can change it (2026-11-11), as a project's meeting; not when a whole group is invited, whose
           // guests don't see each other (changing it would show them).
-          summary, description, attendees: attendees([]), guestsCanModify: s.invite.mode !== 'group', guestsCanSeeOtherGuests: s.invite.mode !== 'group',
+          summary, description, attendees: moved ? [] : attendees([]), guestsCanModify: s.invite.mode !== 'group', guestsCanSeeOtherGuests: s.invite.mode !== 'group',
         }, eventConference(s.meeting, 'bold-series-' + crypto.randomBytes(6).toString('hex')), eventTimes(s.meeting, s.pausedAt)));
         Object.assign(patch, { eventId: ev.id, eventLink: ev.htmlLink, meetUrl: s.meeting.link || ev.hangoutLink || '', eventMeeting: s.meeting,
-          eventPausedAt: s.pausedAt || FieldValue.delete(), eventStart: seriesStart(ev), guests });
+          eventPausedAt: s.pausedAt || FieldValue.delete(), eventStart: seriesStart(ev) }, moved ? {} : { guests });
         if (!s.meeting.link){
           const o = await openMeetOnce(ev, ev.id, '', 'series ' + id);
           ev = o.ev;
           patch.meetUrl = ev.hangoutLink || patch.meetUrl;
           if (o.code) patch.meetOpenCode = o.code;
+        }
+        if (moved) {
+          const moves = await syncMoves(ev.id, s.meeting, s.meetingMoved, {});
+          if (moves) patch.eventMoved = moves;
+          await googleFetch('PATCH', CAL + '/' + ev.id + '?sendUpdates=all', { attendees: attendees(ev.attendees) });
+          patch.guests = guests;
         }
       } else if (!want && s.eventId) {
         await googleFetch('DELETE', CAL + '/' + s.eventId + '?sendUpdates=all').catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
@@ -210,7 +218,7 @@ module.exports = function series(deps){
       if (isCalendarLimit(err)) { patch.error = CALENDAR_LIMIT_MSG; patch.calendarLimitAt = Date.now(); }
       else patch.error = err instanceof HttpsError ? err.message : 'Couldn’t set up the meeting in Google Calendar.';
     }
-    await ref.set(patch, { merge: true });
+    await ref.update(patch);
     return (await ref.get()).data();
   }
 
@@ -282,13 +290,17 @@ module.exports = function series(deps){
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins change it.');
         const n = normalizeSeries(d, null);
         if (n.error) throw new HttpsError('invalid-argument', n.error);
-        if (s.page === 'group-meetings.html' && (n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) throw new HttpsError('invalid-argument', 'Keep the rota weekly and without invitations.');
+        if (s.page === 'group-meetings.html' && (n.kind !== 'meeting' || n.meeting.every !== 1)) throw new HttpsError('invalid-argument', 'Keep the group meeting weekly, at a set day and time.');
         if (!n.organisers.length) throw new HttpsError('invalid-argument', 'Keep at least one organiser.');
         if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
         // What the other kind had goes (the invite's Calendar series is cancelled by syncSeries).
         const drop = n.kind === 'meeting' ? { cadence: FieldValue.delete(), proposals: FieldValue.delete() }
           : { meeting: FieldValue.delete(), invite: FieldValue.delete(), pausedAt: FieldValue.delete(), pausedBy: FieldValue.delete() };
-        await ref.set(Object.assign(drop, n, stamp), { merge: true });
+        // One with an invite of its own keeps it while it has that invite's link; without one, BOLD.OS makes the invite
+        // (syncSeries), with a new Google Meet.
+        if (s.ownInvite) Object.assign(drop, n.kind === 'meeting' && n.meeting.link ? { meetUrl: n.meeting.link } : { ownInvite: FieldValue.delete(), meetUrl: FieldValue.delete() });
+        // update, not a merge: what the form leaves out of the meeting (its link, its end) goes.
+        await ref.update(Object.assign(drop, n, stamp));
         // Its editions are seen by whoever sees it.
         if ((s.visibleTo || 'internal') !== n.visibleTo) {
           const eds = await db.collection('events').where('series', '==', id).get();
