@@ -356,6 +356,9 @@ button.nav-group-label{border:0; background:none; line-height:inherit; text-alig
 /* Site settings (bold.js mountSettings): a gear, a link for PIs and admins. */
 .mast-settings{display:flex;}
 .mast-btn[aria-current="page"]{border-color:var(--ink-soft); color:var(--ink);}
+/* Star the current page (stars.js): an outline star, filled and accented once starred. */
+.mast-star.is-on{border-color:var(--accent); color:var(--accent);}
+.mast-star.is-on svg{fill:var(--accent);}
 /* Yours (bold.js mountMine): links to what's yours, as the + menu. */
 .mast-mine{position:relative; display:flex;}
 .mast-mine-menu{width:200px;}

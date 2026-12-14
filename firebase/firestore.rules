@@ -1236,6 +1236,23 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['version', 'at', 'readAt'])
         && request.resource.data.version is string && request.resource.data.at is number;
     }
+    // A person's own quick way back (stars.js): what they've starred and what they've had on
+    // screen, one thing per doc ({ thing, name, at }), under their uid. Theirs alone to read, add,
+    // change and take off; nothing but their browser writes them.
+    function pinnedOk(d){
+      return d.keys().hasOnly(['thing', 'name', 'at'])
+        && d.thing is string && d.thing.size() > 0 && d.thing.size() <= 300 && d.thing.matches('^[a-z-]+:[^ ]+$')
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 200
+        && d.at is number;
+    }
+    match /stars/{userId}/things/{key} {
+      allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && pinnedOk(request.resource.data);
+    }
+    match /recents/{userId}/things/{key} {
+      allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && pinnedOk(request.resource.data);
+    }
 
     // BOLDiquette and any other document edited like the guides
     // (handbook/{slug}; boldiquette.html): changed only by accepted proposals,

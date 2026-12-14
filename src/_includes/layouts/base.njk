@@ -47,7 +47,7 @@
 <script src="assets/js/search-box.js?v={{ build.stamp }}"></script>
 <script src="assets/js/eggs.js?v={{ build.stamp }}"></script>
 <script src="assets/js/form-drafts.js?v={{ build.stamp }}"></script>
-{% if not bare %}<script src="assets/js/monitor-things.js?v={{ build.stamp }}"></script><script src="assets/js/monitor.js?v={{ build.stamp }}"></script>
+{% if not bare %}<script src="assets/js/monitor-things.js?v={{ build.stamp }}"></script><script src="assets/js/monitor.js?v={{ build.stamp }}"></script><script src="assets/js/stars.js?v={{ build.stamp }}"></script>
 {% endif %}{% if not bare and not public %}<script src="assets/js/select-bar.js?v={{ build.stamp }}"></script><script src="assets/js/change-request.js?v={{ build.stamp }}"></script>
 {% endif %}{% for script in scripts %}<script src="assets/js/{{ script }}?v={{ build.stamp }}"></script>
 {% endfor %}{% if not public %}<script src="assets/js/mentions.js?v={{ build.stamp }}"></script><script src="assets/js/emoji.js?v={{ build.stamp }}"></script>
