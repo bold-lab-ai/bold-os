@@ -1,36 +1,46 @@
-// Pinned and recent (stars.js): a person's own quick way back to what they work on.
-// The star in the masthead marks the current page (BoldThings' thing for its address); the star
-// on a row (list.js, projects.js) marks that row's thing without opening it (BOLD.stars.toggle);
-// recent follows what you've had on screen. Both are theirs alone — stars/{uid}/things/{key}
-// and recents/{uid}/things/{key}, { thing, name, at } — read and written only by them
-// (firestore.rules), and shown in the sidebar's Starred and Recent groups (shell-open.njk).
-// A thing's entry is named from the page's <title> when it's first recorded, and retaken once
-// the page's own data sets its title (settleNames, from the <title>'s changes and the groups'
-// snapshots), so a project's entry says its name, not "Project". A starred or recent thing
-// opens its page (BoldThings TYPES' href); one they can no longer view opens to its page, which
-// says why.
+// Pinned and recent (stars.js): a person's own quick way back to what they work on. Each item is
+// an exact page — its address (file + query + hash), so a board card on a project is its own entry,
+// not the project — named from the page's <title>. The star in the masthead marks the current page;
+// the star on a row (list.js, projects.js) marks that row's page without opening it (BOLD.stars.toggle).
+// Both are theirs alone — stars/{uid}/things/{key} and recents/{uid}/things/{key}, { href, name, at } —
+// read and written only by them (firestore.rules), and shown in the sidebar's Starred and Recent groups
+// (shell-open.njk), most recent first. An entry opens its exact page; one you can no longer view opens to
+// it, which says why. The groups only redraw when what's shown actually changes, so the list doesn't jump.
 (function(){
-  var T = window.BoldThings;
-  if (!T || !window.BOLD) return;
+  if (!window || !window.BOLD) return;
   var db = null, me = null, unsubStars = null, unsubRecents = null, trimming = false;
-  var stars = {}, recents = {};
+  var stars = {}, recents = {}, lastSig = {};
   var RECENT_LIMIT = 40, SHOW = 12;
 
   function log(err){ console.warn('[BOLD Pinned]', err && (err.code || err.message) || err); }
   function store(){ try { return firebase.firestore ? (db = db || firebase.firestore(BOLD.getApp())) : null; } catch (e){ return null; } }
-  function thing(){ return T.pageThing(location.pathname, location.search, location.hash); }
-  function keyOf(t){ var p = T.parse(t); return p ? p.key : ''; }
-  function hrefOf(t){
-    var p = T.parse(t); if (!p) return '#';
-    try { var h = T.TYPES[p.type].href ? T.TYPES[p.type].href(p.id, {}, p.part) : ''; return h || (p.type === 'page' ? (/\.[a-z]+$/i.test(p.id) ? p.id : p.id + '.html') : '#'); }
-    catch (e){ return '#'; }
+  // Pure: an address (or the current page, when none) → its exact page as a relative address:
+  // the file + query + hash. The site is flat (files at the root), so the file is the last path segment,
+  // which also drops a preview's base (…/pr-79/project.html → project.html).
+  function norm(a){
+    var s = (a == null) ? (location.pathname + location.search + location.hash) : String(a);
+    var hash = '', q = '', i = s.indexOf('#');
+    if (i >= 0) { hash = s.slice(i + 1); s = s.slice(0, i); }
+    i = s.indexOf('?'); if (i >= 0) { q = s.slice(i + 1); s = s.slice(0, i); }
+    var segs = s.split('/').filter(Boolean), file = segs.length ? segs[segs.length - 1] : 'index.html';
+    if (!/\.html$/.test(file)) file += '.html';   // GitHub Pages serves both
+    return file + (q ? '?' + q : '') + (hash ? '#' + hash : '');
   }
+  // The current page's exact address, '' for a page that's never monitored (a form, your profile, …):
+  // those aren't pinned or recent. BoldThings' NEVER says which (functions/monitor-things.js).
+  function addr(){
+    var a = norm(null), file = a.split(/[?#]/)[0];
+    var N = window.BoldThings && window.BoldThings.NEVER;
+    if (Array.isArray(N) && N.indexOf(file) >= 0) return '';
+    return a;
+  }
+  function keyOf(a){ return encodeURIComponent(norm(a == null ? null : a)); }
   // The page's name, its <title> without the site's own tag.
   function cleanTitle(title){
     var t = String(title || '').replace(/\s*[|·]\s*BOLD\s*\.?\s*(OS|Lab)\b.*$/i, '').trim();
     return t || 'BOLD.OS';
   }
-  // Pure: the name a page's title gives a thing's entry, '' if the stored one already says it.
+  // Pure: the name a page's title gives an entry, '' if the stored one already says it.
   function nameFor(stored, title){
     var n = cleanTitle(title);
     return stored && stored.name === n ? '' : n;
@@ -43,32 +53,30 @@
   var starBtn = document.getElementById('mastStar');
   function drawStar(){
     if (!starBtn) return;
-    var t = me ? thing() : '';
+    var t = me ? addr() : '';
     if (!t) { starBtn.hidden = true; return; }
-    var on = !!stars[keyOf(t)];
+    var on = !!stars[keyOf(null)], lbl = on ? 'Unstar this' : 'Star this';
     starBtn.hidden = false;
     starBtn.classList.toggle('is-on', on);
-    starBtn.title = on ? 'Unstar this' : 'Star this';
-    starBtn.setAttribute('aria-label', on ? 'Unstar this' : 'Star this');
-    starBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    starBtn.title = lbl; starBtn.setAttribute('aria-label', lbl); starBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
-  // Star a thing (its page's, the masthead's, or a row's): theirs alone, shown under Starred at once.
-  function toggle(t, name){
-    if (!me || !t) return;
-    var k = keyOf(t); if (!k) return;
+  // Star an exact page (the current one, or a row's): theirs alone, shown under Starred at once.
+  function toggle(target, name){
+    if (!me) return;
+    var k = keyOf(target == null ? null : target); if (!k) return;
     var d = store(); if (!d) return;
     var ref = d.collection('stars').doc(me.uid).collection('things').doc(k);
     if (stars[k]) ref.delete().catch(log);
-    else ref.set({ thing: t, name: name || cleanTitle(document.title), at: Date.now() }).catch(log);
+    else ref.set({ href: norm(target == null ? null : target), name: name || cleanTitle(document.title), at: Date.now() }).catch(log);
   }
-  function toggleStar(){ toggle(thing()); }
-  function isStarred(t){ return !!(me && t && stars[keyOf(t)]); }
+  function toggleStar(){ toggle(null); }
+  function isStarred(target){ return !!(me && stars[keyOf(target == null ? null : target)]); }
   function paintStars(){ try { document.dispatchEvent(new CustomEvent('bold:stars')); } catch (e){} }
 
-  /* ---------- recent: what this page is, once per visit ---------- */
+  /* ---------- recent: the current page, once per visit ---------- */
   function record(){
-    var t = thing(); if (!t || !me) return;
-    var k = keyOf(t); if (!k) return;
+    if (!me) return;
+    var k = keyOf(null); if (!k) return;
     try {
       var key = 'boldRecent:' + me.uid + ':' + k, now = Date.now();
       if (now - Number(localStorage.getItem(key) || 0) < 5 * 60000) return;
@@ -76,58 +84,62 @@
     } catch (e){}
     var d = store(); if (!d) return;
     d.collection('recents').doc(me.uid).collection('things').doc(k)
-      .set({ thing: t, name: cleanTitle(document.title), at: Date.now() }).catch(log);
+      .set({ href: addr(), name: cleanTitle(document.title), at: Date.now() }).catch(log);
   }
 
-  // The page's own name, once its data has set it (or, for a row they starred elsewhere, the
-  // title of the page it's on now): its entries take it, and the groups redraw from their
-  // snapshots. A no-op while the entries already say it, so it can't churn what's stored.
+  // The page's own name, once its data has set it: its entries take it. Its `at` is kept, so
+  // correcting a name doesn't reshuffle the list; a no-op while the entries already say it.
   function settleNames(){
     if (!me) return;
-    var t = thing(); if (!t) return;
-    var k = keyOf(t); if (!k) return;
+    var k = keyOf(null); if (!k) return;
     var d = store(); if (!d) return;
-    var r = recents[k];
-    var nr = r ? nameFor(r, document.title) : '';
-    if (nr) d.collection('recents').doc(me.uid).collection('things').doc(k)
-      .set({ thing: t, name: nr, at: Date.now() }).catch(log);
-    var s = stars[k];
-    var ns = s ? nameFor(s, document.title) : '';
-    if (ns) d.collection('stars').doc(me.uid).collection('things').doc(k)
-      .set({ thing: t, name: ns, at: s.at || Date.now() }).catch(log);
+    var r = recents[k], nr = r ? nameFor(r, document.title) : '';
+    if (nr) d.collection('recents').doc(me.uid).collection('things').doc(k).set({ href: addr(), name: nr, at: r.at || Date.now() }).catch(log);
+    var s = stars[k], ns = s ? nameFor(s, document.title) : '';
+    if (ns) d.collection('stars').doc(me.uid).collection('things').doc(k).set({ href: addr(), name: ns, at: s.at || Date.now() }).catch(log);
   }
 
   /* ---------- the sidebar's Starred and Recent groups ---------- */
+  // Draw only when what's shown (the entries, their names, which is current) has changed: a snapshot
+  // that says nothing new doesn't wipe and re-append the links, so the list doesn't jump.
   function fillGroup(sel, map){
     var group = document.querySelector(sel); if (!group) return;
-    var list = order(map).slice(0, SHOW);
-    var cur = thing();
+    var list = order(map).slice(0, SHOW), cur = addr();
+    var sig = list.length ? list.map(function(e){ return (e.name || e.href) + '|' + e.href + '|' + (e.href === cur ? '1' : '0'); }).join('\n') : '';
+    if (sig !== lastSig[sel]) {
+      lastSig[sel] = sig;
+      Array.prototype.forEach.call(group.querySelectorAll('.nav-sub[data-loaded]'), function(a){ a.remove(); });
+      list.forEach(function(e){
+        var a = document.createElement('a');
+        a.className = 'nav-link nav-sub'; a.setAttribute('data-loaded', '');
+        a.href = e.href || '#'; a.textContent = e.name || e.href; a.title = e.name || e.href;
+        if (e.href === cur) a.classList.add('active');
+        a.addEventListener('click', function(){ var s = document.getElementById('shell'); if (s && s.classList.contains('is-nav-open')) s.classList.remove('is-nav-open'); });
+        group.appendChild(a);
+      });
+    }
     group.hidden = !list.length;
-    Array.prototype.forEach.call(group.querySelectorAll('.nav-sub[data-loaded]'), function(a){ a.remove(); });
-    list.forEach(function(e){
-      var a = document.createElement('a');
-      a.className = 'nav-link nav-sub'; a.setAttribute('data-loaded', '');
-      a.href = hrefOf(e.thing); a.textContent = e.name || e.thing; a.title = e.name || e.thing;
-      if (e.thing === cur) a.classList.add('active');
-      a.addEventListener('click', function(){ var s = document.getElementById('shell'); if (s && s.classList.contains('is-nav-open')) s.classList.remove('is-nav-open'); });
-      group.appendChild(a);
-    });
   }
-  // Recents is what you've had on screen: keep it to the last handful.
+  // Recents is what you've had on screen: keep it to the last handful, and drop anything with no
+  // exact page (an entry from before it was kept per page).
   function trimRecents(){
     if (trimming || !me) return;
-    var list = order(recents); if (list.length <= RECENT_LIMIT) return;
+    var list = order(recents);
+    var dead = list.filter(function(e){ return !e.href; });
+    var over = list.length - dead.length > RECENT_LIMIT ? list.slice(RECENT_LIMIT) : [];
+    var toDelete = dead.concat(over);
+    if (!toDelete.length) return;
     trimming = true;
     var d = store(), uid = me.uid;
-    Promise.all(list.slice(RECENT_LIMIT).map(function(e){
-      return d.collection('recents').doc(uid).collection('things').doc(keyOf(e.thing)).delete();
+    Promise.all(toDelete.map(function(e){
+      return d.collection('recents').doc(uid).collection('things').doc(keyOf(e.href || e.thing)).delete();
     })).then(function(){ trimming = false; }).catch(function(){ trimming = false; });
   }
 
   function stop(){
     if (unsubStars) { try { unsubStars(); } catch (e){} unsubStars = null; }
     if (unsubRecents) { try { unsubRecents(); } catch (e){} unsubRecents = null; }
-    stars = {}; recents = {}; me = null;
+    stars = {}; recents = {}; lastSig = {}; me = null;
     ['[data-nav-stars]', '[data-nav-recents]'].forEach(function(sel){ var g = document.querySelector(sel); if (g) g.hidden = true; });
     if (starBtn) starBtn.hidden = true;
     paintStars();
@@ -138,18 +150,18 @@
     if (!me || !store()) { drawStar(); return; }
     var d = store();
     unsubStars = d.collection('stars').doc(me.uid).collection('things').onSnapshot(function(s){
-      stars = {}; s.docs.forEach(function(x){ stars[x.id] = x.data(); });
+      stars = {}; s.docs.forEach(function(x){ var v = x.data(); if (v && v.href) stars[x.id] = v; });
       fillGroup('[data-nav-stars]', stars); drawStar(); paintStars(); settleNames();
     }, log);
     unsubRecents = d.collection('recents').doc(me.uid).collection('things').onSnapshot(function(s){
-      recents = {}; s.docs.forEach(function(x){ recents[x.id] = x.data(); });
+      recents = {}; s.docs.forEach(function(x){ var v = x.data(); if (v && v.href) recents[x.id] = v; });
       fillGroup('[data-nav-recents]', recents); trimRecents(); settleNames();
     }, log);
     record();
     drawStar();
   }
 
-  // A page's own <title>, set when its data loads: the current thing's entries take it.
+  // A page's own <title>, set when its data loads: the current page's entries take it.
   (function(){
     var el = document.querySelector('title');
     if (el && window.MutationObserver) new MutationObserver(settleNames).observe(el, { childList: true, characterData: true, subtree: true });
@@ -158,9 +170,9 @@
   BOLD.onUser(start);
   if (starBtn) starBtn.addEventListener('click', toggleStar);
 
-  // For the rows (list.js, projects.js): a row's star, and its state.
+  // For the rows (list.js, projects.js): a row's star, its state, and the exact-page helpers.
   BOLD.stars = {
-    cleanTitle: cleanTitle, order: order, hrefOf: hrefOf, nameFor: nameFor,
+    cleanTitle: cleanTitle, order: order, nameFor: nameFor, norm: norm, addr: addr,
     isStarred: isStarred, toggle: toggle,
     starSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.47 5.01 5.53.8-4 3.9.94 5.5L12 16.9l-4.94 2.6.94-5.5-4-3.9 5.53-.8z"/></svg>'
   };

@@ -76,7 +76,7 @@
       star = document.createElement('button');
       star.type = 'button';
       star.className = 'row-star';
-      star.dataset.thing = 'project:' + (p.projectId || p.cardId);
+      star.dataset.thing = BOLD.stars.norm(href);
       star.dataset.name = p.title;
       star.innerHTML = BOLD.stars.starSvg;
       paintStar(star);
