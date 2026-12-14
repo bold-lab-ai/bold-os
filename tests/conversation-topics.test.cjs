@@ -151,6 +151,23 @@ test('a pending topic creation cannot select a topic in the next draft after can
   assert.equal(document.querySelector('.bs-topic-save').disabled, false);
 });
 
+test('selecting a topic pre-chooses it for a change, and only one that is there', () => {
+  const { document } = parseHTML('<div class="slot"></div>');
+  const ctx = { document, BOLD: { escapeHtml: String }, ConversationTopics: topics };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/conversation-topic-picker.js'), 'utf8'), ctx);
+  const picker = ctx.conversationTopicPicker(document.querySelector('.slot'));
+  assert.equal(picker.select('advice'), false);   // nothing loaded yet
+  picker.update(topics.starters);
+  assert.equal(picker.select('unknown-topic'), false);
+  assert.equal(picker.value(), '');
+  assert.equal(picker.select('advice'), true);
+  assert.equal(picker.value(), 'advice');
+  assert.deepEqual({ ...picker.selection() }, { topicId: 'advice' });
+  assert.equal(document.querySelector('summary').textContent, '☎️ Advice');
+  picker.update(topics.starters.slice(0, 1));   // its topic goes away
+  assert.equal(picker.value(), '');
+});
+
 test('topic previews put pins first, then recent activity, including imported replies', () => {
   const posts = [
     { id: 'recent-post', at: 60 }, { id: 'older-pin', at: 1, pinned: true },

@@ -791,9 +791,13 @@ window.BoldConversations = (function(){
       watchComment(p);
       var t = groupOf(p);
       var why = t === unassigned ? 'Only a conversation in a topic can be pinned' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
+      // Move it to another topic (conversation-topic-picker.js's dialog): its starter, a PI or an admin (firestore.rules changesTopic).
+      var move = canPost && (starterOf(p) === me.email || full) ? '' : ' disabled title="' + esc(canPost ? 'Only whoever started it, PIs and admins can change its topic' : BOLD.cannotReason('conversations', 'edit')) + '"';
       return '<div class="bs-topic-tools"><a class="bs-open-topic" href="conversations.html' + topicHref(t.id) + '">' + esc(t.icon + ' ' + t.name) + '</a>' +
         '<button type="button" class="btn-text bs-pin" aria-pressed="' + !!p.pinned + '"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' +
-        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button><span class="bs-resolve-slot">' + resolveHtml(p) + '</span></div>';
+        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button>' +
+        '<button type="button" class="btn-text bs-change-topic"' + move + '>Change topic</button>' +
+        '<span class="bs-resolve-slot">' + resolveHtml(p) + '</span></div>';
     }
     function matchingReplies(p, query){
       var rank = window.BoldSearchRank;
@@ -1233,6 +1237,26 @@ window.BoldConversations = (function(){
       if (b.classList.contains('bs-pin')) {
         var post = postOf(openId);
         if (post && canPost) col().doc(openId).update({ pinned: !post.pinned }).catch(oops('Updating pin'));
+        return;
+      }
+      if (b.classList.contains('bs-change-topic')) {
+        var post = postOf(openId);
+        if (!post || !canPost || (starterOf(post) !== me.email && !full)) return;
+        var from = ConversationTopics.topicOf(post);
+        conversationTopicPicker.prompt({ current: from }).then(function(selection){
+          if (!selection || !selection.topicId || selection.topicId === from) return;
+          // A new topic, chosen in the dialog, is made with the move (as a new post's, firestore.rules existsAfter).
+          var postRef = col().doc(post.id), topicRef = db().collection('conversationTopics').doc(selection.topicId);
+          db().runTransaction(function(tx){
+            return tx.get(topicRef).then(function(d){
+              if (!d.exists) {
+                if (!selection.newTopic) throw new Error('That topic was removed. Choose another topic.');
+                tx.set(topicRef, selection.newTopic);
+              }
+              tx.update(postRef, { topicId: selection.topicId });
+            });
+          }).catch(oops('Changing the topic'));
+        });
         return;
       }
       if (b.classList.contains('bs-resolve')) {
