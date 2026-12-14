@@ -110,7 +110,7 @@
     el('prHeading').textContent = HEADINGS[level];
     el('panCreate').hidden = level !== 'pan';
     if (level === 'pan') panCreate.load();
-    document.querySelector('.hero-note').textContent = 'Once it’s approved, its channel, meeting, slides, notes and repository are made.';
+    document.querySelector('.hero-note').textContent = 'Once it’s approved, its channel, meeting, slides, notes, Experiments document and repository are made.';
     var previousChannel = channelInput.value, kind = level === 'pan' ? 'pan' : 'normal';
     el('channelEntry').innerHTML = channelEntryHtml(previousChannel.replace(/^#?(proj-|pan-)/, ''), kind);
     channelInput = el('pfChannel');
@@ -241,7 +241,7 @@
     BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return linkedIds.length ? {text:later(t)} : {key:'channel',text:later(t)}; }), linkedIds.length ? [{text:later('Include members of the ' + linkedIds.length + (linkedIds.length === 1 ? ' linked project in' : ' linked projects in') + ' the private shared channel and project workspace, including its shared resources; keep membership in sync. They can read the channel’s history')}] : []).concat([
       { key: 'announce', text: later('Announce it in #all-active-projects on Slack') },
       meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
-      project ? { key: 'docs', text: later('Make its slides and notes on Google Drive') } : null,
+      { key: 'docs', text: later('Create meeting notes, meeting slides and an Experiments Google Doc in Drive and share them with project members') },
       repo && repo.template ? { key: 'repo', text: later('Make its GitHub repository in bold-lab-ai, from the ' + repo.template + ' template') }
         : repo && repo.name ? { key: 'repo', text: later('Link bold-lab-ai/' + repo.name.replace(/^.*\//, '') + ' and give the project\u2019s people with GitHub write access to it') } : null].filter(Boolean)) }).then(function(ok){
       if (!ok || !me || me.uid !== submitter) return;
@@ -250,7 +250,6 @@
       if (noChannel) skip.channel = true;
       if (noMeeting) skip.meeting = true;
       if (!repo) skip.repo = true;
-      if (!project) skip.docs = true;
       register(title, abstractText, pitch, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds, commitment.value);
     });
   });
@@ -280,6 +279,7 @@
       card.setUpMeeting = skip.meeting ? null : meeting;
       card.setUpRepo = skip.repo ? null : repo;
       card.setUpDocs = !skip.docs;
+      card.setUpExperiments = !skip.docs;
       card.announce = !skip.announce;
       card.setUpSkipped = Object.keys(skip);
       var id = card.id; delete card.id;

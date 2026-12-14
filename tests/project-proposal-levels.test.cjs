@@ -82,7 +82,7 @@ test('what is refused', async () => {
 });
 
 test('pan proposals retain the normal project verification, compute, setup choices and approval state',async()=>{
- const db=world(),setup={setUpChannel:'#pan-learning',setUpMeeting:{day:'MO',time:'10:00'},setUpRepo:{template:'standard'},setUpDocs:true,setUpSkipped:[],announce:true};
+ const db=world(),setup={setUpChannel:'#pan-learning',setUpMeeting:{day:'MO',time:'10:00'},setUpRepo:{template:'standard'},setUpDocs:true,setUpExperiments:true,setUpSkipped:[],announce:true};
  const c=card({...setup,projectKind:'pan',linkedProjectIds:['stone'],openProblemId:PROBLEM,verificationPlan:{mode:'benchmark'},parents:['moon'],keywords:['learning'],proposal:{status:'proposed',more:true,gpuHours:20}});
  const validatePanLinks=async(email,id,ids)=>{assert.equal(email,ME);assert.equal(id,'card-pan');return ids;};
  const deps={db,error,fingerprint,validatePanLinks};

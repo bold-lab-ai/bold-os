@@ -721,8 +721,8 @@
     if (!w) return;
     var join = action === 'join';
     BOLD.confirmAlways({ title: (join ? 'Join “' : 'Leave “') + (w.title || 'this project') + '”?', go: join ? 'Join' : 'Leave', effects: join
-      ? [w.slackChannel ? { key: 'slack', text: 'Invite you to ' + w.slackChannel + ' on Slack' } : '', 'Add you to its meeting on Google Calendar (Google emails you the invitation)', 'Share its slides and notes on Google Drive with you'].filter(Boolean)
-      : ['Take you off its meeting on Google Calendar', 'Stop sharing its slides and notes with you'] })
+      ? [w.slackChannel ? { key: 'slack', text: 'Invite you to ' + w.slackChannel + ' on Slack' } : '', 'Add you to its meeting on Google Calendar (Google emails you the invitation)', 'Give you access to its private workspace, including shared Google Drive files, slides and notes'].filter(Boolean)
+      : ['Take you off its meeting on Google Calendar', 'Remove your access to its private workspace, shared Google Drive files, slides and notes'] })
       .then(function(ok){ if (ok) sendJoin(id, action, w, !!ok.skip.slack); });
   }
   function sendJoin(id, action, w, noSlack){

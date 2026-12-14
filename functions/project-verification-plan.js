@@ -8,7 +8,7 @@ const pitchModel = require('./project-pitch');
 const categories = require('./problem-category');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
 const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
-const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpSkipped','announce'];
+const SETUP = ['setUpMeeting','setUpChannel','setUpRepo','setUpDocs','setUpExperiments','setUpSkipped','announce'];
 
 function verificationPlan(plan, error) {
   function reject(message){ throw error('invalid-argument', message); }

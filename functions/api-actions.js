@@ -468,12 +468,13 @@ module.exports = function(ctx){
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
       card.setUpChannel = ch ? '#' + ch.name : '';
-      if (!stone) { card.setUpDocs = false; card.setUpSkipped = ['docs', 'repo', 'meeting'].concat(ch ? [] : ['channel']); }
+      card.setUpExperiments = true;
+      if (!stone) card.setUpSkipped = ['repo', 'meeting'].concat(ch ? [] : ['channel']);
       card.proposal = Object.assign({ status: 'proposed', more, at: Date.now(), by: who.email }, more ? { gpuHours: Math.round(hours) } : {});
       if (a.meeting) card.setUpMeeting = a.meeting;
       const id = card.id; delete card.id;
       await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card, commitment});
-      return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: ch ? '#' + ch.name : '', note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its channel, meeting, slides and notes are set up.' };
+      return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: ch ? '#' + ch.name : '', note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its selected project resources are set up.' };
     }
     const c = await cardOf(a.id);
     const ws = { id: c.id, board: c.boardId };
@@ -856,7 +857,9 @@ module.exports = function(ctx){
 
   const S = (props, required) => ({ type: 'object', properties: props, required: required || ['action'] });
   const str = (d) => ({ type: 'string', description: d });
+  const workspace = require('./workspace-tools')(ctx);
   const READ = [
+    workspace.read,
     { name: 'list_group_rota', description: 'Published group meeting dates and slots, including presenter, topic, slides, outcome, project link and stable slot revision. A date narrows the result.',
       inputSchema: S({ date: str('Optional YYYY-MM-DD meeting date.') }, []), run: listGroupRota },
     { name: 'list_benchmarks', description: 'Read the Problem Bank. The default lists problems and latest verifiers. For a project proposal, problem_choices lists active research questions and releases lists reusable pinned verifiers.',
@@ -878,6 +881,8 @@ module.exports = function(ctx){
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
   const WRITE = [
+    workspace.write,
+    workspace.googleEdit,
     {name:'pan_projects', description:'For existing pan-projects, preview membership and channel changes, or convert an existing project between normal and pan. Create pan-projects through projects(action=register, project_kind=pan), using the normal proposal workflow. Call preview first, show every returned effect to your person and obtain confirmation before apply. Use the confirmation digest from that exact preview; conversions back remove all linked-project relationships and inherited-only members. The same project permissions and stale-preview checks apply as on the site.',
       inputSchema:S({action:ACTIONS(['choices','snapshot','preview','apply']),operation:ACTIONS(['update']),id:str('Stable project ID'),kind:ACTIONS(['normal','pan']),channelName:str('Rename the private pan- channel; keep the existing channel ID'),linkedProjectIds:{type:'array',items:{type:'string'}},confirmation:str('The digest returned by preview, after showing its effects and obtaining confirmation')}),run:async(who,a)=>{
         const pool=await lab.people(), data={...a};
@@ -934,7 +939,7 @@ module.exports = function(ctx){
         remove: { type: 'boolean', description: 'A tool or an item of a list: propose removing it.' },
         note: str('propose: what you changed and why.'), proposal_id: str('withdraw, accept, decline: the proposed change’s id.') }, ['action', 'page']) },
     { name: 'projects', run: projects,
-      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, follow or unfollow it (hear of its new conversations without joining it; following also invites you to its Slack channel if you could join it), update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
+      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting if requested, meeting slides, notes and a shared Experiments Google Doc are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, follow or unfollow it (hear of its new conversations without joining it; following also invites you to its Slack channel if you could join it), update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
         verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'follow', 'unfollow', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
         project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str('A pan-project’s, moonshot’s or northstar’s (a stepping stone has pitch_parts).'),

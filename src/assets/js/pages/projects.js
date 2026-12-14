@@ -187,7 +187,7 @@
       BOLD.confirmAlways({ title: 'Join \u201c' + (p.title || 'this project') + '\u201d?', go: 'Join', effects: [
         p.slackChannel ? { key: 'slack', text: 'Invite you to ' + p.slackChannel + ' on Slack' } : '',
         'Add you to its meeting on Google Calendar, if it has one (Google emails you the invitation)',
-        'Share its slides and notes on Google Drive with you'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack, refresh, commitment); });
+        'Give you access to its private workspace, including shared Google Drive files, slides and notes'].filter(Boolean) }).then(function(ok){ if (ok) joinProject(p, join, msg, !!ok.skip.slack, refresh, commitment); });
     });
     wrap.appendChild(msg);
     li.appendChild(wrap);

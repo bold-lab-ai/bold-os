@@ -104,5 +104,5 @@ test('a failed leave says why, and what to do', () => {
   assert.match(say({ code: 'functions/deadline-exceeded', message: 'deadline-exceeded' }), /didn’t answer in time/);
   assert.strictEqual(say({ code: 'functions/internal', message: 'You left “P”, but…', details: { left: true } }), 'You left “P”, but…');
   const c = ctx.BoldProjectJoin.leaveConfirm('P', true, false);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.effects)), ['Take you off its authors', 'Stop sharing its slides and notes with you']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.effects)), ['Take you off its authors', 'Remove your access to its private workspace, shared Google Drive files, slides and notes']);
 });

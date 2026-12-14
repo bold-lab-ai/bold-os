@@ -281,7 +281,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
   // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
   // Team: who's on it, their roles and hours, and who follows it (on Overview until 2026-12-11).
-  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['presentations', 'Meetings'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
+  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['workspace', 'Workspace'], ['presentations', 'Meetings'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
@@ -300,7 +300,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   function setTab(name, focus){
     if (name === tab) return;
-    var hash = location.hash.replace(/&(tab|card|item|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
+    var hash = location.hash.replace(/&(tab|card|item|entry|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
     BOLD.switchTab('.tabs', el('projectBody'), function(){ tab = name; editing = false; render(); });
     if (focus) document.querySelector('.tab.active').focus();
@@ -357,7 +357,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // What each tab shows; a field that isn't filled in says so.
+  var library = null;
+  function canOpenLibrary(){
+    return me && ws && (ws.members || []).indexOf(me.email.toLowerCase()) >= 0;
+  }
   var PANELS = {
+    workspace: function(){
+      return '<div id="libraryMount">' + (!wsLoaded || canOpenLibrary() ? 'Loading…' : 'Only project members can open this workspace.') + '</div>';
+    },
     // Who's on it, and who follows it.
     team: function(){ return teamHtml(); },
     // What the project is.
@@ -474,6 +481,17 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     el('projectBody').hidden = false;
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
+    if (library && (!canOpenLibrary() || library.pid !== wsKey || library.email !== me.email)) {
+      library.destroy();
+      library = null;
+    }
+    if (tab === 'workspace' && canOpenLibrary()) {
+      if (!library) library = BoldProjectWorkspace.create(wsKey, me.email);
+      else if (library.away) library.resume();
+      library.away = false;
+      el('libraryMount').replaceChildren(library.root);
+      library.address();
+    } else if (library) library.away = true;
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });
@@ -567,7 +585,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var note = function(){ return ''; };   // a reason: in its conversation
     if (el('propApprove')) el('propApprove').addEventListener('click', function(){
       BOLD.confirmAlways({ title: 'Approve \u201c' + card.title + '\u201d?', go: 'Approve', effects: ['Approve it, with ' + proposalHours(card.proposal),
-        'Make its Slack channel, meeting, slides, notes and repository, as its proposer asked', 'Tell them, on BOLD.OS, and write it in its conversation'] }).then(function(ok){ if (ok) call({ accept: true, note: note() }, el('propApprove')); });
+        'Make its Slack channel, meeting, shared documents and repository, as its proposer asked', 'Tell them, on BOLD.OS, and write it in its conversation'] }).then(function(ok){ if (ok) call({ accept: true, note: note() }, el('propApprove')); });
     });
     if (el('propDecline')) el('propDecline').addEventListener('click', function(){
       BOLD.confirmAlways({ title: 'Decline \u201c' + card.title + '\u201d?', go: 'Decline', effects: ['Tell its proposer, on BOLD.OS, and write it in its conversation'] }).then(function(ok){ if (ok) call({ accept: false, note: note() }, el('propDecline')); });
@@ -623,7 +641,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       : failed ? '<span class="detail-muted">' + esc(ws.error) + '</span>'
       : missing();
     var deck = ws && (ws.ownDeckUrl || ws.deckUrl), notes = ws && (ws.ownNotesUrl || ws.notesUrl);
-    var retry = wsLoaded && !setting && (failed || !ws || !deck)
+    var retry = wsLoaded && !setting && (failed || !ws || !deck || !notes)
       ? act('<button class="btn-text detail-inline-edit" type="button" data-ws="setUp"' + (canEdit() && !wsBusy ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' + (failed ? 'Try again' : 'Set up') + '</button>')
       : '';
     var m = ws && ws.meeting;
@@ -643,7 +661,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Slides and notes: the ones BOLD.OS makes, or the project's own (#151), each with Edit.
     var own = ' <span class="detail-muted">\u00b7 your own</span>';
     html += editableRow('deck', 'Slides', deck ? openLink(deck) + (ws.ownDeckUrl ? own : '') : state + (ws && ws.noDocs ? skipped('docs') : '') + retry, '', linkEntryHtml('deck'), 'linkSave');
-    html += editableRow('notes', 'Meeting notes', notes ? openLink(notes) + (ws.ownNotesUrl ? own : '') : failed ? missing() : state, '', linkEntryHtml('notes'), 'linkSave');
+    html += editableRow('notes', 'Meeting notes', notes ? openLink(notes) + (ws.ownNotesUrl ? own : '') : (failed ? missing() : state) + (deck ? retry : ''), '', linkEntryHtml('notes'), 'linkSave');
     // Its whiteboard: the Excalidraw room BOLD.OS made for it (whiteboard.js), or its own.
     var board = ws && (ws.ownWhiteboardUrl || ws.whiteboardUrl);
     html += editableRow('whiteboard', 'Whiteboard', board ? openLink(board) + (ws.ownWhiteboardUrl ? own : '') : wsLoaded && !setting ? missing() : state, '', linkEntryHtml('whiteboard'), 'linkSave');
@@ -874,7 +892,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var who = p.name || p.email;
     BOLD.confirmAction({ title: 'Take ' + who + ' off the project?', go: 'Take off', effects: [
       'Take ' + who + ' off its meeting on Google Calendar' + (ws && ws.meeting ? '' : ', if it has one'),
-      'Stop sharing its slides and notes with them'] }).then(async function(ok){
+      'Remove their access to the private workspace, shared Google Drive files, slides and notes'] }).then(async function(ok){
       if (!ok) return;
       try {
         if ((card.authors || []).some(function(a){ return isAuthorEntry(a, p); })) {
@@ -1031,11 +1049,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     join: function(){ return { title: 'Join \u201c' + card.title + '\u201d?', go: 'Join', effects: [
       card.slackChannel ? { key: 'slack', text: 'Invite you to ' + card.slackChannel + ' on Slack' } : '',
       ws && ws.meeting ? 'Add you to its meeting on Google Calendar (Google emails you the invitation)' : '',
-      'Share its slides and notes on Google Drive with you'].filter(Boolean) }; },
+      'Give you access to its private workspace, including shared Google Drive files, slides and notes'].filter(Boolean) }; },
     leave: function(){ return BoldProjectJoin.leaveConfirm(card.title, isAuthor(), ws ? !!ws.meeting : undefined); },
     setUp: function(){ return { title: 'Set up the project?', go: 'Set up', effects: [
       ws && ws.meeting ? 'Make its meeting on Google Calendar, with a Meet link (Google emails its members the invitation)' : '',
-      'Make its slides and notes on Google Drive, shared with its members',
+      'Create missing meeting slides and notes in Drive and share them with project members',
+      memberEmails().some(isMe) ? 'Create the private Experiments Google Doc if missing and share it with project members' : '',
       ws && ws.repo && !ws.repoName ? 'Make its GitHub repository' : ''].filter(Boolean) }; },
     pause: function(){ return { title: 'Pause the meeting?', go: 'Pause', effects: [
       'Take its upcoming dates off everyone\u2019s Google Calendar until it\u2019s resumed (the invitation and Meet link stay the same)'] }; },
@@ -1064,7 +1083,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (wsBusy) return;
     wsBusy = true; wsMsg = '';
     render();
-    callWorkspace({ action: action, ...(commitment ? {commitment: commitment} : {}), slack: (action === 'join' || action === 'follow') && skip.slack ? false : undefined }).then(function(r){
+    callWorkspace({ action: action, ...(action === 'setUp' && memberEmails().some(isMe) ? {setUpExperiments:true} : {}), ...(commitment ? {commitment: commitment} : {}), slack: (action === 'join' || action === 'follow') && skip.slack ? false : undefined }).then(function(r){
       var d = r.data || {};
       wsBusy = false;
       if (action === 'slack') wsMsg = d.url ? 'You\u2019re in <a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(card.slackChannel) + '</a>.' : '';
@@ -1450,11 +1469,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot({ includeMetadataChanges: true }, function(snap){
       var now = snap.exists ? snap.data() : null, same = wsLoaded && JSON.stringify(now) === JSON.stringify(ws);
       ws = now;
+      if (library && !canOpenLibrary()) { library.destroy(); library = null; }
       wsLoaded = true; wsSure = !snap.metadata.fromCache;
       // An earlier venue's card: the project page is its latest one's.
       if (wsSure && ws && ws.cardId && (ws.cardId !== projectId || (ws.boardId || null) !== (boardId || null))) {
         location.replace('project.html#id=' + encodeURIComponent(ws.cardId) + (ws.boardId ? '&board=' + encodeURIComponent(ws.boardId) : '') +
-          (tab !== 'overview' ? '&tab=' + tab : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
+          (tab !== 'overview' ? '&tab=' + tab : '') + (tab === 'workspace' ? (location.hash.match(/&entry=[\w-]+/) || [''])[0] : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
         location.reload();
         return;
       }
@@ -1462,7 +1482,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       maybeJoin();
       askRole();
       if ((!same || joining) && card && !editing) render();
-    }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
+    }, function(err){
+      if (library) { library.destroy(); library = null; }
+      console.error('[BOLD Lab] loading the meeting failed', err);
+    });
   }
   function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
   // Its presentations, and its group meetings' talks: loaded once the Meetings tab is open.
@@ -1954,6 +1977,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var was = me && me.email && me.email.toLowerCase();
     me = user;
     if (!user) {
+      if (library) { library.destroy(); library = null; }
       if (cardUnsub) { cardUnsub(); cardUnsub = null; }
       if (wsUnsub) { wsUnsub(); wsUnsub = null; wsKey = ''; }
       stopTalks();
