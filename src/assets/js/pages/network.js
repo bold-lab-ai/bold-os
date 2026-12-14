@@ -185,16 +185,16 @@
   // For PIs and admins: how what's similar stands (functions/embeddings.js), and starting it.
   function similar(s){
     s = s || {};
-    el('nwSimilar').textContent = s.state === 'waiting' ? 'Look again' : s.on ? 'Work it out now' : 'Find what’s similar';
-    el('nwSimilarMsg').textContent = s.state === 'waiting' ? 'What’s similar: waiting for an embedding model on Sofya’s server.' : s.state === 'failed' ? 'What’s similar: the last run failed' + (s.error ? ' (' + s.error + ').' : '.') : s.on ? 'What’s similar is worked out every night between 2 and 4.' + (s.things ? ' ' + s.things + ' things so far.' : '') : '';
+    el('nwSimilar').textContent = s.on ? 'Work it out now' : 'Find what’s similar';
+    el('nwSimilarMsg').textContent = s.state === 'failed' ? 'What’s similar: the last run failed' + (s.error ? ' (' + s.error + ').' : '.') : s.on ? 'What’s similar is worked out every night between 2 and 4.' + (s.things ? ' ' + s.things + ' things so far.' : '') : '';
   }
   el('nwSimilar').addEventListener('click', function(){
     var b = this;
-    BOLD.confirmAction({ title: 'Find what’s similar?', go: 'Start', always: true, effects: ['Send the words of everything open on BOLD.OS (projects, problems, conversations, guides and the rest) to the embedding model on Sofya’s server',
-      'Do it again every night between 2 and 4, for what’s new or changed'], warn: 'What’s sent to Sofya’s server may be logged for training.' }).then(function(ok){
+    BOLD.confirmAction({ title: 'Find what’s similar?', go: 'Start', always: true, effects: ['Send the words of everything open on BOLD.OS (projects, problems, conversations, guides and the rest) to the lab’s embedding model (Settings › BOLD Agent)',
+      'Do it again every night between 2 and 4, for what’s new or changed'], warn: 'What’s sent may be logged: on Sofya’s server, for training.' }).then(function(ok){
       if (!ok) return;
       b.disabled = true; el('nwSimilarMsg').textContent = 'Working it out… This can take a few minutes.';
-      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){ similar(Object.assign({ on: r.data.state !== 'waiting' }, r.data)); })
+      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){ similar(Object.assign({ on: true }, r.data)); })
         .catch(function(err){ el('nwSimilarMsg').textContent = err.message || 'Couldn’t start it.'; }).then(function(){ b.disabled = false; });
     });
   });

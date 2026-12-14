@@ -10481,8 +10481,15 @@ exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTr
 // each person through the agents' API (letterInputs, its reading tools).
 const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
+// The embedding model's address, model and key (Settings › BOLD Agent, functions/embed-endpoint.js).
+const embedEndpoint = require('./embed-endpoint')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => BOLD_LLM_KEY.value(), HttpsError, logger });
+exports.embedEndpoint = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the embedding endpoint.');
+  return embedEndpoint.run(request.data, email);
+});
 // What everything is about, as vectors, for what's similar on Network › Graph (functions/embeddings.js).
-const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, key: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY] });
+const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: embedEndpoint.endpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
 exports.embedNow = embeddings.embedNow;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;

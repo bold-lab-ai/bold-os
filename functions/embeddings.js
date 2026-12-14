@@ -2,17 +2,17 @@
 // What everything on BOLD.OS is about, as vectors (2026-12-13), for what's similar on Network › Graph.
 //
 // Each night between 2 and 4 (embedNightly), each thing the graph shows that's new or has changed is put into words
-// (contextOf: its title, description and discussion) and given a vector by the embedding model on Sofya's server, kept in
+// (contextOf: its title, description and discussion) and given a vector by the lab's embedding model (embed-endpoint.js), kept in
 // embeddings/{key} { thing, model, hash, vec, at }, which only the server reads; what's gone or no longer open goes. Only
 // what's open to everyone who sees its page is ever sent. A person has no words and none is kept: what they're about is
 // worked out when it's asked for, from what they made and took part in (alikeOf), never from what they viewed.
 //
-// It waits for the server to have an embedding model (one with "embed" in its name), and for a PI or admin to start it
-// once (embedNow, on Network): what's sent to Sofya's server may be logged for training (sofya.js). meta/embeddings
-// { on, state: waiting | working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
+// It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Sofya's server may be logged for
+// training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
 const crypto = require('crypto');
 
-const BASE = 'https://llm.bold-lab.ai/v1';
+const { post, vectorsIn } = require('./embed-endpoint');
+
 const MAX_CHARS = 8000, SHORT_CHARS = 1500, BATCH = 16, BUDGET_MS = 7 * 60 * 1000;
 // Similar: how many each is joined to, and how close they must be (their cosine, once what all of them share is taken out).
 const NEAREST = 4, CLOSE = 0.35;
@@ -79,27 +79,13 @@ function alikeOf(vecs, people, links){
   return Object.keys(out).map((k) => out[k]);
 }
 
-module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents, key, secrets, http }){
+module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents, endpoint, secrets, ask = post }){
   const state = () => db.doc('meta/embeddings'), col = () => db.collection('embeddings');
-  const ask = http || (async (path, body) => {
-    const r = await fetch(BASE + path, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(90000),
-      headers: { Authorization: 'Bearer ' + (await key()), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    return { ok: r.ok, status: r.status, json: await r.json().catch(() => ({})) };
-  });
-
-  // The server's embedding model, or '' while it has none.
-  async function modelNow(){
-    const r = await ask('/models');
-    if (!r.ok) throw new Error('Sofya’s server answered ' + r.status);
-    const m = ((r.json || {}).data || []).map((x) => String((x && x.id) || '')).filter((id) => /embed/i.test(id))[0];
-    return m || '';
-  }
   // Texts → their vectors, in order. One that's too long for the model is tried shorter, by itself; null if even that fails.
-  async function vectors(model, texts){
+  async function vectors(to, texts){
     const some = async (list) => {
-      const r = await ask('/embeddings', { model, input: list });
-      const d = ((r.json || {}).data || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0)).map((x) => x && x.embedding);
-      if (r.ok && d.length === list.length && d.every((v) => Array.isArray(v) && v.length > 1 && v.every(Number.isFinite))) return d;
+      const r = await ask(to, list), d = vectorsIn(r, list.length);
+      if (d) return d;
       const err = new Error('The embedding model answered ' + r.status);
       err.theirs = !(r.status === 400 || r.status === 413 || r.status === 422);
       throw err;
@@ -117,17 +103,17 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
   async function work(ms){
     const until = Date.now() + ms, say = (x) => state().set(Object.assign({ at: Date.now(), error: '' }, x), { merge: true });
     try {
-      const model = await modelNow();
-      if (!model) { await say({ state: 'waiting' }); return { state: 'waiting' }; }
+      const to = await endpoint(), model = to.model, from = to.url + '\n' + model;   // another endpoint's vectors can't be compared
       const [texts, kept] = await Promise.all([contents(), col().select('thing', 'hash').get()]), have = {};
       const gone = kept.docs.filter((s) => !texts[s.data().thing]);
       kept.docs.forEach((s) => { have[s.data().thing] = s.data().hash; });
       for (let i = 0; i < gone.length; i += 400) { const b = db.batch(); gone.slice(i, i + 400).forEach((s) => b.delete(s.ref)); await b.commit(); }
-      const todo = Object.keys(texts).filter((t) => have[t] !== hashOf(model, texts[t]));
+      const todo = Object.keys(texts).filter((t) => have[t] !== hashOf(from, texts[t]));
       let done = 0;
       while (done < todo.length && Date.now() < until) {
-        const some = todo.slice(done, done + BATCH), vs = await vectors(model, some.map((t) => texts[t])), b = db.batch();
-        some.forEach((t, i) => { if (vs[i]) b.set(col().doc(encodeURIComponent(t)), { thing: t, model, hash: hashOf(model, texts[t]), vec: pack(vs[i]), at: Date.now() }); });
+        const some = todo.slice(done, done + BATCH), vs = await vectors(to, some.map((t) => texts[t])), b = db.batch();
+        if (!done && some.length > 1 && !vs.some(Boolean)) throw new Error('The embedding model refused everything it was sent');   // a wrong model's name, say
+        some.forEach((t, i) => { if (vs[i]) b.set(col().doc(encodeURIComponent(t)), { thing: t, model, hash: hashOf(from, texts[t]), vec: pack(vs[i]), at: Date.now() }); });
         await b.commit();
         done += some.length;
       }
@@ -148,7 +134,7 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
     if (!s.on || (s.doneAt && Date.now() - s.doneAt < 3 * 3600 * 1000)) return;
     await work(BUDGET_MS);
   });
-  // embedNow() → how it stands: a first run, or one before tonight's. Once it has found a model, every night after too.
+  // embedNow() → how it stands: a first run, or one before tonight's. Once it has worked, every night after too.
   const embedNow = onCall({ timeoutSeconds: 540, memory: '1GiB', secrets }, async (request) => {
     const email = signedInEmail(request);
     if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins can do this.');

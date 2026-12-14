@@ -36,25 +36,29 @@ function fake(){
 }
 function job(server, texts, signed){
   const db = fake(), sent = [];
-  const http = async (path, body) => { if (body) sent.push(...body.input); return server(path, body); };
-  const e = E({ db, http, logger: { error: () => {} }, onCall: (o, f) => f, onSchedule: (o, f) => f, HttpsError: class extends Error {}, signedInEmail: (r) => r.email, isFullWrite: async (x) => x === 'pi@x', contents: async () => texts, key: async () => 'k', secrets: [] });
-  return { db, sent, e };
+  const ask = async (to, input) => { sent.push(...input); return server(input); };
+  const to = { url: 'https://x.io/v1/embeddings', model: 'Qwen/E', key: 'k' };
+  const e = E({ db, ask, endpoint: async () => to, logger: { error: () => {} }, onCall: (o, f) => f, onSchedule: (o, f) => f, HttpsError: class extends Error {}, signedInEmail: (r) => r.email, isFullWrite: async (x) => x === 'pi@x', contents: async () => texts, secrets: [] });
+  return { db, sent, to, e };
 }
-const works = (path, body) => path === '/models' ? { ok: true, status: 200, json: { data: [{ id: 'Qwen/Chat' }, { id: 'Qwen/Qwen3-Embedding-0.6B' }] } }
-  : body.input.some((t) => t.length > 5000) ? { ok: false, status: 400, json: {} } : { ok: true, status: 200, json: { data: body.input.map((t, i) => ({ index: i, embedding: [t.length, 1] })).reverse() } };
+const works = (input) => input.some((t) => t.length > 5000) ? { ok: false, status: 400, json: {} } : { ok: true, status: 200, json: { data: input.map((t, i) => ({ index: i, embedding: [t.length, 1] })).reverse() } };
 
-test('it waits for a model, sends nothing until then, and nothing at night until somebody starts it', async () => {
-  const w = job(() => ({ ok: true, status: 200, json: { data: [{ id: 'Qwen/Chat' }] } }), { 'a:1': 'one' });
-  assert.deepStrictEqual(await w.e.embedNow({ email: 'pi@x' }), { state: 'waiting' });
-  assert.deepStrictEqual([w.sent, w.db.docs['meta/embeddings'].on], [[], undefined]);
+test('nothing is sent at night until a PI or admin starts it', async () => {
   const r = job(works, { 'a:1': 'one' });
   await r.e.embedNightly();
-  assert.deepStrictEqual(r.sent, []);
   await assert.rejects(r.e.embedNow({ email: 'ana@x' }));
+  assert.deepStrictEqual(r.sent, []);
+});
+test('another address or model: everything is worked out again', async () => {
+  const j = job(works, { 'a:1': 'one', 'a:2': 'two' });
+  await j.e.embedNow({ email: 'pi@x' }); await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(j.sent.length, 2);
+  j.to.url = 'https://y.io/v1/embeddings'; await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(j.sent.length, 4);
 });
 test('once started: only what’s new or changed, what’s gone is deleted, and a text that’s too long is sent shorter', async () => {
   const texts = { 'a:1': 'one', 'a:2': 'two two', 'a:3': 'x'.repeat(6000) }, j = job(works, texts);
-  assert.deepStrictEqual(await j.e.embedNow({ email: 'pi@x' }), { state: 'done', model: 'Qwen/Qwen3-Embedding-0.6B', things: 3, left: 0 });
+  assert.deepStrictEqual(await j.e.embedNow({ email: 'pi@x' }), { state: 'done', model: 'Qwen/E', things: 3, left: 0 });
   assert.strictEqual(j.db.docs['meta/embeddings'].on, true);
   assert.strictEqual(j.sent[j.sent.length - 1].length, 1500);
   const a = E.unpack(j.db.docs['embeddings/a%3A1'].vec);
@@ -69,8 +73,13 @@ test('once started: only what’s new or changed, what’s gone is deleted, and 
 });
 test('a server that fails is said, and nothing kept is lost', async () => {
   const texts = { 'a:1': 'one' }; let down = false;
-  const j = job((p, b) => down ? { ok: false, status: 503, json: {} } : works(p, b), texts);
-  await j.e.embedNow({ email: 'pi@x' }); down = true;
+  const j = job((x) => down ? { ok: false, status: 503, json: {} } : works(x), texts);
+  await j.e.embedNow({ email: 'pi@x' }); down = true; texts['a:2'] = 'two';
   assert.strictEqual((await j.e.embedNow({ email: 'pi@x' })).state, 'failed');
   assert.ok(j.db.docs['embeddings/a%3A1'] && j.db.docs['meta/embeddings'].on && /503/.test(j.db.docs['meta/embeddings'].error));
+});
+test('a server that refuses everything has failed, not finished', async () => {
+  const j = job(() => ({ ok: false, status: 400, json: {} }), { 'a:1': 'one', 'a:2': 'two' });
+  assert.strictEqual((await j.e.embedNow({ email: 'pi@x' })).state, 'failed');
+  assert.ok(!j.db.docs['meta/embeddings'].on);
 });
