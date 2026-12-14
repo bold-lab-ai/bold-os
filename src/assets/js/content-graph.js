@@ -247,8 +247,9 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       names(seen, lit, focus);
       ctx.globalAlpha = 1;
     }
-    // Names where there's room: what's chosen or pointed at, then what's joined to it, then whatever's joined to most.
+    // Names only around what's chosen or pointed at, where there's room: its own, then those of what's joined to it.
     function names(seen, lit, focus){
+      if (!focus) return;
       var boxes = [[W - 250, 0, W, 46]], free = function(b){ return !boxes.some(function(o){ return b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]; }); };
       var first = function(v){ return v.id === hot ? 4 : v.id === chosen ? 3 : lit[v.id] ? 2 : v.thing ? 0 : 0.5; };
       seen.forEach(function(v){ if (v.n > 5 || lit[v.id] || seen.length < 160) { var r = sizeNow(v), a = sx(v), b = sy(v); v.box = [a - r, b - r, a + r, b + r]; boxes.push(v.box); } else v.box = null; });
