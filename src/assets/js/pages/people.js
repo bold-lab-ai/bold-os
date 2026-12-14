@@ -23,7 +23,8 @@
   }
 
   function personHtml(m){
-    var meta = [m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).map(esc).join(' · ');
+    // What's under the name; an AI agent's says first that it's one, then whose.
+    var under = [m.agent ? 'AI agent' : '', m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · '), meta = esc(under);
     var l = links(m.links);
     var cat = BoldJoin.groupOf(m);
     var badge = function(c, attrs){ return '<span class="type-badge pp-' + c + '"' + (attrs || '') + '>' + esc(BoldJoin.categoryLabel(c)) + '</span>'; };
@@ -37,8 +38,8 @@
     var name = sid ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(sid) + '">' + esc(m.name || m.email) + '</a>' : '<span class="proj-title">' + esc(m.name || m.email) + '</span>';
     var photo = '<span class="member-photo" data-id="' + esc(sid || '') + '" data-name="' + esc(m.name || m.email) + '">' + esc(BOLD.photo.initials(m.name || m.email)) + '</span>';
     // pp-head: the name line; pp-meta, pp-interests, pp-links: the lines under it (the grid's cards show the first two).
-    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + (m.agent ? '<span class="type-badge">AI</span> ' : '') + tag + (m.agent && BOLD.agents && BOLD.agents.get(m.agent) && !BOLD.agents.get(m.agent).ready ? ' <span class="badge">Not set up</span>' : '') + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
-      (meta ? '<span class="proj-meta pp-meta" title="' + esc([m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · ')) + '">' + meta + '</span>' : '') +
+    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + (m.agent ? '<span class="mention-ai">AI</span> ' : '') + tag + (m.agent && BOLD.agents && BOLD.agents.get(m.agent) && !BOLD.agents.get(m.agent).ready ? ' <span class="badge">Not set up</span>' : '') + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
+      (meta ? '<span class="proj-meta pp-meta" title="' + esc(under) + '">' + meta + '</span>' : '') +
       (m.interests ? '<span class="proj-meta pp-interests" title="' + esc(m.interests) + '">' + esc(m.interests) + '</span>' : '') +
       (l ? '<span class="proj-meta pp-links">' + l + '</span>' : '') +
       (staff && !m.agent && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
