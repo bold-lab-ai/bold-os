@@ -818,6 +818,10 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .sel-bar button:hover, .sel-bar button:focus-visible{text-decoration:underline;}
 .cr-quote{margin:0 0 8px; padding:2px 0 2px 12px; border-left:2px solid var(--line); font-family:var(--serif); font-size:15px; line-height:1.4; color:var(--ink-soft); max-height:6.5em; overflow-y:auto; white-space:pre-line; overflow-wrap:anywhere;}
 .cr-with{display:flex; gap:6px; align-items:center; margin:0 0 14px; font-size:13px; color:var(--ink-soft);}
+.cr-sent{margin:-6px 0 14px; font-size:13px; color:var(--ink-soft);}
+.cr-sent summary{cursor:pointer;}
+.cr-sent pre{max-height:200px; overflow:auto; margin:6px 0 0; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); font-size:11.5px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere;}
+.wk-talk .md-code pre{max-height:260px; overflow:auto;}
 .cr .slack-msg-hint{margin:8px 0 0; font-size:13px;}
 .cr .confirm-actions{margin-top:16px;}
 .cr .confirm-actions a{text-decoration:none;}

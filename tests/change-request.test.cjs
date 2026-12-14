@@ -19,19 +19,28 @@ test('the title is the first line of what they ask, shortened', () => {
   assert.ok(long.length <= 140 && /word…$/.test(long));
 });
 
-test('the card has what they ask, where, and the text they selected as plain text', () => {
-  const about = { page: 'Calendar [x]', url: 'https://s/calendar.html', quote: 'Two *lines*\n@[Pat](U1) <b>', code: '.cal .day' };
-  assert.equal(C._notesOf('Make it bigger', about, true),
-    '### What I want to change\nMake it bigger\n\n### Where\n[Calendar x](https://s/calendar.html), in `.cal .day`\n\nWhat I selected there:\n\n```\nTwo *lines*\n@ [Pat](U1) <b>\n```');
+const ABOUT = { page: 'Calendar [x]', url: 'https://s/calendar.html#r=secret', quote: 'Two *lines*\n@[Pat](U1) <b> pat@example.com', code: '.cal .day', heading: 'Today', html: '<p><selected>Two</selected></p>', source: ['src/pages/calendar.html'], device: '390 × 800' };
+test('the card has what they ask, where, and what they selected, marked in its part of the page', () => {
+  const n = C._notesOf('Make it bigger', ABOUT, true);
+  assert.ok(n.startsWith('### What I want to change\nMake it bigger\n\n### Where\n[Calendar x](https://s/calendar.html#r=secret), under “Today”'));
+  assert.ok(n.includes('```\nTwo *lines*\n@ [Pat](U1) <b> (email)\n```'));
+  assert.ok(n.includes('- In the page: `.cal .day`\n- Drawn by: `src/pages/calendar.html`\n- Seen on: 390 × 800'));
+  assert.ok(n.endsWith('```html\n<p><selected>Two</selected></p>\n```'));
 });
 
 test('a selection can’t end its own block', () => {
-  assert.match(C._notesOf('x', { page: 'p', url: 'u', quote: '+ Add\n```\n# Big', code: '' }, true), /\n```\n\+ Add\n``\n# Big\n```$/);
+  assert.ok(C._notesOf('x', { page: 'p', url: 'u', quote: '+ Add\n```\n# Big' }, true).includes('```\n+ Add\n``\n# Big\n```'));
 });
 
-test('without the text, neither it nor the page’s address goes', () => {
-  const n = C._notesOf('Make it bigger', { page: 'letters.html', url: 'https://s/letters.html#r=secret', quote: 'Private words', code: '' }, false);
-  assert.equal(n, '### What I want to change\nMake it bigger\n\n### Where\nletters.html');
+test('without the text, nothing of what the page says nor its address goes', () => {
+  const n = C._notesOf('Make it bigger', ABOUT, false);
+  assert.doesNotMatch(n, /secret|Two|Today|selected/);
+  assert.match(n, /Seen on: 390/);
+});
+
+test('the page’s own files, its script first', () => {
+  assert.deepEqual(Array.from(C._sourceOf({ input: './src/pages/x.html', scripts: ['markdown.js', 'pages/x.js'], css: 'x' })),
+    ['src/pages/x.html', 'src/assets/js/pages/x.js', 'src/assets/js/markdown.js', 'src/assets/css/pages/x.css']);
 });
 
 test('pages with things only some people read start without the text', () => {
