@@ -44,7 +44,7 @@
       return { title: 'Leave “' + (title || 'this project') + '”?', go: 'Leave', effects: [
         author ? 'Take you off its authors' : '',
         meeting === false ? '' : 'Take you off its meeting on Google Calendar' + (meeting ? '' : ', if it has one'),
-        'Stop sharing its slides and notes with you'].filter(Boolean) };
+        'Remove your access to its private workspace, shared Google Drive files, slides and notes'].filter(Boolean) };
     }
   };
 })(this);

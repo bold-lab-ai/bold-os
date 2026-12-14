@@ -31,7 +31,7 @@ const plainTriggers = require('firebase-functions/v2/firestore');
 // What an agent's write sets off says it's AI (agent-via.js): every trigger is made by these. BOLD's own agents'
 // triggers are plainTriggers': what Sofya says of an agent's message is Sofya's.
 const agentVia = require('./agent-via');
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated,
+const { onDocumentCreated, onDocumentDeleted, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated, onDocumentDeleted: plainTriggers.onDocumentDeleted,
   onDocumentUpdated: plainTriggers.onDocumentUpdated, onDocumentWritten: plainTriggers.onDocumentWritten, onDocumentWrittenWithAuthContext: plainTriggers.onDocumentWrittenWithAuthContext });
 const { onRequest, onCall: plainOnCall, HttpsError } = require('firebase-functions/v2/https');
 const { AsyncLocalStorage } = require('node:async_hooks');
@@ -4481,7 +4481,8 @@ async function googleFetch(method, url, body, contentType){
   if (!res.ok){
     const e = (json && json.error) || {};
     const reason = (e.errors && e.errors[0] && e.errors[0].reason) || e.status || '';
-    logger.warn('Google API call failed', { method, url: url.replace(/\?.*$/, ''), status: res.status, reason, message: e.message });
+    if (url.endsWith(':batchUpdate')) logger.warn('Google file update failed', { status: res.status, reason });
+    else logger.warn('Google API call failed', { method, url: url.replace(/\?.*$/, ''), status: res.status, reason, message: e.message });
     throw Object.assign(new Error(e.message || 'Google said no (' + res.status + ').'), { status: res.status, reason });
   }
   return json;
@@ -5331,6 +5332,12 @@ async function setUpProject(pid, after){
   const r = after.setUpRepo ? normalizeRepo(after.setUpRepo) : null;
   await syncWorkspace(pid, { meeting: m && !m.error ? m : undefined, repo: r && !r.error ? r : undefined, docs: after.setUpDocs === false ? false : undefined,
     skipped: Array.isArray(after.setUpSkipped) ? after.setUpSkipped.filter(function(k){ return ['channel', 'announce', 'meeting', 'docs', 'repo'].indexOf(k) >= 0; }) : undefined });
+  // Only proposals confirmed with the new Drive option. A failed setup can
+  // be retried from the workspace without repeating the proposal or meeting.
+  if (after.setUpExperiments === true && after.setUpDocs !== false){
+    await projectLibrary(lowerEmail(after.submittedBy),{project:pid,action:'createExperiments'})
+      .catch(err => logger.warn('Experiments document setup failed', {pid,code:err.code || 'unknown'}));
+  }
 }
 // A new project, registered on the Projects page, announced in
 // #all-active-projects: the channel is read-only for people (BOLDiquette §
@@ -5749,6 +5756,26 @@ async function writeProjectMembership(wsRef, email, patch, commitment){
   await batch.commit();
 }
 
+// Private to project members, including when called by an agent. Membership is
+// checked against the live workspace for each operation, never the agent cache.
+const libraryDrive = require('./workspace-drive').drive({googleFetch, googleToken, DRIVE, googleAddressesFor, HttpsError});
+const projectLibrary = require('./project-library').library({db, drive:libraryDrive, HttpsError, readProjectCard});
+exports.projectLibrary = onCall({secrets:[GOOGLE_OAUTH],timeoutSeconds:120,memory:'512MiB'}, request =>
+  projectLibrary(callerEmail(request),request.data || {},request.rawRequest===null && request.workspaceWrite===true));
+
+exports.onLibraryMembers = onDocumentWritten({document:'projectWorkspaces/{pid}',secrets:[GOOGLE_OAUTH],retry:true}, async event => {
+  const members = snap => (snap.data() || {}).members || [];
+  if (JSON.stringify(members(event.data.before)) !== JSON.stringify(members(event.data.after)))
+    await libraryDrive.sync(event.data.after.ref);
+});
+exports.onLibraryAccount = onDocumentWritten({document:'googleLinks/{email}',secrets:[GOOGLE_OAUTH],retry:true}, async event => {
+  const projects = await db.collection('projectWorkspaces').where('members','array-contains',event.params.email).get();
+  for (const project of projects.docs) await libraryDrive.sync(project.ref);
+});
+exports.onLibraryRemoved = onDocumentDeleted({document:'projectWorkspaces/{pid}/private/drive',secrets:[GOOGLE_OAUTH],retry:true},
+  event => libraryDrive.sync(event.data.ref.parent.parent,event.data.data().id));
+
+
 exports.projectWorkspace = onCall(
   { secrets: [GOOGLE_OAUTH, SLACK_BOT_TOKEN, GITHUB_APP], timeoutSeconds: 540 },
   async (request) => {
@@ -5840,7 +5867,11 @@ exports.projectWorkspace = onCall(
         // A link to any repository: kept as it is (ownRepoUrl), nothing made on GitHub.
         if (changes.repo.mode === 'link') { await wsRef.set({ ownRepoUrl: changes.repo.url }, { merge: true }); return workspaceView(await syncWorkspace(pid)); }
       }
-      return workspaceView(await syncWorkspace(pid, changes));
+      const updated = await syncWorkspace(pid, changes);
+      if (data.action === 'setUp' && data.setUpExperiments === true){
+        await projectLibrary(email,{project:pid,action:'createExperiments'});
+      }
+      return workspaceView(updated);
     }
 
     // Its own slides, notes or whiteboard (#151): a link in place of the one BOLD.OS makes; '' goes back
@@ -5903,7 +5934,7 @@ exports.projectWorkspace = onCall(
       const c = data.card && typeof data.card === 'object' ? Object.assign({}, data.card) : null;
       if (!c || typeof c.title !== 'string' || !c.title.trim()) throw new HttpsError('invalid-argument', 'The new card has no title.');
       const cardId = /^card-[a-z0-9-]{1,60}$/.test(String(c.id || '')) ? c.id : 'card-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
-      ['id', 'registrationKind', 'openProblemTitle', 'openProblemId', 'verificationPlan', 'proposal', 'setUpChannel', 'setUpMeeting', 'setUpRepo', 'setUpDocs', 'setUpSkipped', 'announce'].forEach(function(k){ delete c[k]; });
+      ['id', 'registrationKind', 'openProblemTitle', 'openProblemId', 'verificationPlan', 'proposal', 'setUpChannel', 'setUpMeeting', 'setUpRepo', 'setUpDocs', 'setUpExperiments', 'setUpSkipped', 'announce'].forEach(function(k){ delete c[k]; });
       const now = Date.now();
       await db.collection('boards').doc(venue).collection('cards').doc(cardId).set(Object.assign(c, {
         ...(card.openProblemId ? {openProblemId:card.openProblemId} : {}),
@@ -10334,7 +10365,7 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
   tellStaff,
   tellPerson: (email, text, key, kind) => sendEvent(SLACK_BOT_TOKEN.value(), { key, kind, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
-  callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
+  callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectLibrary: exports.projectLibrary, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, listItems: exports.listItems, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
     moveMeeting: exports.moveMeeting,

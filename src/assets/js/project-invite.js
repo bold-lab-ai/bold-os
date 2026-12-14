@@ -76,7 +76,7 @@ window.BoldProjectInvite = (function(){
       else if (b.classList.contains('pj-inv-send')) send();
       else if (b.classList.contains('pj-inv-ask-yes')) {
         var who = b.getAttribute('data-name');
-        BOLD.confirmAction({ title: 'Accept ' + who + ' on the project?', go: 'Accept', effects: b.dataset.needsCommitment === 'true' ? ['Send them a Slack message to enter their role and hours before joining'] : ['Make them one of its people: they see it in full, and join its Slack channel, meeting, slides and notes', 'Send them a Slack message saying so'] }).then(function(ok){
+        BOLD.confirmAction({ title: 'Accept ' + who + ' on the project?', go: 'Accept', effects: b.dataset.needsCommitment === 'true' ? ['Send them a Slack message to enter their role and hours before joining'] : ['Make them one of its people: they get access to its private workspace, Slack channel, meeting, slides and notes', 'Send them a Slack message saying so'] }).then(function(ok){
           if (!ok) return;
           busy = true; msg = ''; redraw();
           call({ action: 'admit', invite: b.getAttribute('data-invite') })

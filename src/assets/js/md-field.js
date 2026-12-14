@@ -49,6 +49,7 @@ window.BoldMdField = (function(){
     line.className = 'mdf-line';
     line.innerHTML = esc(HINT[k]) + ' Paste or drop an image or SVG, or <button type="button" class="btn-text mdf-pick">choose one</button>.' +
       '<input type="file" class="mdf-file" hidden multiple accept="' + TYPES.join(',') + '"><span class="mdf-msg" aria-live="polite"></span>';
+    if (ta.hasAttribute('data-private')) line.textContent = 'Markdown · Use New → Upload file for private attachments.';
     ta.insertAdjacentElement('beforebegin', tabs);
     ta.insertAdjacentElement('afterend', line);
     ta.insertAdjacentElement('afterend', preview);
@@ -126,6 +127,7 @@ window.BoldMdField = (function(){
   // already has is written at once, its link from there; only new ones are asked about
   // and uploaded. All in the order given.
   function upload(ta, files){
+    if (ta.hasAttribute('data-private')) return;
     files = Array.prototype.filter.call(files || [], function(f){ return f; });
     if (!files.length || busy(ta) || ta.disabled || ta.readOnly) return;
     if (files.some(function(f){ return TYPES.indexOf(f.type) < 0 || f.size > MAX_MB * 1024 * 1024; })) { say(ta, 'Only PNG, JPEG, GIF, WebP or SVG images, up to ' + MAX_MB + ' MB.'); return; }

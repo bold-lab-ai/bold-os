@@ -233,7 +233,7 @@ module.exports = function(deps){
     // The Lite service token acts only on members' handoffs, each checked as that member: it doesn't
     // depend on whoever made it still being in the BOLD Slack.
     if (!currentLiteService && !(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
-    return { liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
+    return { personal: !currentLiteService && !t.liteVerifierOnly, liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
   }
   // Someone using BOLD.OS through Sofya's chat: their access is an entry among their tokens (apiTokens/<sha of
   // 'sofya:' + email>, kind 'sofya', made the first time), so their profile's Agents tab shows it and its activity, and
@@ -269,13 +269,13 @@ module.exports = function(deps){
 
   // The monitor (functions/monitor.js): whoever's agent it is used a skill, a page, a project, or a tool the lab added.
   function used(who, tool, args){
-    if (!monitor) return;
+    if (!monitor || tool.personal) return;
     if (tool.added) monitor.toolUsed(who.email, tool.name); else monitor.agentUsed(who.email, tool.name, args);
   }
   function log(who, tool, args){
     const now = Date.now();
     return db.collection('apiLog').add({
-      email: who.email, token: who.prefix, tool, args: JSON.stringify(args || {}).slice(0, 300), at: now,
+      email: who.email, token: who.prefix, tool, args: ['project_workspace','edit_project_workspace','edit_workspace_google_file'].includes(tool) ? '{}' : JSON.stringify(args || {}).slice(0, 300), at: now,
       // A Date is stored as a Timestamp; the Functions emulator's firebase-admin has no admin.firestore.Timestamp.
       expireAt: new Date(now + LOG_DAYS * 86400000),
     }).catch((err) => logger.warn('apiLog failed', { error: String(err.message) }));
@@ -431,7 +431,9 @@ module.exports = function(deps){
   const CODE_STATUS = { 'invalid-argument': 400, 'failed-precondition': 409, 'already-exists': 409, 'not-found': 404, 'permission-denied': 403, 'resource-exhausted': 429, 'unauthenticated': 401 };
   async function act(who, fn, data){
     const auth = { uid: 'api:' + who.prefix, token: { email: who.email, name: who.name, firebase: { identities: { [SIGN_IN_PROVIDER]: ['api'] }, sign_in_provider: SIGN_IN_PROVIDER } } };
-    try { return (await callables()[fn].run({ auth, data, rawRequest: null })) || {}; }
+    // This permission travels outside caller-supplied data.
+    const workspaceWrite = fn==='projectLibrary' && who.personal===true && who.write===true;
+    try { return (await callables()[fn].run({ auth, data, rawRequest: null, workspaceWrite })) || {}; }
     catch (err) {
       if (err && CODE_STATUS[err.code]) throw httpError(CODE_STATUS[err.code], err.message);
       throw err;
@@ -573,10 +575,11 @@ module.exports = function(deps){
     const level = await access.levelOf(page, 'view');
     throw httpError(403, 'That page is for ' + (require('./access').LEVEL_NAMES[level] || level) + ' and above (BOLDiquette › Who can see what).');
   }
-  const toolsFor = (who) => TOOLS.filter((t) => !t.write || who.write);
+  const toolsFor = (who) => TOOLS.filter((t) => (!t.write || who.write) && (!t.personal || who.personal));
   // A tool by name: BOLD.OS's own, else one the lab's agents added (run in mcpSandbox).
   async function toolNamed(who, name){
     const t = TOOLS.find((x) => x.name === name);
+    if (t?.personal && !who.personal) return null;
     if (t) return Object.assign({}, t, { run: async (w, args) => {
       // A project proposal's choices of problems and releases are open to Projects too (benchmarkRegistry holds the same).
       const proposalChoices = t.name === 'list_benchmarks' && ['problem_choices','releases'].includes(args?.view);
@@ -590,7 +593,7 @@ module.exports = function(deps){
   }
   async function runBuiltin(who, name, args){
     const t = TOOLS.find((x) => x.name === name);
-    if (!t || t.write || t.setup) throw httpError(404, 'No reading tool ' + name + '.');
+    if (!t || t.write || t.setup || t.personal && !who.personal) throw httpError(404, 'No reading tool ' + name + '.');
     return t.run(who, args || {});
   }
 
@@ -1044,7 +1047,7 @@ module.exports = function(deps){
   });
 
   // BOLD.OS's own reading tools, each with the page it reads, for Sofya unasked (sofya-watch.js), who has no person.
-  const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
+  const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && !t.personal && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
   async function runReading(who, name, args){
     if (!readingTools().some((t) => t.name === name)) throw httpError(404, 'No such tool.');
     return (await toolNamed(who, name)).run(who, args || {});
