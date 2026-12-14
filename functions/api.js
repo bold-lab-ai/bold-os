@@ -152,7 +152,7 @@ module.exports = function(deps){
       else await ref.delete();
       return { ok: true };
     }
-    // People › Agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
+    // People › Personal agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
     if (d.action === 'agents') {
       await access.requireAccess(email, 'people', 'view');
       const [tokens, people] = await Promise.all([db.collection('apiTokens').get(), lab.people()]);

@@ -87,7 +87,7 @@ export default {
       { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
-    // Each agent's token and what it did are on its page (agent.html, from People › Agents); Activity is every agent's calls together.
+    // Each agent's token and what it did are on its page (agent.html, from People › Personal agents); Activity is every agent's calls together.
     { label: 'Agents', href: 'tools.html', area: 'agents', links: [
       // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
       { label: 'MCP server', href: 'tools.html', area: 'tools' },

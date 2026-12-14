@@ -2,7 +2,7 @@
 // profile), in two tabs: By role (PIs, adjuncts, Fellows, postdocs and students first,
 // then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
-// BOLD's AI agents among them (role: Agent), and a third, Agents (#agents: the agents people have, "Ada's agent",
+// BOLD's AI agents among them (role: Agent), and a third, Personal agents (#agents: the agents people have, "Ada's agent",
 // one for each token on their profile, functions/api.js apiTokens 'agents', each opening its page, agent.html);
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
@@ -63,7 +63,7 @@
     if (!theirs && !theirsError) { loadTheirs(); root.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     if (theirsError) { root.innerHTML = '<p class="proj-msg">Couldn’t load the agents. Try reloading the page.</p>'; return; }
     var list = theirs.filter(function(a){ return !q || (a.owner + ' ' + a.name).toLowerCase().indexOf(q) !== -1; });
-    root.innerHTML = list.length ? '<div class="proj-group"><h3>Agents<span class="proj-count">' + list.length + '</span></h3><ul class="proj-list">' + list.map(theirHtml).join('') + '</ul></div>'
+    root.innerHTML = list.length ? '<div class="proj-group"><h3>Personal agents<span class="proj-count">' + list.length + '</span></h3><ul class="proj-list">' + list.map(theirHtml).join('') + '</ul></div>'
       : '<p class="proj-msg">' + (theirs.length ? 'None match.' : 'Nobody has connected an agent yet. Connect yours on <a href="profile.html#agents">your profile</a>.') + '</p>';
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
