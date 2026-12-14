@@ -13,7 +13,7 @@ const Sofya = require('./sofya');
 const { countChat } = require('./chat-count');
 const { guidance, KNOWS } = require('./agent-actions');
 
-const ROUNDS = 8, THREAD_CHARS = 40000, THING_CHARS = 20000, TOOL_CHARS = 30000, MAX_ANSWER = 10000, MAX_COMMENT = 4000, MAX_AGENTS = 4;
+const ROUNDS = 8, THREAD_CHARS = 40000, THING_CHARS = 20000, TOOL_CHARS = 30000, MAX_ANSWER = 10000, MAX_COMMENT = 4000, MAX_FEEDBACK = 2000, MAX_AGENTS = 4;
 // What Claude, GPT and Gemini may read beyond the thread, when all of BOLD sees the page.
 const OUTSIDE_TOOLS = ['read_page', 'list_skills', 'get_skill'];
 // GPT's and Gemini's chat completions (Gemini's: Google's OpenAI-compatible address).
@@ -256,11 +256,14 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
   }
 
   // What somebody thinks of an answer of Sofya's they can read (agents.js rateHtml): whether it should have answered there
-  // (should: 'yes' | 'no' | ''), and whether the answer was good (rating: 'up' | 'down' | ''). Theirs, kept with the answer
-  // (marks.{uid}, as Unprompted Replies keeps its votes, but apart from them); both empty takes it back.
+  // (should: 'yes' | 'no' | ''), and whether the answer was good (rating: 'up' | 'down' | ''), and why they say so, in
+  // their words (feedback). What's left out stays as it was. Theirs, kept with the answer (marks.{uid}, as Unprompted
+  // Replies keeps its votes, but apart from them); all empty takes it back.
   async function rate(email, uid, name, d){
-    const none = () => new HttpsError('not-found', 'No such answer.'), s = String(d.path || '').split('/'), v = { should: String(d.should || ''), rating: String(d.rating || '') };
-    if (s.length !== 4 || s.some((x) => !/^[A-Za-z0-9_-]{1,200}$/.test(x)) || ['', 'yes', 'no'].indexOf(v.should) < 0 || ['', 'up', 'down'].indexOf(v.rating) < 0) throw new HttpsError('invalid-argument', 'No such answer.');
+    const none = () => new HttpsError('not-found', 'No such answer.'), s = String(d.path || '').split('/'), v = {};
+    ['should', 'rating', 'feedback'].forEach((k) => { if (d[k] !== undefined) v[k] = String(d[k] || '').trim(); });
+    if (s.length !== 4 || s.some((x) => !/^[A-Za-z0-9_-]{1,200}$/.test(x)) || ['', 'yes', 'no'].indexOf(v.should || '') < 0 || ['', 'up', 'down'].indexOf(v.rating || '') < 0) throw new HttpsError('invalid-argument', 'No such answer.');
+    if ((v.feedback || '').length > MAX_FEEDBACK) throw new HttpsError('invalid-argument', 'Feedback can be at most ' + MAX_FEEDBACK + ' characters.');
     if (s[0] === 'conversations' && s[2] === 'messages') {
       const p = (await db.collection(s[0]).doc(s[1]).get()).data();
       if (!p) throw none();
@@ -271,15 +274,22 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
       }
     } else if ((s[0] === 'handbook' || s[0] === 'guides') && s[2] === 'comments') await access.requireAccess(email, s[0] === 'handbook' ? 'boldiquette' : guideArea(s[1]), 'view');
     else throw none();
-    const ref = db.collection(s[0]).doc(s[1]).collection(s[2]).doc(s[3]), m = (await ref.get()).data();
-    if (!m || Agents.writerOf(m) !== 'sofya') throw none();
-    // A vote of theirs from before this is replaced by it.
-    await ref.update(Object.assign({ ['marks.' + uid]: v.should || v.rating ? Object.assign(v, { name: String(name || '').slice(0, 200), at: Date.now() }) : FieldValue.delete() },
-      (m.votes || {})[uid] ? { ['votes.' + uid]: FieldValue.delete() } : {}));
+    const ref = db.collection(s[0]).doc(s[1]).collection(s[2]).doc(s[3]);
+    const m = await db.runTransaction(async (tx) => {
+      const x = (await tx.get(ref)).data();
+      if (!x || Agents.writerOf(x) !== 'sofya') throw none();
+      // A vote of theirs from before this counts as its rating, and is replaced by it.
+      const old = (x.votes || {})[uid], had = (x.marks || {})[uid] || { rating: old ? (old > 0 ? 'up' : 'down') : '' };
+      const now = Object.assign({ should: had.should || '', rating: had.rating || '' }, had.feedback ? { feedback: had.feedback } : {}, v);
+      if (!now.feedback) delete now.feedback;
+      tx.update(ref, Object.assign({ ['marks.' + uid]: now.should || now.rating || now.feedback ? Object.assign(now, { name: String(name || '').slice(0, 200), at: Date.now() }) : FieldValue.delete() },
+        old ? { ['votes.' + uid]: FieldValue.delete() } : {}));
+      return x;
+    });
     // The message it answers may be on Unprompted Replies too: whether Sofya should have answered is the same question there,
     // so it's their vote there as well (via: 'answer', as they'd seen the answer), for whoever votes there. Not the rating:
     // that's of these words, not of what it would have said.
-    if (s[0] === 'conversations' && m.parent && await access.can(email, 'agents', 'edit')) {
+    if (v.should !== undefined && s[0] === 'conversations' && m.parent && await access.can(email, 'agents', 'edit')) {
       const there = db.collection('sofyaWatch').doc('m-' + s[1] + '-' + (m.parent === s[1] ? 'post' : m.parent)), w = (await there.get()).data();
       const had = w && (w.marks || {})[uid];
       if (w && v.should) await there.update({ ['marks.' + uid]: { should: v.should, rating: (had && had.rating) || '', name: String(name || '').slice(0, 200), at: Date.now(), via: 'answer' } });

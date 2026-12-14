@@ -174,7 +174,7 @@ test('rating an answer of Sofya’s: by whoever reads it, theirs alone, taken ba
   const doc = (p) => ({ get: async () => ({ id: p.split('/').pop(), data: () => docs[p] }), collection: (c) => col(p + '/' + c),
     update: async (d) => { for (const k of Object.keys(d)) { const [f, u] = k.split('.'), m = docs[p][f] = Object.assign({}, docs[p][f]); if (d[k] === DEL) delete m[u]; else m[u] = d[k]; } } });
   const col = (p) => ({ doc: (id) => doc(p + '/' + id), where: (f, op, v) => ({ get: async () => ({ docs: Object.keys(docs).filter((k) => k.startsWith(p + '/') && docs[k][f] === v).map((k) => ({ id: k.split('/').pop(), data: () => docs[k] })) }) }) });
-  const { rate } = T({ db: { collection: col }, onDocumentCreated: (a, f) => f, onCall: (f) => f, HttpsError, callerEmail: () => '', FieldValue: { delete: () => DEL }, logger: {}, guideArea: () => 'guides',
+  const { rate } = T({ db: { collection: col, runTransaction: (f) => f({ get: (r) => r.get(), update: (r, d) => r.update(d) }) }, onDocumentCreated: (a, f) => f, onCall: (f) => f, HttpsError, callerEmail: () => '', FieldValue: { delete: () => DEL }, logger: {}, guideArea: () => 'guides',
     access: { requireAccess: async (e, area) => { if (e === 'out@x.com') throw new HttpsError('no'); }, can: async (e) => e === 'ann@x.com' }, secrets: [] })._;
   await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', should: 'no', rating: 'up' });
   const m = docs['conversations/p/messages/s'];
@@ -183,9 +183,14 @@ test('rating an answer of Sofya’s: by whoever reads it, theirs alone, taken ba
   const there = () => docs['sofyaWatch/m-p-a'].marks;
   assert.equal(there().u1.should, 'no'); assert.equal(there().u1.rating, ''); assert.equal(there().u1.via, 'answer');
   await rate('cy@x.com', 'u2', 'Cy', { path: 'conversations/p/messages/s', should: 'no' }); assert.equal(there().u2, undefined);
-  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s' }); assert.equal(docs['conversations/p/messages/s'].marks.u1, undefined);
+  // Why, in their words: the rest stays as it was, here and there; and it stays when the rest is taken back.
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', feedback: ' Too long. ' });
+  assert.equal(m.marks.u1.feedback, 'Too long.'); assert.equal(m.marks.u1.should, 'no'); assert.equal(m.marks.u1.rating, 'up'); assert.deepEqual(Object.keys(there().u1).sort(), ['at', 'name', 'rating', 'should', 'via']);
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', should: '', rating: '' }); assert.equal(m.marks.u1.feedback, 'Too long.');
+  await assert.rejects(rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', feedback: 'x'.repeat(2001) }));
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'conversations/p/messages/s', feedback: '' }); assert.equal(m.marks.u1, undefined);
   assert.equal(there().u1, undefined); assert.equal(there().u9.should, 'yes');
-  await rate('ann@x.com', 'u1', 'Ann', { path: 'guides/g/comments/c', rating: 'down' }); assert.equal(docs['guides/g/comments/c'].marks.u1.rating, 'down');
+  await rate('ann@x.com', 'u1', 'Ann', { path: 'guides/g/comments/c', rating: 'down' }); assert.equal(docs['guides/g/comments/c'].marks.u1.rating, 'down'); assert.ok(!('feedback' in docs['guides/g/comments/c'].marks.u1));
   await rate('cy@x.com', 'u2', 'Cy', { path: 'conversations/q/messages/s', rating: 'up' }); assert.equal(docs['conversations/q/messages/s'].marks.u2.rating, 'up');
   for (const [e, d] of [['ann@x.com', { path: 'conversations/p/messages/a', rating: 'up' }], ['ann@x.com', { path: 'conversations/q/messages/s', rating: 'up' }], ['out@x.com', { path: 'conversations/p/messages/s', rating: 'up' }],
     ['ann@x.com', { path: 'conversations/p/messages/s', rating: 'great' }], ['ann@x.com', { path: 'projects/p/messages/s', rating: 'up' }], ['ann@x.com', { path: 'members/x', rating: 'up' }]]) await assert.rejects(rate(e, 'u1', 'A', d), JSON.stringify(d));
