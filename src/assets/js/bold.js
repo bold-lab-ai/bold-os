@@ -887,38 +887,15 @@
         todo = n; drawBell();
       };
       var setUnread = function(n){ unread = Number(n) || 0; drawBell(); };
-      var unreadSnap = null;
-      // Being on the page a notification points at settles it (2026-12-14): it's marked read like
-      // the button marks it (read/readAt, the only update the rules allow), without a click on it —
-      // a visit to the underlying page or piece of information counts.
-      var settleUnread = function(){
-        var T = window.BoldThings, m = BOLD.monitor;
-        if (!T || !T.hrefThing || !m || !m.thing || !unreadSnap) return;
-        var shell = document.getElementById('shell');
-        if (shell && shell.hidden) return;
-        var here = m.thing();
-        if (!here) return;
-        var hosts = [location.host, 'bold-lab-ai.github.io'], ids = [];
-        unreadSnap.docs.forEach(function(d){
-          if (T.hrefThing(d.data().href || '', hosts) === here) ids.push(d.id);
-        });
-        if (!ids.length) return;
-        try {
-          var f = firebase.firestore(BOLD.getApp()), b = f.batch();
-          ids.forEach(function(id){ b.update(f.collection('notifications').doc(id), { read: true, readAt: Date.now() }); });
-          b.commit().catch(function(err){ console.warn('[BOLD Lab] settling read notifications failed', err); });
-        } catch (e){}
-      };
-      window.addEventListener('hashchange', settleUnread);
       BOLD.onUser(function(user){
         if (unreadUnsub) { unreadUnsub(); unreadUnsub = null; }
-        heard = false; unreadSnap = null;
+        heard = false;
         if (!user) { BOLD.setTodoCount(0); setUnread(0); return; }
         if (firebase.firestore && user.email) {
           try {
             unreadUnsub = firebase.firestore(BOLD.getApp()).collection('notifications')
               .where('to', '==', String(user.email).toLowerCase()).where('read', '==', false).limit(100)
-              .onSnapshot(function(s){ heard = true; unreadSnap = s; setUnread(s.size); settleUnread(); }, function(err){ console.warn('[BOLD Lab] checking for unread notifications failed', err); });
+              .onSnapshot(function(s){ heard = true; setUnread(s.size); }, function(err){ console.warn('[BOLD Lab] checking for unread notifications failed', err); });
           } catch (e){}
         }
         var c = null;
