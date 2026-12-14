@@ -359,6 +359,14 @@ button.nav-group-label{border:0; background:none; line-height:inherit; text-alig
 /* Star the current page (stars.js): an outline star, filled and accented once starred. */
 .mast-star.is-on{border-color:var(--accent); color:var(--accent);}
 .mast-star.is-on svg{fill:var(--accent);}
+/* A row's star (list.js, projects.js): pin the row's thing to Starred without opening it. */
+.row-star{flex:none; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px;
+  margin-left:8px; vertical-align:-5px; padding:0; background:none; border:1px solid var(--line);
+  border-radius:var(--radius); color:var(--muted); cursor:pointer;}
+.row-star svg{width:13px; height:13px;}
+.row-star:hover{border-color:var(--accent); color:var(--link);}
+.row-star.is-on{border-color:var(--accent); color:var(--accent);}
+.row-star.is-on svg{fill:var(--accent);}
 /* Yours (bold.js mountMine): links to what's yours, as the + menu. */
 .mast-mine{position:relative; display:flex;}
 .mast-mine-menu{width:200px;}

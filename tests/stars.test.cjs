@@ -1,6 +1,6 @@
 // Pinned and recent (stars.js): the pure parts. cleanTitle names a thing from the page's
-// <title>; order ranks a person's things by their last visit; hrefOf opens a thing's page
-// through BoldThings' TYPES. Run: npm test
+// <title>; nameFor retakes it once the page says what it is; order ranks a person's things by
+// their last visit; hrefOf opens a thing's page through BoldThings' TYPES. Run: npm test
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -44,6 +44,13 @@ test('cleanTitle drops the site\'s own tag from a page\'s title', () => {
 test('order ranks things by their most recent visit first', () => {
   const out = stars.order({ a: { thing: 'page:a.html', at: 1 }, b: { thing: 'page:b.html', at: 3 }, c: { thing: 'page:c.html', at: 2 } });
   assert.strictEqual(out.map((x) => x.thing).join(','), 'page:b.html,page:c.html,page:a.html');
+});
+
+test('nameFor retakes a thing\'s name once the page says what it is, and only then', () => {
+  assert.strictEqual(stars.nameFor({ name: 'Project' }, 'BOLD OS | BOLD Lab'), 'BOLD OS');
+  assert.strictEqual(stars.nameFor({ name: 'BOLD OS' }, 'BOLD OS | BOLD Lab'), '');
+  assert.strictEqual(stars.nameFor({ name: 'Project' }, 'Project | BOLD Lab'), '');
+  assert.strictEqual(stars.nameFor(null, 'Project | BOLD Lab'), 'Project');
 });
 
 test('hrefOf opens a thing\'s page through BoldThings', () => {

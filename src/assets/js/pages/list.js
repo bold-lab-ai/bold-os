@@ -15,8 +15,24 @@
 
   function badge(t){ return '<span class="badge">' + esc(t) + '</span>'; }
   function day(t){ return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  // The row's thing (BoldThings', from its address): its star pins it without opening it.
+  function thingOf(href){
+    var h = String(href || '').split('#')[0], m = /^([a-z0-9-]+\.html)(\?.*)?$/.exec(h);
+    return m && window.BoldThings ? BoldThings.pageThing(m[1], m[2] || '', '') : '';
+  }
+  function starHtml(thing, name){
+    var on = BOLD.stars.isStarred(thing);
+    return '<button type="button" class="row-star' + (on ? ' is-on' : '') + '" data-thing="' + esc(thing) + '" data-name="' + esc(name) +
+      '" aria-pressed="' + String(on) + '" title="' + (on ? 'Unstar this' : 'Star this') + '">' + BOLD.stars.starSvg + '</button>';
+  }
+  function paintStar(b){
+    var on = BOLD.stars.isStarred(b.getAttribute('data-thing'));
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Unstar this' : 'Star this';
+  }
   function liHtml(x){
-    return '<li><div class="proj-main"><a class="proj-title" href="' + esc(x.href) + '">' + esc(x.title) + '</a>' + x.badges.map(badge).join('') +
+    return '<li><div class="proj-main"><a class="proj-title" href="' + esc(x.href) + '">' + esc(x.title) + '</a>' + (x.thing && BOLD.stars ? starHtml(x.thing, x.title) : '') + x.badges.map(badge).join('') +
       (x.meta ? '<span class="proj-meta">' + esc(x.meta) + '</span>' : '') +
       (x.text ? '<p class="proj-abstract">' + esc(x.text) + '</p>' : '') + '</div></li>';
   }
@@ -32,7 +48,7 @@
     }).join(' · ');
   }
   function rowHtml(row){
-    return liHtml({ href: row.href, title: row.title, text: plain(row.text), meta: X.meta ? X.meta(row, { all: docs }) : fieldsMeta(row),
+    return liHtml({ href: row.href, title: row.title, thing: thingOf(row.href), text: plain(row.text), meta: X.meta ? X.meta(row, { all: docs }) : fieldsMeta(row),
       badges: (row.hidden ? ['Hidden'] : BoldCollections.onProbation(row.data, Date.now()) ? ['On probation'] : []).concat(X.badges ? X.badges(row) : []) });
   }
   function listHtml(items){ return '<ul class="proj-list">' + items.join('') + '</ul>'; }
@@ -81,6 +97,15 @@
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.click(); n.focus();
     });
+  });
+  // A row's star: pin its thing to Starred without opening it; its buttons keep their state.
+  main.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('.row-star');
+    if (!b || !BOLD.stars) return;
+    BOLD.stars.toggle(b.getAttribute('data-thing'), b.getAttribute('data-name'));
+  });
+  document.addEventListener('bold:stars', function(){
+    Array.prototype.forEach.call(main.querySelectorAll('.row-star'), paintStar);
   });
   window.addEventListener('hashchange', fromHash);
   search.addEventListener('input', render);
