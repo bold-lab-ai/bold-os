@@ -136,7 +136,8 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   const like = Object.assign({ alike: [['conversation:c', 'b', 0.6], ['project:p', 'b', 0.9], ['project:gone', 'b', 0.9]] }, content), b = G.build(like, met, on(''));
   assert.strictEqual(b.edges.filter((e) => e.rel === 'alike').length, 1, 'only what isn’t joined, of what’s there');
   assert.strictEqual(b.byId['thing:conversation:c'].n, 2, 'and it doesn’t count as joined');
-  assert.deepStrictEqual(size(Object.assign(on(''), { from: 6 })), [2, 1]);
+  assert.deepStrictEqual(size(Object.assign(on(''), { until: 6 })), [3, 3]);
+  assert.deepStrictEqual(size(Object.assign(on(''), { until: 4 })), [2, 1]);
   // Only people: what they did together joins them, unless there was a crowd.
   const people = Object.assign(on(''), { kinds: {} }), crowd = Array.from({ length: 14 }, (_, i) => ({ from: 'a', to: 'c' + i, kind: 'project', thing: 'project:big', at: 1 }));
   assert.strictEqual(G.build(content, met.concat(crowd), people).edges.length, 1);
