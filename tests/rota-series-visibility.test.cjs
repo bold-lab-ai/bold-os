@@ -23,7 +23,7 @@ async function page(seriesHidden, admin, options = {}) {
   const elements = {
     rotaBody: body, rotaMessage: message, rotaMeta: { textContent: '' },
     rotaSearch: { addEventListener() {} },
-    rota: { style: {} }, rotaPanel: panel,
+    rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
     registered: true, slackId: 'U1', people: [], swaps: [] };
@@ -34,7 +34,8 @@ async function page(seriesHidden, admin, options = {}) {
     querySelector: selector => selector === '.rota-tabs' ? tabList : tabButtons[0],
     querySelectorAll: selector => selector === '.rota-tab' ? tabButtons : [],
   };
-  const query = { get: async () => ({ docs: [] }), where: () => query, orderBy: () => query, limit: () => query,
+  // options.changes: what the changelog holds of rota slots (every rota's together).
+  const query = { get: async () => ({ docs: (options.changes || []).map((e, i) => ({ id: 'c' + i, data: () => e })) }), where: () => query, orderBy: () => query, limit: () => query,
     doc: () => ({ get: async () => ({ exists: true, data: () => ({ description: options.description || '' }) }) }) };
   const firebase = {
     firestore: () => ({ collection: () => query }),
@@ -54,12 +55,13 @@ async function page(seriesHidden, admin, options = {}) {
     switchTab: (_bar, _container, change) => change(),
   };
   const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
-  const location = { search: options.search || '', href: 'https://example.org/group-meetings.html' + (options.search || ''), pathname: '/group-meetings.html' };
+  const file = (options.dataset && options.dataset.rota) || 'group-meetings.html';
+  const location = { search: options.search || '', href: 'https://example.org/' + file + (options.search || ''), pathname: '/' + file };
   const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
   vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons };
+  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
@@ -252,4 +254,77 @@ test('an existing archive link opens the Archive tab', async () => {
   const p = await page(false, true, { search: '?archive=1' });
   assert.equal(p.tabButtons[1].tabIndex, 0);
   assert.match(p.body.innerHTML, /No past meetings yet/);
+});
+
+// Another rota's page (functions/rota-kinds.js): what pages/events/rotas.njk puts on #rota for the reading group.
+const READING = { rota: 'reading-group.html', one: 'reading group', the: 'the reading group', about: 'the reading group' };
+const click = (p, dataset) => p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? { disabled: false, dataset, closest: () => null } : null } });
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('the group meetings’ page names no rota in its calls, as before there were several', async () => {
+  for (const dataset of [undefined, { rota: 'group-meetings.html', one: 'group meeting', the: 'the group meetings', about: 'group meetings', first: 'true' }]) {
+    const p = await page(false, true, { dataset });
+    assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaPage').data), {});
+  }
+});
+
+test('another rota’s page names itself in every call', async () => {
+  const date = '2099-02-02';
+  const p = await page(false, true, { dataset: READING, snapshot: { meetings: [{ date, startTime: '15:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaPage').data), { rota: 'reading-group.html' });
+  click(p, { action: 'deleteMeeting', date });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaDeleteMeeting').data), { rota: 'reading-group.html', date });
+  // Skipping is the series' own (moveMeeting): by its id, not its rota.
+  const q = await page(false, true, { dataset: READING, snapshot: { meetings: [{ date, startTime: '15:00', status: 'scheduled', origin: 'site' }], slots: [], members: [], seasons: [] } });
+  click(q, { action: 'skipMeeting', date });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(plain(q.calls.find(c => c.name === 'moveMeeting').data), { kind: 'series', id: 'group-meetings-afb58e', scope: 'once', date, to: { cancelled: true } });
+});
+
+test('another rota’s page speaks of itself and links back to itself', async () => {
+  const p = await page(true, true, { dataset: READING, description: '' });
+  p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
+  assert.match(p.body.innerHTML, /<h2>About the reading group<\/h2>/);
+  assert.match(p.body.innerHTML, /Information about the reading group has not been added yet\./);
+  assert.equal(p.urls[0], '/reading-group.html?tab=info');
+  click(p, { action: 'seriesVisibility' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms[0].title, 'Release the reading group series?');
+  click(p, { action: 'editSeries' });
+  assert.equal(p.location.href, 'series.html?series=group-meetings-afb58e&edit=1&back=' + encodeURIComponent('reading-group.html?tab=info'));
+  // The group meetings' own wording.
+  const g = await page(true, true);
+  g.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
+  assert.match(g.body.innerHTML, /<h2>About group meetings<\/h2>/);
+  assert.match(g.body.innerHTML, /Information about the group meetings has not been added yet\./);
+  click(g, { action: 'seriesVisibility' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(g.confirms[0].title, 'Release the group meeting series?');
+});
+
+test('a rota’s History lists its own slots’ changes, linked to its own page', async () => {
+  const changes = [
+    { at: 3, date: '2099-01-05', slotNumber: 1, page: 'reading-group.html', note: 'Reading change', kind: 'edited' },
+    { at: 2, date: '2099-01-05', slotNumber: 2, page: 'group-meetings.html', note: 'Group change', kind: 'edited' },
+    { at: 1, date: '2099-01-12', slotNumber: 3, note: 'From before', kind: 'edited' }, // no page: the group meetings'
+  ];
+  const history = async dataset => {
+    const p = await page(false, true, { dataset, changes, search: '?tab=organisers' });
+    await new Promise(resolve => setImmediate(resolve));
+    // The list is drawn into the page's own element once loaded: draw the tab again to read it.
+    p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
+    p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
+    return p.body.innerHTML;
+  };
+  const reading = await history(READING);
+  assert.match(reading, /href="reading-group\.html\?date=2099-01-05&slot=1"/);
+  assert.match(reading, /Reading change/);
+  assert.doesNotMatch(reading, /Group change|From before|group-meetings\.html/);
+  const group = await history(undefined);
+  assert.match(group, /href="group-meetings\.html\?date=2099-01-05&slot=2"/);
+  assert.match(group, /href="group-meetings\.html\?date=2099-01-12&slot=3"/);
+  assert.match(group, /Group change/);
+  assert.match(group, /From before/);
+  assert.doesNotMatch(group, /Reading change|reading-group\.html/);
 });

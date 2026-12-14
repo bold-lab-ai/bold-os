@@ -33,6 +33,7 @@ function toFields(o){
 }
 
 const lists = require('./collections');
+const Rotas = require('./rota-kinds');
 const via = require('./agent-via');
 module.exports = function(ctx){
   const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
@@ -795,10 +796,15 @@ module.exports = function(ctx){
 
   // The rota page's own callables enforce Slack identity, registration,
   // ownership, administrator status and slot revisions. Keep one action path.
+  // `rota` names another rota than the group meetings' (rota-kinds.js), by its page.
+  const rotaPage = (a) => { const page = Rotas.pageOf(a.rota);
+    if (!Rotas.rotaOf(page)) throw httpError(400, 'No rota called ' + page + '. The rotas: ' + Rotas.all.map((r) => r.page).join(', ') + '.');
+    return page; };
+  const forRota = (page, data) => page === Rotas.FIRST ? data : { ...data, rota: page };
   async function groupRota(who, a){
-    const action = String(a.action || '');
+    const action = String(a.action || ''), page = rotaPage(a);
     if (action === 'skip_meeting') {
-      const access = await act(who, 'groupRotaAccess', {});
+      const access = await act(who, 'groupRotaAccess', forRota(page, {}));
       return act(who, 'moveMeeting', { kind: 'series', id: access.seriesId, scope: 'once', date: a.date, to: { cancelled: true } });
     }
     const table = {
@@ -819,7 +825,7 @@ module.exports = function(ctx){
     if (!spec) throw httpError(400, 'Unknown rota action.');
     const payload = {};
     spec[1].forEach((key) => { if (a[key] !== undefined) payload[key] = a[key]; });
-    return act(who, 'groupRota' + spec[0], payload);
+    return act(who, 'groupRota' + spec[0], forRota(page, payload));
   }
 
   // ---------- reading, for acting ----------
@@ -835,30 +841,34 @@ module.exports = function(ctx){
   }
   async function listGroupRota(who, a){
     const [seasons, meetings, slots, people, seriesList] = await Promise.all([lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people(), lab.series()]);
-    const series = seriesList.find((s) => s.page === 'group-meetings.html');
+    const page = rotaPage(a), series = seriesList.find((s) => s.page === page);
     const manager = series && ((series.organisers || []).includes(who.email) || await isFullWrite(who.email));
-    if (!series || (!manager && (series.hidden || !(await seesEvent(who.email, series))))) return { url: url('group-meetings.html'), seasons: [], meetings: [], slots: [] };
-    const published = new Set(seasons.filter((s) => manager || s.publicationState === 'published').map((s) => s._id));
+    if (!series || (!manager && (series.hidden || !(await seesEvent(who.email, series))))) return { url: url(page), seasons: [], meetings: [], slots: [] };
+    const published = new Set(seasons.filter((s) => Rotas.ownsSeason(page, series._id, s) && (manager || s.publicationState === 'published')).map((s) => s._id));
     const visible = [];
     // Seeing the series is seeing its meetings.
-    for (const m of meetings) if (published.has(m.seasonId) && (!a.date || m.date === a.date)) visible.push(m);
+    for (const m of meetings) if (m.series === series._id && published.has(m.seasonId) && (!a.date || m.date === a.date)) visible.push(m);
     const dates = new Set(visible.map((m) => m.date));
     const names = Object.fromEntries(people.map((p) => [p.slackId || p._id, p.name || '']));
-    return { url: url('group-meetings.html'), seasons: seasons.filter((s) => published.has(s._id)).map((s) => ({ id: s._id, label: s.label, regular_time: s.regularTime, location: s.location })),
+    return { url: url(page), seasons: seasons.filter((s) => published.has(s._id)).map((s) => ({ id: s._id, label: s.label, regular_time: s.regularTime, location: s.location })),
       meetings: visible.map((m) => { const mv = (series.meetingMoved || {})[m.date], mt = series.meeting || {}, moved = mv && !mv.cancelled ? mv : null;
         return { date: moved ? moved.date : m.date, ...(moved ? { moved_from: m.date } : {}), start_time: moved ? moved.time : mt.time || '', location: m.location || '',
-          status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url('group-meetings.html?date=' + m.date) }; }),
+          status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url(page + '?date=' + m.date) }; }),
       slots: slots.filter((s) => s.seriesId === series._id && dates.has(s.meetingId)).map((s) => ({ id: s._id, date: s.date, slot: s.slotNumber, slot_type: s.slotType === 'discussion' ? 'discussion' : 'presentation',
         presenter: s.slotType === 'discussion' ? 'BOLD' : names[s.presenterSlackId] || s.legacyName || 'Open slot', unresolved: s.slotType === 'discussion' ? false : !!(s.presenterSlackId && !names[s.presenterSlackId]) || !!(s.legacyName && !s.presenterSlackId),
         topic: s.topic || '', project_id: s.projectId || '', slides: s.slidesUrl || '', outcome: s.outcome || 'unconfirmed', revision: s.revision || 0, pending_action_id: s.pendingActionId || '',
-        url: url('group-meetings.html?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
+        url: url(page + '?date=' + encodeURIComponent(s.date) + '&slot=' + encodeURIComponent(s.slotNumber)) })) };
   }
 
   const S = (props, required) => ({ type: 'object', properties: props, required: required || ['action'] });
   const str = (d) => ({ type: 'string', description: d });
+  // The rota tools are the group meetings' unless `rota` names another (rota-kinds.js).
+  const OTHER_ROTAS = Rotas.all.filter((r) => !r.first);
+  const ROTA_ARG = { type: 'string', enum: Rotas.all.map((r) => r.page), description: 'The rota, by its page (default: ' + Rotas.FIRST + ').' };
+  const ROTA_NOTE = 'The same for ' + OTHER_ROTAS.map((r) => r.the + ' (rota: ' + r.page + ')').join(', ') + '.';
   const READ = [
-    { name: 'list_group_rota', description: 'Published group meeting dates and slots, including presenter, topic, slides, outcome, project link and stable slot revision. A date narrows the result.',
-      inputSchema: S({ date: str('Optional YYYY-MM-DD meeting date.') }, []), run: listGroupRota },
+    { name: 'list_group_rota', description: 'Published group meeting dates and slots, including presenter, topic, slides, outcome, project link and stable slot revision. A date narrows the result. ' + ROTA_NOTE,
+      inputSchema: S({ date: str('Optional YYYY-MM-DD meeting date.'), rota: ROTA_ARG }, []), run: listGroupRota },
     { name: 'list_benchmarks', description: 'Read the Problem Bank. The default lists problems and latest verifiers. For a project proposal, problem_choices lists active research questions and releases lists reusable pinned verifiers.',
       inputSchema: S({view:ACTIONS(['problems','releases','problem_choices']),cursor:{description:'Pass back the cursor returned for this view. For GET requests, encode the release cursor as JSON.'}}, []),
       run: (who,a) => {
@@ -886,8 +896,8 @@ module.exports = function(ctx){
         return clean(result);
       }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page.',
-      inputSchema: S({ action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE,
+      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
         topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),

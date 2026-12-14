@@ -7841,6 +7841,7 @@ exports.skillPackage = onRequest(
 // { at, by, note, kind, proposedBy, collection, docId, title }; clients only read it.
 
 const TRACKED = ['skills', 'guides', 'handbook', 'agentTools', 'groupRotaSlots'];
+const rotaKinds = require('./rota-kinds');
 // probation: a guide's, kept or run out, isn't an edit of it.
 const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation', 'byAgent', 'agentEdit'];
 
@@ -7869,6 +7870,18 @@ async function personFor(email){
   return { email, name };
 }
 
+// Pure: what the site's changelog says of a change to a rota's slot, or null for one it doesn't list. The
+// changelog is read more widely than a rota, so: nothing from a hidden series, nor of a meeting members
+// don't see (none on the rota for that date, or its season still a draft). series, meeting, season: the
+// slot's own documents' data, null where there is none. → { date, slotNumber, page (its rota's, rota-kinds.js,
+// for the link), title, anonymous (a declined slot, 'Slot opened', says not who declined it) }.
+function rotaChangelog(slot, note, series, meeting, season){
+  const rota = series ? rotaKinds.rotaOf(series.page) : null;
+  if (!slot || !rota || series.hidden || !meeting || !season || season.publicationState !== 'published') return null;
+  return { date: slot.meetingId, slotNumber: slot.slotNumber, page: series.page,
+    title: rotaKinds.capital(rota.one) + ' ' + slot.meetingId + ', slot ' + slot.slotNumber, anonymous: note === 'Slot opened' };
+}
+
 function recordVersions(collection){
   return onDocumentWrittenWithAuthContext({ document: collection + '/{id}', region: 'europe-west2' }, async (event) => {
     const before = event.data.before.exists ? event.data.before.data() : null;
@@ -7895,15 +7908,15 @@ function recordVersions(collection){
       collection, docId: event.params.id, title: String(src.title || src.name || event.params.id), ...agentVia.field(),
     };
     if (collection === 'groupRotaSlots') {
-      // The changelog is read more widely than the rota: nothing from a hidden series
-      // or meeting, and a declined slot ('Slot opened') says not who declined it.
-      const [series, edition] = await Promise.all([db.collection('eventSeries').doc(String(src.seriesId || '_')).get(),
-        db.collection('events').doc(String(src.seriesId || '_') + '-' + String(src.meetingId || '_')).get()]);
-      if (!series.exists || series.data().hidden || !edition.exists || edition.data().hidden) return;
-      if (version.note === 'Slot opened') entry.by = null;
-      entry.date = src.meetingId;
-      entry.slotNumber = src.slotNumber;
-      entry.title = 'Group meeting ' + src.meetingId + ', slot ' + src.slotNumber;
+      // What it says of a slot, and whether it lists it at all: rotaChangelog.
+      const sid = String(src.seriesId || '_');
+      const [series, meeting] = await Promise.all([db.collection('eventSeries').doc(sid).get(),
+        db.collection('groupRotaMeetings').doc(sid + '-' + String(src.meetingId || '_')).get()]);
+      const season = meeting.exists ? await db.collection('groupMeetingSeasons').doc(String(meeting.data().seasonId || '_')).get() : null;
+      const listed = rotaChangelog(src, version.note, series.exists ? series.data() : null, meeting.exists ? meeting.data() : null, season && season.exists ? season.data() : null);
+      if (!listed) return;
+      if (listed.anonymous) entry.by = null;
+      Object.assign(entry, { date: listed.date, slotNumber: listed.slotNumber, page: listed.page, title: listed.title });
     }
     await db.collection('changelog').doc(added.id).set(entry);
   });
@@ -10577,3 +10590,4 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
 
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).
 exports._internal.letterInputs = (who, since) => agentApi.letterInputs(who, since);
+exports._internal.rotaChangelog = rotaChangelog;

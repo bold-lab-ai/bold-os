@@ -28,7 +28,8 @@
     if (e.collection === 'handbook' && e.docId === 'boldiquette') return 'boldiquette.html';
     var l = BoldCollections.of(e.collection);
     if (l && l.def.own) return l.store.open + encodeURIComponent(e.docId);
-    if (e.collection === 'groupRotaSlots' && e.date && e.slotNumber) return 'group-meetings.html?date=' + encodeURIComponent(e.date) + '&slot=' + encodeURIComponent(e.slotNumber);
+    // `page`: the slot's rota (functions/rota-kinds.js); none, from before there were several: the group meetings'.
+    if (e.collection === 'groupRotaSlots' && e.date && e.slotNumber) return (/^[a-z0-9-]+\.html$/.test(e.page || '') ? e.page : 'group-meetings.html') + '?date=' + encodeURIComponent(e.date) + '&slot=' + encodeURIComponent(e.slotNumber);
     return '';
   }
   function person(p){ return p ? (p.name || p.email || '') : ''; }
