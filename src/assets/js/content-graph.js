@@ -305,7 +305,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (!v) {
         var top = function(people){ return g.nodes.filter(function(x){ return !x.thing === people; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8).map(function(x){ return row(x.id, x.n + ' joined'); }).join(''); };
         var who = top(true), what = top(false);
-        side.innerHTML = '<p class="ng-hint">Choose a person or a thing to see what it’s joined to. Drag to move, scroll or pinch to zoom.</p>' +
+        side.innerHTML = '<p class="ng-hint">Choose a person or a thing to see what it’s joined to. Drag or use two fingers to move, pinch or use a mouse’s wheel to zoom.</p>' +
           (who ? '<h4>People joined to most</h4><ul>' + who + '</ul>' : '') + (what ? '<h4>Things joined to most</h4><ul>' + what + '</ul>' : '');
         return;
       }
@@ -325,13 +325,14 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         }).join('');
     }
 
-    // Pan with a drag, zoom with two fingers or the wheel, choose with a click, open with two.
+    // Pan with a drag (either button) or two fingers on a trackpad, zoom with a pinch or a mouse's wheel, choose with a click, open with two.
     var fingers = {}, drag = null, last = null;
     canvas.addEventListener('pointerdown', function(e){
-      if (e.button) return;
+      if (e.button && e.button !== 2) return;
       canvas.setPointerCapture(e.pointerId); fingers[e.pointerId] = spot(e);
-      drag = { cam: cam, moved: Object.keys(fingers).length > 1 || (drag && drag.moved), from: spot(e) }; move = null;
+      drag = { cam: cam, moved: Object.keys(fingers).length > 1 || (drag && drag.moved), from: spot(e), right: e.button === 2 || e.ctrlKey }; move = null;
     });
+    canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     canvas.addEventListener('pointermove', function(e){
       var p = spot(e), ids = Object.keys(fingers);
       if (!fingers[e.pointerId]) {
@@ -359,7 +360,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var left = Object.keys(fingers);
       if (left.length) { drag = { cam: cam, moved: true, from: fingers[left[0]] }; return; }
       canvas.classList.remove('is-dragging');
-      if (e.type === 'pointerup' && drag && !drag.moved) {
+      if (e.type === 'pointerup' && drag && !drag.moved && !drag.right) {
         var p = spot(e), v = under(p[0], p[1]), id = v ? v.id : '', t = e.timeStamp;
         // The first click of two moves the map, so the second counts wherever it lands.
         if (last && t - last.t < 400 && Math.hypot(p[0] - last.p[0], p[1] - last.p[1]) < 5) { var h = last.id && opts.hrefOf(last.id); last = null; if (h) root.open(h, '_blank', 'noopener'); }
@@ -369,11 +370,28 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('pointerleave', function(){ if (hot) { hot = ''; later(); } });
-    // As far out as it goes, the page scrolls on.
+    // A mouse's wheel, not a trackpad: by lines, or in whole notches (a trackpad's are three times what it moved).
+    function isWheel(e){ return e.deltaMode !== 0 || (!e.deltaX && !!e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1); }
+    // Moves it by so many pixels, the middle of the view never past where things are. → whether it moved.
+    function pan(px, py){
+      var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      g.nodes.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
+      var to = function(at, by, lo, hi){ return by > 0 ? Math.max(at, Math.min(hi, at + by / cam.k)) : Math.min(at, Math.max(lo, at + by / cam.k)); };
+      var x = to(cam.x, px, a, c), y = to(cam.y, py, b, d);
+      if (x === cam.x && y === cam.y) return false;
+      cam = { x: x, y: y, k: cam.k }; touched = true; move = null; hot = ''; later();
+      return true;
+    }
+    // As far as it goes, the page scrolls on; and a scroll of the page that comes over the map stays the page's.
+    var passing = 0;
+    window.addEventListener('wheel', function(e){ if (!canvas.contains(e.target)) passing = e.timeStamp; }, { passive: true, capture: true });
     canvas.addEventListener('wheel', function(e){
-      if (!g) return;
-      var p = spot(e), d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
-      if (zoom(Math.exp(-Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.012 : 0.004)), p[0], p[1]) || e.ctrlKey) e.preventDefault();
+      if (!g || !g.nodes.length) return;
+      var wheel = isWheel(e), pinch = e.ctrlKey || e.metaKey, p = spot(e), by = e.deltaMode === 1 ? 16 : 1, d = e.deltaY * by;
+      if (pinch) e.preventDefault();
+      else if (e.timeStamp - passing < 150) { passing = e.timeStamp; return; }
+      if (pinch || wheel ? zoom(Math.exp(-Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.012 : 0.004)), p[0], p[1]) : pan(e.deltaX, e.deltaY)) e.preventDefault();
+      else if (!pinch) passing = e.timeStamp;
     }, { passive: false });
     canvas.addEventListener('keydown', function(e){
       if (!g || e.ctrlKey || e.metaKey || e.altKey) return;
