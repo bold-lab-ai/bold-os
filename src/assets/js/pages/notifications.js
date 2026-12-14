@@ -1,8 +1,9 @@
 // notifications.html (the masthead's bell; was requests.html, 2026-11-05). Three tabs, by #hash:
 // - Inbox (#inbox, the default; #messages too): everything BOLD.OS told you, newest first: every Slack DM and note-to-you it sent,
 //   and Conversations' (a reply where you are, a new conversation). notifications/{id}, yours alone
-//   (firestore.rules); unread ones are highlighted. Opening one marks it read; each can be marked read or
-//   unread, and all read at once. Kept for good.
+//   (firestore.rules); unread ones are highlighted. Opening one marks it read, as does being on the
+//   page it points at (the bell settles it, bold.js); each can be marked read or unread, and all
+//   read at once. Kept for good.
 // - To do (#todo): everything on BOLD.OS waiting on you, from myRequests (functions/index.js),
 //   each linking to where it's answered (a proposed project is only in the Inbox). It stays until it's done; the bell counts these.
 // - Waiting (#waiting): what you asked that waits on someone else.

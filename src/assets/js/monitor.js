@@ -150,6 +150,8 @@
     if (e.key === 'Escape' && open) { var was = open; toggle(''); var b = box.querySelector('.mn-open[data-list="' + was + '"]'); if (b) b.focus(); }
   });
 
-  BOLD.monitor = { peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; } };
+  BOLD.monitor = { peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; },
+    // The thing this page is (its address, or what page() said): for settling notifications (the bell, bold.js).
+    thing: function(){ return pageThing(); } };
   BOLD.onUser(function(u){ if (user && (!u || u.uid !== user.uid)) { done = null; seconds = {}; at = ''; if (unsub) { unsub(); unsub = null; } data = null; draw(); } user = u || null; });
 })();

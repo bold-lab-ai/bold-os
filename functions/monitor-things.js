@@ -76,6 +76,17 @@
     try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e){ return ''; }
   }
 
+  // Pure: a link to this site → the thing it points at (its page or item, as pageThing works the
+  // address out), or '' for a link elsewhere (or not a link). `hosts`: the hosts that count as this
+  // site — the page's own, and the site's public one: the links are kept with the public address,
+  // even from the local site.
+  function hrefThing(href, hosts){
+    var u;
+    try { u = new URL(String(href || '')); } catch (e){ return ''; }
+    for (var i = 0; i < (hosts || []).length; i++) if (u.host === hosts[i]) return pageThing(u.pathname, u.search, u.hash);
+    return '';
+  }
+
   // Pure: an address → its page's thing, or '' for one that's never monitored (or a form for a new thing).
   function pageThing(pathname, search, hash){
     var file = String(pathname || '').split('/').pop() || 'index.html', t = '';
@@ -128,6 +139,6 @@
     return 'How many people and projects ' + how.replace(/^explores/, 'explored') + '. Click to see who. Whoever made it isn’t counted.';
   }
 
-  return { TYPES: TYPES, DID: DID, BROWSER_DID: BROWSER_DID, NEVER: NEVER, pageThing: pageThing, parse: parse, valid: valid, areaOf: areaOf,
+  return { TYPES: TYPES, DID: DID, BROWSER_DID: BROWSER_DID, NEVER: NEVER, pageThing: pageThing, hrefThing: hrefThing, parse: parse, valid: valid, areaOf: areaOf,
     linkKind: linkKind, viewedTip: viewedTip, usedTip: usedTip };
 });
