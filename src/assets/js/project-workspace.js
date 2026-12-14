@@ -137,12 +137,6 @@ window.BoldProjectWorkspace = (function(){
       if (!root.isConnected || !location.hash.includes('tab=workspace')) return;
       history.replaceState(null,'',location.hash.replace(/&entry=[^&]*/g,'')+(current?'&entry='+current.id:''));
     }
-    function addBar(parent){
-      return '<div class="lib-add">'+['text','page','section'].map(function(kind){
-        return '<button type="button" data-new="'+kind+'" data-parent="'+parent+'">'+icon('plus')+
-          (kind==='text'?'Add text':kind==='page'?(get(parent)?.kind==='page'?'Add subpage':'Add page'):'Add section')+'</button>';
-      }).join('')+'</div>';
-    }
     function draw(){
       editing=false;
       clearSearch();
@@ -150,7 +144,7 @@ window.BoldProjectWorkspace = (function(){
       var i=current;
       find('.lib-top-new').innerHTML=menu(locationId(),true);
       if (!i){
-        article.innerHTML='<div class="lib-outline">'+outline('')+'</div>'+addBar('');
+        article.innerHTML='<div class="lib-outline">'+outline('')+'</div>';
         return;
       }
       var crumbs=path(i.parent).map(function(f){return '<button type="button" data-open="'+f.id+'" class="btn-text">'+esc(f.title)+'</button> / ';}).join('');
@@ -173,7 +167,7 @@ window.BoldProjectWorkspace = (function(){
       }
       article.innerHTML=controls+'<h3>'+esc(i.kind==='text'?'Text':i.title)+'</h3>'+
         (i.updated?'<div class="lib-meta">Updated '+date(i.updated)+'</div>':'')+body+
-        (contains(i)?'<div class="lib-outline">'+outline(i.id)+'</div>'+addBar(i.id):'');
+        (contains(i)?'<div class="lib-outline">'+outline(i.id)+'</div>':'');
     }
     async function open(id){
       var i=get(id);
