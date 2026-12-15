@@ -58,7 +58,7 @@ test('another address or model: everything is worked out again', async () => {
 });
 test('once started: only what’s new or changed, what’s gone is deleted, and a text that’s too long is sent shorter', async () => {
   const texts = { 'a:1': 'one', 'a:2': 'two two', 'a:3': 'x'.repeat(6000) }, j = job(works, texts);
-  assert.deepStrictEqual(await j.e.embedNow({ email: 'pi@x' }), { state: 'done', model: 'Qwen/E', things: 3, left: 0 });
+  assert.deepStrictEqual(await j.e.embedNow({ email: 'pi@x' }), { state: 'done', model: 'Qwen/E', things: 3, left: 0, on: true });
   assert.strictEqual(j.db.docs['meta/embeddings'].on, true);
   assert.strictEqual(j.sent[j.sent.length - 1].length, 1500);
   const a = E.unpack(j.db.docs['embeddings/a%3A1'].vec);
@@ -110,4 +110,64 @@ test('a mixed batch saves the successes and retries only the refusal on the next
   assert.deepStrictEqual(j.sent, ['two']);
   assert.strictEqual(j.db.docs['meta/embeddings'].state, 'done');
   assert.strictEqual(j.db.docs['meta/embeddings'].error, '');
+});
+
+test('partial progress on the first run enables nightly retries of only the remaining text', async () => {
+  let refuse = true;
+  const j = job(input => refuse && input.includes('two') ? { ok: false, status: 422 } : works(input), { a: 'one', b: 'two' });
+  const result = await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(result.state, 'failed');
+  assert.strictEqual(result.left, 1);
+  assert.strictEqual(result.on, true);
+  assert.strictEqual(j.db.docs['meta/embeddings'].on, true);
+  j.sent.length = 0;
+  refuse = false;
+  await j.e.embedNightly();
+  assert.deepStrictEqual(j.sent, ['two']);
+  assert.strictEqual(j.db.docs['meta/embeddings'].state, 'done');
+});
+
+test('a persistent bad request stops after at most one batch and its individual checks', async () => {
+  let calls = 0;
+  const texts = Object.fromEntries(Array.from({ length: 128 }, (_, i) => [i, String(i)]));
+  const j = job(() => { calls++; return { ok: false, status: 400 }; }, texts);
+  const result = await j.e.embedNow({ email: 'pi@x' });
+  assert.ok(calls <= 17, calls + ' requests');
+  assert.strictEqual(result.left, 128);
+  assert.strictEqual(result.on, false);
+  assert.match(result.error, /400/);
+});
+
+test('transport errors stop the batch and are never reported as text refusals', async () => {
+  for (const first of [true, false]) {
+    let calls = 0;
+    const j = job(() => {
+      if (++calls === 1 && !first) return { ok: false, status: 422 };
+      throw new Error('Connection lost');
+    }, { a: 'one', b: 'two' });
+    const result = await j.e.embedNow({ email: 'pi@x' });
+    assert.match(result.error, /Connection lost/);
+    assert.strictEqual(calls, first ? 1 : 2);
+    assert.strictEqual(result.on, false);
+  }
+});
+
+test('a disconnect during individual requests keeps earlier successes and stops immediately', async () => {
+  let calls = 0, recovered = false;
+  const j = job(input => {
+    if (recovered) return works(input);
+    calls++;
+    if (input.length > 1) return { ok: false, status: 413 };
+    if (input.includes('two')) throw new Error('Connection lost');
+    return works(input);
+  }, { a: 'one', b: 'two', c: 'three' });
+  const result = await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(calls, 3);
+  assert.strictEqual(result.left, 2);
+  assert.strictEqual(result.on, true);
+  assert.match(result.error, /Connection lost/);
+  recovered = true;
+  j.sent.length = 0;
+  await j.e.embedNightly();
+  assert.deepStrictEqual(j.sent, ['two', 'three']);
 });
