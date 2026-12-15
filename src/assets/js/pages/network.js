@@ -1,7 +1,7 @@
 // Network (network.html, under People): everyone's interactions (connections.js) and what's on BOLD.OS, as a Graph (a map
 // to pan and zoom: content-graph.js), as a Lineage (who brought whom into BOLD) or as what each contributed and used
 // (balance.js). The Graph's filters: kinds of thing, kinds of line and groups of Who is BOLD (and outside BOLD), each on or
-// off, and since which day (a slider from 1 August 2026). Find someone or something goes there. PIs and admins can rebuild every interaction from the documents they
+// off, and until which day (a slider from the earliest data to today: the OS as it was by that day). Find someone or something goes there. PIs and admins can rebuild every interaction from the documents they
 // come from (rebuildInteractions). What it showed last time is kept in this browser (BOLD.kept) and shown at once, while it asks again.
 (function(){
   var esc = BOLD.escapeHtml, C = window.BoldConnections, B = window.BoldBalance, G = window.BoldContentGraph;
@@ -9,17 +9,26 @@
   if (!graph || !BOLD.getAuth() || !C || !B || !G || !window.BoldJoin) return;
   var el = function(id){ return document.getElementById(id); };
   var all = null, dir = null, me = '', g = null, selected = '', map = null, content = null, missing = false; // content: contentGraph's answer; missing: it couldn't be loaded
-  var view = ['lineage', 'balance'].indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : 'graph', since = 0, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
+  var view = ['lineage', 'balance'].indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : 'graph', until = 0, balance = null, shown = null; // balance: contentBalance's answer; shown: its people drawn
   var old = 0, stale = false, places = null; // old: when what's on show was kept, until the latest is here; stale: the latest couldn't be had; places: where the map's things were
-  // since: days after START (0: everything)
+  // until: days after START, the day the OS is shown as of (today: everything so far)
   // Each is on or off (people outside BOLD: 'outside').
   var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true, alike: true }, groups = { outside: true };
   G.KINDS.forEach(function(k){ kinds[k[0]] = true; });
   BoldJoin.CATEGORIES.forEach(function(c){ groups[c[0]] = true; });
-  var START = new Date(2026, 7, 1), DAY = 86400000, find = '';
+  var START = new Date(2026, 7, 1), DAY = 86400000, find = '', minDay = 0;
   var days = function(){ return Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - START) / DAY)); };
   var dayOf = function(n){ var d = new Date(START); d.setDate(d.getDate() + n); return d; };
   var dayText = function(n){ return dayOf(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  // The earliest day with data: the slider can't go before it.
+  function earliestDay(){
+    var earliest = Infinity;
+    if (content && content.people) content.people.forEach(function(p){ if (p[4] > 0 && p[4] < earliest) earliest = p[4]; });
+    if (all) all.forEach(function(x){ if (x.at > 0 && x.at < earliest) earliest = x.at; });
+    minDay = earliest < Infinity ? Math.max(0, Math.min(days(), Math.round((new Date(earliest).setHours(0, 0, 0, 0) - START) / DAY))) : 0;
+    if (until < minDay) until = minDay;
+  }
+  until = days();   // everything so far, until a day is picked
   var lastClick = {};
 
   var filtering = false;   // whether the filters are open
@@ -28,10 +37,10 @@
   function linesNow(){ return G.LINES.filter(function(l){ return l[0] !== 'alike' || (content && (content.alike || []).length); }); }
   function setNow(){
     var whole = function(o){ return Object.keys(o).every(function(k){ return o[k]; }); };
-    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
+    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (until < days() ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
   }
   // The tabs, then Find and the button that opens the filters (as on Conversations): Show, Lines and Who, each on or off
-  // (connections.js), with its mark on the graph; Since, a slider by day.
+  // (connections.js), with its mark on the graph; Until, a slider by day (the OS as it was by that day).
   function controls(){
     var onGraph = view === 'graph', row = function(html){ return '<div class="cx-ctl-row">' + html + '</div>'; };
     Array.prototype.forEach.call(document.querySelectorAll('#nwTabs .tab'), function(b){
@@ -43,8 +52,8 @@
         (onGraph ? row(C.pair('Show', C.chips('Show', 'data-kind', G.KINDS.map(function(k){ return [k[0], k[1], undefined, G.icon(k[0])]; }), function(k){ return kinds[k]; }))) +
           row(C.pair('Lines', C.chips('Lines', 'data-line', linesNow().map(function(l){ return [l[0], l[1], undefined, G.lineIcon(l[0])]; }), function(k){ return lines[k]; }))) : '') +
         row(C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; }))) +
-        (onGraph ? row(C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
-          '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>')) : '') +
+        (onGraph ? row(C.pair('Until', '<input type="range" class="cx-since" id="nwUntil" min="' + minDay + '" max="' + days() + '" step="1" value="' + Math.min(until, days()) + '" aria-label="Until">' +
+          '<output class="cx-since-day" id="nwUntilDay" for="nwUntil">' + dayText(Math.min(until, days())) + '</output>')) : '') +
         '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
@@ -60,8 +69,8 @@
     if (view === 'lineage') { drawLineage(); return; }
     if (view === 'balance') { if (!asked && (!balance || balanceOld)) { balanceStale = false; askBalance(); } drawBalance(); return; }
     graph.hidden = true; el('nwPerson').innerHTML = '';
-    var from = since ? dayOf(since).getTime() : 0;
-    g = G.build(content, all, { kinds: kinds, lines: lines, from: from, person: function(e){
+    var untilAt = until < days() ? dayOf(until).getTime() + DAY : 0;   // as of the end of that day
+    g = G.build(content, all, { kinds: kinds, lines: lines, until: untilAt, person: function(e){
       var d = dir[e];
       return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
@@ -126,7 +135,7 @@
     var k = e.target.closest('[data-kind]'), gr = e.target.closest('[data-group]'), v = e.target.closest('[data-view]'), l = e.target.closest('[data-line]'), n = e.target.closest('.cx-node');
     if (e.target.closest('.bs-filterbtn')) { filtering = !filtering; controls(); el('nwControls').querySelector('.bs-filterbtn').focus(); }
     else if (e.target.closest('#nwClear')) {
-      since = 0; [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
+      until = days(); [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
       controls(); build();
     }
     else if (v) BOLD.switchTab('#nwTabs', document.querySelector('main'), function(){
@@ -153,12 +162,12 @@
     if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); n.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
   C.bindHover(graph);
-  // Since: the day shows as the slider moves; the graph is rebuilt once a frame at most.
+  // Until: the day shows as the slider moves; the graph is rebuilt once a frame at most.
   var pending = false;
   document.addEventListener('input', function(e){
-    if (e.target.id !== 'nwSince') return;
-    since = Number(e.target.value);
-    el('nwSinceDay').textContent = dayText(since);
+    if (e.target.id !== 'nwUntil') return;
+    until = Number(e.target.value);
+    el('nwUntilDay').textContent = dayText(until);
     el('nwControls').querySelector('.bs-filterbtn').outerHTML = BOLD.filterButton(filtering, setNow()); el('nwClear').hidden = !setNow();
     if (!pending && all) { pending = true; requestAnimationFrame(function(){ pending = false; build(); }); }
   });
@@ -204,7 +213,7 @@
     return Promise.all([BOLD.kept.get('network'), BOLD.kept.get('networkPlaces')]).then(function(r){
       if (!r[0] || all) return;
       var v = r[0].value;
-      content = v.content; dir = v.dir; all = v.all; old = r[0].at; places = (r[1] && r[1].value) || null;
+      content = v.content; dir = v.dir; all = v.all; old = r[0].at; places = (r[1] && r[1].value) || null; earliestDay();
       controls(); build(true); similar(content.similar);
     });
   }
@@ -217,7 +226,7 @@
     return Promise.all([C.loadAll(), C.directory(), things]).then(function(r){
       if (!r[2] && old) throw new Error('contentGraph');
       var was = old && JSON.stringify([content, dir, all]), now = C.withoutTests(r[0], r[1]);
-      missing = !r[2]; content = r[2]; dir = r[1]; all = now; old = 0; stale = false;
+      missing = !r[2]; content = r[2]; dir = r[1]; all = now; old = 0; stale = false; earliestDay();
       if (content) BOLD.kept.set('network', { content: content, dir: dir, all: all });
       if (!el('nwControls').contains(document.activeElement)) controls();   // not from under whoever's typing in Find
       // The same as last time: only the line that said so goes.
