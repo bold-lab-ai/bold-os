@@ -164,12 +164,18 @@ module.exports = function(deps){
       const ref = tokenRef(d.id);
       await db.runTransaction(async tx => {
         const snap = await tx.get(ref);
-        if (!snap.exists) return;
+        if (!snap.exists) {
+          // A profile deletion may have raced an admin's decision.
+          const deleted = db.collection('deletedOAuthGrants').doc(ref.id);
+          if ((await tx.get(deleted)).exists && await isFullWrite(email)) tx.update(deleted, { adminRevoked: true });
+          return;
+        }
         const x = snap.data();
         if (x.email !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'That’s not your token.');
         // Keep a disabled grant so a token refresh cannot recreate it.
         if (['sofya', 'oauth'].includes(x.kind)) {
-          if (!x.revoked) tx.update(ref, { revoked: true, write: false, actRequest: null, revokedAt: Date.now(), revokedBy: email });
+          // An admin can make an owner's decision binding, never the reverse.
+          if (!x.revoked || (x.kind === 'oauth' && email !== x.email && x.revokedBy === x.email)) tx.update(ref, { revoked: true, write: false, actRequest: null, revokedAt: Date.now(), revokedBy: email });
         } else tx.delete(ref);
       });
       return { ok: true };
@@ -279,9 +285,20 @@ module.exports = function(deps){
     const agent = p.client ? { label: p.client + ' (OAuth)', kind: 'oauth', prefix: 'oauth_' + id.slice(0, 12) }
       : { label: 'Sofya (chat.bold-lab.ai)', kind: 'sofya', prefix: 'sofya' };
     const t = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const [snap, member] = await Promise.all([tx.get(ref), p.client && tx.get(db.collection('members').doc(p.email))]);
+      if (p.client && !member.exists) throw httpError(403, 'An active BOLD.OS profile is required for OAuth.');
       if (!snap.exists) {
         const x = { email: p.email, name: person.name || p.name || '', ...agent, write: false, createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
+        if (p.client) {
+          const deleted = db.collection('deletedOAuthGrants').doc(id), previous = await tx.get(deleted);
+          if (previous.exists) {
+            // Rejoining makes the disabled connection visible for explicit restoration.
+            // A prior admin block remains binding without retaining the admin's identity.
+            x.revoked = true;
+            x.revokedBy = previous.data().adminRevoked === false ? p.email : null;
+            tx.delete(deleted);
+          }
+        }
         tx.set(ref, x);
         return x;
       }

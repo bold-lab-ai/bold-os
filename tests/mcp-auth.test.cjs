@@ -6,7 +6,7 @@ const api = require('../functions/api');
 
 const email = 'reader@example.test';
 function app(options = {}){
-  const records = new Map(), logs = [];
+  const records = new Map(), logs = [], members = new Set([email]), deleted = new Map();
   const doc = id => ({
     id, get: async () => ({ id, exists: records.has(id), data: () => records.get(id) }),
     set: async fields => records.set(id, fields),
@@ -15,6 +15,11 @@ function app(options = {}){
   });
   const db = {
     collection(name){
+      if (name === 'members') return { doc: id => ({ get: async () => ({ exists: members.has(id) }) }) };
+      if (name === 'deletedOAuthGrants') return { doc: id => ({
+        get: async () => ({ exists: deleted.has(id), data: () => deleted.get(id) }),
+        delete: () => deleted.delete(id)
+      }) };
       if (name === 'apiTokens') return { doc, where: () => ({ get: async () => ({
         docs: await Promise.all([...records.keys()].map(id => doc(id).get()))
       }) }) };
@@ -42,7 +47,7 @@ function app(options = {}){
     await handlers.boldApi({ method, path, get: k => k === 'authorization' && token ? 'Bearer ' + token : '', body }, res);
     return res;
   }
-  return { send, records, logs, manage: (data, owner = email) => handlers.apiTokens({ email: owner, data }) };
+  return { send, records, logs, members, deleted, manage: (data, owner = email) => handlers.apiTokens({ email: owner, data }) };
 }
 
 test('Sofya can make successive MCP requests and uses the ordinary agent rate limit', async t => {
@@ -170,4 +175,33 @@ test('refresh cannot restore revoked access, and restoration never restores writ
   await manage({ action: 'revoke', id });
   await assert.rejects(manage({ action: 'restoreOAuth', id }));
   assert.equal((await send(next)).code, 403);
+});
+
+test('a later admin revocation overrides the owner and cannot be downgraded', async () => {
+  const { send, manage, records } = await enabled({ isFullWrite: async actor => actor === 'admin' });
+  assert.equal((await send(await issue())).code, 200);
+  const [id] = records.keys();
+  for (const actor of [email, 'admin', email, 'admin']) await manage({ action: 'revoke', id }, actor);
+  assert.equal((await manage({ action: 'list' })).tokens[0].canRestore, false);
+  await assert.rejects(manage({ action: 'restoreOAuth', id }));
+  assert.equal((await send(await issue())).code, 403);
+});
+
+test('roster membership alone cannot create a grant after profile deletion', async () => {
+  const { send, records, members, deleted, manage } = await enabled();
+  const token = await issue();
+  assert.equal((await send(token)).code, 200);
+  const [id] = records.keys();
+  members.clear();
+  records.clear();
+  deleted.set(id, { adminRevoked: false });
+  assert.equal((await send(token)).code, 403);
+  assert.equal((await send(await issue({ azp: 'second-demo' }))).code, 403);
+  assert.equal(records.size, 0);
+  members.add(email);
+  assert.equal((await send(await issue())).code, 403);
+  assert.equal(deleted.size, 0);
+  await manage({ action: 'restoreOAuth', id });
+  assert.equal((await send(token)).code, 200);
+  assert.equal(records.get(id).write, false);
 });
