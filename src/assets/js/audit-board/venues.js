@@ -236,6 +236,7 @@
         '<div class="field"><label for="nbAnonymity">Anonymity</label><select id="nbAnonymity">' + anonymityOptionsHtml(v.anonymity) + '</select></div>' +
         '<div class="field"><label for="nbSubSystem">Submission page (link)</label><input type="url" id="nbSubSystem" placeholder="https://openreview.net/group?id=…" value="' + val('submissionSystem') + '"></div>' +
       '</div>' +
+      '<div class="field"><label for="nbInvitation">OpenReview invitation ID (optional override)</label><input class="no-emoji" id="nbInvitation" maxlength="300" spellcheck="false" placeholder="Venue.cc/2027/Conference/-/Submission" value="' + val('openReviewInvitation') + '"></div>' +
       '<div class="field"><label for="nbNotes">Notes</label><textarea id="nbNotes" placeholder="Anything else worth recording">' + val('notes') + '</textarea></div>';
   }
 
@@ -252,7 +253,7 @@
       maxPapersPerAuthor: (!isNaN(mp) && mp > 0) ? mp : null,
       pageLimit: s('nbPageLimit'),
       anonymity: (document.getElementById('nbAnonymity') || {}).value || '',
-      submissionSystem: s('nbSubSystem'),
+      submissionSystem: s('nbSubSystem'), openReviewInvitation: s('nbInvitation'),
       notes: s('nbNotes')
     };
   }

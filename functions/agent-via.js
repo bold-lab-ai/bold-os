@@ -27,7 +27,7 @@ const field = () => (current() ? { byAgent: current() } : {});
 const edited = () => (current() ? { agentEdit: current() } : {});
 // Those for a write of `data` as the person at `path`, where the rules take them (firebase/firestore.rules). A change's
 // `at` is the change's own (updatedAt, editedAt), so the pages know it's still the last one.
-const PATHS = /^((handbook|guides)\/[^/]+\/comments|projectWorkspaces\/[^/]+\/(work|presentations)|introOffers|projects|boards\/[^/]+\/cards|events|skills)(\/[^/]+)?$/;
+const PATHS = /^((handbook|guides)\/[^/]+\/comments|projectWorkspaces\/[^/]+\/(work|presentations)|introOffers|members|projects|boards\/[^/]+\/cards|events|skills)(\/[^/]+)?$/;
 const on = (path, op, data) => (!current() || !PATHS.test(path) ? {} : op === 'create' ? field()
   : { agentEdit: Object.assign({}, current(), { at: (data && (data.updatedAt || data.editedAt || data.resolvedAt)) || Date.now() }) });
 // Who wrote it, in a message written later (a digest): "Ann (AI)".

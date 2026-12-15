@@ -9875,6 +9875,8 @@ const CALL_VENUES = [
   { name: 'ICML', group: 'ICML.cc', start: 8, months: 6, offset: 1 },
   { name: 'NeurIPS', group: 'NeurIPS.cc', start: 1, months: 5, offset: 0 },
 ];
+exports.openReviewFields = onCall(require('./openreview')({ signedInEmail, access, HttpsError }));
+
 const OPENREVIEW_API = 'https://api2.openreview.net';
 
 // The venues to look for on iso (YYYY-MM-DD) → [{ name, group, year }]: each
@@ -10372,7 +10374,7 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
   tellStaff,
   tellPerson: (email, text, key, kind) => sendEvent(SLACK_BOT_TOKEN.value(), { key, kind, emails: [email], headline: text }),
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
-  callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
+  callables: () => ({ openReviewFields: exports.openReviewFields, panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
     confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, listItems: exports.listItems, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
     moveMeeting: exports.moveMeeting,
