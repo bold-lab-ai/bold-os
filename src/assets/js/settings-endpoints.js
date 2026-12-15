@@ -1,5 +1,5 @@
 // Settings › BOLD Agent: where the lab's own models answer (functions/endpoints.js): Sofya's completions, and the embeddings
-// that find what's similar on Network. Each one's address, model and key, all through the modelEndpoints function: a saved
+// that place things on Network. Each one's address, model and key, all through the modelEndpoints function: a saved
 // key never comes back. BoldEndpoints.mount(el, { nameOf }) puts both in `el`, which Settings keeps through its redraws, as
 // the API keys (settings-keys.js).
 window.BoldEndpoints = (function(){
@@ -8,7 +8,7 @@ window.BoldEndpoints = (function(){
   var KINDS = {
     completions: { title: 'Sofya', what: 'The model behind Sofya everywhere: letters, answers, interviews and building. Any OpenAI-compatible chat completions endpoint.', name: 'Sofya’s endpoint',
       then: 'From then on, send it everything people ask Sofya, and what Sofya reads to answer: conversations, letters, and the code it builds' },
-    embeddings: { title: 'Embeddings', what: 'The model that finds what’s similar on <a href="network.html#graph">Network</a>. Any OpenAI-compatible embeddings endpoint.', name: 'the embedding endpoint',
+    embeddings: { title: 'Embeddings', what: 'The model that places things on <a href="network.html#graph">Network</a> by what they’re about. Any OpenAI-compatible embeddings endpoint.', name: 'the embedding endpoint',
       then: 'From the next run (each night, once started on Network), send it the words of everything open on BOLD.OS: projects, problems, conversations, guides and the rest' },
   };
   function day(ms){ return new Date(ms || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }

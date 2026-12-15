@@ -1,7 +1,7 @@
 'use strict';
 
 // Where BOLD.OS's own models answer: for completions (Sofya: letters, answers, interviews, builds; sofya.js, build.js)
-// and for embeddings (what's similar; embeddings.js). Each one's address, model and key, set by PIs and admins in
+// and for embeddings (where things go on Network's Graph; embeddings.js). Each one's address, model and key, set by PIs and admins in
 // Settings › BOLD Agent (settings-endpoints.js); until then KINDS' own, Sofya's server. The key for that server is Sofya's, among
 // the API keys (api-keys.js, ownKey); one is kept here only for another server.
 // apiKeys/{completions,embeddings} (firestore.rules: no client reads or writes it): { url, model, enc, last4, by, at };

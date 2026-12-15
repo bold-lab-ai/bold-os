@@ -1,4 +1,4 @@
-// What everything is about (functions/embeddings.js): its words, what's similar, and the nightly run against a made-up server.
+// What everything is about (functions/embeddings.js): its words, and the nightly run against a made-up server.
 const test = require('node:test');
 const assert = require('node:assert');
 const E = require('../functions/embeddings.js');
@@ -10,18 +10,6 @@ test('a thing’s words: its title, what it says and its replies, once each, wit
   assert.ok(E.contextOf('guide', [{ title: 'G', description: 'long '.repeat(5000) }]).length <= 8000);
 });
 
-const near = (list) => list.map((x) => x.slice(0, 2).sort().join(' ')).sort();
-test('similar: close and not joined, people by what they made, not what they viewed', () => {
-  const v = (...x) => Float32Array.from(x), vecs = { 'a:1': v(1, 0.1, 0), 'a:2': v(1, 0.12, 0), 'a:3': v(1, 0.08, 0.02), 'b:1': v(0, 1, 0), 'b:2': v(0.05, 1, 0), 'c:1': v(0, 0, 1), 'c:2': v(0, 0.02, 1) };
-  assert.deepStrictEqual(near(E.alikeOf(vecs, [], [])), ['a:1 a:2', 'a:1 a:3', 'a:2 a:3', 'b:1 b:2', 'c:1 c:2']);
-  assert.ok(!near(E.alikeOf(vecs, [], [['b:2', 'b:1', 'about']])).includes('b:1 b:2'), 'joined already');
-  const people = [['x@x', 'a:1', 'made'], ['x@x', 'a:2', 'did'], ['x@x', 'b:1', 'viewed'], ['y@x', 'b:1', 'made']];
-  const got = near(E.alikeOf(vecs, people, []));
-  assert.ok(got.includes('a:3 x@x'));
-  assert.ok(!got.some((k) => /x@x/.test(k) && /b:|a:1|a:2/.test(k)), 'nor what they’re joined to, or only viewed');
-  assert.ok(!got.some((k) => /y@x/.test(k)), 'one thing isn’t enough to say');
-  assert.deepStrictEqual(E.alikeOf({}, [], []), []);
-});
 test('a vector comes back from its bytes, its length taken out', () => {
   const u = E.unpack(E.pack([3, 4]));
   assert.ok(Math.abs(u[0] - 0.6) < 1e-6 && Math.abs(u[1] - 0.8) < 1e-6);
@@ -70,6 +58,16 @@ test('once started: only what’s new or changed, what’s gone is deleted, and 
   await j.e.embedNightly();
   assert.deepStrictEqual(j.sent, ['two']);
   assert.ok(!j.db.docs['embeddings/a%3A1']);
+});
+test('everything is placed once it’s all done, again only when something changes', async () => {
+  const texts = { 'a:1': 'one', 'a:2': 'two two', 'a:3': 'three three three', 'a:4': 'x' }, j = job(works, texts), at = () => j.db.docs['meta/embeddingPlaces'];
+  await j.e.embedNow({ email: 'pi@x' });
+  const first = at();
+  assert.deepStrictEqual(Object.keys(JSON.parse(first.json)).sort(), Object.keys(texts));
+  await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(at(), first);
+  delete texts['a:4']; await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(Object.keys(JSON.parse(at().json)).length, 3);
 });
 test('a server that fails is said, and nothing kept is lost', async () => {
   const texts = { 'a:1': 'one' }; let down = false;

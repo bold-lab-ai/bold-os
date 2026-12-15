@@ -10489,7 +10489,7 @@ exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], time
 // each person through the agents' API (letterInputs, its reading tools).
 const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
-// What everything is about, as vectors, for what's similar on Network › Graph (functions/embeddings.js).
+// What everything is about, as vectors, for where it goes on Network › Graph (functions/embeddings.js).
 const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
 exports.embedNow = embeddings.embedNow;
