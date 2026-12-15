@@ -2,7 +2,7 @@
   'use strict';
   var esc=function(x){return BOLD.escapeHtml(String(x || ''));};
   function call(data){return firebase.app().functions('europe-west2').httpsCallable('panProjects')(data).then(function(r){return r.data;});}
-  function clearCache(){try{Object.keys(localStorage).filter(function(k){return k.indexOf('boldProjects:')===0;}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}}
+  function clearCache(){try{Object.keys(localStorage).filter(function(k){return k.indexOf(BOLD.dataCacheKey('boldProjects:'))===0;}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}}
   function linkedPicker(choices, ids, exclude){
     return '<fieldset><legend>Linked projects</legend><p class="field-hint">Only approved projects are listed. Their members join this private shared channel. New links need an editor of both projects.</p>'+choices.projects.filter(function(p){return p.id!==exclude;}).map(function(p){return '<label class="check-row"><input type="checkbox" data-pan-link value="'+esc(p.id)+'"'+(ids.indexOf(p.id)>=0?' checked':'')+(!p.canLink && ids.indexOf(p.id)<0?' disabled':'')+'>'+esc(p.title)+(!p.canLink?' <span class="field-hint">A project editor must add this link</span>':'')+'</label>';}).join('')+'</fieldset>';
   }

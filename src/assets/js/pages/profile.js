@@ -11,7 +11,7 @@
   // once on open, refetched only once older than CACHE_TTL_MS (and cleared
   // on sign-out). If a refetch fails, the cached copy stays on screen.
   var CACHE_TTL_MS = 15 * 60 * 1000;
-  var CACHE_PREFIX = 'boldProfile:';
+  var CACHE_PREFIX = BOLD.dataCacheKey('boldProfile:');
 
   function cacheGet(key){
     try { return JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || 'null'); } catch (e) { return null; }

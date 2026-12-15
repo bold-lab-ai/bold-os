@@ -470,7 +470,7 @@
   // painted at once on the next open while the real fetch runs in the
   // background — the list is always refetched, the cache only hides the
   // wait. Cleared on sign-out.
-  var BOARDS_CACHE_PREFIX = 'boldBoardsIndex:';
+  var BOARDS_CACHE_PREFIX = BOLD.dataCacheKey('boldBoardsIndex:');
   function boardsCacheGet(email){
     try { return JSON.parse(localStorage.getItem(BOARDS_CACHE_PREFIX + String(email).toLowerCase()) || 'null'); } catch (e) { return null; }
   }

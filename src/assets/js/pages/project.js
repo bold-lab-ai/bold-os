@@ -24,7 +24,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var AUTHORS_LOCKED = 'Authors are locked once the abstract is submitted';
   var NOT_EDITOR = 'Only the project\u2019s submitter, authors, PIs and admins can do this';
   var NOT_SUBMITTER = 'Only the project\u2019s submitter, PIs and admins can do this';
-  var CACHE_KEY = 'boldProjects:getAllProjects:'; // the Projects page's list cache, see projects.js
+  var CACHE_KEY = BOLD.dataCacheKey('boldProjects:getAllProjects:'); // the Projects page's list cache, see projects.js
   var db = null, me = null, card = null, editing = false, cardUnsub = null;
   var slack = { name: '', url: '' };  // the channel's link in Slack, once looked up
   var venueLabel = '';                // the venue's name, once read (only for a project in a venue)
@@ -83,7 +83,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       : db.collection('projects').doc(projectId);
   }
 
-  var CACHE_PREFIX = 'boldProject:';
+  var CACHE_PREFIX = BOLD.dataCacheKey('boldProject:');
   function cacheGet(id){
     try { return JSON.parse(localStorage.getItem(CACHE_PREFIX + id) || 'null'); } catch (e){ return null; }
   }
