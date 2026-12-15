@@ -10,6 +10,12 @@
 (function(){
   var BOLD = window.BOLD = window.BOLD || {};
 
+  // Data copies share an origin with the live site. Keep real-data previews on the live keys.
+  BOLD.dataCacheKey = function(key){
+    var db = window.BOLD_PREVIEW && window.BOLD_PREVIEW.db;
+    return db ? 'boldPreview:' + db + ':' + key : key;
+  };
+
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
@@ -380,7 +386,12 @@
   function dropCaches(){
     try {
       Object.keys(localStorage).forEach(function(k){
-        if (/^(boldProfile:|boldProject:|boldProjects:|boldBoardsIndex:|boldAccess$|boldBranches$)/.test(k) && k !== 'boldProjects:view') localStorage.removeItem(k);
+        if (/^(boldPreview:|boldProfile:|boldProject:|boldProjects:|boldBoardsIndex:|boldAccess$|boldBranches$)/.test(k) && k !== 'boldProjects:view') localStorage.removeItem(k);
+      });
+    } catch (e){}
+    try {
+      Object.keys(sessionStorage).forEach(function(k){
+        if (/^(boldPreview:.*:)?boldBranches$/.test(k)) sessionStorage.removeItem(k);
       });
     } catch (e){}
   }
@@ -434,7 +445,7 @@
     branch = r && BRANCH_REF.test(r) ? { ref: r, id: r.slice(9), num: b.num || 0, title: b.title || '', url: BOLD.branchPage(r.slice(9)), by: b.by || '', targets: b.targets || [], pages: b.pages || null, draft: !!b.draft } : null;
     try { if (branch) sessionStorage.setItem('boldBranch', JSON.stringify(branch)); else sessionStorage.removeItem('boldBranch'); } catch (e){}
     // Its details from `branches`, unless they're from there.
-    if (!(o && o.known)) { try { sessionStorage.removeItem('boldBranches'); } catch (e){} branchList = null; }
+    if (!(o && o.known)) { try { sessionStorage.removeItem(BOLD.dataCacheKey('boldBranches')); } catch (e){} branchList = null; }
     if (o && o.quiet) { drawAccess(); previewBar(); if (branch && !o.known && access && access.e) loadBranches(); return; }
     dropCaches();
     var here = location.pathname + location.search.replace(/([?&])branch=[^&]*&?/, '$1').replace(/[?&]$/, '');
@@ -603,6 +614,7 @@
       if (BOLD.useAuthEmulator) auth.useEmulator('http://localhost:9099', { disableWarnings: !!window.BOLD_TEST }); // test-mode.js shows the demo banner and account switcher.
     } catch (e){ auth = null; return null; }
     auth.onAuthStateChanged(function(user){
+      if (!user || (current && current.uid !== user.uid)) dropCaches();
       current = user; authReady = true; skipConfirm = null;
       var nextPhotoUid = user && user.uid || null;
       if (photoUid !== nextPhotoUid) { photoUid = nextPhotoUid; if (BOLD.photo) BOLD.photo.reset(); }
@@ -788,7 +800,7 @@
   function loadBranches(){
     if (branchLoading || !access || !access.e) return;
     try {
-      var c = JSON.parse(sessionStorage.getItem('boldBranches') || 'null');
+      var c = JSON.parse(sessionStorage.getItem(BOLD.dataCacheKey('boldBranches')) || 'null');
       var fresh = c && c.e === access.e && c.as === (viewAs || '') && Date.now() - c.t < (branch ? 60000 : 10 * 60000);
       // Not without the branch you're on (one proposed since): asked again.
       if (fresh && (!branch || c.list.some(function(b){ return b.ref === branch.ref; }))) { gotBranches(c.list); return; }
@@ -797,7 +809,7 @@
     withFunctions(function(){
       firebase.app().functions('europe-west2').httpsCallable('branches')().then(function(r){
         var list = (r.data && r.data.branches) || [];
-        try { sessionStorage.setItem('boldBranches', JSON.stringify({ e: access.e, as: viewAs || '', t: Date.now(), list: list })); } catch (e){}
+        try { sessionStorage.setItem(BOLD.dataCacheKey('boldBranches'), JSON.stringify({ e: access.e, as: viewAs || '', t: Date.now(), list: list })); } catch (e){}
         branchLoading = false; gotBranches(list);
       }).catch(function(err){ console.error('[BOLD Lab] loading the open proposals failed', err); branchLoading = false; branchError = true; drawAccess(); });
     });
@@ -1146,7 +1158,7 @@
   var access = null, accessListeners = [];
   // The last visit's, for the first paint (same person only).
   try {
-    var seen = JSON.parse(localStorage.getItem('boldAccess') || 'null');
+    var seen = JSON.parse(localStorage.getItem(BOLD.dataCacheKey('boldAccess')) || 'null');
     if (seen && hint && seen.e === hint.e && (seen.viewAs || null) === viewAs) access = seen;
   } catch (e){}
   // Read this visit (the table and their group from the database), not the last visit's copy:
@@ -1155,7 +1167,7 @@
   function setAccess(a){
     access = a;
     if (!freshAccess) { freshAccess = true; var f = freshListeners; freshListeners = []; f.forEach(function(fn){ fn(a); }); }
-    try { if (a.e) localStorage.setItem('boldAccess', JSON.stringify(a)); else localStorage.removeItem('boldAccess'); } catch (e){}
+    try { if (a.e) localStorage.setItem(BOLD.dataCacheKey('boldAccess'), JSON.stringify(a)); else localStorage.removeItem(BOLD.dataCacheKey('boldAccess')); } catch (e){}
     accessListeners.slice().forEach(function(fn){ fn(a); });
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).

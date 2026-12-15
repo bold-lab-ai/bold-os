@@ -288,7 +288,7 @@
       return registry({action:'create_project_proposal', project_id:lastProposal.id, card:lastProposal.card, commitment:commitment}).then(function(result){ return result.project_id; });
     }).then(function(id){
       // Drop the projects page's cached list so the new project shows at once.
-      try { localStorage.removeItem('boldProjects:getAllProjects:' + me.email.toLowerCase()); } catch (err){}
+      try { localStorage.removeItem(BOLD.dataCacheKey('boldProjects:getAllProjects:') + me.email.toLowerCase()); } catch (err){}
       return Promise.resolve(api.proposed && api.proposed()).then(function(){ return id; });
     }).then(function(id){
       // Approved at once (BOLD-internal, the standard allowance): its own page, being set up; else the proposed ones.

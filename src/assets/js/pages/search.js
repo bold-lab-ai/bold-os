@@ -102,7 +102,7 @@
     projects: function(){
       return firebase.app().functions('europe-west2').httpsCallable('getAllProjects')({}).then(function(r){
         var d = r.data || {};
-        return [].concat(d.ongoing || [], d.submission || [], d.planned || [], d.completed || []).map(function(p){
+        return [].concat(d.ongoing || [], d.submission || [], d.planned || [], d.proposed || [], d.completed || []).map(function(p){
           return item(p.title, 'Project' + (p.owner ? ' · ' + p.owner : ''), [p.abstract, (p.keywords || []).join(' '), p.owner, (p.authors || []).map(function(a){ return a.name; }).filter(function(n){ return n !== p.owner; }).join(' ')].join(' '),
             'project.html#id=' + encodeURIComponent(p.projectId || p.cardId) + (p.boardId ? '&board=' + encodeURIComponent(p.boardId) : ''));
         });
@@ -211,7 +211,7 @@
     side.innerHTML = [{ key: '', label: 'Everywhere' }].concat(BoldSearch.SCOPES).map(function(s){
       var n = s.key ? count(s.key) : total;
       return '<a class="sr-scope' + (s.key === show ? ' is-current' : '') + '" href="' + esc(BoldSearch.href(q, s.key)) + '"' + (s.key === show ? ' aria-current="page"' : '') + '>' +
-        esc(s.label) + '<span class="sr-count">' + (n === null ? '…' : n) + '</span></a>';
+        esc(s.label) + (!q || (show && show !== s.key) ? '' : '<span class="sr-count">' + (n === null ? '…' : n) + '</span>') + '</a>';
     }).join('');
     if (!q) { list.innerHTML = '<p class="proj-msg">Type in the search box at the top.</p>'; return; }
     var want = show ? [show] : keys, loading = want.some(function(k){ return !done[k]; });
@@ -240,7 +240,7 @@
     render();
     if (!user || started || !q) return;
     started = true;
-    Object.keys(LOAD).forEach(function(k){
+    (show ? [show] : Object.keys(LOAD)).forEach(function(k){
       LOAD[k]().then(function(r){ items[k] = r; done[k] = true; ranked[k] = null; render(); })
         .catch(function(err){ console.error('[BOLD Search] searching ' + k + ' failed', err); items[k] = []; done[k] = true; failed[k] = true; ranked[k] = null; render(); });
     });

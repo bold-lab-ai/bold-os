@@ -7,7 +7,7 @@
   // Same per-person localStorage cache as the profile page (getAllProjects is
   // lab-wide, but keyed by person so sign-out clears it the same way).
   var CACHE_TTL_MS = 15 * 60 * 1000;
-  var CACHE_PREFIX = 'boldProjects:';
+  var CACHE_PREFIX = BOLD.dataCacheKey('boldProjects:');
   var VIEW_KEY = 'boldProjects:view';
 
   function cacheGet(key){

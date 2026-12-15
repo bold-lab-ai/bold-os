@@ -81,27 +81,45 @@ function alikeOf(vecs, people, links){
 
 module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents, endpoint, secrets, ask = post }){
   const state = () => db.doc('meta/embeddings'), col = () => db.collection('embeddings');
-  // Texts → their vectors, in order. One that's too long for the model is tried shorter, by itself; null if even that fails.
+  // Only an input error warrants trying individual texts. A timeout, broken response
+  // or other endpoint failure stops the run, including during individual requests.
   async function vectors(to, texts){
-    const some = async (list) => {
-      const r = await ask(to, { input: list }), d = vectorsIn(r, list.length);
-      if (d) return d;
-      const err = new Error('The embedding model answered ' + r.status);
-      err.theirs = !(r.status === 400 || r.status === 413 || r.status === 422);
-      throw err;
+    const request = async list => {
+      const r = await ask(to, { input: list });
+      if ([400, 413, 422].includes(r.status)) return { status: r.status };
+      const data = vectorsIn(r, list.length);
+      if (!data) throw new Error('The embedding model answered ' + r.status + ' without usable vectors.');
+      return { data };
     };
-    try { return await some(texts); }
-    catch (err){
-      if (err.theirs) throw err;
-      const out = [];
-      for (const t of texts) out.push(await some([t.slice(0, SHORT_CHARS)]).then((v) => v[0], (e) => { if (e.theirs) throw e; return null; }));
-      return out;
+    const batch = await request(texts);
+    if (batch.data) return batch;
+    const data = [];
+    try {
+      for (const t of texts) {
+        // A single short text was already tried on its own.
+        const one = texts.length === 1 && t.length <= SHORT_CHARS ? batch : await request([t.slice(0, SHORT_CHARS)]);
+        data.push(one.data ? one.data[0] : null);
+      }
+    } catch (error) {
+      // The caller commits earlier successes before reporting the endpoint error.
+      return { data, error };
     }
+    return { data, status: batch.status };
   }
 
   // What's new or changed given its vector, what's gone taken away, for as long as `ms` allows; what's left, next time.
-  async function work(ms){
+  async function work(ms, startedBy){
     const until = Date.now() + ms, say = (x) => state().set(Object.assign({ at: Date.now(), error: '' }, x), { merge: true });
+    let saved = 0, pending;
+    async function finish(result){
+      // The confirmation covers nightly work. A partial first run can make progress
+      // even when one text failed. Never switch off a schedule on a later failure.
+      const enable = startedBy && (saved > 0 || result.state === 'done' || result.state === 'working');
+      await say({ ...result, doneAt: result.state === 'done' ? Date.now() : null,
+        ...(enable ? { on: true, by: startedBy } : {}) });
+      if (startedBy) result.on = !!enable || !!(await state().get()).data()?.on;
+      return result;
+    }
     try {
       const to = await endpoint(), model = to.model, from = to.url + '\n' + model;   // another endpoint's vectors can't be compared
       const [texts, kept] = await Promise.all([contents(), col().select('thing', 'hash').get()]), have = {};
@@ -109,22 +127,36 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
       kept.docs.forEach((s) => { have[s.data().thing] = s.data().hash; });
       for (let i = 0; i < gone.length; i += 400) { const b = db.batch(); gone.slice(i, i + 400).forEach((s) => b.delete(s.ref)); await b.commit(); }
       const todo = Object.keys(texts).filter((t) => have[t] !== hashOf(from, texts[t]));
-      let done = 0;
-      while (done < todo.length && Date.now() < until) {
-        const some = todo.slice(done, done + BATCH), vs = await vectors(to, some.map((t) => texts[t])), b = db.batch();
-        if (!done && some.length > 1 && !vs.some(Boolean)) throw new Error('The embedding model refused everything it was sent');   // a wrong model's name, say
-        some.forEach((t, i) => { if (vs[i]) b.set(col().doc(encodeURIComponent(t)), { thing: t, model, hash: hashOf(from, texts[t]), vec: pack(vs[i]), at: Date.now() }); });
-        await b.commit();
-        done += some.length;
+      pending = todo.length;
+      let tried = 0, rejected = 0, stopped = '';
+      while (tried < todo.length && Date.now() < until) {
+        const some = todo.slice(tried, tried + BATCH);
+        const { data: vs, status, error } = await vectors(to, some.map(t => texts[t]));
+        const count = vs.filter(Boolean).length;
+        if (!error && !count && some.length > 1) {
+          // A bad model or endpoint can reject every input. Don't fan out over the corpus.
+          stopped = 'The embedding model rejected an entire batch (HTTP ' + status + ').';
+          break;
+        }
+        if (count) {
+          const b = db.batch();
+          some.forEach((t, i) => { if (vs[i]) b.set(col().doc(encodeURIComponent(t)), { thing: t, model, hash: hashOf(from, texts[t]), vec: pack(vs[i]), at: Date.now() }); });
+          await b.commit();
+          saved += count;
+        }
+        if (error) throw error;
+        tried += some.length;
+        rejected += some.length - count;
       }
-      const out = { state: done < todo.length ? 'working' : 'done', model, things: Object.keys(texts).length, left: todo.length - done };
-      await say(Object.assign({}, out, out.left ? {} : { doneAt: Date.now() }));
-      return out;
+      const left = todo.length - saved;
+      const out = { state: (stopped || rejected) ? 'failed' : left ? 'working' : 'done', model, things: Object.keys(texts).length, left };
+      if (stopped) out.error = stopped;
+      else if (rejected) out.error = 'The embedding model refused ' + rejected + (rejected === 1 ? ' text.' : ' texts.');
+      return finish(out);
     } catch (err){
       const error = String((err && err.message) || err).slice(0, 300);
       logger.error('Embeddings failed', { error });
-      await say({ state: 'failed', error });
-      return { state: 'failed', error };
+      return finish({ state: 'failed', error, left: pending === undefined ? null : pending - saved });
     }
   }
 
@@ -138,9 +170,7 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
   const embedNow = onCall({ timeoutSeconds: 540, memory: '1GiB', secrets }, async (request) => {
     const email = signedInEmail(request);
     if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins can do this.');
-    const r = await work(BUDGET_MS);
-    if (r.state === 'working' || r.state === 'done') await state().set({ on: true, by: email }, { merge: true });
-    return r;
+    return work(BUDGET_MS, email);
   });
   return { embedNightly, embedNow, work };
 };

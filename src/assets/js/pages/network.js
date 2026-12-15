@@ -194,7 +194,7 @@
       'Do it again every night between 2 and 4, for what’s new or changed'], warn: 'What’s sent may be logged: on Sofya’s server, for training.' }).then(function(ok){
       if (!ok) return;
       b.disabled = true; el('nwSimilarMsg').textContent = 'Working it out… This can take a few minutes.';
-      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){ similar(Object.assign({ on: true }, r.data)); })
+      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){ similar(r.data); })
         .catch(function(err){ el('nwSimilarMsg').textContent = err.message || 'Couldn’t start it.'; }).then(function(){ b.disabled = false; });
     });
   });
