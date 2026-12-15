@@ -36,6 +36,7 @@ test('a key stays with its server: Sofya’s never goes elsewhere, nor a saved o
   await set(k, { model: 'm2' });
   assert.equal(k.asked[1].key, KEY);
   await assert.rejects(set(k, { url: 'https://evil.example/v1/embeddings' }), /Add the API key/);
+  await assert.rejects(set(k, { url: make.KINDS.embeddings.url, key: KEY }), /under API keys/);
   await set(k, { url: make.KINDS.embeddings.url });
   assert.equal(k.asked[2].key, 'sofya-key');
   assert.equal(k.asked.length, 3);

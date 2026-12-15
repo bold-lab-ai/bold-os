@@ -49,7 +49,7 @@
   // lab's API keys.
   // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
   var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
-  // And there, the lab's API keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  // And there, the lab's API keys for Sofya, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
   // So are Sofya's and the embeddings' endpoints (settings-endpoints.js).
   var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null;
   var letterLab = null, letterBusy = false, letterError = '';

@@ -10461,9 +10461,9 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): the key it starts with, set with firebase functions:secrets:set.
+// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-// The lab's API keys for Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
+// The lab's API keys for Sofya, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
 // under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
 const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
@@ -10478,7 +10478,7 @@ exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, asy
 exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
 // Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
-const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => BOLD_LLM_KEY.value(), HttpsError, logger });
+const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
 const sofyaEndpoint = () => endpoints.endpoint('completions');
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);

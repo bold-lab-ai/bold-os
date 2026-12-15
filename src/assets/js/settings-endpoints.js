@@ -20,7 +20,7 @@ window.BoldEndpoints = (function(){
     var K = KINDS[kind];
     if (!data) return '<p class="proj-msg">' + (st.error ? esc(st.error) : 'Loading&hellip;') + '</p>';
     var off = st.busy ? ' disabled' : '', error = st.error ? '<p class="ev-error" role="alert">' + esc(st.error) + '</p>' : '';
-    var key = data.last4 ? 'Key <code>••••' + esc(data.last4) + '</code>' : 'Sofya’s own key';
+    var key = data.last4 ? 'Key <code>••••' + esc(data.last4) + '</code>' : 'Sofya’s key, from API keys above';
     return '<div class="event-form join-form"><fieldset class="md-group"><legend>' + K.title + '</legend>' +
       '<p class="proj-meta">' + K.what + '</p>' +
       (st.note ? '<p class="ak-note" role="status">' + esc(st.note) + '</p>' : '') +
@@ -31,7 +31,7 @@ window.BoldEndpoints = (function(){
       (st.open ? '<div class="ak-form" data-no-draft>' +
         '<label>Address<input type="url" class="em-url" maxlength="500" autocomplete="off" spellcheck="false" value="' + esc(data.url) + '"></label>' +
         '<label>Model<input type="text" class="em-model no-tags" maxlength="200" autocomplete="off" spellcheck="false" value="' + esc(data.model) + '"></label>' +
-        '<label>API key<input type="password" class="em-key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + (data.last4 ? 'Leave empty to keep ••••' + esc(data.last4) : 'Leave empty to use Sofya’s own') + '"' + (data.ready ? '' : ' disabled title="The server isn’t set up to keep keys yet"') + '></label>' + error +
+        '<label>API key<input type="password" class="em-key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + (data.last4 ? 'Leave empty to keep ••••' + esc(data.last4) : 'Only for another server: Sofya’s is above') + '"' + (data.ready ? '' : ' disabled title="The server isn’t set up to keep keys yet"') + '></label>' + error +
         '<div class="event-form-actions"><button type="button" class="ev-save em-save"' + off + '>Test and save</button><button type="button" class="em-cancel"' + off + '>Cancel</button></div></div>' : '') +
       '</li></ul>' + (st.open ? '' : error) + '</fieldset></div>';
   }
@@ -76,7 +76,7 @@ window.BoldEndpoints = (function(){
         .then(function(ok){ if (ok) send(d, 'It works, and it’s saved.'); });
     }
     function reset(){
-      BOLD.confirmAlways({ title: 'Go back to Sofya’s server?', go: 'Reset', effects: ['Use Sofya’s server, its usual model and its own key again', 'Forget this address, model and key'] })
+      BOLD.confirmAlways({ title: 'Go back to Sofya’s server?', go: 'Reset', effects: ['Use Sofya’s server, its usual model and Sofya’s key again', 'Forget this address, model and key'] })
         .then(function(ok){ if (ok) send({ action: 'reset' }, 'Back to Sofya’s server.'); });
     }
     el.addEventListener('click', function(e){

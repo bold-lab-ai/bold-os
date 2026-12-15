@@ -2,7 +2,8 @@
 
 // Where BOLD.OS's own models answer: for completions (Sofya: letters, answers, interviews, builds; sofya.js, build.js)
 // and for embeddings (what's similar; embeddings.js). Each one's address, model and key, set by PIs and admins in
-// Settings › BOLD Agent (settings-endpoints.js); until then KINDS' own, Sofya's server with its own key.
+// Settings › BOLD Agent (settings-endpoints.js); until then KINDS' own, Sofya's server. The key for that server is Sofya's, among
+// the API keys (api-keys.js, ownKey); one is kept here only for another server.
 // apiKeys/{completions,embeddings} (firestore.rules: no client reads or writes it): { url, model, enc, last4, by, at };
 // enc: the key, sealed as the lab's others are (api-keys.js). It never comes back, only its last four characters.
 const { seal, open, master } = require('./api-keys')._internal;
@@ -44,11 +45,11 @@ module.exports = function({ db, secret, ownKey, HttpsError, logger, ask = post, 
   const doc = (kind) => db.collection('apiKeys').doc(kind);
   const bad = (msg) => new HttpsError('invalid-argument', msg);
   const saved = async (kind) => { const s = await doc(kind).get(); return (s.exists && s.data()) || null; };
-  // Sofya's server's own key goes to that server only.
-  const keyOf = (kind, s) => s && s.enc ? open(master(secret()), s.enc, kind) : new URL((s || KINDS[kind]).url).origin === OWN ? ownKey() : '';
+  // Sofya's key goes to Sofya's server only.
+  const keyOf = async (kind, s) => s && s.enc ? open(master(secret()), s.enc, kind) : new URL((s || KINDS[kind]).url).origin === OWN ? await ownKey() : '';
 
   // What's asked now → { url, model, key }.
-  async function endpoint(kind){ const s = await saved(kind), x = s || KINDS[kind]; return { url: x.url, model: x.model, key: keyOf(kind, s) }; }
+  async function endpoint(kind){ const s = await saved(kind), x = s || KINDS[kind]; return { url: x.url, model: x.model, key: await keyOf(kind, s) }; }
   const shown = (kind, s) => Object.assign({ ready: !!master(secret()), custom: !!s, url: (s || KINDS[kind]).url, model: (s || KINDS[kind]).model, own: OWN }, s ? { last4: s.last4 || '', by: s.by, at: s.at } : {});
 
   // What a PI or admin does to one, `kind` (modelEndpoints in index.js checks they are one) → how it now is. Saved only once it has answered.
@@ -65,14 +66,15 @@ module.exports = function({ db, secret, ownKey, HttpsError, logger, ask = post, 
     if (!/^[\x21-\x7e]{1,200}$/.test(model)) throw bad('Which model? Its name as the server has it, like ' + K.model + '.');
     if (key && !/^[\x21-\x7e]{8,400}$/.test(key)) throw bad('That doesn’t look like an API key.');
     const next = { url: a.url, model, by, at: now() }, origin = new URL(a.url).origin;
+    if (key && origin === OWN) throw bad('That’s Sofya’s server: its key goes under API keys.');
     if (key) {
       const m = master(secret());
       if (!m) throw new HttpsError('failed-precondition', 'Keys can’t be saved yet: the server’s API_KEYS_SECRET isn’t set.');
       Object.assign(next, { enc: seal(m, key, kind), last4: key.slice(-4) });
-    } else if (was && was.enc && new URL(was.url).origin === origin) Object.assign(next, { enc: was.enc, last4: was.last4 });   // a saved key stays with its server
+    } else if (origin !== OWN && was && was.enc && new URL(was.url).origin === origin) Object.assign(next, { enc: was.enc, last4: was.last4 });   // a saved key stays with its server
     else if (origin !== OWN) throw bad('Add the API key for ' + new URL(a.url).host + '.');
     let r;
-    try { r = await ask({ url: next.url, model, key: key || keyOf(kind, next) }, K.try); }
+    try { r = await ask({ url: next.url, model, key: key || await keyOf(kind, next) }, K.try); }
     catch (err){ logger.warn('modelEndpoints: no answer', { kind, error: String((err && err.message) || err).slice(0, 200) }); throw bad('Not saved: that address didn’t answer.'); }
     if (!K.works(r)) throw bad('Not saved: ' + (r.status === 401 || r.status === 403 ? 'the key was refused (' + r.status + ').' : r.status === 404 ? 'there’s no such address or model there (404).' : r.ok ? 'it answered, but not with ' + K.what + '.' : 'it answered ' + r.status + '.'));
     await doc(kind).set(next);
