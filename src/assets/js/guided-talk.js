@@ -100,7 +100,7 @@ window.BoldGuidedTalk = (function(){
     return {
       store: store, draw: draw, find: find, persist: persist, latest: function(){ return list[0] || null; },
       flush: function(at){
-        if (at !== id) return Promise.resolve(true);
+        if (at !== undefined && at !== id) return Promise.resolve(true);
         return timer ? persist() : (pending || Promise.resolve(true));
       },
       soon: function(){ clearTimeout(timer); timer = setTimeout(persist, 800); },

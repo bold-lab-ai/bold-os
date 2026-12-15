@@ -32,6 +32,7 @@
   // Two ways compared (functions/problem-trial.js): talking with Sofya ('chat') or the form ('form'), one per person,
   // either can switch. Each attempt sends only signals: started, switched, a turn, Sofya failing, saved.
   var mode = 'chat', attempt = null, lastBold = null, SOFYA_WAIT = 180000;
+  var initialMode = (location.search.match(/[?&]mode=(chat|form)(?:&|$)/) || [])[1];
   function trial(data){
     if (!attempt) return Promise.resolve(null);
     return call('problemTrial', Object.assign({ attempt: attempt }, data)).catch(function(err){ console.error('[BOLD Lab] problem trial', err); return null; });
@@ -47,7 +48,7 @@
     },
     onError: function(){ el('pbSavedNote').hidden = true; status.textContent = 'Could not save this draft. Check your connection and select Save draft.'; },
     extra: function(d){ return '<button type="button" class="btn-text" data-download="' + esc(d.id) + '" aria-label="Download saved draft">Download</button>'; },
-    open: function(d){ open(d); input.focus(); }, gone: function(){ start(); }, busy: function(){ return talking || saving; }, say: function(m){ status.textContent = m; } });
+    open: function(d){ changeDraft(d.id); }, gone: function(){ start(); }, busy: function(){ return talking || saving; }, say: function(m){ status.textContent = m; } });
 
   function call(name, data){ return firebase.app().functions('europe-west2').httpsCallable(name, { timeout: 130000 })(data).then(function(r){ return r.data; }); }
 
@@ -73,6 +74,7 @@
     var rows = needs(), required = rows.filter(function(n){ return n[0] !== 'links'; });
     var count = required.filter(function(n){ return has(n[0]); }).length;
     el('pbProgress').textContent = count + ' of ' + required.length;
+    el('pbJump').textContent = 'Problem brief · ' + el('pbProgress').textContent;
     el('pbMeter').max = required.length;
     el('pbMeter').value = count;
     el('pbChecks').innerHTML = rows.map(function(n){
@@ -144,8 +146,8 @@
     el('pbMethod').textContent = form ? 'Problem details' : 'Conversation';
     document.querySelector('.pb-talk').classList.toggle('is-form', form);
     el('pbReviewHead').textContent = form ? 'Describe the problem' : 'Check and edit';
-    el('pbReviewHint').textContent = form ? 'Fill in each field; the optional ones can wait.' : 'What Sofya gathered from the conversation. Change anything, or keep talking to Sofya above.';
-    el('pbSwitch').textContent = form ? 'Talk it through with ' + BOLD.agents.name('sofya') + ' instead' : 'Fill in the form instead';
+    el('pbReviewHint').textContent = form ? 'Complete the required fields. You can add project links later.' : 'What Sofya gathered from the conversation. Change anything, or keep talking to Sofya above.';
+    el('pbSwitch').textContent = form ? 'Talk to ' + BOLD.agents.name('sofya') : 'Edit the fields';
     el('pbSwitch').hidden = !userId;
     if (form && review.hidden) showReview(false);
     if (!form && !done) review.hidden = true;
@@ -179,12 +181,15 @@
   el('pbSwitch').addEventListener('click', function(){ switchTo(mode === 'form' ? 'chat' : 'form'); });
   el('pbBusyForm').addEventListener('click', function(){ switchTo('form', 'sofya'); });
   // A new attempt: which way they get (fixed for them), and who they are (the problem's definer).
-  function begin(generation){
+  function begin(generation, keepMode){
     attempt = crypto.randomUUID(); lastBold = null;
+    var started = attempt;
     return trial({ event: 'start' }).then(function(r){
-      if (generation !== epoch || !r) return;
+      if (generation !== epoch || attempt !== started || !r) return;
       if (r.me) me = r.me;
-      var asked = (location.search.match(/[?&]mode=(chat|form)/) || [])[1];
+      if (keepMode) { controls(); return; }
+      var asked = initialMode;
+      initialMode = null;
       mode = r.way || r.variant || 'chat'; applyMode();
       if (asked && asked !== mode) switchTo(asked, 'choice');
       controls();
@@ -206,7 +211,7 @@
     el('pbRestart').hidden = turns.length < 2;
   }
   function start(){
-    if (userId && attempt && turns.length > 1) begin(epoch);
+    if (userId && attempt && hasDraft()) begin(epoch, true);
     turns = [{ role: 'assistant', content: OPENING }];
     draft = Object.assign({}, EMPTY); done = false; submission = null; review.hidden = true; familySelection = null;
     drafts.set(null); log.draw(turns);
@@ -261,7 +266,19 @@
       return;
     }
   });
-  el('pbNew').addEventListener('click', function(){ if (!talking && !saving) { start(); input.focus(); } });
+  // Finish the last edit before a different problem takes over the shared fields.
+  async function changeDraft(next){
+    if (talking || saving || !ready || !userId) return;
+    var generation = epoch;
+    saving = true; controls();
+    var saved = await drafts.flush();
+    if (generation !== epoch) return;
+    saving = false; controls();
+    if (saved === false) return;
+    if (next) open(drafts.find(next)); else start();
+    (mode === 'form' ? el('pbTitle') : input).focus();
+  }
+  el('pbNew').addEventListener('click', function(){ changeDraft(); });
 
   form.addEventListener('submit', function(e){
     e.preventDefault();
@@ -306,7 +323,7 @@
   });
   // Enter sends; Shift+Enter is a new line.
   input.addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-  el('pbRestart').addEventListener('click', function(){ if (!talking && !saving) { start(); input.focus(); } });
+  el('pbRestart').addEventListener('click', function(){ changeDraft(); });
 
   // Saving: what Sofya gathered, as the form saved it, the person as its definer.
   review.addEventListener('submit', async function(e){

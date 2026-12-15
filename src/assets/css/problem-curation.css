@@ -44,7 +44,10 @@
 #pbCuration .pb-draft-list li { flex-wrap:wrap; }
 #pbCuration .pb-draft-list a { flex:1 1 100%; font-size:14px; }
 #pbCuration .pb-draft-list .btn-text { color:var(--link); }
+#pbJump { display:none; }
+#pbNeedsPart { scroll-margin-top:calc(var(--mast-h) + 20px); }
 @media(max-width:900px){
+  #pbJump { display:inline-block; margin-bottom:16px; font-size:14px; }
   #pbCuration .pb-talk { grid-template-columns:minmax(0,1fr); }
   #pbCuration .pb-needs { order:initial; max-height:none; }
   #pbCuration .pb-talk-box { max-width:none; }

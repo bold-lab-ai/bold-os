@@ -14,6 +14,7 @@ nav: "problems.html"
   <ol class="pb-steps" aria-label="Problem onboarding">
     <li aria-current="step">Define the problem</li><li id="pbVerifierStep">Add a verifier</li><li id="pbBaselineStep">Request an AutoAstra baseline</li>
   </ol>
+  <a class="btn-text" id="pbJump" href="#pbNeedsPart">Problem brief</a>
   <div class="pb-talk">
     <section class="ha-box is-open pb-talk-box" aria-label="Describe the problem to Sofya">
       <div class="curation-tools">
@@ -51,7 +52,7 @@ nav: "problems.html"
 
     </section>
     <aside class="pb-needs" aria-labelledby="pbNeedsTitle">
-      <div id="pbNeedsPart">
+      <div id="pbNeedsPart" tabindex="-1">
       <div class="curation-head">
         <h2 class="home-box-title" id="pbNeedsTitle">Problem brief</h2>
         <span id="pbProgress" aria-live="polite"></span>
@@ -63,7 +64,7 @@ nav: "problems.html"
         <dl id="pbBrief"></dl>
       </details>
       </div>
-      <button type="button" class="btn-text" id="pbToReview" hidden>Check and edit &darr;</button>
+      <button type="button" class="btn-text" id="pbToReview" hidden>Check and edit</button>
       <div class="curation-save">
         <button type="button" id="pbSaveDraft" class="btn-box" disabled>Save draft</button>
         <span id="pbSavedNote" hidden>Private draft saved</span>

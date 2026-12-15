@@ -46,7 +46,7 @@ async function setup(search = '', stored = {}, opts = {}){
     where: (f, op, v) => ({ get: async () => ({ docs: [...drafts].filter(([, d]) => d[f] === v).map(([id, d]) => ({ id, data: () => d })) }) }) }) });
   let onUser;
   const ctx = {document, window, console, crypto: {randomUUID: () => '11111111-2222-3333-4444-555555555555'}, setInterval, clearInterval, setTimeout, clearTimeout, Event: window.Event,
-    location: {assign: (u) => visits.push(u), search, pathname: '/problem-new.html'}, history: {replaceState(){}}, localStorage: {setItem(){}},
+    location: {assign: (u) => visits.push(u), search, pathname: '/problem-new.html'}, history: {replaceState(a,b,url){ if (opts.realAddress) ctx.location.search = new URL(url, "https://example.org").search; }}, localStorage: {setItem(){}},
     matchMedia: () => ({matches: true}),
     firebase: {app: () => ({functions: () => ({httpsCallable: callable})}), firestore},
     BoldMarkdown: {render: (t) => '<p>' + t + '</p>'},
@@ -138,7 +138,7 @@ test('the form way: the fields at once, no conversation, saved with the person a
   assert.equal(f.$('pbChatPart').hidden, true);
   assert.equal(f.$('pbReview').hidden, false);
   assert.equal(f.$('pbReviewHead').textContent, 'Describe the problem');
-  assert.equal(f.$('pbSwitch').textContent, 'Talk it through with Sofya instead');
+  assert.equal(f.$('pbSwitch').textContent, 'Talk to Sofya');
   f.$('pbTitle').value = 'T'; f.$('pbWhy').value = 'W'; f.$('pbDifficulties').value = 'D'; f.$('pbExisting').value = 'E';
   f.$('pbCategory').value = 'method';
   f.$('pbReview').dispatchEvent(new f.window.Event('submit', {cancelable: true}));
@@ -262,6 +262,7 @@ test('form-only drafts save, open on the fields with their edits and keep projec
   assert.equal(g.$('pbTitle').value, 'Heat transfer');
   assert.equal(g.$('pbWhy').value, 'Estimate temperatures');
   assert.equal(g.$('pbProgress').textContent, '3 of 5');
+  assert.equal(g.$('pbJump').textContent, 'Problem brief · 3 of 5');
   assert.equal(g.calls.some(c => c.data.action === 'create'), false);
 });
 
@@ -276,6 +277,28 @@ test('whitespace never counts as an answer and the new draft button starts with 
   f.$('pbSaveDraft').click();
   await new Promise(resolve => setImmediate(resolve));
   f.$('pbNew').click();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.$('pbTitle').value, '');
   assert.equal(f.$('pbProgress').textContent, '0 of 5');
+});
+
+test('switching drafts during the autosave delay keeps the final edit on its own draft', async () => {
+  const f = await setup('?mode=form', {other:{email:'me@example.com', title:'Other', draft:{title:'Other'}, turns:[]}});
+  f.$('pbTitle').value = 'First';
+  f.$('pbReview').dispatchEvent(new f.window.Event('input'));
+  f.$('pbSaveDraft').click();
+  await new Promise(resolve => setImmediate(resolve));
+  f.$('pbTitle').value = 'First edit';
+  f.$('pbReview').dispatchEvent(new f.window.Event('input'));
+  f.document.querySelector('[data-open="other"]').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.$('pbTitle').value, 'Other');
+  assert.equal(f.drafts.get('d1').title, 'First edit');
+  assert.equal(f.drafts.get('other').title, 'Other');
+});
+
+test('the requested interview mode survives the first address update', async () => {
+  const f = await setup('?mode=chat', {}, {variant:'form', realAddress:true});
+  assert.equal(f.$('pbChatPart').hidden, false);
+  assert.equal(f.$('pbReview').hidden, true);
 });

@@ -6,6 +6,14 @@ Open the problem in **Research → Problem Bank**. Its **Verifiers** tab holds t
 
 Select **Add verifier** on the problem to take its ID, title, and research question to AutoKaggle Lite. After research-data validation and human approval, the configured member-only registration service attaches the release to that problem. The return link opens its verifier. If the problem is to build a benchmark, select **This problem is building a benchmark** in the definition. Its badge reads **Benchmark** and it skips verifier setup.
 
+## Curate a problem with AutoKaggle
+
+Select **Research → Problem Bank → Add problem with AutoKaggle**. Talk to Sofya or edit the fields directly. Both views use the same brief. Select a checklist item to edit that field. On a phone, select **Problem brief** above the editor to reach the checklist.
+
+**Save draft** keeps a private copy in BOLD OS. You can resume it under **Your drafts**. Select **Preview brief** to check the required fields. Check optional projects and family links in the form. **Save to Problem Bank** asks for confirmation and replaces the draft with a problem record. A method can then use **Add verifier**.
+
+To bring a draft into Arena, download it before you save the problem. The download includes the interview. Sign in to Arena with the same BOLD account and import the file under **My drafts**. This creates a separate copy. Changes do not sync between the two sites.
+
 ## Project and evidence requirements
 
 An open problem can exist before a project starts. It can link to several BOLD OS projects. Every new project proposal must select an unarchived scientific problem. A verified evaluator can exist while the scientific question is still open. A verifier can register before a project exists. The server checks any project that accompanies a release.
