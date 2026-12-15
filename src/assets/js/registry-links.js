@@ -60,7 +60,10 @@
   // Where the Arenas import a problem's draft (problem-new.html), beside the address in Settings.
   function arenaDraftsUrl(urls){
     var u = serviceUrl((urls || defaults).arenaUrl);
-    return u ? new URL('my-drafts', u).href : '';
+    if (!u) return '';
+    var url = new URL(u);
+    url.pathname = url.pathname.replace(/\/(?:bold(?:\/arenas)?)?\/?$/, '') + '/bold/my-drafts';
+    return url.href;
   }
   root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, builtIn:builtIn, researchApps:researchApps, arenaDraftsUrl:arenaDraftsUrl};
 })(window);

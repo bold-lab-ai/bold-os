@@ -57,3 +57,9 @@ test('Apps lists the Open Intelligence Arenas first, and drafts go to its own My
   assert.equal(links.arenaDraftsUrl({arenaUrl: 'https://arenas.example.org/bold/arenas'}), 'https://arenas.example.org/bold/my-drafts');
   assert.deepEqual([...run(false).researchApps(null)].map(a => a.title + ' ' + a.url), ['BOLD LLM https://chat.bold-lab.ai/']);
 });
+
+test('the Arena root and catalogue with a trailing slash both open the real import page', () => {
+  for (const path of ['/', '/bold/arenas/', '/bold', '/bold/arenas#section']) {
+    assert.equal(context.window.BOLDRegistryLinks.arenaDraftsUrl({arenaUrl:'https://arena.bold-lab.ai'+path}), 'https://arena.bold-lab.ai/bold/my-drafts');
+  }
+});

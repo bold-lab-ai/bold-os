@@ -6,7 +6,7 @@
   'use strict';
   var el = function(id){ return document.getElementById(id); };
   var esc = BOLD.escapeHtml;
-  var OPENING = 'Describe the problem you’d like to add: what you want to solve, and why it matters to you.';
+  var OPENING = 'What would you like to solve? Tell me what is difficult today and why it matters. A short example is enough to start.';
   var categories = BoldProblemCategory;
   // What the Problem Bank needs, in the order Sofya asks for it: by the problem's category (problem-category.js).
   // An open question is defined by what inspired it alone.
@@ -41,10 +41,11 @@
   // and edit, to pick up later from Your drafts; deleted once the problem is saved. ?draft=<id> opens one (guided-talk.js).
   var drafts = BoldGuidedTalk.drafts({ collection: 'problemDrafts', box: el('pbDrafts'), list: el('pbDraftList'), fresh: el('pbNew'), note: el('pbSavedNote'),
     row: function(){
-      if (turns.length < 2) return null;
+      if (!hasDraft()) return null;
       var firstSaid = (turns.filter(function(t){ return t.role === 'user'; })[0] || {}).content || '';
       return { turns: turns, draft: draft, done: done, title: draft.title || firstSaid, me: me };
     },
+    onError: function(){ el('pbSavedNote').hidden = true; status.textContent = 'Could not save this draft. Check your connection and select Save draft.'; },
     extra: function(d){ return '<button type="button" class="btn-text" data-download="' + esc(d.id) + '" aria-label="Download saved draft">Download</button>'; },
     open: function(d){ open(d); input.focus(); }, gone: function(){ start(); }, busy: function(){ return talking || saving; }, say: function(m){ status.textContent = m; } });
 
@@ -61,13 +62,37 @@
   }
   // Only a method gets a verifier; until its category is known, the step stays.
   function skipsVerifier(){ return !!draft.category && draft.category !== 'method'; }
+  var fields = { title:'pbTitle', category:'pbCategory', significance:'pbWhy', difficulties:'pbDifficulties',
+    existing_solutions:'pbExisting', inspiration:'pbInspiration', links:'pbProjectsBox' };
+  function hasDraft(){
+    return turns.length > 1 || has('links') || Object.keys(EMPTY).some(function(k){
+      return typeof draft[k] === 'string' && draft[k].trim();
+    });
+  }
   function drawNeeds(){
-    el('pbChecks').innerHTML = needs().map(function(n){
-      return '<li class="' + (has(n[0]) ? 'is-done' : '') + '"><span>' + n[1] + '</span></li>';
+    var rows = needs(), required = rows.filter(function(n){ return n[0] !== 'links'; });
+    var count = required.filter(function(n){ return has(n[0]); }).length;
+    el('pbProgress').textContent = count + ' of ' + required.length;
+    el('pbMeter').max = required.length;
+    el('pbMeter').value = count;
+    el('pbChecks').innerHTML = rows.map(function(n){
+      return '<li class="' + (has(n[0]) ? 'is-done' : '') + '"><button type="button" data-field="' + fields[n[0]] +
+        '" aria-label="' + (has(n[0]) ? 'Edit ' : 'Add ') + n[1].split(' <')[0] + '">' + n[1] + '</button></li>';
     }).join('');
+    var brief = el('pbBrief');
+    brief.replaceChildren();
+    required.forEach(function(n){
+      if (!has(n[0])) return;
+      var term = document.createElement('dt'), value = document.createElement('dd');
+      term.textContent = n[1];
+      value.textContent = n[0] === 'category' ? categories.label(draft) : draft[n[0]];
+      brief.append(term, value);
+    });
+    el('pbPreview').hidden = !count;
+    el('pbSaveDraft').disabled = !hasDraft() || !ready || !canWrite || talking || saving;
     el('pbVerifierStep').textContent = skipsVerifier() ? 'Verifier not required' : 'Add a verifier';
     el('pbBaselineStep').hidden = skipsVerifier();
-    el('pbToReview').hidden = review.hidden;
+    el('pbToReview').hidden = review.hidden || mode === 'form';
   }
   // The fields of its category: an open question shows its inspiration in place of the three descriptions.
   function showCategory(){
@@ -106,13 +131,17 @@
       project_ids: BoldProblemProjects.selected(el('pbProjects'), stones()).map(function(p){ return p.id; }),
       parent_ids: family.parents.slice(), related_ids: family.related.slice() };
   }
-  review.addEventListener('input', function(){ draft = readReview(); drawNeeds(); drafts.soon(); });
-  review.addEventListener('change', function(){ showCategory(); draft = readReview(); drawNeeds(); drafts.soon(); });
+  function edited(){
+    draft = readReview(); drawNeeds(); el('pbSavedNote').hidden = true; drafts.soon();
+  }
+  review.addEventListener('input', edited);
+  review.addEventListener('change', function(){ showCategory(); edited(); });
   el('pbToReview').addEventListener('click', function(){ review.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }); el('pbTitle').focus({ preventScroll: true }); });
   // The way they're on: the conversation with its checklist, or the fields alone.
   function applyMode(){
     var form = mode === 'form';
-    el('pbChatPart').hidden = form; el('pbNeedsPart').hidden = form;
+    el('pbChatPart').hidden = form;
+    el('pbMethod').textContent = form ? 'Problem details' : 'Conversation';
     document.querySelector('.pb-talk').classList.toggle('is-form', form);
     el('pbReviewHead').textContent = form ? 'Describe the problem' : 'Check and edit';
     el('pbReviewHint').textContent = form ? 'Fill in each field; the optional ones can wait.' : 'What Sofya gathered from the conversation. Change anything, or keep talking to Sofya above.';
@@ -121,7 +150,7 @@
     if (form && review.hidden) showReview(false);
     if (!form && !done) review.hidden = true;
     el('pbBusy').hidden = true;
-    drawNeeds(); drafts.draw();
+    drawNeeds(); drafts.draw(); controls();
   }
   function switchTo(to, reason){
     if (to === mode || talking || saving) return;
@@ -130,6 +159,23 @@
     trial({ event: 'switch', to: to, reason: reason || 'choice' });
     if (to === 'form') el('pbTitle').focus(); else input.focus();
   }
+  el('pbChecks').addEventListener('click', function(event){
+    var target = event.target.closest('button[data-field]');
+    if (!target || !ready || !canWrite || talking || saving) return;
+    if (review.hidden) switchTo('form', 'choice');
+    var field = el(target.dataset.field);
+    if (field === el('pbProjectsBox')) { field.open = true; field = field.querySelector('summary'); }
+    field.scrollIntoView({block: 'center'}); field.focus({preventScroll:true});
+  });
+  el('pbSaveDraft').addEventListener('click', async function(){
+    var button = this;
+    if (button.disabled || !userId || !canWrite || !hasDraft()) return;
+    var generation = epoch;
+    button.disabled = true;
+    status.textContent = '';
+    await drafts.persist();
+    if (generation === epoch) controls();
+  });
   el('pbSwitch').addEventListener('click', function(){ switchTo(mode === 'form' ? 'chat' : 'form'); });
   el('pbBusyForm').addEventListener('click', function(){ switchTo('form', 'sofya'); });
   // A new attempt: which way they get (fixed for them), and who they are (the problem's definer).
@@ -147,6 +193,13 @@
   function controls(){
     var on = !!userId && canWrite && ready && !talking && !saving;
     input.disabled = send.disabled = !on;
+    el('pbSaveDraft').disabled = !on || !hasDraft();
+    el('pbSwitch').disabled = !on;
+    el('pbChecks').querySelectorAll('button').forEach(function(button){ button.disabled = !on; });
+    review.querySelectorAll('input,select,textarea').forEach(function(field){
+      if (!on && !field.disabled) { field.dataset.curationLock = 'yes'; field.disabled = true; }
+      else if (on && field.dataset.curationLock) { delete field.dataset.curationLock; field.disabled = false; }
+    });
     input.title = canWrite ? '' : BOLD.cannotReason('problem-bank', 'edit');
     save.disabled = !on || !me || (mode === 'chat' && !done);
     save.title = me ? '' : 'You’re not in the BOLD Slack roster yet, so you can’t be its definer.';
@@ -167,11 +220,15 @@
   function open(d){
     if (!d || talking || saving) return;
     start();
-    if (mode !== 'chat') switchTo('chat', 'choice');
     turns = (d.turns || []).slice(); draft = shaped(d.draft); done = !!d.done || complete(draft); me = d.me || me;
+    var restoredMode = turns.some(function(t){ return t.role === 'user'; }) ? 'chat' : 'form';
+    review.hidden = true;
+    if (mode !== restoredMode) trial({event:'switch', to:restoredMode, reason:'choice'});
+    mode = restoredMode;
     log.draw(turns); drafts.set(d.id);
-    drawNeeds(); controls();
-    if (done) showReview(false);
+    applyMode();
+    if (done && mode === 'chat') showReview(false);
+    controls();
   }
   // The Arenas' own address, if it was changed in Settings › Apps (the page has the usual one).
   function arenasLink(){
@@ -185,6 +242,8 @@
       var generation = epoch, selected = download.getAttribute('data-download');
       download.disabled = true;
       try {
+        if (!await drafts.flush(selected)) return;
+        if (generation !== epoch) return;
         await BoldDraftExport.download(selected, function(){
           var auth = BOLD.getAuth();
           return generation === epoch && auth && auth.currentUser;
@@ -214,6 +273,7 @@
     log.you(q);
     input.value = ''; input.dispatchEvent(new Event('input'));
     log.thinking();
+    el('pbLog').scrollTop = el('pbLog').scrollHeight;
     talking = true; controls();
     el('pbBusy').hidden = true;
     firebase.app().functions('europe-west2').httpsCallable('problemInterview', { timeout: SOFYA_WAIT })({ turns: turns, draft: draft }).then(function(x){ return x.data; }).then(function(r){
@@ -226,6 +286,8 @@
       turns.push({ role: 'assistant', content: r.reply, actions: r.actions || [] });
       log.settle();
       log.say(r.reply, r.actions); drawNeeds();
+      var last = el('pbLog').lastElementChild;
+      if (last) el('pbLog').scrollTop = last.offsetTop - el('pbLog').offsetTop;
       if (done) showReview(first);
       drafts.persist();
     }).catch(function(err){
@@ -249,7 +311,7 @@
   // Saving: what Sofya gathered, as the form saved it, the person as its definer.
   review.addEventListener('submit', async function(e){
     e.preventDefault();
-    if ((mode === 'chat' && !done) || saving || !me) return;
+    if (!canWrite || !ready || talking || (mode === 'chat' && !done) || saving || !me) return;
     if (!review.reportValidity()) return;
     draft = readReview();
     var generation = epoch;

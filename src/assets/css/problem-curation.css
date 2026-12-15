@@ -1,0 +1,58 @@
+/* AutoKaggle in the Problem Bank. Use the same colour roles in both site themes. */
+.curation-brand { font:600 12px var(--sans); letter-spacing:.08em; color:var(--ink-soft); text-transform:uppercase; }
+.curation-brand::before { content:'/'; padding:0 12px; color:var(--muted); }
+.hero:has(.curation-brand) { padding-top:clamp(24px,5vh,54px); }
+.hero:has(.curation-brand) a { font:14px var(--sans); }
+.hero:has(.curation-brand) h1 { margin:14px 0 0; }
+#pbCuration .pb-steps { margin:10px 0 32px; }
+#pbCuration .pb-talk { grid-template-columns:minmax(0,1fr) minmax(222px,30%); gap:clamp(22px,4vw,48px); }
+#pbCuration .pb-talk > * { min-width:0; }
+#pbCuration .curation-tools, .curation-head, .curation-save { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; }
+#pbCuration .home-box-title { font:600 11px var(--sans); color:var(--ink-soft); text-transform:uppercase; letter-spacing:.12em; margin:0; }
+.curation-tools { border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:22px; }
+#pbSwitch, #pbToReview { font-size:13px; padding:0; }
+#pbCuration .ha-text { font-size:19px; line-height:1.48; color:var(--ink); overflow-wrap:anywhere; }
+#pbCuration .ha-log { max-height:clamp(200px,36vh,480px); overflow:auto; padding-right:6px; scroll-padding:12px; }
+#pbCuration .ha-you { border-left:2px solid var(--line); padding:0 0 0 16px; }
+#pbCuration .ha-who { color:var(--ink-soft); margin-bottom:6px; }
+#pbCuration .ha-form textarea { min-height:124px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px; }
+#pbCuration .ha-form textarea:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+#pbCuration .ha-form .btn-box, #pbReviewSave { min-height:37px; padding-inline:20px; }
+#pbCuration .pb-review { scroll-margin-top:calc(var(--mast-h) + 20px); gap:16px; }
+#pbCuration .pb-review-head { font:500 25px var(--serif); }
+#pbCuration .pb-review .field>label { color:var(--ink-soft); font-weight:600; }
+#pbReviewHint { margin:-12px 0 0; }
+#pbCuration .pb-needs { background:color-mix(in srgb, var(--surface) 64%, var(--paper)); border:1px solid var(--line); padding:18px; border-radius:var(--radius); overflow:auto; max-height:calc(100dvh - var(--mast-h) - 54px); }
+#pbProgress { font-variant-numeric:tabular-nums; color:var(--ink-soft); }
+#pbMeter { display:block; appearance:none; width:100%; height:4px; margin:14px 0 10px; border:0; background:var(--rule); accent-color:var(--accent); }
+#pbMeter::-webkit-progress-bar { background:var(--rule); }
+#pbMeter::-webkit-progress-value { background:var(--accent); }
+#pbCuration .pb-checks { gap:0; margin:0; }
+#pbChecks li { align-items:center; color:var(--ink-soft); border-bottom:1px solid var(--rule); }
+#pbChecks li.is-done { color:var(--ink); }
+#pbChecks button { font:14px/1.3 var(--sans); color:inherit; padding:10px 0; text-align:left; flex:1; border:0; cursor:pointer; background:none; }
+#pbChecks button:hover, #pbChecks button:focus-visible { text-decoration:underline; text-underline-offset:3px; }
+#pbChecks button:disabled { cursor:default; opacity:.65; }
+#pbPreview { padding-top:12px; }
+#pbPreview summary { cursor:pointer; color:var(--link); font-weight:600; }
+#pbBrief { overflow-wrap:anywhere; }
+#pbBrief dt { margin:10px 0 3px; font-weight:600; }
+#pbBrief dd { margin:0; white-space:pre-line; font:16px/1.38 var(--serif); color:var(--ink-soft); }
+.curation-save { margin-top:14px; }
+#pbSavedNote { font-size:12px; color:var(--ink-soft); }
+#pbToReview { margin-top:10px; }
+#pbCuration .pb-draft-list li { flex-wrap:wrap; }
+#pbCuration .pb-draft-list a { flex:1 1 100%; font-size:14px; }
+#pbCuration .pb-draft-list .btn-text { color:var(--link); }
+@media(max-width:900px){
+  #pbCuration .pb-talk { grid-template-columns:minmax(0,1fr); }
+  #pbCuration .pb-needs { order:initial; max-height:none; }
+  #pbCuration .pb-talk-box { max-width:none; }
+  #pbCuration .ha-log { max-height:44dvh; }
+}
+@media(max-width:540px){
+  .curation-brand { font-size:10px; }
+  #pbCuration .pb-steps { margin-bottom:18px; row-gap:6px; }
+  #pbCuration .pb-review input, #pbCuration .pb-review textarea, #pbCuration .pb-review select { font-size:16px; }
+  #pbCuration .curation-tools { margin-bottom:14px; }
+}

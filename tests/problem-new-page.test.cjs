@@ -225,3 +225,57 @@ test('saved drafts remain downloadable in the form view and after thirty records
   assert.equal(f.$('pbDrafts').querySelector('a').getAttribute('href'),
     'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/my-drafts');
 });
+
+test('the AutoKaggle brief shows required gaps and takes an author to the right edit without losing the chat', async () => {
+  const f = await setup();
+  assert.equal(f.$('pbProgress').textContent, '0 of 5');
+  await f.say('Runs diverge');
+  assert.equal(f.$('pbProgress').textContent, '2 of 5');
+  assert.match(f.$('pbBrief').textContent, /Wasted compute/);
+  f.$('pbChecks').querySelector('[data-field="pbExisting"]').click();
+  assert.equal(f.$('pbReview').hidden, false);
+  assert.equal(f.$('pbWhy').value, 'Wasted compute');
+  f.$('pbCategory').value = 'open_question';
+  f.$('pbReview').dispatchEvent(new f.window.Event('change'));
+  assert.equal(f.$('pbProgress').textContent, '1 of 3');
+  assert.doesNotMatch(f.$('pbBrief').textContent, /Wasted compute/);
+  f.$('pbSwitch').click();
+  assert.equal(f.$('pbChatPart').hidden, false);
+  assert.match(f.$('pbLog').textContent, /Runs diverge/);
+});
+
+test('form-only drafts save, open on the fields with their edits and keep project references', async () => {
+  const f = await setup('?mode=form');
+  f.$('pbTitle').value = 'Heat transfer';
+  f.$('pbCategory').value = 'method';
+  f.$('pbWhy').value = 'Estimate temperatures';
+  f.$('pbReview').dispatchEvent(new f.window.Event('change'));
+  assert.equal(f.$('pbNeedsPart').hidden, false);
+  f.$('pbSaveDraft').click();
+  await new Promise(resolve => setImmediate(resolve));
+  const [[id, row]] = f.drafts;
+  assert.equal(row.title, 'Heat transfer');
+  assert.equal(row.turns.some(t => t.role === 'user'), false);
+  assert.equal(row.done, false);
+  const g = await setup('?draft=' + id, {[id]:row});
+  assert.equal(g.$('pbChatPart').hidden, true);
+  assert.equal(g.$('pbTitle').value, 'Heat transfer');
+  assert.equal(g.$('pbWhy').value, 'Estimate temperatures');
+  assert.equal(g.$('pbProgress').textContent, '3 of 5');
+  assert.equal(g.calls.some(c => c.data.action === 'create'), false);
+});
+
+test('whitespace never counts as an answer and the new draft button starts with a blank brief', async () => {
+  const f = await setup('?mode=form');
+  f.$('pbTitle').value = '   ';
+  f.$('pbReview').dispatchEvent(new f.window.Event('input'));
+  assert.equal(f.$('pbProgress').textContent, '0 of 5');
+  assert.equal(f.$('pbSaveDraft').disabled, true);
+  f.$('pbTitle').value = 'Another test';
+  f.$('pbReview').dispatchEvent(new f.window.Event('input'));
+  f.$('pbSaveDraft').click();
+  await new Promise(resolve => setImmediate(resolve));
+  f.$('pbNew').click();
+  assert.equal(f.$('pbTitle').value, '');
+  assert.equal(f.$('pbProgress').textContent, '0 of 5');
+});
