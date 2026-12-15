@@ -10,13 +10,13 @@ function server(answers){
     sent.push({ url, auth: init.headers.Authorization, body: JSON.parse(init.body) });
     const a = answers.shift(), body = JSON.parse(init.body);
     // Streamed (a letter): the message as server-sent events, a piece at a time.
-    const events = body.stream && !a.status ? [{ model: S.MODEL, choices: [{ delta: { reasoning_content: 'hmm' } }] }]
+    const events = body.stream && !a.status ? [{ model: 'M', choices: [{ delta: { reasoning_content: 'hmm' } }] }]
       .concat(String(a.message.content).match(/[\s\S]{1,7}/g).map((c) => ({ choices: [{ delta: { content: c } }] })))
       .concat([{ choices: [{ delta: {}, finish_reason: a.finish || 'stop' }] }, { choices: [], usage: { completion_tokens: 9 } }]) : null;
     const enc = new TextEncoder();
     return { ok: a.status ? a.status < 300 : true, status: a.status || 200,
       body: events && (async function*(){ for (const e of events) yield enc.encode('data: ' + JSON.stringify(e) + '\n\n'); yield enc.encode('data: [DONE]\n\n'); })(),
-      json: async () => a.json || { model: S.MODEL, choices: [{ message: a.message, finish_reason: a.finish || 'stop' }] } };
+      json: async () => a.json || { model: 'M', choices: [{ message: a.message, finish_reason: a.finish || 'stop' }] } };
   };
   return { post, sent };
 }
@@ -35,11 +35,11 @@ test('the tools, in OpenAI’s shape; what it said without its thinking; JSON fr
 
 test('a letter: the prompt as the system message, JSON asked for and read back', async () => {
   const srv = server([{ message: { content: '<think>…</think>{"short":"Hi","long":"Hello there"}' } }]);
-  const r = await S({ key: () => 'k', post: srv.post }).letter('Write it.', 'The JSON: {}', { type: 'object' });
+  const r = await S({ endpoint: async () => ({ url: 'https://x.org/v1/chat/completions', model: 'M', key: 'k' }), post: srv.post }).letter('Write it.', 'The JSON: {}', { type: 'object' });
   assert.deepStrictEqual(r.value, { short: 'Hi', long: 'Hello there' });
-  assert.strictEqual(srv.sent[0].url, S.BASE + '/chat/completions');
+  assert.strictEqual(srv.sent[0].url, 'https://x.org/v1/chat/completions');
   assert.strictEqual(srv.sent[0].auth, 'Bearer k');
-  assert.strictEqual(srv.sent[0].body.model, S.MODEL);
+  assert.strictEqual(srv.sent[0].body.model, 'M');
   assert.strictEqual(srv.sent[0].body.messages[0].role, 'system');
   assert.strictEqual(srv.sent[0].body.response_format.type, 'json_schema');
   assert.strictEqual(srv.sent[0].body.stream, undefined);   // not streamed: httpsPost waits past 300 s
@@ -48,13 +48,13 @@ test('a letter: the prompt as the system message, JSON asked for and read back',
 
 test('a letter in steps: one call, no JSON enforced, read from the last ```json block', async () => {
   const srv = server([{ message: { content: 'Long letter…\n\nShort one.\n```json\n{"short":"S","long":"L"}\n```' } }]);
-  const r = await S({ key: () => 'k', post: srv.post }).letter('Write it.', 'The JSON: {}', { type: 'object' }, 'steps');
+  const r = await S({ endpoint: async () => ({ url: 'https://x.org/v1/chat/completions', model: 'M', key: 'k' }), post: srv.post }).letter('Write it.', 'The JSON: {}', { type: 'object' }, 'steps');
   assert.deepStrictEqual(r.value, { short: 'S', long: 'L' });
   assert.strictEqual(srv.sent.length, 1);
   assert.strictEqual(srv.sent[0].body.response_format, undefined);
   assert.match(srv.sent[0].body.messages[0].content, /First write the long letter/);
   const srv2 = server([{ message: { content: '```json\n{"short":"S","long":"L"}\n```' } }]);
-  await S({ key: () => 'k', post: srv2.post }).letter('W', 'J', { type: 'object' }, 'json', 'medium');
+  await S({ endpoint: async () => ({ url: 'https://x.org/v1/chat/completions', model: 'M', key: 'k' }), post: srv2.post }).letter('W', 'J', { type: 'object' }, 'json', 'medium');
   assert.strictEqual(srv2.sent[0].body.reasoning_effort, 'medium');
   assert.strictEqual(srv2.sent[0].body.chat_template_kwargs, undefined);
 });
@@ -65,7 +65,7 @@ test('an answer: it calls a tool, reads the result, then answers', async () => {
     { message: { content: 'ICLR is in May.' } },
   ]);
   const ran = [];
-  const out = await S({ key: () => 'k', post: srv.post }).chat('Be BOLD.', [{ role: 'user', content: 'When is ICLR?' }],
+  const out = await S({ endpoint: async () => ({ url: 'https://x.org/v1/chat/completions', model: 'M', key: 'k' }), post: srv.post }).chat('Be BOLD.', [{ role: 'user', content: 'When is ICLR?' }],
     [{ name: 'search', description: '', input_schema: { type: 'object' } }], async (name, args) => { ran.push([name, args]); return 'ICLR: 2027-05-04'; }, 4);
   assert.strictEqual(out, 'ICLR is in May.');
   assert.deepStrictEqual(ran, [['search', { q: 'ICLR' }]]);
@@ -76,7 +76,7 @@ test('an answer: it calls a tool, reads the result, then answers', async () => {
 
 test('a failure is thrown, for Claude to step in', async () => {
   const srv = server([{ status: 503, json: { error: { message: 'down' } } }]);
-  await assert.rejects(S({ key: () => 'k', post: srv.post }).letter('x', 'y', {}), /503: down/);
+  await assert.rejects(S({ endpoint: async () => ({ url: 'https://x.org/v1/chat/completions', model: 'M', key: 'k' }), post: srv.post }).letter('x', 'y', {}), /503: down/);
 });
 test('a page too long to show whole comes as its parts’ titles, not cut off', () => {
   const { fitted } = require('../functions/sofya.js'), assert = require('node:assert');

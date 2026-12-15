@@ -19,7 +19,8 @@ const https = require('node:https');
 const REPO = 'bold-os';
 const { agent: agentOf, MODELS: MODEL_IDS, tagged: agentsTagged } = require('./agent-list');
 const MODELS = {
-  sofya: { name: agentOf('sofya').name, model: MODEL_IDS.sofya.build, host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
+  // Its address, model and key: sofyaEndpoint (endpoints.js).
+  sofya: { name: agentOf('sofya').name, paths: ['/v1/chat/completions'] },
   // Not yet: needs a working key for Feature building in Settings › API keys (then take `off` out here and in build-session.js).
   claude: { name: agentOf('claude').name, model: MODEL_IDS.claude.build, host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
   // Not yet: needs its key (Settings › API keys) and its model.
@@ -125,7 +126,7 @@ function tokensIn(text){
   return Object.values(most).reduce((a, b) => a + b, 0);
 }
 
-module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, keys, secrets, projectPageUrl, nameOf, request, sleep }){
+module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, sofyaEndpoint, keys, secrets, projectPageUrl, nameOf, request, sleep }){
   request = request || https.request;
   sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const base = '/repos/' + GITHUB_ORG + '/' + REPO;
@@ -404,7 +405,10 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     // Sofya: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
     const level = m[1] === 'sofya' ? effortFor(req.body, run.s.effort) : '';
     const extra = m[1] === 'sofya' ? Object.assign(require('./sofya').effortFor(level), req.body && req.body.stream ? { stream_options: Object.assign({}, req.body.stream_options, { include_usage: true }) } : {}) : {};
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, extra))), key = await keys[m[1]]();
+    let to;
+    try { to = m[1] === 'sofya' ? await sofyaEndpoint() : { url: 'https://' + model.host + m[2], model: model.model, key: await keys[m[1]]() }; }
+    catch (err){ logger.error('buildModel: no endpoint', { model: m[1], error: err.message }); res.status(502).json({ error: { type: 'api_error', message: model.name + ' didn’t answer.' } }); return; }
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: to.model }, extra))), key = to.key, at = new URL(to.url);
     const t0 = Date.now();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){
@@ -414,7 +418,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     } else headers.authorization = 'Bearer ' + key;
     let seen = '';
     await new Promise((done) => {
-      const up = request({ host: model.host, path: m[2], method: 'POST', headers }, (ans) => {
+      const up = request({ host: at.hostname, port: at.port || 443, path: at.pathname + at.search, method: 'POST', headers }, (ans) => {
         res.status(ans.statusCode);
         res.set('content-type', ans.headers['content-type'] || 'application/json');
         ans.on('data', (x) => { seen = seen.length > 8000 ? seen.slice(0, 4000) + (seen.slice(4000) + x).slice(-4000) : seen + x; res.write(x); });

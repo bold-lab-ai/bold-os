@@ -78,7 +78,7 @@ function fakeDb(docs){
 }
 function make(docs, more){
   const pass = (o, fn) => fn;
-  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, keys: { sofya: () => 'KEY', claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
+  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, sofyaEndpoint: async () => ({ url: 'https://llm.x.org:8443/api/v1/chat/completions?v=1', model: 'S', key: 'KEY' }), keys: { claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
 }
 async function hit(fn, o){
   const res = { code: 200, headersSent: false, status(c){ this.code = c; return this; }, json(x){ this.body = x; return this; }, set(){}, on(){}, write(x){ this.out = (this.out || '') + x; }, end(){} };
@@ -123,6 +123,8 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   docs[day].paid = 5e6;
   assert.equal((await hit(b.buildModel, { path: '/claude/v1/messages', headers: tok })).code, 400);
   assert.equal((await hit(b.buildModel, { path: '/sofya/v1/chat/completions', headers: tok })).code, 200);
+  // Sofya's is wherever Settings says.
+  assert.deepEqual([asked.host, String(asked.port), asked.path, asked.body.model, asked.headers.authorization], ['llm.x.org', '8443', '/api/v1/chat/completions?v=1', 'S', 'Bearer KEY']);
   // Sofya is told how hard to think: the card's level (low by default), in its server's terms.
   assert.equal(asked.body.reasoning_effort, 'low');
   docs['s/1'].effort = 'high';
