@@ -13,14 +13,14 @@
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
-  // Local development on the real database (npm run start:real) signs in the way it did before 2026-10-04:
-  // popup via Firebase's own auth domain. The live site's setup (self-hosted
-  // helper on bold-lab-ai.github.io + redirect, see BOLD.signIn) needs the page
-  // to be on bold-lab-ai.github.io; from localhost that hand-off is cross-site,
-  // and Firefox, Safari and private windows block it.
+  // Each Pages host serves its own redirect helper at /__/auth/ (docs/OS-DOMAIN.md).
+  // Keep the GitHub default on the old URL. Local development on the real database
+  // still uses Firebase's domain and a popup, since a redirect would be cross-site.
   var isLocalDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (isLocalDev && BOLD.firebaseConfig && !window.BOLD_TEST) {
-    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, { authDomain: 'bold-d7ff2.firebaseapp.com' });
+  if ((isLocalDev || location.origin === 'https://os.bold-lab.ai') && BOLD.firebaseConfig && !window.BOLD_TEST) {
+    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, {
+      authDomain: isLocalDev ? 'bold-d7ff2.firebaseapp.com' : 'os.bold-lab.ai'
+    });
   }
 
   // Under every field where someone adds a link to something outside BOLD.OS (BOLDiquette › Who can
@@ -670,8 +670,7 @@
   // when Slack hands off to Google sign-in, Google's pages cut the popup off
   // from this page, which then reports it as closed (auth/popup-closed-by-user)
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
-  // this same site — the helper is self-hosted at bold-lab-ai.github.io/__/auth/
-  // (bold-lab-ai.github.io repo; authDomain in src/_data/site.js).
+  // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
   BOLD.signIn = function(onError){
     var a = BOLD.getAuth();

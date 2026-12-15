@@ -33,7 +33,7 @@ export default {
   // Firebase compat build from gstatic (docs/AGENTS.md-approved CDN exception,
   // 2026-09-11 — see docs/FIREBASE.md). Bump the pinned version deliberately.
   // Bumping it also means refreshing the self-hosted sign-in helper in the
-  // bold-lab-ai.github.io repo and re-testing sign-in — see docs/AGENTS.md "Sign-in".
+  // bold-lab-ai.github.io repo, updating the pin in pages.yml and re-testing sign-in (docs/OS-DOMAIN.md).
   firebaseSdkVersion: '10.14.1',
   // BOLD's Slack workspace (not a secret: it's in every Slack web address). Named on sign-in so
   // Slack signs returning people straight in, without its consent screen (bold.js BOLD.signIn).

@@ -5644,7 +5644,11 @@ exports.onVenueCardWritten = onProjectCard('boards/{boardId}/cards/{cardId}');
 // made for the page's origin so Drive lets it in. { project, file } → { url }: once it's
 // there, anyone with the link can view it, and its link goes in the slides field.
 const PRESENTATION_MAX = 300 * 1024 * 1024;
-const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'http://localhost:8137', 'http://127.0.0.1:8137'];
+const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'https://os.bold-lab.ai', 'http://localhost:8137', 'http://127.0.0.1:8137'];
+function uploadOriginHeader(request){
+  const origin = request.rawRequest?.headers?.origin;
+  return UPLOAD_ORIGINS.includes(origin) ? { Origin: origin } : {};
+}
 exports.presentationFile = onCall(
   { secrets: [GOOGLE_OAUTH] },
   async (request) => {
@@ -5679,10 +5683,8 @@ exports.presentationFile = onCall(
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(String(data.type || '')) ? String(data.type) : 'application/octet-stream';
     if (!name) throw new HttpsError('invalid-argument', 'The file has no name.');
     if (!size || size > PRESENTATION_MAX) throw new HttpsError('invalid-argument', 'Files up to 300 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name: (title ? title + ' — ' : '') + name, parents: [await projectFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -5758,10 +5760,8 @@ exports.markdownImage = onCall(
     const type = String(data.type || '');
     if (IMAGE_TYPES.indexOf(type) < 0) throw new HttpsError('invalid-argument', 'Only PNG, JPEG, GIF, WebP or SVG images.');
     if (!size || size > IMAGE_MAX) throw new HttpsError('invalid-argument', 'Images up to 10 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name, mimeType: type, parents: [await imagesFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -10608,7 +10608,7 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
   slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
-  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
+  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit, uploadOriginHeader,
   projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, boardRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
   flattenMessages, newMessages, cardEventsToNotify, homeRefreshTargetsForReviewers,
   newlyAddedAuthorEmails, reviewsOutCandidates, todayIsoLondon, venueUrl, cardUrl, linkedTitle,
