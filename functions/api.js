@@ -240,7 +240,7 @@ module.exports = function(deps){
   // acting is asked for and approved as for any token. Revoked, it stays, off (revoked: true), so it isn't made again.
   async function sofyaAccess(token){
     let p;
-    try { p = await keycloak.verify(token); }
+    try { p = await keycloak.verify(token, deps.sofyaKeys); }
     catch (err){ throw httpError(401, 'Sofya’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
     const person = await personByEmail(p.email);
     if (!person) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS (no BOLD.OS member has ' + p.email + ').');
@@ -255,9 +255,7 @@ module.exports = function(deps){
       const x = snap.data();
       if (x.revoked) return x;
       const count = x.minute === minute ? (x.count || 0) + 1 : 1;
-      // The Lite service token carries every member's handoffs: it has ten times the limit, and each member
-      // has their own (verifier-handoff.js, countFor).
-      if (count > (currentLiteService ? RATE_PER_MINUTE * 10 : RATE_PER_MINUTE)) return Object.assign({ limited: true }, x);
+      if (count > RATE_PER_MINUTE) return { limited: true };
       tx.update(ref, { minute, count, lastUsedAt: Date.now() });
       return x;
     });
