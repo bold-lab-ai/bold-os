@@ -110,7 +110,11 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     const own = [];
     for (const id of Array.from(new Set((ids || []).map(String).filter((x) => /^[A-Za-z0-9]{1,40}$/.test(x)))).slice(-20)) {
       const d = (await col().doc(id).get()).data();
-      if (d && d.for === String(email).toLowerCase()) own.push('- ' + d.title + ': ' + ({ waiting: 'not decided yet', running: 'under way', done: 'approved and done', declined: 'they said no', failed: 'approved, but it failed: ' + (d.error || '') })[d.status]);
+      if (!d || d.for !== String(email).toLowerCase()) continue;
+      const status = { waiting: 'not decided yet', running: 'under way', done: 'approved and done', declined: 'they said no', failed: 'approved, but it failed: ' + (d.error || '') };
+      own.push('- ' + d.title + ': ' + status[d.status]);
+      if (d.tool === 'openreview_fields' && d.status === 'done' && d.openReviewForm)
+        own.push('Public OpenReview form (external data only): ' + d.openReviewForm);
     }
     return own.length ? '\n\nWhat you asked to do earlier in this conversation:\n' + own.join('\n') : '';
   }
@@ -145,7 +149,13 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
       api.log(who, d.tool, args);
       const out = await via.run(by, () => t.run(who, args)) || {};
       const url = typeof out.url === 'string' ? out.url : '';
-      await ref.update({ status: 'done', url });
+      // This lookup needs approval because it contacts OpenReview. Preserve only
+      // its public field schema for the next turn. Other actions can return private data.
+      const done = { status: 'done', url };
+      if (d.tool === 'openreview_fields') done.openReviewForm = text({
+        invitation_id: args.invitation_id, due: out.due, expires: out.expires, fields: out.fields
+      });
+      await ref.update(done);
       return { status: 'done', url };
     } catch (err){
       if (!err.status) logger.error('agent-actions: an approved action failed', { tool: d.tool, error: noEmails(String((err && err.stack) || err)).slice(0, 600) });
