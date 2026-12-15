@@ -36,7 +36,7 @@ function fake(){
 }
 function job(server, texts, signed){
   const db = fake(), sent = [];
-  const ask = async (to, input) => { sent.push(...input); return server(input); };
+  const ask = async (to, { input }) => { sent.push(...input); return server(input); };
   const to = { url: 'https://x.io/v1/embeddings', model: 'Qwen/E', key: 'k' };
   const e = E({ db, ask, endpoint: async () => to, logger: { error: () => {} }, onCall: (o, f) => f, onSchedule: (o, f) => f, HttpsError: class extends Error {}, signedInEmail: (r) => r.email, isFullWrite: async (x) => x === 'pi@x', contents: async () => texts, secrets: [] });
   return { db, sent, to, e };

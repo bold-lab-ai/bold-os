@@ -49,10 +49,10 @@ function toolText(out){
 }
 const textOf = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
-module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, letterInputs, agentActions, toolSecrets }){
+module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, sofyaEndpoint, letterInputs, agentActions, toolSecrets }){
   const FieldValue = require('firebase-admin/firestore').FieldValue;
   const client = async () => new (require('@anthropic-ai/sdk'))({ apiKey: await claudeKey() });
-  const sofya = Sofya({ key: () => BOLD_LLM_KEY.value() });
+  const sofya = Sofya({ endpoint: sofyaEndpoint });
   const SECRETS = [...keySecrets, BOLD_LLM_KEY];
   const ASK_SECRETS = SECRETS.concat(toolSecrets || []);   // and those its tools' callables read
   const asPerson = (email, name) => ({ email, name: name || '', prefix: 'bold-llm', label: '', write: false });

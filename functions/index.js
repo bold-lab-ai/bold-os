@@ -10461,7 +10461,7 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key, set with firebase functions:secrets:set.
+// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): the key it starts with, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
 // The lab's API keys for Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
 // under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
@@ -10477,19 +10477,20 @@ exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, asy
 });
 exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
+// Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
+const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => BOLD_LLM_KEY.value(), HttpsError, logger });
+const sofyaEndpoint = () => endpoints.endpoint('completions');
+exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
+  return endpoints.run(request.data, email);
+});
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
-// The embedding model's address, model and key (Settings › BOLD Agent, functions/embed-endpoint.js).
-const embedEndpoint = require('./embed-endpoint')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => BOLD_LLM_KEY.value(), HttpsError, logger });
-exports.embedEndpoint = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
-  const email = callerEmail(request);
-  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the embedding endpoint.');
-  return embedEndpoint.run(request.data, email);
-});
 // What everything is about, as vectors, for what's similar on Network › Graph (functions/embeddings.js).
-const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: embedEndpoint.endpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
+const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
 exports.embedNow = embeddings.embedNow;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
@@ -10498,7 +10499,7 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
-const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaEndpoint,
   secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
@@ -10506,7 +10507,7 @@ exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 exports.rateAnswer = agentTags.rateAnswer;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
-const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
 exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
@@ -10517,7 +10518,7 @@ exports.judgePast = sofyaWatch.judgePast;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
+  sofyaEndpoint, keys: { claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
@@ -10546,7 +10547,7 @@ exports.problemTrial = onCall(async (request) => {
   return out;
 });
 const problemInterview = require('./problem-interview');
-const sofyaForProblems = require('./sofya')({ key: () => BOLD_LLM_KEY.value() });
+const sofyaForProblems = require('./sofya')({ endpoint: sofyaEndpoint });
 // Sofya's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
 // it before (each turn's `actions`); `what`: what they're making, which the page saves.
 async function guidedKit(request, turns, what){
@@ -10556,7 +10557,7 @@ async function guidedKit(request, turns, what){
   return Object.assign(kit, { more: '\n\n' + require('./agent-actions').guidance(name) +
     '\n- Don’t save ' + what + ' with a tool: the page does, once they’ve checked it. Whatever you looked up, your last answer is always the JSON above.' + await A.outcomes(asked, email) });
 }
-exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request);
   await access.requireAccess(email, 'problem-bank', 'change');
   const [family, dir] = await Promise.all([problemBank.run({ data: { action: 'family' } }, email), problemBank.run({ data: { action: 'projects' } }, email)]);
@@ -10582,7 +10583,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecr
 // Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
 // northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
 const projectInterview = require('./project-interview');
-exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'projects', 'edit');
   const sofya = require('./sofya');

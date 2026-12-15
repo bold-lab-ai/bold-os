@@ -2,7 +2,7 @@
 // What everything on BOLD.OS is about, as vectors (2026-12-13), for what's similar on Network › Graph.
 //
 // Each night between 2 and 4 (embedNightly), each thing the graph shows that's new or has changed is put into words
-// (contextOf: its title, description and discussion) and given a vector by the lab's embedding model (embed-endpoint.js), kept in
+// (contextOf: its title, description and discussion) and given a vector by the lab's embedding model (endpoints.js), kept in
 // embeddings/{key} { thing, model, hash, vec, at }, which only the server reads; what's gone or no longer open goes. Only
 // what's open to everyone who sees its page is ever sent. A person has no words and none is kept: what they're about is
 // worked out when it's asked for, from what they made and took part in (alikeOf), never from what they viewed.
@@ -11,7 +11,7 @@
 // training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
 const crypto = require('crypto');
 
-const { post, vectorsIn } = require('./embed-endpoint');
+const { post, vectorsIn } = require('./endpoints');
 
 const MAX_CHARS = 8000, SHORT_CHARS = 1500, BATCH = 16, BUDGET_MS = 7 * 60 * 1000;
 // Similar: how many each is joined to, and how close they must be (their cosine, once what all of them share is taken out).
@@ -84,7 +84,7 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
   // Texts → their vectors, in order. One that's too long for the model is tried shorter, by itself; null if even that fails.
   async function vectors(to, texts){
     const some = async (list) => {
-      const r = await ask(to, list), d = vectorsIn(r, list.length);
+      const r = await ask(to, { input: list }), d = vectorsIn(r, list.length);
       if (d) return d;
       const err = new Error('The embedding model answered ' + r.status);
       err.theirs = !(r.status === 400 || r.status === 413 || r.status === 422);
