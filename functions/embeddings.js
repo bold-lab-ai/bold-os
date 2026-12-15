@@ -109,21 +109,25 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
       kept.docs.forEach((s) => { have[s.data().thing] = s.data().hash; });
       for (let i = 0; i < gone.length; i += 400) { const b = db.batch(); gone.slice(i, i + 400).forEach((s) => b.delete(s.ref)); await b.commit(); }
       const todo = Object.keys(texts).filter((t) => have[t] !== hashOf(from, texts[t]));
-      let done = 0;
-      while (done < todo.length && Date.now() < until) {
-        const some = todo.slice(done, done + BATCH), vs = await vectors(to, some.map((t) => texts[t])), b = db.batch();
-        if (!done && some.length > 1 && !vs.some(Boolean)) throw new Error('The embedding model refused everything it was sent');   // a wrong model's name, say
+      let tried = 0, rejected = 0;
+      while (tried < todo.length && Date.now() < until) {
+        const some = todo.slice(tried, tried + BATCH), vs = await vectors(to, some.map((t) => texts[t])), b = db.batch();
+        const saved = vs.filter(Boolean).length;
         some.forEach((t, i) => { if (vs[i]) b.set(col().doc(encodeURIComponent(t)), { thing: t, model, hash: hashOf(from, texts[t]), vec: pack(vs[i]), at: Date.now() }); });
-        await b.commit();
-        done += some.length;
+        if (saved) await b.commit();
+        tried += some.length;
+        rejected += some.length - saved;
       }
-      const out = { state: done < todo.length ? 'working' : 'done', model, things: Object.keys(texts).length, left: todo.length - done };
-      await say(Object.assign({}, out, out.left ? {} : { doneAt: Date.now() }));
+      // Move past refusals in this run. Their hashes stay unchanged so the next run retries them.
+      const left = todo.length - tried + rejected;
+      const out = { state: rejected ? 'failed' : left ? 'working' : 'done', model, things: Object.keys(texts).length, left };
+      if (rejected) out.error = 'The embedding model refused ' + rejected + (rejected === 1 ? ' text.' : ' texts.');
+      await say({ ...out, doneAt: left ? null : Date.now() });
       return out;
     } catch (err){
       const error = String((err && err.message) || err).slice(0, 300);
       logger.error('Embeddings failed', { error });
-      await say({ state: 'failed', error });
+      await say({ state: 'failed', error, doneAt: null });
       return { state: 'failed', error };
     }
   }

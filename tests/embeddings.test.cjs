@@ -83,3 +83,31 @@ test('a server that refuses everything has failed, not finished', async () => {
   assert.strictEqual((await j.e.embedNow({ email: 'pi@x' })).state, 'failed');
   assert.ok(!j.db.docs['meta/embeddings'].on);
 });
+test('a single refusal after shortening leaves one outstanding and no completion time', async () => {
+  const j = job(() => ({ ok: false, status: 413 }), { 'a:1': 'one' });
+  const result = await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(result.state, 'failed');
+  assert.strictEqual(result.left, 1);
+  assert.match(result.error, /refused 1 text/);
+  assert.ok(!j.db.docs['meta/embeddings'].doneAt && !j.db.docs['embeddings/a%3A1']);
+});
+
+test('a mixed batch saves the successes and retries only the refusal on the next nightly run', async () => {
+  let refuse = false;
+  const texts = { 'a:1': 'one' };
+  const j = job(input => refuse && input.includes('two') ? { ok: false, status: 422 } : works(input), texts);
+  await j.e.embedNow({ email: 'pi@x' });
+  refuse = true;
+  texts['a:2'] = 'two';
+  texts['a:3'] = 'three';
+  const result = await j.e.embedNow({ email: 'pi@x' });
+  assert.strictEqual(result.state, 'failed');
+  assert.strictEqual(result.left, 1);
+  assert.ok(j.db.docs['embeddings/a%3A3'] && !j.db.docs['embeddings/a%3A2']);
+  j.sent.length = 0;
+  refuse = false;
+  await j.e.embedNightly();
+  assert.deepStrictEqual(j.sent, ['two']);
+  assert.strictEqual(j.db.docs['meta/embeddings'].state, 'done');
+  assert.strictEqual(j.db.docs['meta/embeddings'].error, '');
+});
