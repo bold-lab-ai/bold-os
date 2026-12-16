@@ -84,7 +84,7 @@ function systemOf(a, o){
       : '\n' + KNOWS + '\n' + guidance(o.by) + '\n- Others read this thread too: don’t bring in anything private of ' + o.by + '’s they didn’t ask about.');
 }
 
-module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea, claudeKey, keyFor, sofyaKey, secrets, chatTools, runChatTool, agentActions, post, anthropic }){
+module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea, claudeKey, keyFor, sofyaEndpoint, secrets, chatTools, runChatTool, agentActions, post, anthropic }){
   // For the local test copy only: where the models' answers come from (functions/.env.local).
   const testBase = process.env.FUNCTIONS_EMULATOR === 'true' && process.env.AGENTS_TEST_BASE;
   if (testBase && !post) post = (url, init) => fetch(url, init);
@@ -117,8 +117,8 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
       catch (err){ return 'Error: ' + String((err && err.message) || err); }
     };
     const turns = [{ role: 'user', content: text }];
-    if (testBase) return Sofya({ key: () => 'test', base: testBase, model: Agents.MODELS[a.id].chat, name: a.name, post }).chat(system, turns, t.tools, run, ROUNDS, a.id === 'sofya' ? 'low' : undefined);
-    if (a.id === 'sofya') return Sofya({ key: sofyaKey, post }).chat(system, turns, t.tools, run, ROUNDS, 'low');
+    if (testBase) return Sofya({ key: () => 'test', base: testBase, model: (Agents.MODELS[a.id] || {}).chat || 'test', name: a.name, post }).chat(system, turns, t.tools, run, ROUNDS, a.id === 'sofya' ? 'low' : undefined);
+    if (a.id === 'sofya') return Sofya({ endpoint: sofyaEndpoint, post }).chat(system, turns, t.tools, run, ROUNDS, 'low');
     if (a.id === 'claude') return claude(a, system, turns, t.tools, run);
     return Sofya({ key: () => keyFor(a.id), base: BASES[a.id], model: Agents.MODELS[a.id].chat, name: a.name, post, limit: a.id === 'gpt' ? 'max_completion_tokens' : 'max_tokens' }).chat(system, turns, t.tools, run, ROUNDS);
   }

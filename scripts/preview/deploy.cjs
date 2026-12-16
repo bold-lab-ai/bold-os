@@ -15,6 +15,11 @@ const commands = {
   exists: (db) => ['gcloud', 'firestore', 'databases', 'describe', '--database=' + db, '--project=' + PROJECT, '--format=value(name)'],
   clone: (db, at) => ['gcloud', 'firestore', 'databases', 'clone', '--project=' + PROJECT, '--source-database=projects/' + PROJECT + '/databases/(default)', '--snapshot-time=' + at, '--destination-database=' + db, '--format=value(name)'],
   cloneDone: (op) => ['gcloud', 'firestore', 'operations', 'describe', op, '--format=value(done,error.message)'],
+  // A copy is protected from deletion because the live database is. Only ever a preview's.
+  unprotect: (db) => {
+    if (!/^pr-[1-9]\d{0,5}$/.test(db)) throw new Error('Not a preview’s database: ' + db);
+    return ['gcloud', 'firestore', 'databases', 'update', '--database=' + db, '--project=' + PROJECT, '--no-delete-protection', '--quiet', '--format=none'];
+  },
   dropDb: (db) => ['gcloud', 'firestore', 'databases', 'delete', '--database=' + db, '--project=' + PROJECT, '--quiet'],
   rules: (config) => ['npx', '--yes', 'firebase-tools@15.34.2', 'deploy', '--non-interactive', '--project', PROJECT, '--config', config, '--only', 'firestore'],
   fn: (pr, f, dir, envFile) => ['gcloud', 'functions', 'deploy', fnName(pr, f.name), '--gen2', '--quiet', '--region=' + REGION, '--project=' + PROJECT, '--runtime=nodejs22',
@@ -88,7 +93,8 @@ async function close(pr, io){
   for (const name of await deployed(pr, io)) must(await io.run(commands.dropFn(name)), name + ' couldn’t be removed.');
   if ((await io.run(commands.exists(db))).code !== 0) return;
   for (let i = 0; i < 10; i++) {   // "concurrent database changes", just after a copy's made
-    const r = await io.run(commands.dropDb(db));
+    let r = await io.run(commands.unprotect(db));
+    if (r.code === 0) r = await io.run(commands.dropDb(db));
     if (r.code === 0) return;
     if (!/ABORTED|concurrent/i.test(r.err)) throw new Error('Its database couldn’t be removed.\n' + r.err);
     await io.sleep(20000);

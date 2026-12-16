@@ -61,6 +61,13 @@
   }
 
   var state = {}, unsubs = [], asked = '', user = null;
+  // A document as the server has it, however long the connection takes → Promise of its snapshot.
+  function fromServer(ref){
+    return new Promise(function(ok, no){
+      var off = ref.onSnapshot({ includeMetadataChanges: true }, function(s){ if (s.metadata && s.metadata.fromCache) return; ok(s); setTimeout(function(){ off(); }); }, no);
+      unsubs.push(off);
+    });
+  }
   function stop(){ unsubs.forEach(function(u){ u(); }); unsubs = []; state = {}; asked = ''; }
 
   // Their meetings in the next 7 days (as the Calendar's: every N weeks from its first date).
@@ -243,6 +250,8 @@
     letterAt = al ? state.llmLetter.at : (ruleAt = ruleAt || Date.now());
     drawToday();
     if (al) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + al); return; }
+    // Who writes it isn't known yet (the database hasn't answered): the greeting, and no claim that the rules wrote it.
+    if (!state.letterChoice) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>'); return; }
     // While BOLD LLM writes it: only the greeting (and a meeting on now), and that it's being written; no other letter.
     if (state.letterChoice === 'bold' && state.letterWriting) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + writingHtml()); return; }
     put(el, '<p>' + hello + ' ' + you.join(' ') + '</p>' + (lab.length ? '<p>' + lab.join(' ') + '</p>' : '') +
@@ -637,7 +646,10 @@
     // (settings/homeLetter, Settings › BOLD Agent; functions/home-letter.js ladderOf, as here). Its letter is followed
     // (homeLetters/{email}); without one since they were last due, one is asked for (homeLetter 'write'), written in the
     // background (onLetterJob, letterJobs/{email}, followed too), the rule-based one meanwhile, and if no model can.
-    db.collection('settings').doc('homeLetter').get().then(function(lab){
+    // Followed until the server answers, not read once: a read gives up after 10 seconds without a connection, and the
+    // letter stayed the rule-based one.
+    fromServer(db.collection('settings').doc('homeLetter')).then(function(lab){
+      if (asked !== mine) return;
       var x = lab.exists ? lab.data() : {};
       var first = Array.isArray(x.ladder) && x.ladder.length ? x.ladder[0] : x.writer === 'claude' ? (x.model === 'sofya' ? 'sofya' : 'claude') : 'rules';
       var c = first === 'sofya' || first === 'claude' ? 'bold' : 'rules';
@@ -649,8 +661,8 @@
       // The current letter: written since the letters were last due (letter-due.js), not just in the last day.
       state.letterRefresh = x.refresh;
       var freshNow = function(){ return BoldLetterDue.isFresh(state.llmLetter, x.refresh); };
-      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot(function(x){
-        if (asked !== mine) return;
+      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot({ includeMetadataChanges: true }, function(x){
+        if (asked !== mine || (!x.exists && x.metadata && x.metadata.fromCache)) return;   // no connection yet, not no letter
         state.llmLetter = x.exists ? x.data() : null;
         if (freshNow()) state.letterWriting = false;
         set('letterChoice')(c);
@@ -670,7 +682,7 @@
         if (asked !== mine || !v || !askedAt) return;
         if (v.state === 'failed' && (v.endedAt || 0) >= askedAt - 60000 && !freshNow()) { state.letterWriting = false; set('letterChoice')(c); }
       }, function(){}));
-    }).catch(fail('who writes your letter'));
+    }).catch(fail('who writes your letter', function(){ set('letterChoice')('rules'); }));
     call('myRequests').then(function(r){
       set('forYou')((r.data || {}).forYou || []);
       if (BOLD.setTodoCount) BOLD.setTodoCount((state.forYou || []).length);

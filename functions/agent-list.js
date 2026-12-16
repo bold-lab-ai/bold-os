@@ -13,9 +13,8 @@ const AGENTS = [
   { id: 'gpt', name: 'GPT', maker: 'OpenAI', external: true, ready: false },
   { id: 'gemini', name: 'Gemini', maker: 'Google', external: true, ready: false },
 ];
-// What each answers with (chat) and builds cards with (build).
+// What each answers with (chat) and builds cards with (build). Sofya's: Settings › BOLD Agent (endpoints.js).
 const MODELS = {
-  sofya: { chat: 'Qwen/Qwen3.8-27B-FP8', build: 'Qwen/Qwen3.8-27B-FP8' },
   claude: { chat: 'claude-sonnet-5-5', build: 'claude-opus-5-5' },
   gpt: { chat: 'gpt-6.2-astra', build: '' },
   gemini: { chat: 'gemini-4-neon', build: '' },

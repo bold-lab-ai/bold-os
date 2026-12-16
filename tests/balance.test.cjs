@@ -133,9 +133,6 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   assert.deepStrictEqual(size(on('viewed')), [4, 4]);
   assert.deepStrictEqual(size(on('conversation')), [3, 3]);
   assert.deepStrictEqual(size(on('b')), [3, 3]);
-  const like = Object.assign({ alike: [['conversation:c', 'b', 0.6], ['project:p', 'b', 0.9], ['project:gone', 'b', 0.9]] }, content), b = G.build(like, met, on(''));
-  assert.strictEqual(b.edges.filter((e) => e.rel === 'alike').length, 1, 'only what isn’t joined, of what’s there');
-  assert.strictEqual(b.byId['thing:conversation:c'].n, 2, 'and it doesn’t count as joined');
   assert.deepStrictEqual(size(Object.assign(on(''), { from: 6 })), [2, 1]);
   // Only people: what they did together joins them, unless there was a crowd.
   const people = Object.assign(on(''), { kinds: {} }), crowd = Array.from({ length: 14 }, (_, i) => ({ from: 'a', to: 'c' + i, kind: 'project', thing: 'project:big', at: 1 }));
@@ -143,6 +140,21 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   assert.strictEqual(G.build(null, met, on('')).edges[0].items.length, 1, 'the things couldn’t be loaded: only what’s between the two');
   const g = G.build(content, met, on('')), sim = G.layout(g, {}, 1.5); while (!sim.done()) sim.step();
   for (const a of g.nodes) for (const b of g.nodes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10, a.id + ' on ' + b.id);
+  // With a place, that's where it is, joined or not; without one, beside what it's joined to; and on top of nothing.
+  const far = Object.assign({ at: { 'project:p': [-20, 0], 'conversation:c': [20, 0], a: [20, 0] } }, content), h = G.build(far, met, on('')), s = G.layout(h, { 'thing:project:p': [999, 999] }, 1.5); while (!s.done()) s.step();
+  const x = (id) => h.byId[id];
+  assert.ok(Math.abs(x('thing:project:p').x + 20 * 24 * Math.sqrt(3)) < 12);
+  assert.ok(Math.hypot(x('a').x - x('thing:conversation:c').x, x('a').y - x('thing:conversation:c').y) > 10 && Math.abs(x('a').x - 20 * 24 * Math.sqrt(3)) < 20);
+  assert.ok(Number.isFinite(x('b').x) && !x('b').at);
+  // In 3D: by its place in 3D; what has none is beside what it's joined to; nothing's on top of another, and nearer is bigger.
+  const d = G.build(content, met, Object.assign(on(''), { map: { 'project:p': [0, 0, 1], 'conversation:c': [0, 0, -1], a: [0, 0, -1] } }));
+  G.layout3(d); G.project(d, { x: 0, y: 0 });
+  for (const a of d.nodes) for (const b of d.nodes) if (a !== b) assert.ok(Math.hypot(...a.p.map((v, i) => v - b.p[i])) > 8, a.id + ' on ' + b.id);
+  assert.ok(d.byId['thing:conversation:c'].size > 1 && d.byId['thing:project:p'].size < 1 && d.nodes.every((v) => Number.isFinite(v.x)));
+  const front = d.byId['thing:conversation:c'].x; G.project(d, { x: 0, y: Math.PI / 2 });
+  assert.ok(Math.abs(d.byId['thing:conversation:c'].x) > Math.abs(front) + 10, 'turned, what was behind is beside');
+  const c = d.byId['thing:conversation:c'], at = (px, py) => { G.project(d, G.turned({ x: 0, y: 0 }, px, py)); return [c.x, c.y]; }, [x0, y0] = at(0, 0);
+  assert.ok(at(50, 0)[0] > x0 && at(0, 50)[1] > y0, 'what’s in front goes where it’s dragged');
 });
 test('an AI agent’s replies and comments are its own', () => {
   const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');

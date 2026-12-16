@@ -103,7 +103,8 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 /* The letter, and beside it one column of margin notes (theirs, then the lab's), its top level with the letter's.
    The letter keeps every page's left edge. */
 #homeFeed{max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
-/* Its two columns: bold.css .side-cols, .side-col, .side-box. */
+/* Its two columns: bold.css .side-cols, .side-col, .side-box; here the notes start right after the letter's text. */
+@media (min-width:1101px){ #homeFeed .side-cols{grid-template-columns:minmax(0, var(--article-max)) 230px;} }
 .home-box-sub{margin:6px 0 0; color:var(--muted); font-size:13px;}
 .home-box-sub a, .home-more a{color:var(--link); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;}
 .home-list{list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:9px;}

@@ -5644,7 +5644,11 @@ exports.onVenueCardWritten = onProjectCard('boards/{boardId}/cards/{cardId}');
 // made for the page's origin so Drive lets it in. { project, file } → { url }: once it's
 // there, anyone with the link can view it, and its link goes in the slides field.
 const PRESENTATION_MAX = 300 * 1024 * 1024;
-const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'http://localhost:8137', 'http://127.0.0.1:8137'];
+const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'https://os.bold-lab.ai', 'http://localhost:8137', 'http://127.0.0.1:8137'];
+function uploadOriginHeader(request){
+  const origin = request.rawRequest?.headers?.origin;
+  return UPLOAD_ORIGINS.includes(origin) ? { Origin: origin } : {};
+}
 exports.presentationFile = onCall(
   { secrets: [GOOGLE_OAUTH] },
   async (request) => {
@@ -5679,10 +5683,8 @@ exports.presentationFile = onCall(
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(String(data.type || '')) ? String(data.type) : 'application/octet-stream';
     if (!name) throw new HttpsError('invalid-argument', 'The file has no name.');
     if (!size || size > PRESENTATION_MAX) throw new HttpsError('invalid-argument', 'Files up to 300 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name: (title ? title + ' — ' : '') + name, parents: [await projectFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -5758,10 +5760,8 @@ exports.markdownImage = onCall(
     const type = String(data.type || '');
     if (IMAGE_TYPES.indexOf(type) < 0) throw new HttpsError('invalid-argument', 'Only PNG, JPEG, GIF, WebP or SVG images.');
     if (!size || size > IMAGE_MAX) throw new HttpsError('invalid-argument', 'Images up to 10 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name, mimeType: type, parents: [await imagesFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -10461,9 +10461,9 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key, set with firebase functions:secrets:set.
+// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-// The lab's API keys for Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
+// The lab's API keys for Sofya, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
 // under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
 const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
@@ -10477,12 +10477,20 @@ exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, asy
 });
 exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
+// Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
+const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
+const sofyaEndpoint = () => endpoints.endpoint('completions');
+exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
+  return endpoints.run(request.data, email);
+});
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY,
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
-// What everything is about, as vectors, for what's similar on Network › Graph (functions/embeddings.js).
-const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, key: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY] });
+// What everything is about, as vectors, for where it goes on Network › Graph (functions/embeddings.js).
+const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
 exports.embedNow = embeddings.embedNow;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
@@ -10491,7 +10499,7 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
-const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaKey: () => BOLD_LLM_KEY.value(),
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaEndpoint,
   secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
@@ -10499,7 +10507,7 @@ exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 exports.rateAnswer = agentTags.rateAnswer;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
-const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaKey: () => BOLD_LLM_KEY.value(), secrets: [BOLD_LLM_KEY],
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
 exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
@@ -10510,7 +10518,7 @@ exports.judgePast = sofyaWatch.judgePast;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
+  sofyaEndpoint, keys: { claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
@@ -10539,7 +10547,7 @@ exports.problemTrial = onCall(async (request) => {
   return out;
 });
 const problemInterview = require('./problem-interview');
-const sofyaForProblems = require('./sofya')({ key: () => BOLD_LLM_KEY.value() });
+const sofyaForProblems = require('./sofya')({ endpoint: sofyaEndpoint });
 // Sofya's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
 // it before (each turn's `actions`); `what`: what they're making, which the page saves.
 async function guidedKit(request, turns, what){
@@ -10549,7 +10557,7 @@ async function guidedKit(request, turns, what){
   return Object.assign(kit, { more: '\n\n' + require('./agent-actions').guidance(name) +
     '\n- Don’t save ' + what + ' with a tool: the page does, once they’ve checked it. Whatever you looked up, your last answer is always the JSON above.' + await A.outcomes(asked, email) });
 }
-exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request);
   await access.requireAccess(email, 'problem-bank', 'change');
   const [family, dir] = await Promise.all([problemBank.run({ data: { action: 'family' } }, email), problemBank.run({ data: { action: 'projects' } }, email)]);
@@ -10575,7 +10583,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecr
 // Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
 // northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
 const projectInterview = require('./project-interview');
-exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'projects', 'edit');
   const sofya = require('./sofya');
@@ -10601,7 +10609,7 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
   slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
-  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
+  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit, uploadOriginHeader,
   projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, boardRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
   flattenMessages, newMessages, cardEventsToNotify, homeRefreshTargetsForReviewers,
   newlyAddedAuthorEmails, reviewsOutCandidates, todayIsoLondon, venueUrl, cardUrl, linkedTitle,

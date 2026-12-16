@@ -13,7 +13,11 @@
   var old = 0, stale = false, places = null; // old: when what's on show was kept, until the latest is here; stale: the latest couldn't be had; places: where the map's things were
   // since: days after START (0: everything)
   // Each is on or off (people outside BOLD: 'outside').
-  var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true, alike: true }, groups = { outside: true };
+  var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true }, groups = { outside: true };
+  // About how many neighbours each thing is placed by (functions/places.js PERPLEXITIES): which of them, and the one to start with.
+  var NEAR = 30, near = NEAR;
+  function nears(){ return Object.keys((content && content.maps) || {}).map(Number).sort(function(a, b){ return a - b; }); }
+  function nearNow(){ var all = nears(); return all.indexOf(near) >= 0 ? near : all[0]; }
   G.KINDS.forEach(function(k){ kinds[k[0]] = true; });
   BoldJoin.CATEGORIES.forEach(function(c){ groups[c[0]] = true; });
   var START = new Date(2026, 7, 1), DAY = 86400000, find = '';
@@ -22,13 +26,12 @@
   var dayText = function(n){ return dayOf(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var lastClick = {};
 
+  function nearText(){ var all = nears(), n = nearNow(); return n + (n === all[0] ? ': small, tight groups' : n === all[all.length - 1] ? ': broad themes' : ''); }
   var filtering = false;   // whether the filters are open
   // How many of the filters are set to something else than to start with.
-  // The kinds of line there are: Similar only once something is (functions/embeddings.js).
-  function linesNow(){ return G.LINES.filter(function(l){ return l[0] !== 'alike' || (content && (content.alike || []).length); }); }
   function setNow(){
     var whole = function(o){ return Object.keys(o).every(function(k){ return o[k]; }); };
-    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
+    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (near !== NEAR ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
   }
   // The tabs, then Find and the button that opens the filters (as on Conversations): Show, Lines and Who, each on or off
   // (connections.js), with its mark on the graph; Since, a slider by day.
@@ -41,10 +44,12 @@
     el('nwControls').innerHTML = (view === 'lineage' ? '' : row(C.pair('Find', '<span class="cx-finder"><input class="cx-field cx-find" type="search" id="nwFind" placeholder="' + (onGraph ? 'Someone or something' : 'Someone') + '" aria-label="Find someone' + (onGraph ? ' or something' : '') + '" list="nwPeople" value="' + esc(find) + '">' + BOLD.filterButton(filtering, setNow()) + '</span>')) +
       (!filtering ? '' : '<div class="cx-filters">' +
         (onGraph ? row(C.pair('Show', C.chips('Show', 'data-kind', G.KINDS.map(function(k){ return [k[0], k[1], undefined, G.icon(k[0])]; }), function(k){ return kinds[k]; }))) +
-          row(C.pair('Lines', C.chips('Lines', 'data-line', linesNow().map(function(l){ return [l[0], l[1], undefined, G.lineIcon(l[0])]; }), function(k){ return lines[k]; }))) : '') +
+          row(C.pair('Lines', C.chips('Lines', 'data-line', G.LINES.map(function(l){ return [l[0], l[1], undefined, G.lineIcon(l[0])]; }), function(k){ return lines[k]; }))) : '') +
         row(C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; }))) +
         (onGraph ? row(C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
           '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>')) : '') +
+        (onGraph && nears().length > 1 ? row(C.pair('Perplexity', '<input type="range" class="cx-since" id="nwNear" min="0" max="' + (nears().length - 1) + '" step="1" value="' + nears().indexOf(nearNow()) + '" aria-label="Perplexity" aria-valuetext="' + nearNow() + '">' +
+          '<output class="cx-since-day" id="nwNearNow" for="nwNear">' + nearText() + '</output>')) : '') +
         '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
@@ -56,18 +61,18 @@
   }
 
   function build(asWas){
-    el('nwMap').hidden = view !== 'graph';
+    el('nwMap').hidden = el('nwHow').hidden = view !== 'graph';
     if (view === 'lineage') { drawLineage(); return; }
     if (view === 'balance') { if (!asked && (!balance || balanceOld)) { balanceStale = false; askBalance(); } drawBalance(); return; }
     graph.hidden = true; el('nwPerson').innerHTML = '';
     var from = since ? dayOf(since).getTime() : 0;
-    g = G.build(content, all, { kinds: kinds, lines: lines, from: from, person: function(e){
+    g = G.build(content, all, { map: nears().length ? content.maps[nearNow()] : null, kinds: kinds, lines: lines, from: from, person: function(e){
       var d = dir[e];
       return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
     var people = g.nodes.filter(function(v){ return !v.thing; }).length, count = function(n, one, many){ return n.toLocaleString('en-GB') + ' ' + (n === 1 ? one : many); };
     say((missing ? 'Couldn’t load what’s on BOLD.OS, so these are only people. Try reloading the page. ' : '') +
-      (g.nodes.length ? [count(people, 'person', 'people'), count(g.nodes.length - people, 'thing', 'things'), count(g.edges.filter(function(e){ return e.rel !== 'alike'; }).length, 'line', 'lines')].join(' · ') : 'Nothing for these filters.'));
+      (g.nodes.length ? [count(people, 'person', 'people'), count(g.nodes.length - people, 'thing', 'things'), count(g.edges.length, 'line', 'lines')].join(' · ') : 'Nothing for these filters.'));
     el('nwPeople').innerHTML = g.nodes.map(function(v){ return '<option value="' + esc(C.nameOf(dir, v.id, g)) + '">'; }).join('');
     el('nwMap').hidden = !g.nodes.length;
     if (!map) map = G.mount(el('nwMap'), {
@@ -79,7 +84,7 @@
     map.show(g, asWas === true);
     // What each mark and line is, of those that are on (the filters, which say it too, may be closed).
     var keys = function(list, on, icon){ return list.filter(function(x){ return on[x[0]]; }).map(function(x){ return '<span class="cx-key">' + icon(x[0]) + '<span>' + esc(x[1]) + '</span></span>'; }).join(''); };
-    var marks = keys(G.KINDS, kinds, function(k){ return G.icon(k); }), drawn = keys(linesNow(), lines, G.lineIcon);
+    var marks = keys(G.KINDS, kinds, function(k){ return G.icon(k); }), drawn = keys(G.LINES, lines, G.lineIcon);
     el('nwLegend').innerHTML = g.nodes.length ? C.bar([marks ? ['Things', marks] : null, drawn ? ['Lines', drawn] : null, C.groupsRow()], 'cx-legend') : '';
   }
 
@@ -126,7 +131,7 @@
     var k = e.target.closest('[data-kind]'), gr = e.target.closest('[data-group]'), v = e.target.closest('[data-view]'), l = e.target.closest('[data-line]'), n = e.target.closest('.cx-node');
     if (e.target.closest('.bs-filterbtn')) { filtering = !filtering; controls(); el('nwControls').querySelector('.bs-filterbtn').focus(); }
     else if (e.target.closest('#nwClear')) {
-      since = 0; [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
+      since = 0; near = NEAR; [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
       controls(); build();
     }
     else if (v) BOLD.switchTab('#nwTabs', document.querySelector('main'), function(){
@@ -153,12 +158,12 @@
     if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); n.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
   C.bindHover(graph);
-  // Since: the day shows as the slider moves; the graph is rebuilt once a frame at most.
+  // Since and Perplexity: what they're at shows as the slider moves; the graph is rebuilt once a frame at most.
   var pending = false;
   document.addEventListener('input', function(e){
-    if (e.target.id !== 'nwSince') return;
-    since = Number(e.target.value);
-    el('nwSinceDay').textContent = dayText(since);
+    if (e.target.id === 'nwSince') { since = Number(e.target.value); el('nwSinceDay').textContent = dayText(since); }
+    else if (e.target.id === 'nwNear') { near = nears()[Number(e.target.value)]; el('nwNearNow').textContent = nearText(); e.target.setAttribute('aria-valuetext', near); }
+    else return;
     el('nwControls').querySelector('.bs-filterbtn').outerHTML = BOLD.filterButton(filtering, setNow()); el('nwClear').hidden = !setNow();
     if (!pending && all) { pending = true; requestAnimationFrame(function(){ pending = false; build(); }); }
   });
@@ -182,19 +187,24 @@
       .then(function(){ b.disabled = false; });
   });
 
-  // For PIs and admins: how what's similar stands (functions/embeddings.js), and starting it.
+  // For PIs and admins: how placing everything by what it's about stands (functions/embeddings.js), and starting it.
   function similar(s){
     s = s || {};
-    el('nwSimilar').textContent = s.state === 'waiting' ? 'Look again' : s.on ? 'Work it out now' : 'Find what’s similar';
-    el('nwSimilarMsg').textContent = s.state === 'waiting' ? 'What’s similar: waiting for an embedding model on Sofya’s server.' : s.state === 'failed' ? 'What’s similar: the last run failed' + (s.error ? ' (' + s.error + ').' : '.') : s.on ? 'What’s similar is worked out every night between 2 and 4.' + (s.things ? ' ' + s.things + ' things so far.' : '') : '';
+    el('nwSimilar').textContent = s.on ? 'Work it out now' : 'Place by meaning';
+    el('nwSimilarMsg').textContent = s.state === 'failed' ? 'Placing things by meaning: the last run failed' + (s.error ? ' (' + s.error + ').' : '.') : s.on ? 'Where things go is worked out every night between 2 and 4, from what they’re about.' + (s.things ? ' ' + s.things + ' things so far.' : '') : '';
   }
   el('nwSimilar').addEventListener('click', function(){
     var b = this;
-    BOLD.confirmAction({ title: 'Find what’s similar?', go: 'Start', always: true, effects: ['Send the words of everything open on BOLD.OS (projects, problems, conversations, guides and the rest) to the embedding model on Sofya’s server',
-      'Do it again every night between 2 and 4, for what’s new or changed'], warn: 'What’s sent to Sofya’s server may be logged for training.' }).then(function(ok){
+    BOLD.confirmAction({ title: 'Place everything by what it’s about?', go: 'Start', always: true, effects: ['Send the words of everything open on BOLD.OS (projects, problems, conversations, guides and the rest) to the lab’s embedding model (Settings › BOLD Agent)',
+      'Do it again every night between 2 and 4, for what’s new or changed'], warn: 'What’s sent may be logged: on Sofya’s server, for training.' }).then(function(ok){
       if (!ok) return;
       b.disabled = true; el('nwSimilarMsg').textContent = 'Working it out… This can take a few minutes.';
-      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){ similar(Object.assign({ on: r.data.state !== 'waiting' }, r.data)); })
+      return firebase.app().functions('europe-west2').httpsCallable('embedNow', { timeout: 540000 })({}).then(function(r){
+        similar(Object.assign({ on: true }, r.data));
+        if (r.data.state !== 'done') return;
+        return load().then(function(){ el('nwSimilarMsg').textContent = 'Done: ' + r.data.things + ' things placed.'; }, function(err){
+          console.error('[BOLD Network] loading the new places failed', err); el('nwSimilarMsg').textContent = 'Done. Reload the page to see it.'; });
+      })
         .catch(function(err){ el('nwSimilarMsg').textContent = err.message || 'Couldn’t start it.'; }).then(function(){ b.disabled = false; });
     });
   });

@@ -314,8 +314,9 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-state{flex:1; min-width:140px;}
 .ak-do{flex:none; display:inline-flex; gap:12px;}
 .ak-form{margin-top:10px;}
+.ak-state code{overflow-wrap:anywhere;}
 .ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
-#stKeys > div > .event-form{margin-top:16px;}
+#stKeys > div > .event-form, #stEndpoints .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}
 
 /* An agent's page (agent.html): what it may do and its token, then its log, one call a line. */
