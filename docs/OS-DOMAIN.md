@@ -56,7 +56,10 @@ point to GitHub Pages until redirects are verified.
    updated main so they use the new helper. Check a `/pr-<number>/` deep link.
 4. Test Slack sign-in in private windows on desktop and phone. Check profile linking
    with Google and GitHub, a presentation and a Markdown image with test data.
-   Re-enable browser notifications if desired. Keep the old callbacks for rollback.
+   Keep the old callbacks for rollback.
+5. Desktop notifications: a browser that had them on stays registered from the old
+   address. Anyone who turns them on again here should also remove the old entry in
+   the list of devices on their profile, or each notification arrives twice.
 
 ## Rollback and maintenance
 
