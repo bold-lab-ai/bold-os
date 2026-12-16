@@ -329,13 +329,17 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       return card.abstractText ? abstractHtml('Abstract') + '<p class="pj-split-ask">' + ask + '</p>'
         : '<p class="pj-split-ask is-alone"><span class="detail-muted">No pitch yet.</span> ' + ask + '</p>';
     }
+    // Each part's title beside its text, as a note in the margin (project.css .pj-pitch-piece).
+    function part(label, key, body){
+      return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + esc(label) + (editing === key ? '' : editButton(key, label)) + '</h3>' +
+        '<div class="pj-pitch-text">' + body + '</div></section>';
+    }
+    function text(v){ return v ? '<div class="abstract-render">' + renderAbstractHtml(v) + '</div>' : '<span class="detail-muted">Not written yet</span>'; }
     var html = P.PIECES.map(function(x){
       var key = 'pitch:' + x.key, v = pitch[x.key];
-      return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + esc(x.label) + (editing === key ? '' : editButton(key, x.label)) + '</h3>' +
-        (editing === key ? '<div id="pitchBoxes">' + BoldPitchField.pieceHtml(x.key, v, false) + '</div>' + saveCancelHtml('pitchSave')
-          : v ? '<div class="abstract-render">' + renderAbstractHtml(v) + '</div>' : '<span class="detail-muted">Not written yet</span>') + '</section>';
+      return part(x.label, key, editing === key ? '<div id="pitchBoxes">' + BoldPitchField.pieceHtml(x.key, v, false) + '</div>' + saveCancelHtml('pitchSave') : text(v));
     }).join('');
-    if (boardId) html += abstractHtml('Paper abstract');
+    if (boardId) html += part('Paper abstract', 'abstract', editing === 'abstract' ? abstractHtml() : text(card.abstractText));
     return html;
   }
   function savePitch(){
