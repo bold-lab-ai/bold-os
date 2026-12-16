@@ -17,7 +17,7 @@ function harness({kind='normal',members=[],joined=[],authors=[],profiles={}}={})
   }})
  })};
  const calls=[];
- const api=factory({db,error:(code,message)=>Object.assign(new Error(message),{code}),signedIn:()=>owner,access:async()=>{},requireSees:async()=>{},canEdit:async()=>true,
+ const api=factory({db,error:(code,message)=>Object.assign(new Error(message),{code}),signedIn:()=>owner,access:async()=>{},requireSees:async()=>{},canEdit:async()=>true,canSeePeople:async()=>true,
   projectMembers:(c,j)=>[...new Set([c.submittedBy.email,...c.authorEmails||[],...j||[]])],
   resolve:async()=>undefined,exempt:async()=>[],slack:async(method)=>{calls.push(method);return {ok:true,channel:{name:(kind==='pan'?'pan-':'proj-')+'legacy',is_private:true}};}
  });
