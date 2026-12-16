@@ -18,7 +18,7 @@
   var categories = BoldProblemCategory;
 
   var p = null, releases = [], history = [], canApprove = false, canRemind = false, projects = [], projectsLoaded = false, editing = false, busy = false;
-  var launching = false;
+  var launching = false, verifierStatus = "";
   var userEpoch = 0, familyGraph = null, familyError = '', familySaving = false, familyRead = 0;
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   var initialRelease = tab === 'releases' ? new URLSearchParams(location.hash.slice(1)).get('release') : null;
@@ -56,7 +56,12 @@
       if (!ok || epoch !== userEpoch) return;
       el('detailMsg').textContent = 'Opening the verifier…';
       el('detailMsg').hidden = false;
-      await BoldProblemStudio.open(p, project);
+      await BoldProblemStudio.open(p, project, function(status){
+        if (epoch !== userEpoch) return;
+        verifierStatus = (project ? project.title + ' · ' : '') + status;
+        var label = el('lastVerifierStatus');
+        if (label) label.textContent = verifierStatus;
+      });
       if (epoch === userEpoch) el('detailMsg').hidden = true;
     } catch (e) {
       if (epoch === userEpoch) alertLine(e);
@@ -157,7 +162,7 @@
       return p.papers.length ? BoldProblemPapers.list(p.papers) : '<p class="detail-muted">No papers registered for this problem.</p>';
     },
     releases: function(){
-      if (!releases.length) return '<p class="detail-muted">' + (categories.of(p) === 'open_question' ? 'This problem is an open question. A verifier is not required.' : categories.of(p) === 'benchmark' ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Registered verifiers and their checks will appear here.') + '</p>';
+      if (!releases.length) return '<p class="detail-muted">' + (categories.of(p) === 'open_question' ? 'This problem is an open question. A verifier is not required.' : categories.of(p) === 'benchmark' ? 'This problem is building a benchmark. A separate verifier is not required.' : 'Open the verifier above for the Arena build and its checks. Registered research releases will appear here.') + '</p>';
       return '<ul class="talk-list">' + releases.map(function(r){
         var e = r.evaluator, a = r.approval, ra = r.reported_approval, v = r.research;
         var details = r.details || (p.latest_benchmark === r.id && !p.has_linked_verifiers ? p.details : {}) || {};
@@ -200,7 +205,7 @@
       ? '<div class="detail-title-edit"><input type="text" id="fieldInput" maxlength="180" value="' + esc(p.title || '') + '" aria-label="Title">' + saveCancelHtml() + '</div>'
       : '<h2>' + esc(p.title) + editButton('title', editableDefinition() ? '' : CONTRACT) + '</h2>');
     if (!categories.needsVerifier(p)) html += '<span class="badge">' + esc(categories.label(p)) + '</span>';
-    else if (!p.evaluator) html += '<span class="badge pb-missing">No verifier</span>';
+    else if (!p.evaluator) html += '<span class="badge pb-missing">No registered release</span>';
     html += '<div class="detail-badges">';
     if (!isOpen()) html += '<span class="badge badge-stage">' + esc(STAGES[p.stage] || p.stage) + '</span>';
     if (p.approval) html += '<span class="badge">Approved</span>';
@@ -215,11 +220,12 @@
     if (!categories.needsVerifier(p)) {
       html += '<li class="is-done">Verifier not required</li></ol>';
     } else {
-      html += p.evaluator ? '<li class="is-done"><span>Verifier added</span>' : '<li aria-current="step"><span>Add a verifier</span>';
+      html += p.evaluator ? '<li class="is-done"><span>Verifier added</span>' : '<li aria-current="step"><span>Define the verifier</span>';
       if(links.length) html += '<label for="verifierProject">Project (optional)</label> <select id="verifierProject"><option value="">No project</option>' +
         links.map(function(x,i){return '<option value="'+i+'">'+esc(x.title)+'</option>';}).join('')+'</select> ';
       var blocked = verifierUnavailable();
-      html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + 'Open verifier' + '</button>';
+      html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + 'Open verifier</button>';
+      html += '<span id="lastVerifierStatus" role="status">'+esc(verifierStatus)+'</span>';
       if (blocked) html += ' <small>' + esc(blocked) + '</small>';
       html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
         'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
@@ -431,7 +437,7 @@
   BOLD.onUser(function(user){
     var epoch = ++userEpoch;
     familyRead++; familyGraph = null; familyError = ''; familySaving = false; p = null; editing = false;
-    launching = false;
+    launching = false; verifierStatus = "";
     if (typeof BoldProblemStudio !== "undefined") BoldProblemStudio.reset();
     projects = []; projectsLoaded = false; el('problemBody').replaceChildren(); el('problemBody').hidden = true;
     el('detailMsg').hidden = false; el('detailMsg').textContent = user ? 'Loading…' : 'Sign in to view this problem.';

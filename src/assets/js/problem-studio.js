@@ -23,10 +23,10 @@ var BoldProblemStudio = (function(){
     var result = await run({action:'arena_studio', ...ctx.target, operation, payload});
     return result.data;
   }
-  async function open(problem, project){
+  async function open(problem, project, onReturn){
     reset();
     var ctx = active = {
-      problem, project, tab:'chat', pending:false,
+      problem, project, onReturn, tab:'chat', pending:false,
       target:{problem_id:problem.id, project_id:project?.id || '', project_board:project?.board || ''}
     };
     var data = await call(ctx, 'open', {});
@@ -61,7 +61,7 @@ var BoldProblemStudio = (function(){
     if (running) return '<p>Building and checking the verifier. This page updates automatically.</p>'+button('cancel','Cancel build');
     if (d.build) {
       body += '<p>'+(d.build.passed?'The verifier passed the build checks.':'The current build did not pass all release checks.')+'</p>';
-      body += '<ul class="vs-checks">'+d.build.checks.map(c=>'<li><span>'+esc(c.name)+'</span><strong>'+
+      body += '<ul class="vs-checks">'+d.build.checks.map(c=>'<li><span>'+esc(c.name.replace(/_/g,' '))+'</span><strong>'+
         (c.passed?'Passed':'Failed')+'</strong></li>').join('')+'</ul>';
       if (d.build.lock_sha256) body+='<p>Build '+code(d.build.lock_sha256)+'</p>';
     } else if (d.build_job) body+='<p>'+esc(d.build_job.message || 'No current build. Start a new build.')+'</p>';
@@ -84,18 +84,18 @@ var BoldProblemStudio = (function(){
       '<div class="vs-actions">'+button('publish','Publish to Arena',true)+button('private','Keep in BOLD')+'</div>';
     return '<p>The checked build is available to BOLD members in Arena. You can finish here.</p>'+button('public','Set up public release');
   }
-  function sidebar(d, running){
+  function sidebar(d, running, talk){
     var main='';
     if (d.source_changed && !d.shipment) main+='<p>The Problem Bank brief has changed. '+(d.frozen?'Reopen the contract to update it.':'Review the changes before continuing.')+'</p>'+
       (!d.frozen?button('refresh','Use updated brief',true):'');
     if (!d.frozen) {
       if (d.valid) main+='<p>The contract is valid. Review the scoring rules and inputs.</p>';
       else if (d.draft_yaml) main+='<p role="alert">'+esc(d.validation_error || 'Check the scoring rules.')+'</p>';
-      if (d.missing_decisions.length) main+='<h4>Still needed</h4><ul>'+d.missing_decisions.map(s=>'<li>'+esc(s.replace(/_/g,' '))+'</li>').join('')+'</ul>';
+      if (d.missing_decisions.length) main+='<h4>Still needed</h4><ul>'+d.missing_decisions.map(s=>'<li>'+esc(({submission:'Submission format',fixed:'Fixed inputs and resources',evaluation:'Evaluation procedure',metrics:'Scoring rules',frontier:'How to rank results'})[s] || s.replace(/_/g,' '))+'</li>').join('')+'</ul>';
       if (d.confirmed_slots.length) main+='<p>Confirmed · '+esc(d.confirmed_slots.join(', ').replace(/_/g,' '))+'</p>';
-      if (d.valid && !d.source_changed) main+='<div class="vs-actions">'+button('review','Review contract',false)+button('freeze','Confirm and freeze',true)+'</div>';
+      if (d.valid && !d.source_changed) main+='<div class="vs-actions">'+(talk ? button('review','Review contract',true) : button('freeze','Confirm and freeze',true))+'</div>';
     } else {
-      main+='<p>Contract '+code(d.spec_sha256)+'</p>'+renderChecks(d,running);
+      main+='<p>'+esc(d.title)+'</p><p>Contract '+code(d.spec_sha256)+'</p>'+renderChecks(d,running);
       if (!running && !d.shipment) main+='<p>'+button('unfreeze','Reopen contract')+'</p>';
     }
     return '<aside><h3>'+stage(d)+'</h3>'+main+'<div class="vs-access"><h3>'+
@@ -114,7 +114,7 @@ var BoldProblemStudio = (function(){
       '<div class="vs-layout"><div class="vs-work"><div class="vs-nav" role="group" aria-label="Verifier editor">'+
         ['chat','contract'].map((key,i)=>'<button type="button" class="btn-text" data-studio="'+key+
         '" aria-pressed="'+(key===ctx.tab)+'">'+(i?'Contract':'Conversation')+'</button>').join('')+'</div>'+
-        (talk?renderChat(ctx,editable):renderContract(d,editable))+'</div>'+sidebar(d,running)+'</div>';
+        (talk?renderChat(ctx,editable):renderContract(d,editable))+'</div>'+sidebar(d,running,talk)+'</div>';
     var log=byId('vsLog');
     if (log) log.scrollTop=log.scrollHeight;
     if (byId('vsYaml')) byId('vsYaml').value=ctx.yaml ?? d.draft_yaml;
@@ -143,6 +143,7 @@ var BoldProblemStudio = (function(){
       if ((dirty || ctx.message?.trim() || ctx.feedback?.trim()) &&
           !await ask('Discard your unsaved text?','Discard',['Saved messages and contracts stay in Arena.'])) return;
       if (ctx!==active) return;
+      ctx.onReturn(stage(d)+(d.shipment?' · Arena':' · BOLD only'));
       reset();
       byId('addVerifier')?.focus();
       return;
@@ -207,6 +208,7 @@ var BoldProblemStudio = (function(){
       if (key==='message') ctx.message='';
       if (key==='build') ctx.feedback='';
       if (key==='freeze') ctx.tab='contract';
+      if (key==='unfreeze') ctx.tab='chat';
       draw(ctx);
       if (key==='yaml') byId('vsStatus').textContent=result.valid?'Contract saved and checked.':'Draft saved. Check the validation message.';
       if (key==='message') byId('vsMessage')?.focus();

@@ -84,10 +84,10 @@ test('revision and build are bound to publication, with a separate explicit conf
   }
 });
 
-test('only a method problem offers Add verifier: a benchmark and an open question show that none is required', async()=>{
+test('only a method problem offers the verifier editor: a benchmark and an open question show that none is required', async()=>{
   const method = await page({problem:{category:'method'}});
   assert.ok(method.button);
-  assert.match(method.document.getElementById('problemBody').textContent,/No verifier/);
+  assert.match(method.document.getElementById('problemBody').textContent,/No registered release/);
   for (const [problem,label] of [[{category:'benchmark',builds_benchmark:true},'Benchmark'],[{builds_benchmark:true},'Benchmark'],
       [{category:'open_question',inspiration:'Loss falls twice.'},'Open question']]) {
     const ui = await page({problem});
@@ -95,9 +95,34 @@ test('only a method problem offers Add verifier: a benchmark and an open questio
     const text = ui.document.getElementById('problemBody').textContent;
     assert.match(text,/Verifier not required/);
     assert.equal(ui.document.querySelector('.detail-head .badge').textContent,label);
-    assert.doesNotMatch(text,/No verifier/);
+    assert.doesNotMatch(text,/No registered release/);
     assert.equal(ui.document.getElementById('toggleReminder'),null);
   }
   const open_question = await page({problem:{category:'open_question',inspiration:'Loss falls twice.'}});
   assert.match(open_question.document.getElementById('problemBody').textContent,/This problem is an open question\. A verifier is not required\./);
+});
+
+
+test('review shows the saved YAML before freezing and keeps unsaved edits on conflict',async()=>{
+  const ui=await page({response:{valid:true,draft_yaml:'title: Test',spec_sha256:'c'.repeat(64)}});
+  await ui.launch();
+  const control=name=>ui.document.querySelector('[data-studio="'+name+'"]');
+  assert.ok(!control('freeze'));
+  await control('review').onclick();
+  assert.ok(control('freeze'));
+  const yaml=ui.document.getElementById('vsYaml');
+  yaml.value='title: Unsaved';
+  await control('freeze').onclick();
+  assert.equal(ui.requests.length,1);
+  assert.match(ui.document.getElementById('vsStatus').textContent,/edited contract/);
+  assert.equal(yaml.value,'title: Unsaved');
+});
+
+test('a checked verifier reports its actual status on return without claiming research validation',async()=>{
+  const ui=await page({response:{frozen:true,valid:true,spec_sha256:'b'.repeat(64),
+    build:{passed:true,lock_sha256:'c'.repeat(64),checks:[]}}});
+  await ui.launch();
+  await ui.document.querySelector('[data-studio="back"]').onclick();
+  assert.match(ui.document.getElementById('problemBody').textContent,/Checks passed · BOLD only/);
+  assert.equal(ui.document.getElementById('verifierStudio').hidden,true);
 });
