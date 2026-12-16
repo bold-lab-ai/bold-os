@@ -14,7 +14,6 @@
   // since: days after START (0: everything)
   // Each is on or off (people outside BOLD: 'outside').
   var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true }, groups = { outside: true };
-  var flat = true;   // the map in 2D, or 3D
   G.KINDS.forEach(function(k){ kinds[k[0]] = true; });
   BoldJoin.CATEGORIES.forEach(function(c){ groups[c[0]] = true; });
   var START = new Date(2026, 7, 1), DAY = 86400000, find = '';
@@ -23,8 +22,6 @@
   var dayText = function(n){ return dayOf(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var lastClick = {};
 
-  // Whether everything has a place in 3D yet (functions/embeddings.js).
-  function has3(){ return !!(content && content.at3 && Object.keys(content.at3).length); }
   var filtering = false;   // whether the filters are open
   // How many of the filters are set to something else than to start with.
   function setNow(){
@@ -46,7 +43,6 @@
         row(C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; }))) +
         (onGraph ? row(C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
           '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>')) : '') +
-        (onGraph && has3() ? row(C.pair('Map', C.chips('Map', 'data-dims', [['2', '2D'], ['3', '3D']], function(d){ return (d === '2') === flat; }, true))) : '') +
         '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
@@ -63,7 +59,7 @@
     if (view === 'balance') { if (!asked && (!balance || balanceOld)) { balanceStale = false; askBalance(); } drawBalance(); return; }
     graph.hidden = true; el('nwPerson').innerHTML = '';
     var from = since ? dayOf(since).getTime() : 0;
-    g = G.build(content, all, { deep: !flat && has3(), kinds: kinds, lines: lines, from: from, person: function(e){
+    g = G.build(content, all, { deep: !!(content && content.at3 && Object.keys(content.at3).length), kinds: kinds, lines: lines, from: from, person: function(e){
       var d = dir[e];
       return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
@@ -136,10 +132,6 @@
       history.replaceState(null, '', view === 'graph' ? location.pathname + location.search : '#' + view);
       controls(); if (all) build();
     });
-    else if (e.target.closest('[data-dims]')) {
-      var d = e.target.closest('[data-dims]').getAttribute('data-dims');
-      if ((d === '2') !== flat) { flat = !flat; controls(); build(); el('nwControls').querySelector('[data-dims="' + d + '"]').focus(); }
-    }
     else if (l) { lines[l.getAttribute('data-line')] = !lines[l.getAttribute('data-line')]; controls(); build(); }
     else if (k) { kinds[k.getAttribute('data-kind')] = !kinds[k.getAttribute('data-kind')]; controls(); build(); }
     else if (gr) { groups[gr.getAttribute('data-group')] = !groups[gr.getAttribute('data-group')]; controls(); build(); }

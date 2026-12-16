@@ -3,7 +3,8 @@
 // it's about: what's close in meaning is close on the map, whoever it's joined to (functions/places.js); what has no place yet goes
 // beside what it's joined to. From contentGraph (functions/balance.js) and, between two people, the
 // interactions (connections.js). Choosing a person or a thing goes there and lists all it's joined to beside the map, each a
-// click away. In 3D (opts.deep) it turns with a drag. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
+// click away. It's in 3D (opts.deep) and turns with a drag; 2D is the same
+// from the front, flat. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
 (function(root){
   'use strict';
   // The kinds of thing (papers are projects', verifiers problems', talks events' and so on): [key, label, the types in it].
@@ -172,17 +173,18 @@
     var N = 14; g.dots = [];
     for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) { var off = Math.hypot(i, j) / N; if (off < 1) g.dots.push([i / N * g.wide, j / N * g.wide, 1 - off]); }
   }
-  // Where each is on the page, in 3D turned by `turn` ({ y: about the vertical, x: the horizontal }): x, y, and size, 1 in the middle.
+  // Where each is on the page, in 3D turned by `turn` ({ y: about the vertical, x: the horizontal, flat: 0, or 1 for no
+  // depth }): x, y, and size, 1 in the middle.
   function project(g, turn){
     var at = seenFrom(g, turn);
     g.nodes.forEach(function(v){ var q = at(v.p); v.x = q[0]; v.y = q[1]; v.size = q[2]; v.z = q[3]; });
   }
   // `turn` after a drag of so many pixels: what's in front goes with the hand.
-  function turned(turn, px, py){ return { y: turn.y - px * 0.006, x: Math.max(-1.5, Math.min(1.5, turn.x + py * 0.006)) }; }
+  function turned(turn, px, py){ return { flat: 0, y: turn.y - px * 0.006, x: Math.max(-1.5, Math.min(1.5, turn.x + py * 0.006)) }; }
   function seenFrom(g, turn){
     var cy = Math.cos(turn.y), sy = Math.sin(turn.y), cx = Math.cos(turn.x), sx = Math.sin(turn.x);
     return function(p){
-      var x = p[0] * cy + p[2] * sy, w = p[2] * cy - p[0] * sy, y = p[1] * cx - w * sx, z = p[1] * sx + w * cx, size = g.far / Math.max(g.far * 0.2, g.far + z);
+      var x = p[0] * cy + p[2] * sy, w = p[2] * cy - p[0] * sy, y = p[1] * cx - w * sx, z = p[1] * sx + w * cx, size = 1 + (g.far / Math.max(g.far * 0.2, g.far + z) - 1) * (1 - (turn.flat || 0));
       return [x * size, y * size, size, z];
     };
   }
@@ -200,9 +202,9 @@
     var esc = BOLD.escapeHtml;
     host.innerHTML = '<div class="ng-shell"><div class="ng-map"><canvas tabindex="0" role="application" aria-label="People and things on BOLD.OS, and what joins them. Arrow keys move, plus and minus zoom, 0 shows it all. The list beside it says what each is joined to."></canvas>' +
       '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
-      '<button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
+      '<button type="button" data-ng="dims"></button><button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
     var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
-    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, turn = { x: 0, y: 0 }, swing = null, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
+    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, turn = { x: 0, y: 0, flat: 0 }, swing = null, is2 = false, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
     var still = matchMedia('(prefers-reduced-motion: reduce)');
     Object.keys(ICONS).forEach(function(k){ shapes[k] = ICONS[k].map(function(d){ return d && new Path2D(d); }); });
 
@@ -224,7 +226,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       // Going into 3D it swings round a little: what says it's deep is how it moves.
       if (swing) {
         var s = Math.min(1, (t - swing.t) / 1100), o = 1 - Math.pow(1 - Math.max(0, s), 3);
-        turn = { y: swing.from.y + (START.y - swing.from.y) * o, x: swing.from.x + (START.x - swing.from.x) * o };
+        turn = {}; ['y', 'x', 'flat'].forEach(function(k){ turn[k] = swing.from[k] + (swing.to[k] - swing.from[k]) * o; });
         if (s >= 1) swing = null; else more = true;
       }
       if (g.deep) { project(g, turn); if (!touched) cam = fitted(g.nodes); }
@@ -243,29 +245,30 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       list.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
       if (!list.length) return { x: 0, y: 0, k: 1 };
-      if (g.deep && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.25) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its floor
+      if (g.deep && !is2 && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.25) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its floor
       return { x: (a + c) / 2, y: (b + d) / 2, k: Math.max(LEAST, Math.min(most || 1.8, (W - 90) / Math.max(1, c - a), (H - 80) / Math.max(1, d - b))) };
     }
-    var LEAST = 0.08, MOST = 8, START = { y: 0.6, x: 0.3 };   // how it's turned to start with: a little from above
-    // Round to how it started, the short way.
+    var LEAST = 0.08, MOST = 8, START = { y: 0.6, x: 0.3, flat: 0 }, FRONT = { y: 0, x: 0, flat: 1 };   // how it's turned to start with, a little from above; in 2D
+    // Round to how it started, or to the front in 2D, the short way.
     function swingBack(from){
-      if (still.matches) { turn = { y: START.y, x: START.x }; swing = null; later(); return; }
-      var round = 2 * Math.PI; swing = { t: performance.now(), from: { x: from.x, y: START.y + ((from.y - START.y + Math.PI) % round + round) % round - Math.PI } }; later();
+      var to = is2 ? FRONT : START, round = 2 * Math.PI;
+      if (still.matches) { turn = to; swing = null; later(); return; }
+      swing = { t: performance.now(), to: to, from: { flat: from.flat, x: from.x, y: to.y + ((from.y - to.y + Math.PI) % round + round) % round - Math.PI } }; later();
     }
     // To tell which way it's turned (the directions themselves mean nothing): a floor of dots that turns with it, what's chosen or
     // pointed at standing on it, and a compass in the corner.
     function bearings(focus){
-      var at = seenFrom(g, turn), R = g.wide, F = g.floor, line = function(a, b){ var p = at(a), q = at(b); ctx.moveTo((p[0] - cam.x) * cam.k + W / 2, (p[1] - cam.y) * cam.k + H / 2); ctx.lineTo((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2); };
+      var deep = 1 - turn.flat, at = seenFrom(g, turn), R = g.wide, F = g.floor, line = function(a, b){ var p = at(a), q = at(b); ctx.moveTo((p[0] - cam.x) * cam.k + W / 2, (p[1] - cam.y) * cam.k + H / 2); ctx.lineTo((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2); };
       ctx.fillStyle = ink.ink;
       g.dots.forEach(function(o){
         var q = at([o[0], F, o[1]]), r = 1.3 * q[2] * Math.max(0.8, Math.min(2, Math.sqrt(cam.k)));
-        ctx.globalAlpha = 0.34 * Math.min(1, o[2] * 1.8);   // fading out to its edge
+        ctx.globalAlpha = 0.34 * deep * Math.min(1, o[2] * 1.8);   // fading out to its edge
         ctx.beginPath(); ctx.arc((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2, r, 0, 6.2832); ctx.fill();
       });
       var v = focus && g.byId[focus];
       if (v) {
         var s = R / 30, p = v.p;
-        ctx.globalAlpha = 0.75; ctx.strokeStyle = ink.ink; ctx.setLineDash([2, 3]); ctx.beginPath(); line(p, [p[0], F, p[2]]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = 0.75 * deep; ctx.strokeStyle = ink.ink; ctx.setLineDash([2, 3]); ctx.beginPath(); line(p, [p[0], F, p[2]]); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); line([p[0] - s, F, p[2]], [p[0] + s, F, p[2]]); line([p[0], F, p[2] - s], [p[0], F, p[2] + s]); ctx.stroke();
       }
     }
@@ -274,7 +277,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       ctx.lineWidth = 1.5; ctx.font = '600 12px ' + ink.serif; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // x, y (up) and z, each [across, down, away]; those pointing away first, fainter.
       [['x', cy, sy * sx, -sy * cx], ['y', 0, -cx, -sx], ['z', sy, -cy * sx, cy * cx]].sort(function(a, b){ return b[3] - a[3]; }).forEach(function(a){
-        ctx.globalAlpha = 0.75 - 0.3 * a[3]; ctx.strokeStyle = ctx.fillStyle = ink.ink;
+        ctx.globalAlpha = (0.75 - 0.3 * a[3]) * (1 - turn.flat); ctx.strokeStyle = ctx.fillStyle = ink.ink;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + a[1] * 24, y0 + a[2] * 24); ctx.stroke();
         ctx.fillText(a[0], x0 + a[1] * 33, y0 + a[2] * 33);
       });
@@ -299,7 +302,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (focus) { lit[focus] = 1; (g.near[focus] || []).forEach(function(e){ lit[e.a] = lit[e.b] = 1; }); }
       if (chosen) { lit[chosen] = 1; }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      if (g.deep) bearings(focus);
+      if (g.deep && turn.flat < 1) bearings(focus);
       // The lines, a style at a time; those of what's chosen over the rest.
       [false, true].forEach(function(on){
         if (on && !focus) return;
@@ -334,7 +337,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       });
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       names(seen, lit, focus);
-      if (g.deep) compass();
+      if (g.deep && turn.flat < 1) compass();
       ctx.globalAlpha = 1;
     }
     // Names only around what's chosen or pointed at, where there's room: its own, then those of what's joined to it.
@@ -380,6 +383,11 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (opts.onChoose) opts.onChoose(id);
     }
     // All of it, in 3D turned back to how it started and fitted until it's there.
+    function dims(){
+      var b = shell.querySelector('[data-ng="dims"]'); b.hidden = !g.deep;
+      b.textContent = is2 ? '3D' : '2D'; b.title = is2 ? 'Back to 3D' : 'See it flat, from the front';
+      shell.classList.toggle('is-deep', g.deep && !is2);
+    }
     function fitAll(){ if (g.deep) swingBack(turn); go(function(){ return fitted(g.nodes); }); if (g.deep) touched = false; }
     function day(ms){ return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; }
     // What one is joined to, in the words of a line: "replied ×3 · 4 Dec".
@@ -398,7 +406,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (!v) {
         var top = function(people){ return g.nodes.filter(function(x){ return !x.thing === people; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8).map(function(x){ return row(x.id, x.n + ' joined'); }).join(''); };
         var who = top(true), what = top(false);
-        side.innerHTML = '<p class="ng-hint">' + (g.nodes.some(function(x){ return x.at; }) ? 'What’s close together is about the same thing. ' : '') + 'Choose a person or a thing to see what it’s joined to. ' + (g.deep ? 'Drag to turn, use two fingers or drag with the right button to move,' : 'Drag or use two fingers to move,') + ' pinch or use a mouse’s wheel to zoom.' + (g.deep ? ' Fit turns it back to how it started.' : '') + '</p>' +
+        side.innerHTML = '<p class="ng-hint">' + (g.nodes.some(function(x){ return x.at; }) ? 'What’s close together is about the same thing. ' : '') + 'Choose a person or a thing to see what it’s joined to. ' + (g.deep && !is2 ? 'Drag to turn, use two fingers or drag with the right button to move,' : 'Drag or use two fingers to move,') + ' pinch or use a mouse’s wheel to zoom.' + (g.deep && !is2 ? ' Fit turns it back to how it started.' : '') + '</p>' +
           (who ? '<h4>People joined to most</h4><ul>' + who + '</ul>' : '') + (what ? '<h4>Things joined to most</h4><ul>' + what + '</ul>' : '');
         return;
       }
@@ -423,7 +431,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     canvas.addEventListener('pointerdown', function(e){
       if (e.button && e.button !== 2) return;
       canvas.setPointerCapture(e.pointerId); fingers[e.pointerId] = spot(e);
-      drag = { turn: g && g.deep && !e.button && !e.ctrlKey && !e.shiftKey ? turn : null, cam: cam, moved: Object.keys(fingers).length > 1 || (drag && drag.moved), from: spot(e), right: e.button === 2 || e.ctrlKey }; move = null;
+      drag = { turn: g && g.deep && !is2 && !e.button && !e.ctrlKey && !e.shiftKey ? turn : null, cam: cam, moved: Object.keys(fingers).length > 1 || (drag && drag.moved), from: spot(e), right: e.button === 2 || e.ctrlKey }; move = null;
     });
     canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     canvas.addEventListener('pointermove', function(e){
@@ -452,7 +460,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (!fingers[e.pointerId]) return;
       delete fingers[e.pointerId];
       var left = Object.keys(fingers);
-      if (left.length) { drag = { turn: g.deep ? turn : null, cam: cam, moved: true, from: fingers[left[0]] }; return; }
+      if (left.length) { drag = { turn: g.deep && !is2 ? turn : null, cam: cam, moved: true, from: fingers[left[0]] }; return; }
       canvas.classList.remove('is-dragging');
       if (e.type === 'pointerup' && drag && !drag.moved && !drag.right) {
         var p = spot(e), v = under(p[0], p[1]), id = v ? v.id : '', t = e.timeStamp;
@@ -490,7 +498,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     canvas.addEventListener('keydown', function(e){
       if (!g || e.ctrlKey || e.metaKey || e.altKey) return;
       var by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (by && g.deep && !e.shiftKey) { swing = null; touched = true; turn = { y: turn.y + by[0] * 0.12, x: Math.max(-1.5, Math.min(1.5, turn.x - by[1] * 0.12)) }; later(); }
+      if (by && g.deep && !is2 && !e.shiftKey) { swing = null; touched = true; turn = { flat: 0, y: turn.y + by[0] * 0.12, x: Math.max(-1.5, Math.min(1.5, turn.x - by[1] * 0.12)) }; later(); }
       else if (by) { cam = { x: cam.x + by[0] * 60 / cam.k, y: cam.y + by[1] * 60 / cam.k, k: cam.k }; touched = true; move = null; later(); }
       else if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (e.key === '0') fitAll();
       else if (e.key === 'Escape' && chosen) choose(''); else return;
@@ -502,6 +510,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (b.hasAttribute('data-go')) { choose(b.getAttribute('data-go')); side.scrollTop = 0; }
       else if (b.hasAttribute('data-more')) { open[b.getAttribute('data-more')] = 1; list(); }
       else if (t === 'in') zoom(1.5); else if (t === 'out') zoom(1 / 1.5);
+      else if (t === 'dims') { is2 = !is2; dims(); list(); fitAll(); }
       else if (t === 'fit') fitAll();
       else if (t === 'close') choose(''); else if (t === 'back') choose(trail.pop(), true);
       else if (t === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else shell.requestFullscreen(); }
@@ -539,8 +548,8 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         g = graph; all = {}; hot = '';
         if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
         trail = trail.filter(function(id){ return g.byId[id]; });
-        if (was3 !== g.deep) { touched = false; move = null; turn = { x: 0, y: 0 }; swing = null; if (g.deep) swingBack(turn); }
-        shell.classList.toggle('is-deep', g.deep);
+        if (was3 !== g.deep) { touched = false; move = null; turn = { x: 0, y: 0, flat: 0 }; swing = null; if (g.deep) swingBack(turn); }
+        dims();
         if (g.deep) { sim = null; layout3(g); project(g, turn); }
         else sim = layout(g, places, W && H ? W / H : 1.4);
         if (asWas && g.nodes.every(function(v){ return places[v.id]; })) sim = null;
