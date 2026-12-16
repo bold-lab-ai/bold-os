@@ -153,6 +153,8 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   assert.ok(d.byId['thing:conversation:c'].size > 1 && d.byId['thing:project:p'].size < 1 && d.nodes.every((v) => Number.isFinite(v.x)));
   const front = d.byId['thing:conversation:c'].x; G.project(d, { x: 0, y: Math.PI / 2 });
   assert.ok(Math.abs(d.byId['thing:conversation:c'].x) > Math.abs(front) + 10, 'turned, what was behind is beside');
+  const c = d.byId['thing:conversation:c'], at = (px, py) => { G.project(d, G.turned({ x: 0, y: 0 }, px, py)); return [c.x, c.y]; }, [x0, y0] = at(0, 0);
+  assert.ok(at(50, 0)[0] > x0 && at(0, 50)[1] > y0, 'what’s in front goes where it’s dragged');
 });
 test('an AI agent’s replies and comments are its own', () => {
   const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');

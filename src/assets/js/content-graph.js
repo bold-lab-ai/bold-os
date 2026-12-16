@@ -174,6 +174,8 @@
     var at = seenFrom(g, turn);
     g.nodes.forEach(function(v){ var q = at(v.p); v.x = q[0]; v.y = q[1]; v.size = q[2]; v.z = q[3]; });
   }
+  // `turn` after a drag of so many pixels: what's in front goes with the hand.
+  function turned(turn, px, py){ return { y: turn.y - px * 0.006, x: Math.max(-1.5, Math.min(1.5, turn.x + py * 0.006)) }; }
   function seenFrom(g, turn){
     var cy = Math.cos(turn.y), sy = Math.sin(turn.y), cx = Math.cos(turn.x), sx = Math.sin(turn.x);
     return function(p){
@@ -433,7 +435,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       fingers[e.pointerId] = p;
       if (!drag.moved && Math.hypot(p[0] - drag.from[0], p[1] - drag.from[1]) < 4) return;
       if (!drag.moved) { drag.moved = true; hot = ''; canvas.classList.add('is-dragging'); }
-      if (drag.turn) { swing = null; touched = true; turn = { y: drag.turn.y + (p[0] - drag.from[0]) * 0.006, x: Math.max(-1.5, Math.min(1.5, drag.turn.x - (p[1] - drag.from[1]) * 0.006)) }; later(); return; }
+      if (drag.turn) { swing = null; touched = true; turn = turned(drag.turn, p[0] - drag.from[0], p[1] - drag.from[1]); later(); return; }
       if (drag.cam.k !== cam.k) { drag.cam = cam; drag.from = p; }
       cam = { x: drag.cam.x - (p[0] - drag.from[0]) / cam.k, y: drag.cam.y - (p[1] - drag.from[1]) / cam.k, k: cam.k };
       touched = true; later();
@@ -545,5 +547,5 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
     };
   }
 
-  root.BoldContentGraph = { KINDS: KINDS, LINES: LINES, kindOf: kindOf, build: build, layout: layout, layout3: layout3, project: project, icon: icon, lineIcon: lineIcon, mount: mount };
+  root.BoldContentGraph = { KINDS: KINDS, LINES: LINES, kindOf: kindOf, build: build, layout: layout, layout3: layout3, project: project, turned: turned, icon: icon, lineIcon: lineIcon, mount: mount };
 })(window);
