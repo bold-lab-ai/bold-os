@@ -33,14 +33,6 @@ section.block{max-width:var(--article-max); margin:48px 0 0;}
 .guide-contents a{display:block; padding:4px 0; color:var(--muted); text-decoration:none;}
 .guide-contents a:hover, .guide-contents a.is-current{color:var(--link);}
 .guide-contents a.is-current{font-weight:600;}
-/* The current tab's parts: a second menu bar under the tabs, a little smaller (pages/guide.js).
-   The part on show is marked, as in the contents (watchContents). */
-.gd-subtabs{display:flex; flex-wrap:wrap; gap:2px 16px; margin:2px 0 0; font-family:var(--sans); font-size:12px; line-height:1.4;}
-.gd-subtabs a{color:var(--muted); text-decoration:none; padding:4px 0;}
-.gd-subtabs a:hover{color:var(--link);}
-.gd-subtabs a.is-current{color:var(--ink); font-weight:600;}
-/* The first part a little closer: the sub-bar sits between the tabs and it. */
-.gd-subtabs + .guide-layout .guide-main > .guide-part:first-child{margin-top:12px;}
 @media (max-width:1180px){
   .guide-layout{display:flex; flex-direction:column;}
   .guide-contents{order:-1; position:static; max-height:none; margin-top:16px; max-width:var(--article-max);}

@@ -242,12 +242,6 @@
     }).join('') +
       (viewing ? '' : '<button type="button" class="guide-tab gd-tab-add' + (newTab ? ' is-current' : '') + '" aria-label="Suggest a new tab" title="Suggest a new tab">+</button>') + foldAllButton() + '</nav>';
   }
-  // The current tab's parts, a second menu bar under the tabs, a little smaller: a part far down
-  // the page is one click away. Only from two parts up, as the contents (guide-subtabs.js).
-  function subTabsHtml(){
-    var t = currentTab();
-    return BoldGuideSubtabs.html(t, t === null ? [] : shown(), anchor, esc);
-  }
   function stamp(note){ return { changeNote: note || '', updatedAt: Date.now(), updatedBy: me.email, proposedBy: '' }; }
 
   // What a version or the guide holds, as text to compare (history.js).
@@ -283,7 +277,7 @@
   var contentsWatch = null;
   function watchContents(){
     if (contentsWatch) { contentsWatch.disconnect(); contentsWatch = null; }
-    var links = body.querySelectorAll('.guide-contents a, .gd-subtabs a');
+    var links = body.querySelectorAll('.guide-contents a');
     if (!links.length || !('IntersectionObserver' in window)) return;
     var seen = {};
     contentsWatch = new IntersectionObserver(function(entries){
@@ -564,7 +558,6 @@
       branchHtml() +
       statusHtml() +
       tabsHtml() +
-      subTabsHtml() +
       // The contents sit beside the parts and stay on screen (above them on narrow screens).
       '<div class="guide-layout"><div class="guide-main">' +
       (adding && form.newTab ? '<section class="guide-part">' + partFormHtml(null) + '</section>' : foldAllHtml() + shown().map(partHtml).join('') +
@@ -755,7 +748,7 @@
         '<button type="button" class="btn-text gd-view-exit">Back to the current page</button></div>' +
       '<div class="hero">' + BACK + EYEBROW_HTML + '<h1>' + esc(d.title) + '</h1>' +
         (d.description ? '<p class="hero-note">' + esc(d.description) + '</p>' : '') + '</div>' +
-      '<main>' + tabsHtml() + subTabsHtml() + '<div class="guide-layout"><div class="guide-main">' + shown().map(partHtml).join('') + '</div>' + contentsHtml() + '</div></main>';
+      '<main>' + tabsHtml() + '<div class="guide-layout"><div class="guide-main">' + shown().map(partHtml).join('') + '</div>' + contentsHtml() + '</div></main>';
     linkHeadings();
     watchContents();
   }
