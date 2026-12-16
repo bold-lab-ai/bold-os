@@ -619,7 +619,7 @@
     // from BOLD.redirectResult.
     BOLD.redirectResult = auth.getRedirectResult();
     BOLD.redirectResult.catch(function(err){
-      console.error('[BOLD Lab] sign-in failed', err);
+      console.error('[BOLD Lab] sign-in failed', err && err.code);
     });
     return auth;
   };
@@ -684,7 +684,7 @@
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
     if (window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
     (isLocalDev ? a.signInWithPopup(provider) : a.signInWithRedirect(provider)).catch(function(err){
-      console.error('[BOLD Lab] sign-in failed', err);
+      console.error('[BOLD Lab] sign-in failed', err && err.code);
       if (typeof onError === 'function') onError(err);
     });
   };

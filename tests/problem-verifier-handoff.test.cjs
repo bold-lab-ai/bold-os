@@ -24,7 +24,7 @@ async function page({configured=true, confirm=true, response={}, projects = [], 
       messages:[],missing_decisions:['metrics'],confirmed_slots:[],revision:'a'.repeat(64),...response}};
   };
   const BOLD = {getAuth:()=>true,escapeHtml:String,pencilButton:(a,off)=>"<button class=\"btn-text detail-inline-edit pencil-edit\""+(a||"")+(off?" disabled":"")+">✎</button>",titleEditButton:(a,off)=>"<button class=\"btn-text detail-inline-edit title-edit\""+(a||"")+(off?" disabled":"")+">✎</button>",can:()=>true,confirmAction:async()=>confirm,
-    onUser:callback=>callback({uid:'test'}),onAccess:()=>{}};
+    onBankUser:callback=>callback({uid:'test'}),onAccess:()=>{}};
   const urls = {autokaggleLiteUrl:'https://lite.example/lite'};
   const context = vm.createContext({BOLD,document,location,URL,URLSearchParams,BoldProblemCategory:require('../functions/problem-category'),
     firebase:{app:()=>({functions:()=>({httpsCallable:()=>callable})})},

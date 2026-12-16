@@ -434,7 +434,7 @@
     if (!BOLD.can('problem-bank','edit') && typeof BoldProblemStudio !== 'undefined') BoldProblemStudio.reset();
     if (p && !editing) render();
   });
-  BOLD.onUser(function(user){
+  BOLD.onBankUser(function(user){
     var epoch = ++userEpoch;
     familyRead++; familyGraph = null; familyError = ''; familySaving = false; p = null; editing = false;
     launching = false; verifierStatus = "";

@@ -193,7 +193,7 @@
   el('pbMore').addEventListener('click', function(){ loadList(true); });
 
   /* ---------- start ---------- */
-  BOLD.onUser(function(user){
+  BOLD.onBankUser(function(user){
     generation++; signedIn = !!user; loaded = false; listPending = false; rows = []; cursor = null; listError = '';
     el('problems').querySelectorAll('.proj-list').forEach(function(list){ list.replaceChildren(); });
     revealArchive = !!focusId;

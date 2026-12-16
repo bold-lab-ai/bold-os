@@ -363,7 +363,7 @@
   });
 
   BOLD.onAccess(function(){ canWrite = BOLD.can('problem-bank', 'edit'); controls(); });
-  BOLD.onUser(function(user){
+  BOLD.onBankUser(function(user){
     var generation = ++epoch;
     userId = user && user.uid; ready = false; talking = false; saving = false; me = null; projects = []; attempt = null; mode = 'chat';
     drafts.person(user && user.email ? String(user.email).toLowerCase() : '');
