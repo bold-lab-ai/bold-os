@@ -3,7 +3,7 @@
 // it's about: what's close in meaning is close on the map, whoever it's joined to (functions/places.js); what has no place yet goes
 // beside what it's joined to. From contentGraph (functions/balance.js) and, between two people, the
 // interactions (connections.js). Choosing a person or a thing goes there and lists all it's joined to beside the map, each a
-// click away. It's in 3D (opts.deep) and turns with a drag; 2D is the same
+// click away. It's in 3D (opts.map) and turns with a drag; 2D is the same
 // from the front, flat. Drawn on a canvas (thousands of lines); the list, Find and the arrow keys do the same without it.
 (function(root){
   'use strict';
@@ -47,7 +47,7 @@
   function seed(s){ var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
 
   // Pure: what to draw. content: contentGraph's answer (or null); interactions: loadAll's; opts: { kinds, lines (on or off), person(email):
-  // whether to show them, from: the earliest time, deep: in 3D }. → { deep, nodes: [{ id, kind, type, title, href, n }], edges: [{ a, b, rel, items }], byId, near }.
+  // whether to show them, from: the earliest time, map: where each is in 3D, if that's known }. → { deep, nodes: [{ id, kind, type, title, href, n }], edges: [{ a, b, rel, items }], byId, near }.
   // Only what's joined to something is there.
   function build(content, interactions, opts){
     var byId = {}, edges = {}, near = {}, alone = !!content && !KINDS.some(function(k){ return opts.kinds[k[0]]; });
@@ -84,9 +84,9 @@
     });
     var list = Object.keys(edges).map(function(k){ return edges[k]; });
     list.forEach(function(e){ (near[e.a] = near[e.a] || []).push(e); (near[e.b] = near[e.b] || []).push(e); byId[e.a].n++; byId[e.b].n++; });
-    var at = (content && (opts.deep ? content.at3 : content.at)) || {};
+    var at = opts.map || (content && content.at) || {};
     Object.keys(byId).forEach(function(id){ var p = at[byId[id].thing ? id.slice(6) : id]; if (p) byId[id].at = p; });
-    return { deep: !!opts.deep, nodes: Object.keys(byId).map(function(id){ return byId[id]; }), edges: list, byId: byId, near: near };
+    return { deep: !!opts.map, nodes: Object.keys(byId).map(function(id){ return byId[id]; }), edges: list, byId: byId, near: near };
   }
 
   // Whatever has a place (at) stays there, but for the little it takes not to be on top of another. The rest is a force layout:
@@ -169,9 +169,9 @@
     g.wide = 0; g.floor = 0;
     g.nodes.forEach(function(v){ g.wide = Math.max(g.wide, Math.abs(v.p[0]), Math.abs(v.p[2])); g.floor = Math.max(g.floor, v.p[1]); });
     g.wide = Math.min(g.wide + 20, g.far * 0.55); g.floor += 30;
-    // Its dots, [x, z, how near the middle (1) or the edge (0)], in a round.
+    // Its dots, [x, z (of how wide it is), how near the middle (1) or the edge (0)], in a round.
     var N = 14; g.dots = [];
-    for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) { var off = Math.hypot(i, j) / N; if (off < 1) g.dots.push([i / N * g.wide, j / N * g.wide, 1 - off]); }
+    for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) { var off = Math.hypot(i, j) / N; if (off < 1) g.dots.push([i / N, j / N, 1 - off]); }
   }
   // Where each is on the page, in 3D turned by `turn` ({ y: about the vertical, x: the horizontal, flat: 0, or 1 for no
   // depth }): x, y, and size, 1 in the middle.
@@ -204,7 +204,7 @@
       '<div class="ng-tools" role="group" aria-label="Map"><button type="button" data-ng="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-ng="in" aria-label="Zoom in" title="Zoom in">+</button>' +
       '<button type="button" data-ng="dims"></button><button type="button" data-ng="fit" title="Show it all">Fit</button><button type="button" data-ng="full">Full screen</button></div></div><aside class="ng-side" aria-label="What it’s joined to" aria-live="polite"></aside></div>';
     var shell = host.firstChild, map = shell.firstChild, canvas = map.firstChild, side = shell.lastChild, ctx = canvas.getContext('2d');
-    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, turn = { x: 0, y: 0, flat: 0 }, swing = null, is2 = false, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
+    var g = null, sim = null, places = opts.places || {}, cam = { x: 0, y: 0, k: 1 }, W = 0, H = 0, turn = { x: 0, y: 0, flat: 0 }, swing = null, glide = null, is2 = false, hot = '', chosen = '', trail = [], touched = false, frame = 0, move = null, ink = null, all = {}, shapes = {};
     var still = matchMedia('(prefers-reduced-motion: reduce)');
     Object.keys(ICONS).forEach(function(k){ shapes[k] = ICONS[k].map(function(d){ return d && new Path2D(d); }); });
 
@@ -229,6 +229,13 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         turn = {}; ['y', 'x', 'flat'].forEach(function(k){ turn[k] = swing.from[k] + (swing.to[k] - swing.from[k]) * o; });
         if (s >= 1) swing = null; else more = true;
       }
+      // From another map of the same: each goes over to where it is now.
+      if (glide) {
+        var u = Math.min(1, (t - glide.t) / 900), w = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2;
+        glide.all.forEach(function(x){ for (var d = 0; d < 3; d++) x[0].p[d] = x[1][d] + (x[2][d] - x[1][d]) * w; });
+        ['wide', 'floor', 'far'].forEach(function(k){ g[k] = glide.from[k] + (glide.to[k] - glide.from[k]) * w; });
+        if (u >= 1) glide = null; else more = true;
+      }
       if (g.deep) { project(g, turn); if (!touched) cam = fitted(g.nodes); }
       if (move) {
         var p = Math.min(1, (t - move.t) / 450), q = 1 - Math.pow(1 - Math.max(0, p), 3), to = move.to();
@@ -245,7 +252,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       list.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
       if (!list.length) return { x: 0, y: 0, k: 1 };
-      if (g.deep && !is2 && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.25) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its floor
+      if (g.deep && !is2 && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.25) return; var q = at([o[0] * g.wide, g.floor, o[1] * g.wide]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its floor
       return { x: (a + c) / 2, y: (b + d) / 2, k: Math.max(LEAST, Math.min(most || 1.8, (W - 90) / Math.max(1, c - a), (H - 80) / Math.max(1, d - b))) };
     }
     var LEAST = 0.08, MOST = 8, START = { y: 0.6, x: 0.3, flat: 0 }, FRONT = { y: 0, x: 0, flat: 1 };   // how it's turned to start with, a little from above; in 2D
@@ -261,7 +268,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var deep = 1 - turn.flat, at = seenFrom(g, turn), R = g.wide, F = g.floor, line = function(a, b){ var p = at(a), q = at(b); ctx.moveTo((p[0] - cam.x) * cam.k + W / 2, (p[1] - cam.y) * cam.k + H / 2); ctx.lineTo((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2); };
       ctx.fillStyle = ink.ink;
       g.dots.forEach(function(o){
-        var q = at([o[0], F, o[1]]), r = 1.3 * q[2] * Math.max(0.8, Math.min(2, Math.sqrt(cam.k)));
+        var q = at([o[0] * R, F, o[1] * R]), r = 1.3 * q[2] * Math.max(0.8, Math.min(2, Math.sqrt(cam.k)));
         ctx.globalAlpha = 0.34 * deep * Math.min(1, o[2] * 1.8);   // fading out to its edge
         ctx.beginPath(); ctx.arc((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2, r, 0, 6.2832); ctx.fill();
       });
@@ -544,13 +551,21 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       // Draws `graph` (build's), from where things are now; asWas: just where they were last time, if that's known of them all.
       show: function(graph, asWas){
         if (g) settled();
-        var was3 = !!(g && g.deep);
+        var was3 = !!(g && g.deep), old = g;
         g = graph; all = {}; hot = '';
         if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
         trail = trail.filter(function(id){ return g.byId[id]; });
         if (was3 !== g.deep) { touched = false; move = null; turn = { x: 0, y: 0, flat: 0 }; swing = null; if (g.deep) swingBack(turn); }
         dims();
-        if (g.deep) { sim = null; layout3(g); project(g, turn); }
+        glide = null;
+        if (g.deep) {
+          layout3(g);
+          if (was3 && !still.matches) {
+            var size = function(o){ return { wide: o.wide, floor: o.floor, far: o.far }; };
+            glide = { t: performance.now(), from: size(old), to: size(g), all: g.nodes.filter(function(v){ return old.byId[v.id]; }).map(function(v){ return [v, old.byId[v.id].p.slice(), v.p.slice()]; }) };
+            glide.all.forEach(function(x){ x[0].p = x[1].slice(); });
+          }
+          sim = null; project(g, turn); }
         else sim = layout(g, places, W && H ? W / H : 1.4);
         if (asWas && g.nodes.every(function(v){ return places[v.id]; })) sim = null;
         // A first shape before anything's drawn; the rest settles in view (or not, for whoever prefers less motion).

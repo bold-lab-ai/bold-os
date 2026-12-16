@@ -7,14 +7,14 @@
 // what's open to everyone who sees its page is ever sent. A person has no words and none is kept: what they're about is
 // worked out when it's asked for, from what they made and took part in (places.js peopleAt), never from what they viewed.
 // Once all have one, where each goes on the map is worked out from them (places.js placesOf), kept in meta/embeddingPlaces
-// { from, json: { thing: [x, y] }, json3: { thing: [x, y, z] }, at }.
+// { from, json: { thing: [x, y] }, maps: { perplexity: { thing: [x, y, z] } }, at }.
 //
 // It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Sofya's server may be logged for
 // training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
 const crypto = require('crypto');
 
 const { post, vectorsIn } = require('./endpoints');
-const { placesOf } = require('./places');
+const { placesOf, PERPLEXITIES } = require('./places');
 
 const MAX_CHARS = 8000, SHORT_CHARS = 1500, BATCH = 16, BUDGET_MS = 7 * 60 * 1000;
 
@@ -67,12 +67,14 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
 
   // Where each goes, again if anything changed, from where it was unless another model says so.
   async function place(from, texts, changed){
-    const ref = db.doc('meta/embeddingPlaces'), was = (await ref.get()).data() || {}, same = was.from === from, stays = (j) => same && j && !changed;
-    if (stays(was.json) && stays(was.json3)) return;
+    const ref = db.doc('meta/embeddingPlaces'), was = (await ref.get()).data() || {}, same = was.from === from, had = same ? JSON.parse(was.maps || '{}') : {}, flat = same && was.json ? JSON.parse(was.json) : null;
+    if (!changed && flat && PERPLEXITIES.every((p) => had[p])) return;
     const vecs = {};
     (await col().get()).docs.forEach((s) => { const d = s.data(); if (texts[d.thing] && d.hash === hashOf(from, texts[d.thing])) vecs[d.thing] = unpack(d.vec); });
-    const go = (j, dims) => stays(j) ? j : JSON.stringify(placesOf(vecs, same && j ? JSON.parse(j) : null, dims));
-    await ref.set({ from, json: go(was.json, 2), json3: go(was.json3, 3), at: Date.now() });
+    const maps = {}, stays = (m) => m && !changed;
+    let like = null;
+    PERPLEXITIES.forEach((p) => { like = maps[p] = stays(had[p]) ? had[p] : placesOf(vecs, { was: had[p], dims: 3, perplexity: p, like }); });
+    await ref.set({ from, json: JSON.stringify(stays(flat) ? flat : placesOf(vecs, { was: flat })), maps: JSON.stringify(maps), at: Date.now() });
   }
 
   // What's new or changed given its vector, what's gone taken away, for as long as `ms` allows; what's left, next time.

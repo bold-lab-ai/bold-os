@@ -31,14 +31,35 @@ function mainOf(X, dims){
   return X.map((v) => dirs.map((d) => dot(v, d)));
 }
 
-// vecs: { key: vector }; was: { key: [x, y] } from last time; dims: 2, or 3 → { key: [x, y] or [x, y, z] }, around 0,
-// about 1 from it.
-const NEAR = 12, STEPS = 600;
-function placesOf(vecs, was, dims){
+// Turned so it's widest across, then down, and least deep: from the front, flat, it loses the least. Which way round (left
+// or right, up or down) is as in `like` ({ key: place }), so one map can be followed into another. Y: a D-long list for each of keys.
+function faced(Y, keys, like){
+  const D = Y[0].length, n = Y.length, C = [], U = [];
+  for (let a = 0; a < D; a++) { C.push([]); U.push([]); for (let b = 0; b < D; b++) { C[a].push(Y.reduce((s, y) => s + y[a] * y[b], 0) / n); U[a].push(a === b ? 1 : 0); } }
+  for (let t = 0; t < 40; t++) for (let p = 0; p < D; p++) for (let q = p + 1; q < D; q++) {   // Jacobi's rotations
+    if (Math.abs(C[p][q]) < 1e-12) continue;
+    const turn = 0.5 * Math.atan2(2 * C[p][q], C[p][p] - C[q][q]), c = Math.cos(turn), s = Math.sin(turn);
+    for (let k = 0; k < D; k++) { const x = C[k][p], y = C[k][q]; C[k][p] = c * x + s * y; C[k][q] = c * y - s * x; }
+    for (let k = 0; k < D; k++) { const x = C[p][k], y = C[q][k]; C[p][k] = c * x + s * y; C[q][k] = c * y - s * x; }
+    for (let k = 0; k < D; k++) { const x = U[k][p], y = U[k][q]; U[k][p] = c * x + s * y; U[k][q] = c * y - s * x; }
+  }
+  const axes = C.map((_, d) => d).sort((a, b) => C[b][b] - C[a][a]), out = Y.map((y) => axes.map((a) => y.reduce((s, x, d) => s + x * U[d][a], 0)));
+  for (let d = 0; d < D; d++) {
+    const same = keys.reduce((s, k, i) => s + (like && like[k] ? like[k][d] * out[i][d] : 0), 0);
+    if (same < 0) out.forEach((y) => { y[d] = -y[d]; });
+  }
+  return out;
+}
+
+// vecs: { key: vector } → { key: [x, y, …] }, around 0, about 1 from it. was: { key: place } from last time; dims: 2, or 3;
+// perplexity: about how many neighbours each is placed by (few: small tight groups; many: broader themes); like: faced's.
+// The perplexities the map can be seen at (Network's filters), and the one it starts with (as network.js).
+const PERPLEXITIES = [5, 12, 30, 50, 80], PERPLEXITY = 30, STEPS = 600;
+function placesOf(vecs, { was, dims, perplexity, like } = {}){
   const D = dims || 2, each = (f) => Array.from({ length: D }, (_, d) => f(d));
   const keys = Object.keys(vecs).sort(), n = keys.length, out = {};
   if (n < 3) { keys.forEach((k, i) => { out[k] = each((d) => d ? 0 : i); }); return out; }
-  const V = apart(vecs), X = keys.map((k) => V[k]), P = new Float64Array(n * n), near = Math.min(NEAR, (n - 1) / 3), goal = Math.log(near);
+  const V = apart(vecs), X = keys.map((k) => V[k]), P = new Float64Array(n * n), near = Math.min(perplexity || PERPLEXITY, (n - 1) / 3), goal = Math.log(near);
   // How likely each is to pick each other as a neighbour: as many as `near` in effect, whether where it is is dense or not.
   const far = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -82,26 +103,27 @@ function placesOf(vecs, was, dims){
       for (let i = 0; i < n; i++) y[D * i + d] -= mid;
     }
   }
-  const s = Math.sqrt(dot(y, y) / n) || 1;
-  keys.forEach((k, i) => { out[k] = each((d) => Math.round(y[D * i + d] / s * 1000) / 1000); });
+  const s = Math.sqrt(dot(y, y) / n) || 1, all = keys.map((_, i) => each((d) => y[D * i + d] / s));
+  (warm ? all : faced(all, keys, like)).forEach((p, i) => { out[keys[i]] = p.map((c) => Math.round(c * 1000) / 1000); });
   return out;
 }
 
 // Where people go: among what's nearest in meaning to what they made (3 to 1), took part in or used; never by what they
-// only viewed. people: graphOf's [[email, thing, rel, …]] → { email: a place like places' }, of those it says anything of.
+// only viewed. people: graphOf's [[email, thing, rel, …]]; maps: [{ thing: place }] → [{ email: place }], of those it says
+// anything of. vecs: only what's on the maps.
 const WEIGHT = { made: 3, did: 1, used: 1 }, AMONG = 5;
-function peopleAt(vecs, places, people){
-  const V = apart(vecs), things = Object.keys(V).filter((t) => places[t]), sums = {}, out = {};
+function peopleAt(vecs, maps, people){
+  const V = apart(vecs), things = Object.keys(V), sums = {}, out = maps.map(() => ({}));
   people.forEach((p) => {
-    if (!WEIGHT[p[2]] || !V[p[1]] || !places[p[1]]) return;
+    if (!WEIGHT[p[2]] || !V[p[1]]) return;
     const s = sums[p[0]] = sums[p[0]] || new Float32Array(V[p[1]].length);
     for (let i = 0; i < s.length; i++) s[i] += V[p[1]][i] * WEIGHT[p[2]];
   });
   Object.keys(sums).forEach((e) => {
     const me = unit(sums[e]), near = things.map((t) => [dot(me, V[t]), t]).sort((a, b) => b[0] - a[0]).slice(0, AMONG);
     const k = near.map((q) => Math.exp(12 * (q[0] - near[0][0]))), w = k.reduce((s, x) => s + x, 0);
-    out[e] = places[near[0][1]].map((_, d) => Math.round(near.reduce((s, q, i) => s + k[i] * places[q[1]][d], 0) / w * 1000) / 1000);
+    maps.forEach((at, m) => { out[m][e] = at[near[0][1]].map((_, d) => Math.round(near.reduce((s, q, i) => s + k[i] * at[q[1]][d], 0) / w * 1000) / 1000); });
   });
   return out;
 }
-module.exports = { placesOf, peopleAt, apart };
+module.exports = { PERPLEXITIES, PERPLEXITY, placesOf, peopleAt, apart };

@@ -14,6 +14,10 @@
   // since: days after START (0: everything)
   // Each is on or off (people outside BOLD: 'outside').
   var kinds = {}, lines = { made: true, did: true, used: true, viewed: true, people: true }, groups = { outside: true };
+  // About how many neighbours each thing is placed by (functions/places.js PERPLEXITIES): which of them, and the one to start with.
+  var NEAR = 30, near = NEAR;
+  function nears(){ return Object.keys((content && content.maps) || {}).map(Number).sort(function(a, b){ return a - b; }); }
+  function nearNow(){ var all = nears(); return all.indexOf(near) >= 0 ? near : all[0]; }
   G.KINDS.forEach(function(k){ kinds[k[0]] = true; });
   BoldJoin.CATEGORIES.forEach(function(c){ groups[c[0]] = true; });
   var START = new Date(2026, 7, 1), DAY = 86400000, find = '';
@@ -22,11 +26,12 @@
   var dayText = function(n){ return dayOf(n).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var lastClick = {};
 
+  function nearText(){ var all = nears(), n = nearNow(); return n + (n === all[0] ? ': small, tight groups' : n === all[all.length - 1] ? ': broad themes' : ''); }
   var filtering = false;   // whether the filters are open
   // How many of the filters are set to something else than to start with.
   function setNow(){
     var whole = function(o){ return Object.keys(o).every(function(k){ return o[k]; }); };
-    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
+    return (whole(groups) ? 0 : 1) + (view === 'graph' ? (since ? 1 : 0) + (near !== NEAR ? 1 : 0) + (whole(kinds) ? 0 : 1) + (whole(lines) ? 0 : 1) : 0);
   }
   // The tabs, then Find and the button that opens the filters (as on Conversations): Show, Lines and Who, each on or off
   // (connections.js), with its mark on the graph; Since, a slider by day.
@@ -43,6 +48,8 @@
         row(C.pair('Who', C.chips('Who', 'data-group', BoldJoin.CATEGORIES.concat([['outside', 'Outside BOLD']]), function(k){ return groups[k]; }))) +
         (onGraph ? row(C.pair('Since', '<input type="range" class="cx-since" id="nwSince" min="0" max="' + days() + '" step="1" value="' + Math.min(since, days()) + '" aria-label="Since">' +
           '<output class="cx-since-day" id="nwSinceDay" for="nwSince">' + dayText(Math.min(since, days())) + '</output>')) : '') +
+        (onGraph && nears().length > 1 ? row(C.pair('Perplexity', '<input type="range" class="cx-since" id="nwNear" min="0" max="' + (nears().length - 1) + '" step="1" value="' + nears().indexOf(nearNow()) + '" aria-label="Perplexity" aria-valuetext="' + nearNow() + '">' +
+          '<output class="cx-since-day" id="nwNearNow" for="nwNear">' + nearText() + '</output>')) : '') +
         '<button type="button" class="btn-text" id="nwClear"' + (setNow() ? '' : ' hidden') + '>Clear</button></div>'));
   }
 
@@ -59,7 +66,7 @@
     if (view === 'balance') { if (!asked && (!balance || balanceOld)) { balanceStale = false; askBalance(); } drawBalance(); return; }
     graph.hidden = true; el('nwPerson').innerHTML = '';
     var from = since ? dayOf(since).getTime() : 0;
-    g = G.build(content, all, { deep: !!(content && content.at3 && Object.keys(content.at3).length), kinds: kinds, lines: lines, from: from, person: function(e){
+    g = G.build(content, all, { map: nears().length ? content.maps[nearNow()] : null, kinds: kinds, lines: lines, from: from, person: function(e){
       var d = dir[e];
       return e.indexOf('@') > 0 && !(d && d.test && e !== me) && !!groups[d && d.member ? d.group : 'outside'];   // what BOLD.OS did itself is by a name, not an email
     } });
@@ -124,7 +131,7 @@
     var k = e.target.closest('[data-kind]'), gr = e.target.closest('[data-group]'), v = e.target.closest('[data-view]'), l = e.target.closest('[data-line]'), n = e.target.closest('.cx-node');
     if (e.target.closest('.bs-filterbtn')) { filtering = !filtering; controls(); el('nwControls').querySelector('.bs-filterbtn').focus(); }
     else if (e.target.closest('#nwClear')) {
-      since = 0; [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
+      since = 0; near = NEAR; [kinds, lines, groups].forEach(function(o){ Object.keys(o).forEach(function(k){ o[k] = true; }); });
       controls(); build();
     }
     else if (v) BOLD.switchTab('#nwTabs', document.querySelector('main'), function(){
@@ -151,12 +158,12 @@
     if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); n.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
   C.bindHover(graph);
-  // Since: the day shows as the slider moves; the graph is rebuilt once a frame at most.
+  // Since and Perplexity: what they're at shows as the slider moves; the graph is rebuilt once a frame at most.
   var pending = false;
   document.addEventListener('input', function(e){
-    if (e.target.id !== 'nwSince') return;
-    since = Number(e.target.value);
-    el('nwSinceDay').textContent = dayText(since);
+    if (e.target.id === 'nwSince') { since = Number(e.target.value); el('nwSinceDay').textContent = dayText(since); }
+    else if (e.target.id === 'nwNear') { near = nears()[Number(e.target.value)]; el('nwNearNow').textContent = nearText(); e.target.setAttribute('aria-valuetext', near); }
+    else return;
     el('nwControls').querySelector('.bs-filterbtn').outerHTML = BOLD.filterButton(filtering, setNow()); el('nwClear').hidden = !setNow();
     if (!pending && all) { pending = true; requestAnimationFrame(function(){ pending = false; build(); }); }
   });

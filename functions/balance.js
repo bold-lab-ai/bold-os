@@ -270,7 +270,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     // What each is about (functions/embeddings.js), by the one model they were last given.
     const stands = similar.data() || {}, vecs = {};
     vectors.docs.forEach((s) => { const d = s.data(); if (things[d.thing] && d.model === stands.model) vecs[d.thing] = embeddings.unpack(d.vec); });
-    return { recs, makers, things, links, members, vecs, similar: stands, places: JSON.parse((map.data() || {}).json || '{}'), places3: JSON.parse((map.data() || {}).json3 || '{}'), at: {} };
+    return { recs, makers, things, links, members, vecs, similar: stands, places: JSON.parse((map.data() || {}).json || '{}'), maps: JSON.parse((map.data() || {}).maps || '{}'), at: {} };
   }
 
   // Everything, worked out at most every KEEP_MS, or again once what everything is about has been (embeddings.js); and, of these areas, the ones somebody sees.
@@ -300,14 +300,14 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
   });
   // Where what this graph shows goes (places.js), people by what of theirs is on it; worked out once for those who see the same.
   function placesIn(from, g, k){
-    const on = (places) => {
-      const at = {}, vecs = {};
-      Object.keys(g.things).forEach((t) => { if (places[t]) { at[t] = places[t]; if (from.vecs[t]) vecs[t] = from.vecs[t]; } });
-      return Object.assign(at, peopleAt(vecs, at, g.people));
-    };
-    return from.at[k] = from.at[k] || { at: on(from.places), at3: on(from.places3) };
+    if (from.at[k]) return from.at[k];
+    const names = Object.keys(from.maps), all = [from.places].concat(names.map((p) => from.maps[p])), vecs = {};
+    const shown = Object.keys(g.things).filter((t) => from.vecs[t] && all.every((m) => m[t]));
+    shown.forEach((t) => { vecs[t] = from.vecs[t]; });
+    const people = peopleAt(vecs, all, g.people), on = all.map((m, i) => Object.assign(Object.fromEntries(shown.map((t) => [t, m[t]])), people[i]));
+    return from.at[k] = { at: on[0], maps: Object.fromEntries(names.map((p, i) => [p, on[i + 1]])) };
   }
-  // contentGraph() → graphOf's, with at: { thing or email: [x, y] }, where each goes by what it's about, at3: the same in 3D, and similar: how that stands (embeddings.js), for whoever sees People, of the pages they see.
+  // contentGraph() → graphOf's, with at: { thing or email: [x, y] }, where each goes by what it's about, maps: the same in 3D, at each perplexity, and similar: how that stands (embeddings.js), for whoever sees People, of the pages they see.
   const contentGraph = onCall(OPTIONS, async (request) => {
     const email = signedInEmail(request);
     await access.requireAccess(email, 'people', 'view');
