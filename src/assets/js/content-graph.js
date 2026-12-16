@@ -168,16 +168,9 @@
     g.wide = 0; g.floor = 0;
     g.nodes.forEach(function(v){ g.wide = Math.max(g.wide, Math.abs(v.p[0]), Math.abs(v.p[2])); g.floor = Math.max(g.floor, v.p[1]); });
     g.wide = Math.min(g.wide + 20, g.far * 0.55); g.floor += 30;
-    // Its dots, [x, z, how much is above it (0 to 1), how near the middle], round, not square: the graph's shadow.
-    var N = 16, gap = g.wide / N, most = 0; g.dots = [];
-    for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) {
-      var off = Math.hypot(i, j) / N;
-      if (off > 1) continue;
-      var over = 0, X = i * gap, Z = j * gap;
-      g.nodes.forEach(function(v){ var d = (v.p[0] - X) * (v.p[0] - X) + (v.p[2] - Z) * (v.p[2] - Z); over += Math.exp(-d / (2.4 * gap * gap)); });
-      most = Math.max(most, over); g.dots.push([X, Z, over, 1 - off]);
-    }
-    g.dots.forEach(function(o){ o[2] = Math.sqrt(o[2] / (most || 1)); });
+    // Its dots, [x, z, how near the middle (1) or the edge (0)], in a round.
+    var N = 14; g.dots = [];
+    for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) { var off = Math.hypot(i, j) / N; if (off < 1) g.dots.push([i / N * g.wide, j / N * g.wide, 1 - off]); }
   }
   // Where each is on the page, in 3D turned by `turn` ({ y: about the vertical, x: the horizontal }): x, y, and size, 1 in the middle.
   function project(g, turn){
@@ -250,7 +243,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       list.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
       if (!list.length) return { x: 0, y: 0, k: 1 };
-      if (g.deep && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.35) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its shadow
+      if (g.deep && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.25) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its floor
       return { x: (a + c) / 2, y: (b + d) / 2, k: Math.max(LEAST, Math.min(most || 1.8, (W - 90) / Math.max(1, c - a), (H - 80) / Math.max(1, d - b))) };
     }
     var LEAST = 0.08, MOST = 8, START = { y: 0.6, x: 0.3 };   // how it's turned to start with: a little from above
@@ -259,14 +252,14 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (still.matches) { turn = { y: START.y, x: START.x }; swing = null; later(); return; }
       var round = 2 * Math.PI; swing = { t: performance.now(), from: { x: from.x, y: START.y + ((from.y - START.y + Math.PI) % round + round) % round - Math.PI } }; later();
     }
-    // To tell which way it's turned (the directions themselves mean nothing): a floor of dots that turns with it, bigger under more, what's chosen or
+    // To tell which way it's turned (the directions themselves mean nothing): a floor of dots that turns with it, what's chosen or
     // pointed at standing on it, and a compass in the corner.
     function bearings(focus){
       var at = seenFrom(g, turn), R = g.wide, F = g.floor, line = function(a, b){ var p = at(a), q = at(b); ctx.moveTo((p[0] - cam.x) * cam.k + W / 2, (p[1] - cam.y) * cam.k + H / 2); ctx.lineTo((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2); };
       ctx.fillStyle = ink.ink;
       g.dots.forEach(function(o){
-        var q = at([o[0], F, o[1]]), r = (0.9 + 3.4 * o[2]) * q[2] * Math.max(0.7, Math.min(2.2, Math.sqrt(cam.k)));
-        ctx.globalAlpha = (0.1 + 0.16 * o[2]) * Math.min(1, o[3] * 4 + 0.15);   // it ends softly
+        var q = at([o[0], F, o[1]]), r = 1.3 * q[2] * Math.max(0.8, Math.min(2, Math.sqrt(cam.k)));
+        ctx.globalAlpha = 0.34 * Math.min(1, o[2] * 1.8);   // fading out to its edge
         ctx.beginPath(); ctx.arc((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2, r, 0, 6.2832); ctx.fill();
       });
       var v = focus && g.byId[focus];
