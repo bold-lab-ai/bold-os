@@ -855,7 +855,7 @@ module.exports = function(deps){
       group: projectGroupForCards(mine, !!w.completedAt, workspaceStarted(w)),
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
-      abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
+      abstract: card.abstractText || '', tldr: card.tldr ?? card.TLDR ?? '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
       project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
@@ -904,6 +904,7 @@ module.exports = function(deps){
     const m = ms.find((x) => String(x.email || x._id).toLowerCase() === email);
     const s = studies.find((x) => x._id === email);
     return Object.assign(m ? personRow(m, profile) : { name: name(email), profile: profile(email), details: 'They haven’t added their details yet.' }, {
+      openreview_id: m?.openReviewId || '',
       studies: s ? { degree: s.degree || '', title: s.title || '', people: (s.people || []).map((p) => p.name || name(p.email)), meeting: meetingText(s.meeting) + (s.pausedAt ? ' (paused)' : '') } : null,
       projects: workspaces.filter((w) => (w.members || []).some((e) => String(e).toLowerCase() === email))
         .map((w) => ({ id: w._id, title: w.title || 'Untitled', group: w.group || '', url: url(projectHref(w.cardId || w._id, w.boardId)) })),

@@ -116,6 +116,7 @@ window.BoldJoin = (function(){
       t('jn-pronouns', 'Pronouns', v.pronouns, 'e.g. she/her, they/them', 40) +
       t('jn-institution', 'Home institution', v.institution, 'e.g. UCL, Oxford, Imperial', 120) +
       t('jn-based', 'Primarily based in (for events and socials)', v.basedIn, 'e.g. London', 120) +
+      (o.withIdentity ? '' : t('jn-openreview no-emoji', 'OpenReview profile ID (optional, for co-authors preparing a submission)', v.openReviewId, '~First_Last1', 120)) +
       t('jn-links', 'Links (website, X, Google Scholar)', v.links, 'https://…', 500) + (window.BOLD && BOLD.linkNote ? BOLD.linkNote() : '')) +
     group('At BOLD',
       // Your position (#260): not your group of Who is BOLD, which some roles' names sound like (Staff, PI).
@@ -155,6 +156,7 @@ window.BoldJoin = (function(){
     pronouns: { at: '.jn-pronouns', sets: ['pronouns'] },
     institution: { at: '.jn-institution', sets: ['institution'], bad: 'jn-institution' },
     basedIn: { at: '.jn-based', sets: ['basedIn'] },
+    openReviewId: { at: '.jn-openreview', sets: ['openReviewId'], bad: 'jn-openreview' },
     links: { at: '.jn-links', sets: ['links'] },
     role: { at: '.jn-role', sets: ['role'], bad: 'jn-role' },
     contact: { at: '.jn-contact-pick, .jn-contact', sets: ['contact', 'contactEmail', 'inviterEmail'], bad: 'jn-contact-pick' },
@@ -191,6 +193,7 @@ window.BoldJoin = (function(){
       listOnWebsite: !!(el.querySelector('.jn-list') || {}).checked,
       pillars: Array.prototype.map.call(el.querySelectorAll('.jn-pillars input:checked'), function(i){ return i.value; }),
     };
+    if (el.querySelector('.jn-openreview')) out.openReviewId = v('.jn-openreview');
     var pick = el.querySelector('.jn-contact-pick');
     if (pick) {
       var o = pick.options[pick.selectedIndex];
@@ -211,6 +214,7 @@ window.BoldJoin = (function(){
     var inviter = d.invitedBy !== undefined ? 'jn-inviter' : 'jn-contact-pick';
     if (d.name !== undefined && !d.name) add('jn-name', 'Give your full name.');
     if (d.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) add('jn-email', d.email ? 'Give a valid email address.' : 'Give your email address.');
+    if (d.openReviewId && !/^~[^\s~@/?#<>]{1,119}$/.test(d.openReviewId)) add('jn-openreview', 'Enter a profile ID like ~First_Last1 or leave it blank.');
     if (!d.institution) add('jn-institution', 'Give your home institution.');
     if (!d.role) add('jn-role', 'Choose how you’re related to BOLD.');
     if (d.invitedBy !== undefined && !d.invitedBy) add(inviter, d.inviterTyped ? 'Choose them from the list as you type.' : 'Choose your point of contact from the list.');
@@ -264,9 +268,10 @@ window.BoldJoin = (function(){
       var href = /^https?:\/\//.test(u) ? u : 'https://' + u;
       return /^https?:\/\/[^\s<>"]+$/.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(u) + '</a>' : esc(u);
     }).join(' · ');
-    return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
+    return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '') + (BOLD.agents ? BOLD.agents.tagHtml(d) + BOLD.agents.editHtml(d, d.updatedAt) : '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
         row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
-        row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
+        row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links') +
+        row('OpenReview profile ID', esc(d.openReviewId || ''), 'openReviewId')) +
       group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || ''), 'contact') +
         // Since 2026-10-26 the point of contact is who invited them: one row, then.
         row('Invited by', d.invitedBy && d.invitedBy.name && !(d.contactEmail && d.contactEmail === d.invitedBy.email) ? esc(d.invitedBy.name) + ' <span class="acct-handle">' +

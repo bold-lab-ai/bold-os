@@ -729,3 +729,15 @@ footer{max-width:var(--content-max); margin:0 0 0 var(--page-left); padding:32px
    where there's no Edit-fields row above it). */
 .detail-head ~ .detail-grid{margin-top:26px;}
 .detail-details-head + .detail-grid{margin-top:0;}
+
+/* Prepare for OpenReview */
+.detail-details-head{flex-wrap:wrap; gap:8px 18px;}
+.or-prep{max-width:680px; max-height:85vh; overflow-wrap:anywhere;}
+.or-prep header{display:flex; align-items:baseline; justify-content:space-between; gap:12px;}
+.or-prep [data-close]{white-space:nowrap;}
+.or-prep section{margin-top:16px; padding-top:12px; border-top:1px solid var(--line);}
+.or-prep h3{margin:0 0 6px; font-size:16px;}
+.or-prep small{font-weight:400; color:var(--muted);}
+.or-prep .copy-box,.or-prep [data-check]{margin:8px 0;}
+.or-prep .or-warning{color:var(--warn-text);}
+.or-prep summary{cursor:pointer; color:var(--link);}

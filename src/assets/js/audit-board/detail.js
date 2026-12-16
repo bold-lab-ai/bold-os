@@ -536,7 +536,10 @@
     // No Edit fields on the Abstract stage (2026-09-18+32, per Eduardo) —
     // Overleaf and the abstract are edited in place there.
     var atAbstract = displayStatus(card, board) === 'abstract';
-    if (!atAbstract) html += '<div class="detail-details-head"><button class="btn-text" type="button" data-edit="' + escapeHtml(card.id) + '"' + authorOnly + '>Edit fields</button></div>';
+    var invitation = BoldOpenReview.invitation(board);
+    var disabled = authorOnly || (invitation ? '' : ' disabled title="Set the venue’s OpenReview submission page or invitation ID first"');
+    html += '<div class="detail-details-head"><button type="button" class="btn-text" id="prepareOpenReview"' + disabled + '>Prepare for OpenReview</button>' +
+      (atAbstract ? '' : '<button class="btn-text" type="button" data-edit="' + escapeHtml(card.id) + '"' + authorOnly + '>Edit fields</button>') + '</div>';
 
     html += '<dl class="detail-grid">';
     if (card.openProblemId) {
@@ -582,6 +585,13 @@
             ? '<a href="' + escapeHtml(card.overleafLink) + '" target="_blank" rel="noopener">' + escapeHtml(card.overleafLink) + '</a>'
             : '<span style="color:var(--muted);">Not set</span>') + editBtn('overleaf')) + '</dd>';
     } else if (card.overleafLink && !abstractFormShown) html += '<dt>Overleaf</dt><dd><a href="' + escapeHtml(card.overleafLink) + '" target="_blank" rel="noopener">' + escapeHtml(card.overleafLink) + '</a></dd>';
+    if (invitation || card.tldr || card.TLDR) {
+      var tldr = card.tldr == null ? card.TLDR : card.tldr;
+      html += '<dt>TLDR</dt><dd>' + (state.detailEditing === 'tldr'
+        ? '<input id="detailTldr" aria-label="TLDR" type="text" value="' + escapeHtml(tldr || '') + '">' +
+          '<div class="stage-fields-actions"><button class="btn" type="button" data-save-inline="tldr">Save</button><button class="btn" type="button" data-cancel-inline>Cancel</button></div>'
+        : escapeHtml(tldr || 'Not set') + editBtn('tldr')) + '</dd>';
+    }
     if (card.pitchLink) html += '<dt>Pitch materials</dt><dd><a href="' + escapeHtml(card.pitchLink) + '" target="_blank" rel="noopener">Open</a></dd>';
     if (card.submissionLink) html += '<dt>Submission</dt><dd><a href="' + escapeHtml(card.submissionLink) + '" target="_blank" rel="noopener">' + submissionLinkLabel(card.submissionLink) + '</a></dd>';
     if (card.arxivLink) html += '<dt>arXiv</dt><dd><a href="' + escapeHtml(card.arxivLink) + '" target="_blank" rel="noopener">' + escapeHtml(card.arxivLink) + '</a></dd>';
@@ -709,6 +719,9 @@
     html += '</div>';
     els.boardRegion.innerHTML = html;
     mountReviewTalk(card);
+    document.getElementById('prepareOpenReview').addEventListener('click', function(){
+      BoldOpenReview.open(db, card, invitation);
+    });
 
     document.getElementById('detailBack').addEventListener('click', function(e){ e.preventDefault(); backToBoard(); });
     Array.prototype.forEach.call(els.boardRegion.querySelectorAll('[data-detail-tab]'), function(btn){
@@ -1032,6 +1045,8 @@
       var issue = overleafLinkIssue(link);
       if (issue) return fail(issue);
       patch.overleafLink = link;
+    } else if (what === 'tldr'){
+      patch.tldr = document.getElementById('detailTldr').value.trim();
     } else {
       var text = document.getElementById('stageAbstractText').value.trim();
       if (!text) return fail('Can’t be blank.');

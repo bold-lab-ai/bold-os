@@ -682,7 +682,7 @@ module.exports = function(ctx){
 
   // ---------- you ----------
   const PROFILE = { role: 'role', institution: 'institution', interests: 'interests', pillars: 'pillars', based_in: 'basedIn', pronouns: 'pronouns',
-    links: 'links', contact: 'contact', contact_email: 'contactEmail', booking_url: 'bookingUrl', feedback: 'feedback', start_date: 'startDate', end_date: 'endDate', list_on_website: 'listOnWebsite' };
+    links: 'links', openreview_id: 'openReviewId', contact: 'contact', contact_email: 'contactEmail', booking_url: 'bookingUrl', feedback: 'feedback', start_date: 'startDate', end_date: 'endDate', list_on_website: 'listOnWebsite' };
   async function profile(who, a){
     switch (a.action) {
       case 'update': {
@@ -878,6 +878,14 @@ module.exports = function(ctx){
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
   const WRITE = [
+    // The lookup leaves BOLD.OS. Sofya must show its person the exact invitation before asking.
+    { name: 'openreview_fields', description: 'Ask OpenReview for a venue’s public submission form. Show the invitation ID and ask your person before every lookup. Never send paper or author data. Leave consent and submission to the author.',
+      inputSchema: S({ invitation_id: str('Public invitation ID ending in /-/Submission or the venue’s equivalent.') }, ['invitation_id']),
+      run: async (who, a) => {
+        const form = await act(who, 'openReviewFields', { invitationId: a.invitation_id });
+        // The venue’s free text can include contact details.
+        return { due: form.due, expires: form.expires, fields: form.fields.map(({ key, type, required, maxLength }) => ({ key, type, required, maxLength })) };
+      } },
     {name:'pan_projects', description:'For existing pan-projects, preview membership and channel changes, or convert an existing project between normal and pan. Create pan-projects through projects(action=register, project_kind=pan), using the normal proposal workflow. Call preview first, show every returned effect to your person and obtain confirmation before apply. Use the confirmation digest from that exact preview; conversions back remove all linked-project relationships and inherited-only members. The same project permissions and stale-preview checks apply as on the site.',
       inputSchema:S({action:ACTIONS(['choices','snapshot','preview','apply']),operation:ACTIONS(['update']),id:str('Stable project ID'),kind:ACTIONS(['normal','pan']),channelName:str('Rename the private pan- channel; keep the existing channel ID'),linkedProjectIds:{type:'array',items:{type:'string'}},confirmation:str('The digest returned by preview, after showing its effects and obtaining confirmation')}),run:async(who,a)=>{
         const pool=await lab.people(), data={...a};

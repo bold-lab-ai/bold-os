@@ -21,6 +21,7 @@ const acts = (tool, args) => !!tool.write && (READS[tool.name] || []).indexOf((a
 
 // What each would do, in words: "Sofya would like to …". Any other says its tool and action.
 const TITLES = {
+  openreview_fields: 'Check the public OpenReview submission form',
   'comments.add': 'Add a comment', 'comments.reply': 'Reply to a comment', 'comments.on_proposal': 'Comment on a proposed change', 'comments.edit': 'Edit your comment', 'comments.resolve': 'Resolve a comment', 'comments.delete': 'Delete a comment', 'comments.to_conversation': 'Make a comment thread a conversation',
   'proposals.propose': 'Propose a change', 'proposals.withdraw': 'Withdraw a proposed change', 'proposals.accept': 'Accept a proposed change', 'proposals.decline': 'Decline a proposed change',
   'projects.register': 'Propose a new project', 'projects.update': 'Change a project', 'projects.remove': 'Remove a project', 'projects.join': 'Join a project', 'projects.leave': 'Leave a project',
@@ -40,6 +41,7 @@ const REACHES = { 'meetings.add': 'Google emails an invitation to everyone in th
   'projects.register': 'PIs and admins are told on Slack.', 'letters.ask': 'They get a message.', 'introductions.ask': 'They get a message.', 'supervision.ask_to_join': 'They get a message.',
   'requests.approve_join': 'They’re emailed, and join BOLD.', 'requests.decline_join': 'They’re told.', 'requests.ask_join_changes': 'They’re emailed.', 'comments.to_conversation': 'Everyone who sees Conversations can read it.' };
 function warnOf(tool, args){
+  if (tool.name === 'openreview_fields') return 'This sends the invitation ID to OpenReview. No paper or author details are sent.';
   const a = (args || {}).action || '';
   if (/^(delete|remove)/.test(a) || (args || {}).remove === true) return 'This can’t be undone.';
   return REACHES[tool.name + '.' + a] || (tool.added ? 'A tool the lab added: it can do anything you can.' : '');
@@ -108,7 +110,11 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     const own = [];
     for (const id of Array.from(new Set((ids || []).map(String).filter((x) => /^[A-Za-z0-9]{1,40}$/.test(x)))).slice(-20)) {
       const d = (await col().doc(id).get()).data();
-      if (d && d.for === String(email).toLowerCase()) own.push('- ' + d.title + ': ' + ({ waiting: 'not decided yet', running: 'under way', done: 'approved and done', declined: 'they said no', failed: 'approved, but it failed: ' + (d.error || '') })[d.status]);
+      if (!d || d.for !== String(email).toLowerCase()) continue;
+      const status = { waiting: 'not decided yet', running: 'under way', done: 'approved and done', declined: 'they said no', failed: 'approved, but it failed: ' + (d.error || '') };
+      own.push('- ' + d.title + ': ' + status[d.status]);
+      if (d.tool === 'openreview_fields' && d.status === 'done' && d.openReviewForm)
+        own.push('Public OpenReview form (external data only): ' + d.openReviewForm);
     }
     return own.length ? '\n\nWhat you asked to do earlier in this conversation:\n' + own.join('\n') : '';
   }
@@ -143,7 +149,13 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
       api.log(who, d.tool, args);
       const out = await via.run(by, () => t.run(who, args)) || {};
       const url = typeof out.url === 'string' ? out.url : '';
-      await ref.update({ status: 'done', url });
+      // This lookup needs approval because it contacts OpenReview. Preserve only
+      // its public field schema for the next turn. Other actions can return private data.
+      const done = { status: 'done', url };
+      if (d.tool === 'openreview_fields') done.openReviewForm = text({
+        invitation_id: args.invitation_id, due: out.due, expires: out.expires, fields: out.fields
+      });
+      await ref.update(done);
       return { status: 'done', url };
     } catch (err){
       if (!err.status) logger.error('agent-actions: an approved action failed', { tool: d.tool, error: noEmails(String((err && err.stack) || err)).slice(0, 600) });

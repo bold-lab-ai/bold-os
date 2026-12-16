@@ -21,7 +21,8 @@ test('what it makes and what it changes are marked apart, only where the rules t
   via.run(ANN, () => {
     assert.deepEqual(via.on('guides/g/comments', 'create'), { byAgent: ANN });
     assert.deepEqual(via.on('projectWorkspaces/p/work/c', 'set', { updatedAt: 7 }), { agentEdit: Object.assign({}, ANN, { at: 7 }) });
-    assert.deepEqual(via.on('members/a@x.com', 'update'), {});
+    assert.deepEqual(via.on('members/author', 'update', { updatedAt: 8 }), { agentEdit: Object.assign({}, ANN, { at: 8 }) });
+    assert.deepEqual(via.on('people/author', 'update'), {});
   });
   assert.deepEqual(via.on('guides/g/comments', 'create'), {});
 });
