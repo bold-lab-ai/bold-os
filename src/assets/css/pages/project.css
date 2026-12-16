@@ -481,10 +481,16 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
    there's no room for both */
 .pj-pitch-piece{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 28px; margin:0 0 26px;}
 .pj-pitch-piece .pj-pitch-h{flex:0 0 144px; display:block; margin:0; line-height:1.4;}
-.pj-pitch-piece .pj-pitch-h .detail-inline-edit{margin:0 -7px;}   /* its own padding is room enough */
+/* its pencil hangs on the left, so the titles keep the page's left edge */
+.pj-pitch-piece .pj-pitch-h{position:relative;}
+.pj-pitch-piece .pj-pitch-h .detail-act{position:absolute; right:100%; top:-4px;}
+.pj-pitch-piece .pj-pitch-h .detail-inline-edit{margin:0;}
 .pj-pitch-text{flex:1 1 340px; min-width:0;}
 .pj-pitch-piece:has(textarea){align-items:flex-start;}
-@media (max-width:560px){ .pj-pitch-piece .pj-pitch-h{flex-basis:100%;} }
+@media (max-width:560px){
+  .pj-pitch-piece .pj-pitch-h{flex-basis:100%;}
+  .pj-pitch-piece .pj-pitch-h .detail-act{position:static; margin:0 2px 0 -5px;}
+}
 /* each part's title: the BOLDiquette's h6 (guide.css .guide-text h6), a small-caps label */
 .pj-pitch-h{display:flex; align-items:center; gap:6px; font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
 .pj-pitch-h .detail-act{letter-spacing:0; text-transform:none; font-weight:400;}

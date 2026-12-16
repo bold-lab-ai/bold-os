@@ -331,7 +331,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }
     // Each part's title beside its text, as a note in the margin (project.css .pj-pitch-piece).
     function part(label, key, body){
-      return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + esc(label) + (editing === key ? '' : editButton(key, label)) + '</h3>' +
+      return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + (editing === key ? '' : editButton(key, label)) + esc(label) + '</h3>' +
         '<div class="pj-pitch-text">' + body + '</div></section>';
     }
     function text(v){ return v ? '<div class="abstract-render">' + renderAbstractHtml(v) + '</div>' : '<span class="detail-muted">Not written yet</span>'; }
