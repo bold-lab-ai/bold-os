@@ -6,6 +6,8 @@ Open the problem in **Research → Problem Bank**. Its **Verifiers** tab holds t
 
 On a method problem, select **Open verifier** to work inside the Problem Bank. A benchmark or an open question skips this step.
 
+If the site asks for Keycloak, follow [Problem Bank sign-in](PROBLEM_BANK_SIGN_IN.md). This setting requires verified BOLD membership. The legacy personal token and Lite handoff procedures below apply only before activation.
+
 ## Curate a problem with AutoKaggle
 
 Select **Research → Problem Bank → Add problem with AutoKaggle**. Talk to Sofya or edit the fields directly. Both views use the same brief. Select a checklist item to edit that field. On a phone, select **Problem brief** above the editor to reach the checklist.
@@ -16,7 +18,7 @@ For an optional copy of an unfinished draft, download the file before saving the
 
 ## Define a verifier in BOLD OS
 
-1. Sign in with BOLD Slack. You need Problem Bank edit access and an approved Arena profile with the same verified email.
+1. Sign in with BOLD Keycloak if enabled. Otherwise use BOLD Slack. You need Problem Bank edit access and an approved Arena profile with the same verified email.
 2. Open a saved method. If you want to associate the verifier with a linked project, select it first. Select **Open verifier**. Review the sharing request. This sends the problem and project identifiers, title, and up to 4,000 characters of the brief to Arena. The callable also sends the verified member email and publishing permission. It excludes private notes and the original interview.
 3. Use **Conversation** to define inputs and scores, or paste YAML in **Contract**. The verifier conversation is available to approved BOLD members. Select **Save and check** after editing the YAML. Review the saved version before **Confirm and freeze**.
 4. Select **Build verifier**. Follow the build checks on the same page. Reopen the contract for scientific changes. Use the change request field to revise the implementation. Refresh before editing a newer version from Arena.
@@ -105,7 +107,7 @@ The receiver checks that the evidence is complete and consistent. It doesn't rer
 
 Each release has a pinned evaluator repository, commit, ZIP, contract digest, check results, research evidence where available, and separate approval. Earlier releases and changes remain in history.
 
-The page uses Slack identity and its own row, **Problem Bank**, in the BOLDiquette's Who can do what (page key `problem-bank`; before 27 November 2026 it used the Projects row). Until the saved table has a row for it, it has Projects' row (`INHERITS` in `functions/access.js`, held to by `firestore.rules` and `bold.js`); a row of its own is proposed from the page's access chip, as a change to the BOLDiquette. The pages, the `benchmarkRegistry`, `problemInterview` and `problemTrial` callables, the handoff claim from Lite, problem drafts in the rules, and the agents' `list_benchmarks`, `create_open_problem`, `edit_problem`, `register_benchmark` and `search` tools all check this row. Projects keeps its own row: a project proposal needs Projects' Edit, the project form's choices of problems and releases are open to Projects or the Problem Bank, and a linked project shows its venue only to whoever sees Projects. Choosing another definer reads the roster, which needs People's View or Projects access. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
+The page uses the linked BOLD OS account and its own row, **Problem Bank**, in the BOLDiquette's Who can do what (page key `problem-bank`; before 27 November 2026 it used the Projects row). Until the saved table has a row for it, it has Projects' row (`INHERITS` in `functions/access.js`, held to by `firestore.rules` and `bold.js`); a row of its own is proposed from the page's access chip, as a change to the BOLDiquette. The pages, the `benchmarkRegistry`, `problemInterview` and `problemTrial` callables, the handoff claim from Lite, problem drafts in the rules, and the agents' `list_benchmarks`, `create_open_problem`, `edit_problem`, `register_benchmark` and `search` tools all check this row. Projects keeps its own row: a project proposal needs Projects' Edit, the project form's choices of problems and releases are open to Projects or the Problem Bank, and a linked project shows its venue only to whoever sees Projects. Choosing another definer reads the roster, which needs People's View or Projects access. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
 
 Existing linked sessions retain their registration and unlink controls. The native editor needs no handoff code. Its workspaces are separate from earlier Lite interviews.
 
