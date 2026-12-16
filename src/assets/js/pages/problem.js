@@ -12,14 +12,13 @@
   var id = new URLSearchParams(location.search).get('problem') || '';
 
   var NOT_EDITOR = 'Only whoever added it, PIs and admins can do this';
-  var CONTRACT = 'It’s the evaluator’s contract: change it in AutoKaggle and register a new version';
+  var CONTRACT = 'It’s the evaluator’s contract: open the verifier to review it';
   var STAGES = { open: 'Open problem', implemented: 'Implemented', checked: 'Checked', validated: 'Validated' };
-  var urls = BOLDRegistryLinks.defaults;
   // Its category (problem-category.js): only a method needs a verifier.
   var categories = BoldProblemCategory;
 
   var p = null, releases = [], history = [], canApprove = false, canRemind = false, projects = [], projectsLoaded = false, editing = false, busy = false;
-  var handoffRequired = false, launching = false;
+  var launching = false;
   var userEpoch = 0, familyGraph = null, familyError = '', familySaving = false, familyRead = 0;
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   var initialRelease = tab === 'releases' ? new URLSearchParams(location.hash.slice(1)).get('release') : null;
@@ -38,54 +37,29 @@
   function canEdit(){ return !!(p && p.can_edit); }
   function isOpen(){ return p && p.stage === 'open'; }
   function editableDefinition(){ return isOpen() || p.origin === 'problem_bank'; }
-  function verifierLink(project){
-    var base = BOLDRegistryLinks.serviceUrl(urls.autokaggleLiteUrl);
-    if (!base) return '';
-    var url = new URL(base);
-    url.pathname = (url.pathname.replace(/\/$/, '') || '/lite') + '/from-problem';
-    // Lite reads the category; one from before categories reads builds_benchmark.
-    var fields = new URLSearchParams({ problem: p.id, category: 'method', builds_benchmark: '0',
-      title: p.title, question: [p.objective || p.title, p.significance && 'Why it matters: ' + p.significance, p.difficulties && 'Difficulties: ' + p.difficulties, p.existing_solutions && 'Frontier: ' + p.existing_solutions].filter(Boolean).join('\n').slice(0,4000) });
-    if (project) { fields.set('project', project.id); if (project.board) fields.set('board', project.board); }
-    url.hash = fields.toString();
-    return url.href;
-  }
   function verifierUnavailable(){
     if (p.archived) return 'Restore this problem first.';
-    if (handoffRequired && p.handoff_enabled !== true)
-      return p.handoff_unavailable_reason || 'The verifier handoff is unavailable. Ask a BOLD OS administrator to check access and settings.';
-    return BOLD.can('problem-bank','edit') ? '' : BOLD.cannotReason('problem-bank','edit');
+    if (!BOLD.can('problem-bank','edit')) return BOLD.cannotReason('problem-bank','edit');
+    if (!p.arena_studio_enabled) return 'Ask a BOLD OS administrator to enable the Arena connection.';
+    return '';
   }
   async function openVerifier(){
     if (launching || !p || !categories.needsVerifier(p) || this.disabled || verifierUnavailable()) return;
     var picker = el('verifierProject');
     var project = picker && picker.value !== '' ? p.projects[Number(picker.value)] : null;
-    var url = verifierLink(project);
-    if (!url) return alertLine(new Error('Check the AutoKaggle Lite address in Settings.'));
-    var epoch = userEpoch, scoped = handoffRequired;
+    var epoch = userEpoch;
     launching = true; this.disabled = true;
     try {
-      var effects = ['Share the problem ID, title, and research question' + (project ? ', plus the selected project ID' : '') + ' with AutoKaggle Lite.'];
-      if (scoped) effects.push('Sign in to Lite with your BOLD OS email so the session can return its verifier to this problem.',
-        'BOLD OS sends you a Slack message when Lite links the session, so you can unlink one you didn\u2019t make.');
-      var ok = await BOLD.confirmAction({ title: 'Open AutoKaggle Lite?', always: true, go: 'Open Lite', effects: effects });
+      var ok = await BOLD.confirmAction({title:'Open the verifier in BOLD OS?',always:true,go:'Open verifier',
+        effects:['Sync this brief' + (project ? ' and the link to ' + project.title : '') + ' with Arena.',
+          'BOLD members can work on the same verifier. New drafts stay inside BOLD until the owner, a PI or an admin publishes a checked build.']});
       if (!ok || epoch !== userEpoch) return;
-      if (scoped) {
-        var request = {action:'issue_verifier_handoff', problem_id:id};
-        if (project) {
-          request.project_id = project.id;
-          if (project.board) request.project_board = project.board;
-        }
-        var result = await call(request);
-        if (epoch !== userEpoch) return;
-        if (!result || !/^[a-f0-9]{64}$/.test(result.handoff || '')) throw new Error('Invalid verifier handoff');
-        var target = new URL(url), fragment = new URLSearchParams(target.hash.slice(1));
-        fragment.set('handoff', result.handoff);
-        target.hash = fragment.toString(); url = target.href;
-      }
-      location.assign(url);
+      el('detailMsg').textContent = 'Opening the verifier…';
+      el('detailMsg').hidden = false;
+      await BoldProblemStudio.open(p, project);
+      if (epoch === userEpoch) el('detailMsg').hidden = true;
     } catch (e) {
-      if (epoch === userEpoch) alertLine(new Error('Could not start this verifier. Refresh the problem and try again.'));
+      if (epoch === userEpoch) alertLine(e);
     } finally {
       if (epoch === userEpoch) { launching = false; this.disabled = false; }
     }
@@ -200,7 +174,7 @@
           '<div class="talk-title">' + esc(r.title) + ' · version ' + esc(String(e.version)) + '</div>' +
           '<div class="talk-when">' + (a ? 'Approved by ' + esc(a.name) + ', ' + esc(when(a.at)) + (a.note ? ': ' + esc(a.note) : '') : 'Not approved in BOLD.OS') + '</div>' +
           '<dl class="detail-grid">' + contract.map(function(f){return row(f[0],f[0]==='Verifier repository' ? f[1] : text(f[1]));}).join('') + '</dl>' +
-          '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)), 'Lite session') + external(urls.autokaggleLiteUrl + '?project=' + encodeURIComponent(r.source_id.slice(11)) + '&review=handoff', 'Manage handoff access') + approve + '</div>' +
+          '<div class="talk-actions">' + external(e.repository + '/tree/' + e.commit, 'Pinned code') + external(e.zip_url, 'ZIP') + approve + '</div>' +
           baselinePanel(r) + '<details><summary class="detail-muted">Checks and evidence</summary><dl class="detail-grid">' +
           [['Commit', e.commit], ['Contract SHA-256', e.contract_sha256], ['Run command', details.run_command], ['Dependencies', details.dependencies]].concat(checks).map(function(x){ return row(x[0], text(x[1] == null ? '' : x[1])); }).join('') +
           '</dl></details></li>';
@@ -245,8 +219,8 @@
       if(links.length) html += '<label for="verifierProject">Project (optional)</label> <select id="verifierProject"><option value="">No project</option>' +
         links.map(function(x,i){return '<option value="'+i+'">'+esc(x.title)+'</option>';}).join('')+'</select> ';
       var blocked = verifierUnavailable();
-      html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + (p.evaluator?'Add another verifier':'Add verifier') + '</button>';
-      if (blocked && handoffRequired) html += ' <small>' + esc(blocked) + '</small>';
+      html += '<button type="button" class="btn-primary btn-box" id="addVerifier"' + (blocked ? ' disabled title="'+esc(blocked)+'"' : '')+'>' + 'Open verifier' + '</button>';
+      if (blocked) html += ' <small>' + esc(blocked) + '</small>';
       html += '</li><li>' + (releases.length ? '<button type="button" id="baselineReleases" class="btn-text">AutoAstra baseline</button>' :
         'AutoAstra baseline <small>Add a validated verifier first</small>') + '</li></ol>';
     }
@@ -267,7 +241,7 @@
         t[1] + (count ? '<span class="proj-count"> ' + count + '</span>' : '') + '</button>';
     }).join('') + '</div>';
     html += '<div class="tab-panel" id="problemPanel" role="tabpanel" aria-labelledby="tab-' + tab + '">' + PANELS[tab]() + '</div>';
-    el('problemBody').innerHTML = html; el('problemBody').hidden = false; el('detailMsg').hidden = true;
+    el('problemBody').innerHTML = html; el('problemBody').hidden = el('verifierStudio')?.hidden === false; el('detailMsg').hidden = true;
     document.title = p.title + ' | BOLD Lab';
     wire();
     if (initialRelease && tab === 'releases') {
@@ -437,7 +411,7 @@
     var epoch = userEpoch;
     return call({ action: 'get', problem_id: id }).then(function(data){
       if (epoch !== userEpoch) return;
-      p = data.problem; handoffRequired = data.handoff_enabled === true || p.handoff_enabled === true;
+      p = data.problem;
       releases = data.versions || []; history = data.history || []; canApprove = !!data.can_approve; canRemind = !!data.can_manage_reminders; busy = false;
       render();
     });
@@ -450,20 +424,21 @@
       .catch(function(){ if (request === familyRead) familyError = 'unavailable'; })
       .then(function(){ if (request === familyRead && p && !editing && tab === 'overview') render(); });
   }
-  function loadUrls(){
-    return BOLDRegistryLinks.loadServiceUrls().then(function(config){ urls = config; }).catch(function(){});
-  }
-  BOLD.onAccess(function(){ if (p && !editing) render(); });
+  BOLD.onAccess(function(){
+    if (!BOLD.can('problem-bank','edit') && typeof BoldProblemStudio !== 'undefined') BoldProblemStudio.reset();
+    if (p && !editing) render();
+  });
   BOLD.onUser(function(user){
     var epoch = ++userEpoch;
     familyRead++; familyGraph = null; familyError = ''; familySaving = false; p = null; editing = false;
-    handoffRequired = false; launching = false;
+    launching = false;
+    if (typeof BoldProblemStudio !== "undefined") BoldProblemStudio.reset();
     projects = []; projectsLoaded = false; el('problemBody').replaceChildren(); el('problemBody').hidden = true;
     el('detailMsg').hidden = false; el('detailMsg').textContent = user ? 'Loading…' : 'Sign in to view this problem.';
     if (!user) return;
     if (!/^ak-[a-f0-9]{24}$/.test(id)) { el('detailMsg').textContent = 'No such problem.'; return; }
     if (tab === 'overview') loadFamily();
     call({ action: 'projects' }).then(function(r){ if (epoch !== userEpoch) return; projects = r.items; projectsLoaded=true; if (p && !editing) render(); }).catch(function(){});
-    loadUrls().then(function(){ if (epoch === userEpoch) return load(); }).catch(function(e){ if (epoch === userEpoch) el('detailMsg').textContent = 'Could not load this problem. ' + ((e && e.message) || ''); });
+    load().catch(function(e){ if (epoch === userEpoch) el('detailMsg').textContent = 'Could not load this problem. ' + ((e && e.message) || ''); });
   });
 })();

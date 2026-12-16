@@ -30,7 +30,7 @@ const screen = extract(({ document: d, window: w }) => {
     consent: has("dialog[open] [data-yes]"),
     savePrompt: has("#pbReview") && has("dialog[open] [data-key=reminders]"),
     remindersChecked: has("dialog[open] [data-key=reminders]:checked"),
-    verifierPrompt: has("#problemBody") && !!d.querySelector("dialog[open]")?.textContent?.includes("AutoKaggle Lite"),
+    verifierPrompt: has("#problemBody") && !!d.querySelector("dialog[open]")?.textContent?.includes("Open the verifier in BOLD OS"),
     detail: has("#problemBody:not([hidden]) .detail-head"),
     canStartVerifier: has("#addVerifier:enabled"),
     badge: has("#problemBody .pb-missing"),
@@ -45,7 +45,7 @@ const screen = extract(({ document: d, window: w }) => {
 export const restoresPrivateDraft = eventually(() =>
   screen.current.reloading && screen.current.saved && screen.current.complete && screen.current.form && !screen.current.missing.length).within(35, "seconds");
 export const opensSavedProblem = eventually(() => screen.current.detail && screen.current.confirmed).within(50, "seconds");
-export const asksBeforeLeaving = eventually(() => screen.current.verifierPrompt === true).within(55, "seconds");
+export const asksBeforeSync = eventually(() => screen.current.verifierPrompt === true).within(55, "seconds");
 export const showsOnlySelectedStage = always(() => !screen.current.extraPanels);
 export const skipsVerifierForBenchmark = always(() => !screen.current.benchmark || screen.current.skipsVerifier);
 export const returnsAfterCancel = eventually(() => screen.current.cancelled && screen.current.revisiting && screen.current.add).within(60, "seconds");
