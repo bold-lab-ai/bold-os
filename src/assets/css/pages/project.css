@@ -480,13 +480,17 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 /* each part's title on the left of its text, level with its first line, as a note in the margin; above it where
    there's no room for both */
 .pj-pitch-piece{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 28px; margin:0 0 26px;}
-.pj-pitch-piece .pj-pitch-h{flex:0 0 144px; display:block; margin:0; line-height:1.4;}
+.pj-pitch-piece .pj-pitch-h{flex:0 0 var(--hang, 144px); display:block; margin:0; line-height:1.4;}
 /* its pencil hangs on the left, so the titles keep the page's left edge */
 .pj-pitch-piece .pj-pitch-h{position:relative;}
 .pj-pitch-piece .pj-pitch-h .detail-act{position:absolute; right:100%; top:-4px;}
 .pj-pitch-piece .pj-pitch-h .detail-inline-edit{margin:0;}
 .pj-pitch-text{flex:1 1 340px; min-width:0;}
 .pj-pitch-piece:has(textarea){align-items:flex-start;}
+/* with room on the left of the page's column (more of it with the menu shut), the titles go there, out of the column,
+   and the text keeps its full width */
+@media (min-width:1380px){ .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
+@media (min-width:1220px){ .shell.is-collapsed .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
 @media (max-width:560px){
   .pj-pitch-piece .pj-pitch-h{flex-basis:100%;}
   .pj-pitch-piece .pj-pitch-h .detail-act{position:static; margin:0 2px 0 -5px;}
