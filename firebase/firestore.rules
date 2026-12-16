@@ -1191,10 +1191,10 @@ service cloud.firestore {
     // How many consumed each thing, and who used it: to whoever sees its area (`site`: everyone signed in). The projects
     // among them, to whoever sees Projects.
     match /consumed/{area}/things/{key} {
-      allow read: if isSignedIn() && (area == 'site' || may(area, 'view'));
+      allow read: if isSignedIn() && (area != 'problem-bank' || bankSignIn()) && (area == 'site' || may(area, 'view'));
       allow write: if false;
       match /by/projects {
-        allow read: if isSignedIn() && (area == 'site' || may(area, 'view')) && may('projects', 'view');
+        allow read: if isSignedIn() && (area != 'problem-bank' || bankSignIn()) && (area == 'site' || may(area, 'view')) && may('projects', 'view');
         allow write: if false;
       }
     }

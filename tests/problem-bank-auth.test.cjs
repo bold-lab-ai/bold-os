@@ -27,6 +27,7 @@ test('Only the trusted OIDC provider can give a bound, time-limited session to a
   assert.ok(sessionClaims.boldKeycloakUntil > Date.now());
   const token = authToken(sessionClaims);
   assert.equal(await check(token),true);
+  assert.equal(await check(authToken((await login({...event,credential:{providerId:keycloak,claims:{department:'lab'}}})).sessionClaims)),true);
   assert.equal(await check(authToken((await login({...event,credential:{providerId:keycloak,claims:info},additionalUserInfo:{providerId:keycloak}})).sessionClaims)),true);
   for(const profile of [null,{}, {...info,email_verified:false},{...info,email_verified:'true'}, {...info,email:'another@example.invalid'},{...info,sub:'different'}])
     await assert.rejects(login({...event,additionalUserInfo:{providerId:keycloak,profile}}),{code:'permission-denied'});

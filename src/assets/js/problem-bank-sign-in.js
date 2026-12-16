@@ -69,7 +69,7 @@
       var result;
       try {
         var check = firebase.app().functions('europe-west2').httpsCallable('problemBankAccess');
-        result = (await check({})).data;
+        result = (await check({})).data || {};
       } catch (e) {
         if (id === epoch) retry('Could not check Problem Bank access.');
         return;

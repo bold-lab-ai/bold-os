@@ -90,6 +90,9 @@ async function req(path, method, token, body, mask) {
       assert.equal(await req(path,'GET',jwt(me,true,true)),200);
       assert.equal(await req(path,'PATCH',jwt(me,true,true),row(me)),200);
       assert.equal(await req(path,'GET',jwt(other,true,true)),403);
+      assert.equal(await req('consumed/problem-bank/things/example','GET',jwt(me)),403);
+      assert.equal(await req('consumed/problem-bank/things/example/by/projects','GET',jwt(me)),403);
+      assert.equal(await req('consumed/problem-bank/things/example','GET',jwt(me,true,true)),404);
       await person.delete();
       assert.equal(await req(path,'GET',jwt(me,true,true)),403,'old session after a member leaves');
     } finally {

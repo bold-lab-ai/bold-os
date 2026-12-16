@@ -28,7 +28,8 @@ async function member(db,access,email,slackId){
 async function signIn(event,db,access,error){
   const {credential,additionalUserInfo:info,data:user} = event;
   if (info?.providerId !== KEYCLOAK && credential?.providerId !== KEYCLOAK) return;
-  const profile = credential?.claims || info?.profile;
+  // Firebase can supply standard profile fields and extra OIDC claims separately.
+  const profile = {...info?.profile,...credential?.claims};
   const providers = user?.providerData || [];
   const email = normalize(user?.email), slackId = providers.find(p=>p.providerId === SLACK)?.uid;
   const linked = providers.find(p=>p.providerId === KEYCLOAK);
@@ -57,4 +58,7 @@ async function authorize(request,email,db,access,error){
   return true;
 }
 
-module.exports = {signIn,required,valid,authorize};
+async function canView(request,email,db,access){
+  return !await required(db) || valid(request,normalize(email),db,access);
+}
+module.exports = {signIn,required,valid,authorize,canView};

@@ -312,7 +312,8 @@ button.nav-group-label{border:0; background:none; line-height:inherit; text-alig
 #pageGate, #bankGate{
   min-height:60vh; display:flex; align-items:center; justify-content:center; padding:40px var(--gutter);
 }
-#pageGate[hidden], #bankGate[hidden], .bank-locked #pageGate, .bank-locked #shell{display:none;}
+#pageGate[hidden], #bankGate[hidden], .bank-locked #pageGate, .bank-locked #shell,
+.bank-locked #mastSignInBtn, .bank-locked .mast-search, .bank-locked #navToggle{display:none;}
 .gate-box{max-width:360px; text-align:center;}
 .gate-box h1{font-size:24px; margin:0 0 12px; font-weight:500;}
 .gate-box p{font-size:16px; color:var(--ink-soft); margin:0 0 22px; line-height:1.6;}

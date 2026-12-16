@@ -193,7 +193,7 @@ exports.problemBankAccess = onCall(async request => {
 
 // Other pages can still show unrelated projects without disclosing private Problem Bank entries.
 async function visibleProblems(request,email){
-  if (await bankAuth.required(db) && !await bankAuth.valid(request,email,db,access)) return {docs:[]};
+  if (!await bankAuth.canView(request,email,db,access)) return {docs:[]};
   return db.collection('problemBank').get();
 }
 
