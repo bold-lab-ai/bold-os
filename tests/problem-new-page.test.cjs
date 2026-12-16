@@ -223,7 +223,7 @@ test('saved drafts remain downloadable in the form view and after thirty records
   assert.equal(f.$('pbDrafts').hidden, false);
   assert.equal(f.document.querySelectorAll('[data-download]').length, 31);
   assert.equal(f.$('pbDrafts').querySelector('a').getAttribute('href'),
-    'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/my-drafts');
+    'https://arena.bold-lab.ai/bold/my-drafts');
 });
 
 test('the AutoKaggle brief shows required gaps and takes an author to the right edit without losing the chat', async () => {
