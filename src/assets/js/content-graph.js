@@ -168,6 +168,16 @@
     g.wide = 0; g.floor = 0;
     g.nodes.forEach(function(v){ g.wide = Math.max(g.wide, Math.abs(v.p[0]), Math.abs(v.p[2])); g.floor = Math.max(g.floor, v.p[1]); });
     g.wide = Math.min(g.wide + 20, g.far * 0.55); g.floor += 30;
+    // Its dots, [x, z, how much is above it (0 to 1), how near the middle], round, not square: the graph's shadow.
+    var N = 16, gap = g.wide / N, most = 0; g.dots = [];
+    for (i = -N; i <= N; i++) for (j = -N; j <= N; j++) {
+      var off = Math.hypot(i, j) / N;
+      if (off > 1) continue;
+      var over = 0, X = i * gap, Z = j * gap;
+      g.nodes.forEach(function(v){ var d = (v.p[0] - X) * (v.p[0] - X) + (v.p[2] - Z) * (v.p[2] - Z); over += Math.exp(-d / (2.4 * gap * gap)); });
+      most = Math.max(most, over); g.dots.push([X, Z, over, 1 - off]);
+    }
+    g.dots.forEach(function(o){ o[2] = Math.sqrt(o[2] / (most || 1)); });
   }
   // Where each is on the page, in 3D turned by `turn` ({ y: about the vertical, x: the horizontal }): x, y, and size, 1 in the middle.
   function project(g, turn){
@@ -240,6 +250,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
       list.forEach(function(v){ a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x); d = Math.max(d, v.y); });
       if (!list.length) return { x: 0, y: 0, k: 1 };
+      if (g.deep && list === g.nodes) { var at = seenFrom(g, turn); g.dots.forEach(function(o){ if (o[2] < 0.35) return; var q = at([o[0], g.floor, o[1]]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); }   // with its shadow
       return { x: (a + c) / 2, y: (b + d) / 2, k: Math.max(LEAST, Math.min(most || 1.8, (W - 90) / Math.max(1, c - a), (H - 80) / Math.max(1, d - b))) };
     }
     var LEAST = 0.08, MOST = 8, START = { y: 0.6, x: 0.3 };   // how it's turned to start with: a little from above
@@ -248,13 +259,16 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (still.matches) { turn = { y: START.y, x: START.x }; swing = null; later(); return; }
       var round = 2 * Math.PI; swing = { t: performance.now(), from: { x: from.x, y: START.y + ((from.y - START.y + Math.PI) % round + round) % round - Math.PI } }; later();
     }
-    // To tell which way it's turned (the directions themselves mean nothing): a floor that turns with it, what's chosen or
+    // To tell which way it's turned (the directions themselves mean nothing): a floor of dots that turns with it, bigger under more, what's chosen or
     // pointed at standing on it, and a compass in the corner.
     function bearings(focus){
       var at = seenFrom(g, turn), R = g.wide, F = g.floor, line = function(a, b){ var p = at(a), q = at(b); ctx.moveTo((p[0] - cam.x) * cam.k + W / 2, (p[1] - cam.y) * cam.k + H / 2); ctx.lineTo((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2); };
-      ctx.strokeStyle = ink.other; ctx.lineWidth = 1; ctx.globalAlpha = 0.2; ctx.beginPath();
-      for (var i = -4; i <= 4; i++) { line([i / 4 * R, F, -R], [i / 4 * R, F, R]); line([-R, F, i / 4 * R], [R, F, i / 4 * R]); }
-      ctx.stroke();
+      ctx.fillStyle = ink.ink;
+      g.dots.forEach(function(o){
+        var q = at([o[0], F, o[1]]), r = (0.9 + 3.4 * o[2]) * q[2] * Math.max(0.7, Math.min(2.2, Math.sqrt(cam.k)));
+        ctx.globalAlpha = (0.1 + 0.16 * o[2]) * Math.min(1, o[3] * 4 + 0.15);   // it ends softly
+        ctx.beginPath(); ctx.arc((q[0] - cam.x) * cam.k + W / 2, (q[1] - cam.y) * cam.k + H / 2, r, 0, 6.2832); ctx.fill();
+      });
       var v = focus && g.byId[focus];
       if (v) {
         var s = R / 30, p = v.p;
@@ -372,7 +386,8 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       else later();
       if (opts.onChoose) opts.onChoose(id);
     }
-    function all3(){ if (g.deep) swingBack(turn); }
+    // All of it, in 3D turned back to how it started and fitted until it's there.
+    function fitAll(){ if (g.deep) swingBack(turn); go(function(){ return fitted(g.nodes); }); if (g.deep) touched = false; }
     function day(ms){ return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; }
     // What one is joined to, in the words of a line: "replied ×3 · 4 Dec".
     function saysOf(e, rel){
@@ -484,7 +499,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       var by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (by && g.deep && !e.shiftKey) { swing = null; touched = true; turn = { y: turn.y + by[0] * 0.12, x: Math.max(-1.5, Math.min(1.5, turn.x - by[1] * 0.12)) }; later(); }
       else if (by) { cam = { x: cam.x + by[0] * 60 / cam.k, y: cam.y + by[1] * 60 / cam.k, k: cam.k }; touched = true; move = null; later(); }
-      else if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (e.key === '0') all3(), go(function(){ return fitted(g.nodes); });
+      else if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (e.key === '0') fitAll();
       else if (e.key === 'Escape' && chosen) choose(''); else return;
       e.preventDefault();
     });
@@ -494,7 +509,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       if (b.hasAttribute('data-go')) { choose(b.getAttribute('data-go')); side.scrollTop = 0; }
       else if (b.hasAttribute('data-more')) { open[b.getAttribute('data-more')] = 1; list(); }
       else if (t === 'in') zoom(1.5); else if (t === 'out') zoom(1 / 1.5);
-      else if (t === 'fit') all3(), go(function(){ return fitted(g.nodes); });
+      else if (t === 'fit') fitAll();
       else if (t === 'close') choose(''); else if (t === 'back') choose(trail.pop(), true);
       else if (t === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else shell.requestFullscreen(); }
     });
@@ -532,6 +547,7 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
         if (chosen && !g.byId[chosen]) { chosen = ''; trail = []; }
         trail = trail.filter(function(id){ return g.byId[id]; });
         if (was3 !== g.deep) { touched = false; move = null; turn = { x: 0, y: 0 }; swing = null; if (g.deep) swingBack(turn); }
+        shell.classList.toggle('is-deep', g.deep);
         if (g.deep) { sim = null; layout3(g); project(g, turn); }
         else sim = layout(g, places, W && H ? W / H : 1.4);
         if (asWas && g.nodes.every(function(v){ return places[v.id]; })) sim = null;
