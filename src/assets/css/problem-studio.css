@@ -40,3 +40,7 @@
   #verifierStudio .vs-row small { max-width:55%; }
   #vsLog { max-height:31vh; }
 }
+.vs-choices { display:grid; gap:7px; margin:0 0 20px; }
+.vs-choices button { cursor:pointer; color:var(--ink); background:var(--surface); font:500 15px/1.4 var(--sans); text-align:left; border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; overflow-wrap:anywhere; }
+.vs-choices button:is(:hover,:focus-visible) { border-color:var(--accent); }
+.vs-choices small { display:block; font-weight:400; margin-top:3px; }

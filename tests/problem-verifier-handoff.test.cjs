@@ -126,3 +126,15 @@ test('a checked verifier reports its actual status on return without claiming re
   assert.match(ui.document.getElementById('problemBody').textContent,/Checks passed · BOLD only/);
   assert.equal(ui.document.getElementById('verifierStudio').hidden,true);
 });
+
+test('the agent choice fills an editable reply and never sends on selection',async()=>{
+  const question_choices=[{label:'Allowed counts', options:[{label:'Small sweep',description:'Fast',value:'4, 8, 16',recommended:true}]}];
+  const ui=await page({response:{question_choices}});
+  await ui.launch();
+  const option=ui.document.querySelector('[data-answer]');
+  assert.ok(option);
+  option.onclick();
+  assert.equal(ui.document.getElementById('vsMessage').value,'4, 8, 16');
+  assert.equal(ui.requests.length,1);
+  assert.match(option.textContent,/Recommended/);
+});

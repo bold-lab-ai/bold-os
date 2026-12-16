@@ -12,7 +12,7 @@ const demoKey = crypto.randomBytes(32).toString('hex');
 const demoEnv = {FUNCTIONS_EMULATOR:'true', BOLD_ARENA_BRIDGE_LOCAL_PORT:'18881', BOLD_ARENA_BRIDGE_LOCAL_KEY:demoKey};
 function snapshot(){
   return {...target, id:'0123456789abcdef', title:'Research', summary:'Test a method', visibility:'bold_only',
-    can_publish:true, messages:[{role:'user',content:'A note'}], draft_yaml:'title: Research',
+    can_publish:true, question_choices:[], messages:[{role:'user',content:'A note'}], draft_yaml:'title: Research',
     valid:false, validation_error:'Need a metric', missing_decisions:['metric'], confirmed_slots:['objective'],
     frozen:false, spec_sha256:'', build:null, build_job:null, shipment:null, revision, source_changed:false};
 }
@@ -167,4 +167,12 @@ test('A shipped workspace returns the pinned build checks without task credentia
   actual.shipment.key='hidden';
   const {call}=fixture({remote:()=>Response.json(actual)});
   assert.deepEqual(await call('status'),expected);
+});
+
+test('the Problem Bank receives only the fields needed to answer a choice',async()=>{
+  const option={label:'Steps',description:'Small test',value:'4, 8, 16',recommended:true};
+  const {call}=fixture({remote:()=>Response.json({...snapshot(),question_choices:[{label:'Choose a sweep',
+    options:[{...option,private_log:'private'},{...option,recommended:false}]}]})});
+  const doc=await call();
+  assert.deepEqual(doc.question_choices,[{label:'Choose a sweep',options:[option,{...option,recommended:false}]}]);
 });

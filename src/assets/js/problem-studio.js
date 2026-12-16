@@ -42,11 +42,18 @@ var BoldProblemStudio = (function(){
       (disabled ? ' disabled' : '')+'>'+text+'</button>';
   }
   function code(hash){ return '<code title="'+esc(hash)+'">'+esc(hash.slice(0,12))+'</code>'; }
+  function choices(d){
+    var q=d.question_choices?.[0];
+    if (!q) return '';
+    return '<div class="vs-choices"><h4>'+esc(q.label)+'</h4>'+q.options.map((o,i)=>
+      '<button type="button" data-answer="'+i+'">'+esc(o.label)+(o.recommended?' · Recommended':'')+
+      (o.description?'<small>'+esc(o.description)+'</small>':'')+'</button>').join('')+'</div>';
+  }
   function renderChat(ctx, editable){
     var messages=ctx.doc.messages.map(m=>'<div class="vs-turn'+(m.role==='user'?' vs-member':'')+'"><b>'+
       (m.role==='user'?'Researcher':'AutoKaggle')+'</b><p>'+esc(m.content)+'</p></div>').join('');
     return '<div id="vsLog" role="log" aria-label="Verifier conversation">'+messages+'</div>'+
-      (editable ? '<label class="vs-label" for="vsMessage">Your reply</label>'+
+      (editable ? choices(ctx.doc)+'<label class="vs-label" for="vsMessage">Your reply</label>'+
         '<textarea id="vsMessage" rows="3" maxlength="16000" placeholder="Describe an input, a scoring rule or a change…"></textarea>'+
         '<div class="vs-row"><small>Shared with BOLD members</small>'+button('message','Send',true)+'</div>' : '');
   }
@@ -120,6 +127,22 @@ var BoldProblemStudio = (function(){
     if (byId('vsYaml')) byId('vsYaml').value=ctx.yaml ?? d.draft_yaml;
     if (byId('vsMessage')) byId('vsMessage').value=ctx.message || '';
     if (byId('vsFeedback')) byId('vsFeedback').value=ctx.feedback || '';
+    root.querySelectorAll('[data-answer]').forEach(b=>{
+      b.onclick=()=>{
+        if (ctx!==active || ctx.pending) return;
+        var value=d.question_choices[0].options[Number(b.dataset.answer)].value;
+        var field=byId('vsMessage');
+        var note=field.value===ctx.selection?'':field.value.trim();
+        var next=note ? note+'\n'+value : value;
+        if (next.length>16000) {
+          byId('vsStatus').textContent='Shorten your reply before adding this option.';
+          return;
+        }
+        field.value=next;
+        ctx.selection=value;
+        field.focus();
+      };
+    });
     root.querySelectorAll('[data-studio]').forEach(b=>{b.onclick=()=>act(ctx,b.dataset.studio);});
     if (running) ctx.timer=setTimeout(()=>act(ctx,'status'),3500);
   }
