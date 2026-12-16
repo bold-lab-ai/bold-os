@@ -104,6 +104,14 @@ test('removed: only its own functions and database, trying again while the copy 
   assert.deepStrictEqual(io.ran.filter((c) => has(c, 'functions', 'delete')).map((c) => c[3]), ['pr7-a']);
   assert.strictEqual(tries, 3);
   for (const c of io.ran.filter((c) => has(c, 'databases'))) assert.ok(c.includes('--database=pr-7'));
+  // Its protection, copied from the live database's, is taken off first; nobody else's ever is.
+  const dbs = io.ran.filter((c) => has(c, 'databases')).map((c) => c[3]);
+  assert.deepStrictEqual(dbs.slice(0, 3), ['describe', 'update', 'delete']);
+  assert.ok(io.ran.find((c) => has(c, 'databases', 'update')).includes('--no-delete-protection'));
+  for (const bad of ['(default)', 'pr-', 'pr-0', 'pr-7x', '']) assert.throws(() => commands.unprotect(bad));
+  const stuck = fake((c) => has(c, 'databases', 'update') ? { code: 1, err: 'PERMISSION_DENIED' } : undefined);
+  await assert.rejects(close(7, stuck), /PERMISSION_DENIED/);
+  assert.ok(!stuck.ran.some((c) => has(c, 'databases', 'delete')));
   for (const bad of [NaN, 0, '7']) await assert.rejects(close(bad, fake()));
   assert.throws(() => commands.fn('(default)', { name: 'a', kind: 'trigger' }, '', ''));
 });
