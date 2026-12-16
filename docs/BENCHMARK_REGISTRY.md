@@ -4,7 +4,41 @@ The Research menu has one Problem Bank page. It holds research problems and thei
 
 Open the problem in **Research → Problem Bank**. Its **Verifiers** tab holds the pinned evaluator releases, their checks, and their approvals. An old Benchmarks bookmark opens the Problem Bank.
 
-Select **Add verifier** on the problem to take its ID, title, and research question to AutoKaggle Lite. After research-data validation and human approval, the configured member-only registration service attaches the release to that problem. The return link opens its verifier. If the problem is to build a benchmark, select **This problem is building a benchmark** in the definition. Its badge reads **Benchmark** and it skips verifier setup.
+On a method problem, select **Open verifier** to work inside the Problem Bank. A benchmark or an open question skips this step.
+
+If the site asks for Keycloak, follow [Problem Bank sign-in](PROBLEM_BANK_SIGN_IN.md). This setting requires verified BOLD membership. The legacy personal token and Lite handoff procedures below apply only before activation.
+
+## Curate a problem with AutoKaggle
+
+Select **Research → Problem Bank → Add problem with AutoKaggle**. Talk to Sofya or edit the fields directly. Both views use the same brief. Select a checklist item to edit that field. On a phone, select **Problem brief** above the editor to reach the checklist.
+
+**Save draft** keeps a private copy in BOLD OS. You can resume it under **Your drafts**. Select **Preview brief** to check the required fields. Check optional projects and family links in the form. **Save to Problem Bank** asks for confirmation and replaces the draft with a problem record. A method can then use **Open verifier**.
+
+For an optional copy of an unfinished draft, download the file before saving the problem. It includes the interview. Import it under **My drafts** in Arena with the same verified account. This file is a separate copy. Use the saved method and **Open verifier** for live synchronization.
+
+## Define a verifier in BOLD OS
+
+1. Sign in with BOLD Keycloak if enabled. Otherwise use BOLD Slack. You need Problem Bank edit access and an approved Arena profile with the same verified email.
+2. Open a saved method. If you want to associate the verifier with a linked project, select it first. Select **Open verifier**. Review the sharing request. This sends the problem and project identifiers, title, and up to 4,000 characters of the brief to Arena. The callable also sends the verified member email and publishing permission. It excludes private notes and the original interview.
+3. Use **Conversation** to define inputs and scores, or paste YAML in **Contract**. The verifier conversation is available to approved BOLD members. Select **Save and check** after editing the YAML. Review the saved version before **Confirm and freeze**.
+4. Select **Build verifier**. Follow the build checks on the same page. Reopen the contract for scientific changes. Use the change request field to revise the implementation. Refresh before editing a newer version from Arena.
+5. Leave access at **BOLD only** for internal work. The signed-in Arena catalogue shows the problem under its original title. Reopen the same problem and project to resume. A different project or no project has a separate workspace. When the Problem Bank brief changes, reopen the contract and select **Use updated brief**.
+6. For an external release, the creator, a PI or an administrator must select **Set up public release**, then **Publish to Arena**. Check the title, scoring rules, credits and participant files for private material first. Use the resulting verifier link for participants. Existing submission access rules still apply. A published build needs a reviewed renewal to change.
+
+The contract, messages, build checks and receipt live in Arena. BOLD OS reads the same version through its server. It rejects a stale write. The publication choice applies to one checked build. Internal notes and the verifier conversation stay out of the public catalogue. A successful build does not give research validation or PI approval. Existing registered releases and baseline requests retain their own checks.
+
+### Enable the Arena connection
+
+The Arena operator first deploys the matching Studio routes and configures the optional Kubernetes Secret `v2-preview-bank` with the key `BOLD_ARENA_BRIDGE_KEY`. The Firebase operator sets the same value in Secret Manager. Use at least 32 random bytes encoded as text with no trailing newline. Keep it out of Git and the browser.
+
+```sh
+npx firebase functions:secrets:set BOLD_ARENA_BRIDGE_KEY --project bold-d7ff2
+BOLD_ARENA_BRIDGE_ENABLED=true npx firebase deploy --only functions:benchmarkRegistry --project bold-d7ff2
+```
+
+Keep the enable flag set for later deployments of this function. Without the secret binding, the editor explains that the Arena connection is unavailable. The hosted preview has no production connection.
+
+To test locally, start a local Arena service with a disposable key and a matching synthetic BOLD profile. Start `npm start` with `BOLD_ARENA_BRIDGE_LOCAL_PORT` and `BOLD_ARENA_BRIDGE_LOCAL_KEY` set for the emulator. It can only reach the loopback host. Use a local verifier in rehearsal mode for release tests.
 
 ## Project and evidence requirements
 
@@ -30,7 +64,7 @@ Requested by the owner on 27 November 2026. Each problem has one category. The m
 
 | Category | Meaning | Verifier |
 | --- | --- | --- |
-| Method (`method`) | A research problem whose solutions are scored and compared. This includes a problem that uses a benchmark to measure another result. | Required. **Add verifier** opens AutoKaggle Lite. |
+| Method (`method`) | A research problem whose solutions are scored and compared. This includes a problem that uses a benchmark to measure another result. | Required. **Open verifier** opens the editor on this page. |
 | Benchmark (`benchmark`) | Building the benchmark is the goal. | Not required, as before. |
 | Open question (`open_question`) | An observation or a high-level idea to follow. There is nothing to score yet. | Not required. |
 
@@ -38,7 +72,7 @@ Requested by the owner on 27 November 2026. Each problem has one category. The m
 - Only a method problem shows **Add verifier**, gets verifier reminders, can issue a verifier handoff, and accepts a verifier registration. A benchmark and an open question show **Verifier not required**.
 - `functions/problem-category.js` holds the rule for the server and the pages. A problem saved before categories has no `category`: `builds_benchmark` true is a benchmark, anything else is a method. Nothing is migrated.
 - The server keeps `builds_benchmark` (true for a benchmark only) and still accepts it from an older page or agent. `category` and `builds_benchmark` must agree when a request sends both.
-- The link to Lite adds `category=method` to its fragment and keeps `builds_benchmark=0`, so a Lite release from before categories reads it as before.
+- The verifier editor checks the current category and any project link on the server before it opens a method.
 - Deploy the `benchmarkRegistry` and `problemInterview` functions with this page change. A function from before categories refuses a saved open question and a category edit; the other paths work with either version.
 - A project proposal always asks for an explicit verification approach, independently of its problem category: select verifier releases, defer onboarding, or build a benchmark. For an open-question problem, the dropdown also offers **Open question — no verifier required**, recorded as `open_question`. Other approaches remain available; selecting a problem never forces or locks the dropdown. Only an open-question problem accepts an `open_question` plan.
 - A problem with a registered verifier can't become an open question. It can still become a benchmark and keep its releases.
@@ -46,7 +80,7 @@ Requested by the owner on 27 November 2026. Each problem has one category. The m
 ## Onboard an open problem
 
 1. Select **Add problem**. Enter the title, choose its category, select the person who defined it, and describe its significance, difficulties and current frontier. For an open question, describe only what inspired it. Link existing projects and name collaborators if applicable. Save the problem. To propose a new project, follow **All projects**, select **Propose a project**, and choose the open problem. If the problem is missing, follow **here** below the project form’s **Open problem** field. The bank opens in a separate tab. Save the problem and return to the proposal to select it. **Refresh list** reloads the choices if needed. The project then appears on the problem page.
-2. On a method problem, select **Add verifier**. You can start before a project exists. To associate the verifier with a linked project, select it before opening Lite. Confirm the transfer. The handoff includes the problem ID, title, and a research brief of up to 4,000 characters in the URL fragment. It includes a project ID only when selected. Lite asks for storage consent. Each verifier has its own session, releases, data and assets, repository, metrics and score format, submission format, and constraints. Open **Verifiers** to compare releases. Older releases can lack recorded contract details.
+2. On a method problem, choose a linked project or leave the selection blank. Select **Open verifier**. Review the brief, draft the contract and run the checks. The **Verifiers** tab lists registered research releases.
 3. Open **Verifiers** and select **Request AutoAstra baseline** on the version you want. The original problem submitter, a PI or an admin can request one baseline per release. The problem must be active and the release must be validated on the actual research task and approved in BOLD.OS. Confirm that results will appear here and the original submitter will receive the report. A pending request waits for a lab operator to assign compute: PIs and admins are told on BOLD.OS (`baseline-requests`, under For PIs and admins in Notifications › Settings). The submitter can cancel it while it waits; a PI or admin can stop it at any point before it finishes. A failed run shows why, and can be requested again.
 
 The submitter can accept or decline reminders when saving. People who submitted older problems can turn reminders on in their problem. The first reminder on a new problem is due at creation. It repeats every seven days until a verifier is registered. Opening Lite does not count. Archiving pauses delivery. Restoring resumes it when the submitter has reminders enabled. The submitter can change this choice on the problem.
@@ -73,9 +107,9 @@ The receiver checks that the evidence is complete and consistent. It doesn't rer
 
 Each release has a pinned evaluator repository, commit, ZIP, contract digest, check results, research evidence where available, and separate approval. Earlier releases and changes remain in history.
 
-The page uses Slack identity and its own row, **Problem Bank**, in the BOLDiquette's Who can do what (page key `problem-bank`; before 27 November 2026 it used the Projects row). Until the saved table has a row for it, it has Projects' row (`INHERITS` in `functions/access.js`, held to by `firestore.rules` and `bold.js`); a row of its own is proposed from the page's access chip, as a change to the BOLDiquette. The pages, the `benchmarkRegistry`, `problemInterview` and `problemTrial` callables, the handoff claim from Lite, problem drafts in the rules, and the agents' `list_benchmarks`, `create_open_problem`, `edit_problem`, `register_benchmark` and `search` tools all check this row. Projects keeps its own row: a project proposal needs Projects' Edit, the project form's choices of problems and releases are open to Projects or the Problem Bank, and a linked project shows its venue only to whoever sees Projects. Choosing another definer reads the roster, which needs People's View or Projects access. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
+The page uses the linked BOLD OS account and its own row, **Problem Bank**, in the BOLDiquette's Who can do what (page key `problem-bank`; before 27 November 2026 it used the Projects row). Until the saved table has a row for it, it has Projects' row (`INHERITS` in `functions/access.js`, held to by `firestore.rules` and `bold.js`); a row of its own is proposed from the page's access chip, as a change to the BOLDiquette. The pages, the `benchmarkRegistry`, `problemInterview` and `problemTrial` callables, the handoff claim from Lite, problem drafts in the rules, and the agents' `list_benchmarks`, `create_open_problem`, `edit_problem`, `register_benchmark` and `search` tools all check this row. Projects keeps its own row: a project proposal needs Projects' Edit, the project form's choices of problems and releases are open to Projects or the Problem Bank, and a linked project shows its venue only to whoever sees Projects. Choosing another definer reads the roster, which needs People's View or Projects access. The creator or a PI/admin can edit descriptive details, edit the project links, and archive or restore it. Keep links used by a registered verifier. The submitter or a PI/admin can edit a bank-authored question after linking a verifier. Each released contract stays pinned. Change an evaluator contract through AutoKaggle and check the new version.
 
-The Lite session link on each verifier opens its saved interview. Use the sharing controls there to manage handoff access. The bank stores no bearer handoff code. The session owner creates or revokes codes in AutoKaggle; existing session access checks still apply.
+Existing linked sessions retain their registration and unlink controls. The native editor needs no handoff code. Its workspaces are separate from earlier Lite interviews.
 
 ## Registration interface
 
@@ -120,9 +154,9 @@ The reminder test uses the emulator Slack outbox. It checks the intended recipie
 
 A problem that builds a benchmark skips verifier reminders. If its purpose changes back, the submitter can select **Remind me to add a verifier**. Project choices include the benchmark purpose so that the project form can inherit it. The past-paper form only needs the problem ID and title.
 
-### Returning a verifier from email sign-in in AutoKaggle Lite
+### Earlier Lite sessions and the handoff API
 
-A member can authorize Lite to return an approved verifier to one open problem. The member signs in to BOLD OS, opens the problem, and confirms the handoff. They use the same email address in Lite. The project is optional. If they select a project, it must belong to the selected problem.
+This section applies to older clients that use email sign-in. The current Problem Bank page opens the native verifier editor. Keep this API available for existing links until their owners finish their work.
 
 This integration is off by default. To turn it on, in this order:
 

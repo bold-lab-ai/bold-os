@@ -20,6 +20,7 @@
 const crypto = require('crypto');
 const via = require('./agent-via');
 const linkedVerifier = require('./verifier-handoff');
+const arena = require('./arena-studio');
 const categories = require('./problem-category');
 const {isPastPaper, registerPastPaper} = require('./past-paper');
 
@@ -126,9 +127,10 @@ function primary(links){
   return { project_id: first.id || '', project_board: first.board || '', project_title: first.title || '' };
 }
 // Pure: what makes a release itself; registering it again must match exactly.
+const bankAuth = require('./problem-bank-auth');
 const releaseFingerprint = (data) => sha(canonical({ evaluator: data.evaluator, validation: data.validation, research: data.research, reported_approval: data.reported_approval, stage: data.stage }));
 
-module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested, validatePanLinks }){
+module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested, validatePanLinks, arenaBridge = {}, registrySecrets = [] }){
 
   const error = (code, message) => new HttpsError(code, message);
   const family = require('./problem-family')(db,error);
@@ -142,7 +144,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     try { board = boardId(board); } catch (e) { throw error('invalid-argument', e.message); }
     return board ? db.collection('boards').doc(board).collection('cards').doc(id) : db.collection('projects').doc(id);
   }
-  const handoffs = linkedVerifier.verifierHandoffs(db,error,async (tx,target) => {
+  async function verifierTarget(tx,target){
     const [problem,project] = await Promise.all([tx.get(db.collection('problemBank').doc(target.problem_id)),
       target.project_id ? tx.get(projectRef(target.project_id,target.project_board)) : null]);
     if (!problem.exists || problem.data().archived || !categories.needsVerifier(problem.data()))
@@ -151,7 +153,9 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         (!storedProjects(problem.data()).some(link=>sameProject(link,{id:target.project_id,board:target.project_board,stable_id:project.data().projectId || target.project_id})) &&
          project.data().openProblemId !== target.problem_id)))
       throw error('failed-precondition','Choose a project linked to this problem.');
-  }, onSessionLinked);
+    return problem;
+  }
+  const handoffs = linkedVerifier.verifierHandoffs(db,error,verifierTarget,onSessionLinked);
   async function projectRecord(id, board){
     const p = await projectRef(id, board).get();
     if (!p.exists || isPastPaper(p.data())) throw error('failed-precondition', 'The linked BOLD OS project does not exist.');
@@ -195,6 +199,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
 
   async function run(request, serviceMember){
     const email = serviceMember || callerEmail(request), d = request.data || {}, action = d.action || 'list';
+    const keycloak = !serviceMember && await bankAuth.authorize(request,email,db,access,error);
     if (action === 'register_past_paper' || action === 'past_paper_problem_choices') {
       if (!(await access.can(email,'ml-cycle','edit'))) await access.requireAccess(email,'projects','edit');
       if (action === 'past_paper_problem_choices') return activeProblemChoices(false);
@@ -223,13 +228,22 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       return {...p,builds_benchmark:p.builds_benchmark === true,category:categories.of(p),projects:linkedProjects(p,directory.projects),papers:directory.papers ? (directory.papers.get(p.id) || []) : null};
     }
 
-    if (action === 'issue_verifier_handoff') {
+    if (action === 'issue_verifier_handoff' || action === 'arena_studio') {
       let target;
       try {
         target = {problem_id:problemId(d.problem_id),project_id:d.project_id ?? '',project_board:boardId(d.project_board)};
       } catch(e) { throw error('invalid-argument',e.message); }
       if (typeof target.project_id !== 'string' || (target.project_board && !target.project_id))
         throw error('invalid-argument','A project board needs a linked project.');
+      if (action === 'arena_studio') {
+        if (serviceMember || via.current() || require('./agent-list').isAgent(email))
+          throw error('permission-denied','Open the verifier as a signed-in BOLD OS member.');
+        await access.requireAccess(email,'problem-bank','view');
+        const doc = await db.runTransaction(tx=>verifierTarget(tx,target));
+        // A Firestore transaction can run more than once. Only send the operation after it completes.
+        return arena.invoke(arenaBridge,error,target,doc.data(),email,canEdit(doc),d.operation,d.payload,keycloak);
+      }
+      if (keycloak) throw error('failed-precondition','Open the verifier in BOLD OS.');
       return handoffs.issue(target,email);
     }
     if (action === 'unlink_verifier_session') {
@@ -332,8 +346,10 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       ]);
       const problem = withLinks(doc,directory);
       problem.selected_projects = storedProjects(doc.data());
-      const handoffRequired = linkedVerifier.enabled();
-      problem.handoff_enabled = linkedVerifier.configured() && mayEdit && !problem.archived && categories.needsVerifier(problem);
+      problem.arena_studio_enabled = arena.configured(arenaBridge.env) && mayEdit && !via.current() &&
+        !require('./agent-list').isAgent(email) && !problem.archived && categories.needsVerifier(problem);
+      const handoffRequired = !keycloak && linkedVerifier.enabled();
+      problem.handoff_enabled = !keycloak && linkedVerifier.configured() && mayEdit && !problem.archived && categories.needsVerifier(problem);
       if (handoffRequired && !problem.handoff_enabled) {
         if (!linkedVerifier.configured()) problem.handoff_unavailable_reason = 'A BOLD OS administrator must finish configuring the AutoKaggle Lite connection.';
         else if (!mayEdit) problem.handoff_unavailable_reason = 'You need permission to edit the Problem Bank to start a verifier in Lite.';
@@ -587,6 +603,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     throw error('invalid-argument', 'Unknown registry action.');
   }
   async function runLinkedService(action, args) {
+    if (await bankAuth.required(db)) throw error('permission-denied','Use the BOLD OS Problem Bank.');
     handoffs.requireConfigured();
     if (action === 'claim_verifier_handoff') {
       if (typeof args.email !== 'string') throw error('invalid-argument','Supply the verified Lite email.');
@@ -604,7 +621,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     await handoffs.countFor(bound.data().email);
     return run({data:{action:'register',registration:args.registration}},bound.data().email);
   }
-  return { benchmarkRegistry: onCall({}, request => run(request)), run, runLinkedService };
+  return { benchmarkRegistry: onCall({timeoutSeconds:210,secrets:registrySecrets}, request => run(request)), run, runLinkedService };
 };
 module.exports.normalize = normalize;
 module.exports.canonical = canonical;

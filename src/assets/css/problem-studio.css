@@ -1,0 +1,46 @@
+/* Verifier editor on a Problem Bank detail page. */
+#verifierStudio { margin:26px 0 50px; font:16px/1.5 var(--sans); color:var(--ink); overflow-wrap:anywhere; }
+#verifierStudio .vs-row, #verifierStudio .vs-actions, .vs-checks li { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+#verifierStudio .vs-row,.vs-checks li { justify-content:space-between; }
+#verifierStudio .vs-label, #verifierStudio h4, .vs-turn b { display:block; font:600 11px/1.5 var(--sans); text-transform:uppercase; letter-spacing:.1em; color:var(--ink-soft); }
+#verifierStudio h2 { font:500 clamp(29px,3.4vw,46px)/1.14 var(--serif); margin:18px 0 14px; outline:none; }
+#verifierStudio h3 { font:500 25px/1.2 var(--serif); margin:0 0 12px; }
+#verifierStudio h4 { margin:20px 0 8px; }
+#verifierStudio summary { cursor:pointer; color:var(--link); width:fit-content; }
+#verifierStudio p { margin:8px 0 16px; white-space:pre-wrap; }
+#verifierStudio details p { max-width:70ch; color:var(--ink-soft); }
+.vs-layout { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(242px,1fr); gap:clamp(24px,4vw,60px); margin-top:24px; border-top:1px solid var(--line); }
+.vs-layout aside { padding-top:24px; min-width:0; font-size:15px; }
+.vs-layout aside ul { padding-left:19px; margin:0 0 20px; }
+.vs-layout aside li { padding:3px 0; }
+.vs-access { border-top:1px solid var(--line); margin-top:24px; padding-top:20px; }
+#verifierStudio .btn-text { font-size:14px; padding:0; }
+#verifierStudio .btn-box { font-size:14px; min-height:38px; padding-inline:18px; }
+.vs-work { min-width:0; }
+.vs-nav { display:flex; gap:22px; margin-bottom:20px; border-bottom:1px solid var(--line); }
+#verifierStudio .vs-nav button { padding:16px 0 12px; border-bottom:2px solid transparent; font-size:16px; color:var(--ink-soft); text-decoration:none; }
+#verifierStudio .vs-nav [aria-pressed=true] { border-color:var(--accent); color:var(--ink); font-weight:600; }
+#vsLog { max-height:38vh; overflow:auto; margin-bottom:24px; }
+.vs-turn { font-size:18px; }
+.vs-turn b { color:var(--accent); }
+.vs-member { padding-left:16px; border-left:2px solid var(--line); }
+#verifierStudio textarea { color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); font:16px/1.5 var(--sans); padding:13px; resize:vertical; box-sizing:border-box; width:100%; margin:7px 0 10px; }
+#verifierStudio textarea:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+#verifierStudio #vsYaml { font:14px/1.52 monospace; min-height:300px; }
+#verifierStudio small, #vsStatus { color:var(--ink-soft); font-size:14px; }
+#vsStatus:not(:empty) { margin-top:16px; border-left:3px solid var(--accent); padding-left:12px; }
+#verifierStudio .vs-checks { list-style:none; padding:0; }
+#verifierStudio .vs-checks li { border-bottom:1px solid var(--line); font-size:14px; }
+#verifierStudio .vs-checks span { min-width:0; flex:1; }
+#verifierStudio code { font-size:13px; }
+@media(max-width:740px) {
+  .vs-layout { display:block; margin-top:14px; }
+  .vs-layout aside { border-top:1px solid var(--line); margin-top:18px; }
+  #verifierStudio .vs-row { gap:8px; }
+  #verifierStudio .vs-row small { max-width:55%; }
+  #vsLog { max-height:31vh; }
+}
+.vs-choices { display:grid; gap:7px; margin:0 0 20px; }
+.vs-choices button { cursor:pointer; color:var(--ink); background:var(--surface); font:500 15px/1.4 var(--sans); text-align:left; border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; overflow-wrap:anywhere; }
+.vs-choices button:is(:hover,:focus-visible) { border-color:var(--accent); }
+.vs-choices small { display:block; font-weight:400; margin-top:3px; }

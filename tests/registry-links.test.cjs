@@ -51,9 +51,51 @@ test('Apps lists the Open Intelligence Arenas first, and drafts go to its own My
   const run = (can) => { const x = {window:{}, URL, BOLD:{can:() => can}}; vm.runInNewContext(fs.readFileSync(require.resolve('../src/assets/js/registry-links.js'),'utf8'), x); return x.window.BOLDRegistryLinks; };
   const links = run(true), apps = links.researchApps(null);
   assert.equal(apps[0].title, 'Open Intelligence Arenas');
-  assert.match(apps[0].url, /^https:\/\/v2\..*\/bold\/arenas$/);
+  assert.equal(apps[0].url, 'https://arena.bold-lab.ai/bold/arenas');
   assert.ok(!apps.some(a => a.title === 'Problem Bank'));
   assert.match(links.arenaDraftsUrl(null), /\/bold\/my-drafts$/);
   assert.equal(links.arenaDraftsUrl({arenaUrl: 'https://arenas.example.org/bold/arenas'}), 'https://arenas.example.org/bold/my-drafts');
   assert.deepEqual([...run(false).researchApps(null)].map(a => a.title + ' ' + a.url), ['BOLD LLM https://chat.bold-lab.ai/']);
+});
+
+test('the Arena root and catalogue with a trailing slash both open the real import page', () => {
+  for (const path of ['/', '/bold/arenas/', '/bold', '/bold/arenas#section']) {
+    assert.equal(context.window.BOLDRegistryLinks.arenaDraftsUrl({arenaUrl:'https://arena.bold-lab.ai'+path}), 'https://arena.bold-lab.ai/bold/my-drafts');
+  }
+});
+
+test('Apps opens AutoKaggle once in the native editor and keeps service settings separate', async () => {
+  const {parseHTML} = require('linkedom');
+  const {document} = parseHTML('<html><body><div data-nav-apps><button class="nav-group-label">Apps</button></div></body></html>');
+  const old = [{title:'AutoKaggle Lite', href:'https://lite.example.org/lite', external:true}];
+  const saved = {autokaggleUrl:'https://full.example.org/',autokaggleLiteUrl:old[0].href,arenaUrl:'https://example.org/bold/arenas'};
+  const data = {settings:{doc:()=>({get:async()=>({exists:true,data:()=>saved})})},
+    apps:{get:async()=>({docs:[{data:()=>({title:'Lab notebook',url:'https://notes.example.org/'})}]})}};
+  const ctx = {window:{},document,URL,location:{pathname:'/bold-os/problem-new.html',search:''},
+    BOLD:{onAccess:fn=>fn(),can:()=>true,getApp:()=>({})},firebase:{firestore:()=>({collection:k=>data[k]})},
+    localStorage:{getItem:k=>k==='boldNavApps' ? JSON.stringify(old) : null,setItem(){}}};
+  const src = name=>fs.readFileSync(require.resolve('../src/assets/js/'+name+'.js'),'utf8');
+  vm.runInNewContext(src('registry-links'),ctx);
+  ctx.BOLDRegistryLinks=ctx.window.BOLDRegistryLinks;
+  const nav=src('bold');
+  vm.runInNewContext(nav.slice(nav.indexOf('  function firestoreNav('),nav.indexOf('  function experimentsNav(')),ctx);
+  ctx.appsNav();
+  const entries=()=>[...document.querySelectorAll('a')];
+  assert.ok(!entries().some(a=>a.href===old[0].href),'The previous sidebar cache must not launch Lite.');
+  await new Promise(resolve=>setImmediate(resolve));
+  const apps=entries().filter(a=>a.textContent.startsWith('AutoKaggle'));
+  assert.equal(apps.length,1);
+  assert.equal(apps[0].getAttribute('href'),'problem-new.html');
+  assert.ok(!apps[0].hasAttribute('target'));
+  assert.ok(apps[0].classList.contains('active'));
+  for(const url of [saved.arenaUrl,'https://notes.example.org/']) {
+    const link=entries().find(a=>a.href===url);
+    assert.equal(link.target,'_blank');
+    assert.equal(link.rel,'noopener noreferrer');
+  }
+  const settings=await ctx.BOLDRegistryLinks.loadServiceUrls();
+  for(const key of ['autokaggleUrl','autokaggleLiteUrl']) {
+    assert.equal(settings[key],saved[key]);
+    assert.ok(ctx.BOLDRegistryLinks.builtIn.some(entry=>entry.key===key));
+  }
 });

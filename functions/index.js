@@ -38,7 +38,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onTaskDispatched } = require('firebase-functions/v2/tasks');
 const { getFunctions } = require('firebase-admin/functions');
-const { beforeUserCreated, HttpsError: IdentityHttpsError } = require('firebase-functions/v2/identity');
+const { beforeUserCreated, beforeUserSignedIn, HttpsError: IdentityHttpsError } = require('firebase-functions/v2/identity');
 const { defineSecret } = require('firebase-functions/params');
 // Who can see what's pure helpers (the table, its rows); `access` below is the instance reading settings/access.
 const accessLib = require('./access');
@@ -179,6 +179,23 @@ const APP_BASE_URL = 'https://bold-lab-ai.github.io/bold-os/audit-board.html';
 // and storage.rules check the same. Not the session's sign_in_provider: linking
 // GitHub (linkGithub) turns that into github.com for the rest of the session.
 const SIGN_IN_PROVIDER = 'oidc.slack';
+const bankAuth = require('./problem-bank-auth');
+const bankError = (code,message)=>new HttpsError(code,message);
+// Only the existing account can link Keycloak. onlySlackSignUps still enforces the initial sign-up.
+exports.verifyBankSignIn = beforeUserSignedIn(event =>
+  bankAuth.signIn(event,db,access,(code,message)=>new IdentityHttpsError(code,message)));
+// The sign-in page only needs to know whether to show the Keycloak prompt.
+exports.problemBankAccess = onCall(async request => {
+  const required = await bankAuth.required(db);
+  const email = request.auth ? callerEmail(request) : '';
+  return {required, allowed:!!email && (!required || await bankAuth.valid(request,email,db,access))};
+});
+
+// Other pages can still show unrelated projects without disclosing private Problem Bank entries.
+async function visibleProblems(request,email){
+  if (!await bankAuth.canView(request,email,db,access)) return {docs:[]};
+  return db.collection('problemBank').get();
+}
 
 // The caller's email, if their account is a Slack one; otherwise refuses the call.
 function signedInEmail(request){
@@ -4062,7 +4079,7 @@ exports.researchMap = onCall(
     const full = await access.can(email, 'projects', 'view');
     const [boardsSnap, cardsSnap, unassignedSnap, wsSnap, peopleSnap, problemSnap] = await Promise.all([
       db.collection('boards').get(), db.collectionGroup('cards').get(), db.collection('projects').get(),
-      db.collection('projectWorkspaces').get(), db.collection('people').get(), db.collection('problemBank').get()
+      db.collection('projectWorkspaces').get(), db.collection('people').get(), visibleProblems(request,email)
     ]);
     const groups = allProjectsFromCards(
       boardsSnap.docs.map((d) => ({ id: d.id, label: d.data().label, status: d.data().status || 'approved' })),
@@ -10309,7 +10326,10 @@ async function tellBaselineRequested({ problem_id, benchmark_id, email }) {
     href: SITE_URL + 'problem.html?problem=' + encodeURIComponent(problem_id) + '#tab=releases&release=' + encodeURIComponent(benchmark_id),
     feature: 'baseline-requests', source: 'bold', about: 'problem:' + problem_id });
 }
-const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
+// Opt in at deploy time after provisioning the shared key. The emulator has its own loopback-only key.
+const registrySecrets = process.env.BOLD_PREVIEW !== '1' && process.env.FUNCTIONS_EMULATOR !== 'true' && process.env.BOLD_ARENA_BRIDGE_ENABLED === 'true'
+  ? [defineSecret('BOLD_ARENA_BRIDGE_KEY')] : [];
+const problemBank = require('./benchmark-registry')({ db, registrySecrets, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
 
   const fields = ['title','openProblemId','projectId','registrationKind','createdAt','updatedAt','status','outcome','proposal.status'];
   const [boardsSnap,cardsSnap,unassignedSnap] = await Promise.all([
@@ -10533,6 +10553,7 @@ exports.onBuildTalk = build.onBuildTalk;
 const problemTrial = require('./problem-trial')({ db });
 exports.problemTrial = onCall(async (request) => {
   const email = callerEmail(request), d = request.data || {};
+  await bankAuth.authorize(request,email,db,access,bankError);
   if (d.action === 'export') {
     if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see the comparison.');
     return { rows: await problemTrial.list() };
@@ -10559,6 +10580,7 @@ async function guidedKit(request, turns, what){
 }
 exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request);
+  await bankAuth.authorize(request,email,db,access,bankError);
   await access.requireAccess(email, 'problem-bank', 'change');
   const [family, dir] = await Promise.all([problemBank.run({ data: { action: 'family' } }, email), problemBank.run({ data: { action: 'projects' } }, email)]);
   const lab = {
@@ -10595,7 +10617,7 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   });
   // A project already there: its pitch only, from the title and abstract its page sends.
   if (d.project) return turn(() => projectInterview.writePitch(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
-  const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), db.collection('problemBank').get()]);
+  const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), visibleProblems(request,email)]);
   const lab = {
     objectives: projectsSnap.docs.filter((x) => research.levelOf(x.data()) !== 'project' && (x.data().proposal || {}).status !== 'declined')
       .map((x) => ({ id: x.id, title: String(x.data().title || 'Untitled'), kind: research.levelOf(x.data()) })),

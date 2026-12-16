@@ -283,9 +283,10 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     }
     return kept;
   }
-  async function seenBy(email, areas){
+  async function seenBy(request,email,areas){
     const ok = {};
     await Promise.all(Array.from(new Set(areas)).map(async (a) => { ok[a] = a === 'site' || await access.can(email, a, 'view'); }));
+    if (ok['problem-bank']) ok['problem-bank'] = await require('./problem-bank-auth').canView(request,email,db,access);
     return (a) => !!ok[a];
   }
   const OPTIONS = { memory: '512MiB', timeoutSeconds: 120 };
@@ -296,7 +297,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     const email = signedInEmail(request);
     await access.requireAccess(email, 'people', 'view');
     const { recs, makers } = await latest();
-    return { since: SINCE, made: MADE, used: USED.map((u) => [u[0], u[1]]), use: USE, people: balanceOf(recs, makers, await seenBy(email, recs.made.concat(recs.used).map((r) => r.area)), SINCE) };
+    return { since: SINCE, made: MADE, used: USED.map((u) => [u[0], u[1]]), use: USE, people: balanceOf(recs, makers, await seenBy(request,email, recs.made.concat(recs.used).map((r) => r.area)), SINCE) };
   });
   // Where what this graph shows goes (places.js), people by what of theirs is on it; worked out once for those who see the same.
   function placesIn(from, g, k){
@@ -311,7 +312,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     await access.requireAccess(email, 'people', 'view');
     const from = await latest(), { recs, things, links, members, similar } = from, areas = recs.made.concat(recs.used).map((r) => r.area);
     Object.keys(things).forEach((t) => areas.push(...things[t].areas));
-    const sees = await seenBy(email, areas), g = graphOf(recs, things, links, members, sees);
+    const sees = await seenBy(request,email, areas), g = graphOf(recs, things, links, members, sees);
     return Object.assign(g, { at: placesIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
   });
 

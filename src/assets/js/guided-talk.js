@@ -44,7 +44,7 @@ window.BoldGuidedTalk = (function(){
   // extra(d), optional: more buttons on its line; mine(d), optional: which of the collection's are this page's. ?draft=<id>
   // is the open one's address. Without box and list, nothing is listed and the address stays: latest() is the last one.
   function drafts(o){
-    var list = [], id = null, email = '', timer = null, era = 0;
+    var list = [], id = null, email = '', timer = null, era = 0, pending = null;
     function store(){ return firebase.firestore().collection(o.collection); }
     function address(){
       if (!o.list) return;
@@ -63,7 +63,7 @@ window.BoldGuidedTalk = (function(){
     }
     function find(x){ return list.filter(function(d){ return d.id === x; })[0]; }
     function persist(){
-      clearTimeout(timer);
+      clearTimeout(timer); timer = null;
       var row = email ? o.row() : null, now = Date.now(), mine = era;
       if (!row) return Promise.resolve();
       var fresh = !id;
@@ -71,13 +71,19 @@ window.BoldGuidedTalk = (function(){
       var at = id;
       row = Object.assign(row, { email: email, title: String(row.title || '').slice(0, 200), updatedAt: now });
       if (fresh) row.createdAt = now;
-      return store().doc(at).set(row, { merge: true }).then(function(){
+      pending = store().doc(at).set(row, { merge: true }).then(function(){
         if (mine !== era) return;
         if (at === id) o.note.hidden = false;
         var known = find(at);
         if (known) Object.assign(known, row); else list.unshift(Object.assign({ id: at }, row));
         draw();
-      }).catch(function(err){ console.error('[BOLD Lab] saving the draft failed', err); });
+        return true;
+      }).catch(function(err){
+        console.error('[BOLD Lab] saving the draft failed', err);
+        if (mine === era && at === id && o.onError) o.onError();
+        return false;
+      });
+      return pending;
     }
     if (o.list) o.list.addEventListener('click', async function(e){
       var a = e.target.closest('[data-open]'), x = e.target.closest('[data-drop]');
@@ -93,9 +99,13 @@ window.BoldGuidedTalk = (function(){
     });
     return {
       store: store, draw: draw, find: find, persist: persist, latest: function(){ return list[0] || null; },
+      flush: function(at){
+        if (at !== undefined && at !== id) return Promise.resolve(true);
+        return timer ? persist() : (pending || Promise.resolve(true));
+      },
       soon: function(){ clearTimeout(timer); timer = setTimeout(persist, 800); },
       // The one being written: none (a new one), or one picked up.
-      set: function(x){ clearTimeout(timer); id = x || null; o.note.hidden = !id; address(); draw(); },
+      set: function(x){ clearTimeout(timer); timer = pending = null; id = x || null; o.note.hidden = !id; address(); draw(); },
       // Someone signed in (or out: ''): theirs only.
       person: function(x){ era++; clearTimeout(timer); email = x || ''; list = []; },
       load: function(){

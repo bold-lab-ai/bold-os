@@ -619,7 +619,7 @@
     // from BOLD.redirectResult.
     BOLD.redirectResult = auth.getRedirectResult();
     BOLD.redirectResult.catch(function(err){
-      console.error('[BOLD Lab] sign-in failed', err);
+      console.error('[BOLD Lab] sign-in failed', err && err.code);
     });
     return auth;
   };
@@ -684,7 +684,7 @@
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
     if (window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
     (isLocalDev ? a.signInWithPopup(provider) : a.signInWithRedirect(provider)).catch(function(err){
-      console.error('[BOLD Lab] sign-in failed', err);
+      console.error('[BOLD Lab] sign-in failed', err && err.code);
       if (typeof onError === 'function') onError(err);
     });
   };
@@ -1749,13 +1749,13 @@
         Array.prototype.forEach.call(group.querySelectorAll('.nav-sub.active:not([data-loaded])'), function(a){ a.classList.remove('active'); });
       }
     }
-    try { draw(JSON.parse(localStorage.getItem(cacheKey) || '[]')); } catch (e){}
+    if (cacheKey) try { draw(JSON.parse(localStorage.getItem(cacheKey) || '[]')); } catch (e){}
     BOLD.onAccess(function(){
       if (!BOLD.can(area, 'view') || !firebase.firestore) return;
       load(firebase.firestore(BOLD.getApp())).then(function(list){
         draw(list);
         // What only this person may see isn't remembered for whoever signs in next.
-        try { localStorage.setItem(cacheKey, JSON.stringify(list.filter(function(e){ return !e.hidden; }))); } catch (e){}
+        if (cacheKey) try { localStorage.setItem(cacheKey, JSON.stringify(list.filter(function(e){ return !e.hidden; }))); } catch (e){}
       }).catch(function(err){ console.error('[BOLD Lab] loading the ' + key + ' for the sidebar failed', err); });
     });
   }
@@ -1789,16 +1789,17 @@
     });
   }
 
-  // The apps: research's (registry-links.js), then the ones added in Settings › Apps (apps/{id}), by title. Each opens in a new tab.
+  // Resolve the menu with current Problem Bank access. Cached links may still open the old services.
+  // Only the native problem editor stays in this tab. Added apps must use HTTPS.
   function appsNav(){
-    firestoreNav('apps', 'boldNavApps', 'service-desk', function(db){
+    firestoreNav('apps', null, 'service-desk', function(db){
       return Promise.all([
         BOLDRegistryLinks.loadServiceUrls().catch(function(){ return null; }),
         db.collection('apps').get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(err){ console.error('[BOLD Lab] loading the apps for the sidebar failed', err); return []; }),
       ]).then(function(r){
         var added = r[1].filter(function(x){ return x.title && /^https:\/\//.test(x.url || ''); })
           .sort(function(a, b){ return a.title.localeCompare(b.title); });
-        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, text: x.text, external: true }; });
+        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, text: x.text, external: x.url !== 'problem-new.html' }; });
       });
     });
   }
