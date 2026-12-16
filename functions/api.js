@@ -728,7 +728,8 @@ module.exports = function(deps){
     if (want('projects')) jobs.push(allProjects().then((g) => [].concat(g.proposed || [], g.ongoing, g.submission, g.planned, g.completed).forEach((p) =>
       item('projects', p.title, 'Project' + (p.owner ? ' · ' + p.owner : ''), [p.abstract, (p.keywords || []).join(' '), p.owner, (p.authors || []).map((x) => x.name).filter((n) => n !== p.owner).join(' ')].join(' '), projectHref(p.projectId || p.cardId, p.boardId)))));
     // The Problem Bank: problems not archived, and their evaluator releases.
-    if ((want('problems') || want('benchmarks')) && await access.can(who.email, 'problem-bank', 'view')) jobs.push(Promise.all([db.collection('problemBank').get(), db.collection('benchmarks').get()]).then(([problems, releases]) => {
+    if ((want('problems') || want('benchmarks')) && await access.can(who.email, 'problem-bank', 'view') &&
+        !await require('./problem-bank-auth').required(db)) jobs.push(Promise.all([db.collection('problemBank').get(), db.collection('benchmarks').get()]).then(([problems, releases]) => {
       const live = new Set(problems.docs.filter((d) => !d.data().archived).map((d) => d.id));
       if (want('problems')) problems.docs.filter((d) => live.has(d.id)).forEach((d) => { const x = d.data();
         item('problems', x.title, 'Problem Bank', [x.objective, x.significance, x.existing_solutions, x.task_kind, x.notes].filter(Boolean).join(' '), 'problem.html?problem=' + encodeURIComponent(d.id)); });

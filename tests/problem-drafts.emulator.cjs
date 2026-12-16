@@ -5,10 +5,12 @@ if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || '') || pro
 const admin = require('../functions/node_modules/firebase-admin');
 admin.initializeApp({ projectId: 'demo-bold-os' }); const db = admin.firestore();
 
-function jwt(email, slack = true) {
+function jwt(email, slack = true, keycloak = false) {
   const b = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
   return b({ alg: 'none', typ: 'JWT' }) + '.' + b({ aud: 'demo-bold-os', iss: 'https://securetoken.google.com/demo-bold-os', sub: email, user_id: email, email, iat: now, exp: now + 3600,
-    firebase: { identities: { [slack ? 'oidc.slack' : 'google.com']: [email] }, sign_in_provider: slack ? 'oidc.slack' : 'google.com' } }) + '.';
+    ...(keycloak ? {boldKeycloakSub:'member',boldKeycloakUntil:Date.now()+60000,boldKeycloakEmail:email,boldKeycloakSlack:'UTESTKC',
+      firebase:{identities:{'oidc.slack':['UTESTKC'],'oidc.keycloak':['member']},sign_in_provider:'oidc.keycloak'}} : {
+    firebase: { identities: { [slack ? 'oidc.slack' : 'google.com']: [email] }, sign_in_provider: slack ? 'oidc.slack' : 'google.com' } }) }) + '.';
 }
 function value(v) {
   if (v === null) return { nullValue: null };
@@ -75,6 +77,24 @@ async function req(path, method, token, body, mask) {
     assert.equal(await req('projectDrafts?documentId=' + id + 'x', 'POST', jwt(me), { ...pr, secret: 1 }), 403, 'no other fields');
     assert.equal(await req('projectDrafts?documentId=' + id + 'x', 'POST', jwt(pan), { ...pr, email: pan }), 403, 'not without Projects’ Edit');
     assert.equal(await req('projectDrafts/' + id, 'DELETE', jwt(me)), 200, 'they delete it');
+    const auth = db.doc('settings/problemBankAuth'), person = db.doc('people/UTESTKC');
+    const previous = await Promise.all([auth.get(),person.get()]);
+    try {
+      await auth.set({requireKeycloak:true});
+      await person.set({email:me});
+      const path='problemDrafts/'+id+'f';
+      assert.equal(await req('settings/problemBankAuth','PATCH',jwt(me),{requireKeycloak:false}),403);
+      assert.equal(await req(path,'GET',jwt(me)),403,'Slack alone cannot access a private draft');
+      assert.equal(await req(path,'PATCH',jwt(me),row(me)),403);
+      assert.equal(await req(path,'DELETE',jwt(me)),403);
+      assert.equal(await req(path,'GET',jwt(me,true,true)),200);
+      assert.equal(await req(path,'PATCH',jwt(me,true,true),row(me)),200);
+      assert.equal(await req(path,'GET',jwt(other,true,true)),403);
+      await person.delete();
+      assert.equal(await req(path,'GET',jwt(me,true,true)),403,'old session after a member leaves');
+    } finally {
+      for(const snap of previous) await (snap.exists?snap.ref.set(snap.data()):snap.ref.delete());
+    }
     console.log('problem and project draft rules: ok');
   } finally {
     await Promise.all([db.doc('problemDrafts/' + id), db.doc('projectDrafts/' + id), ...'bcdef'.split('').map((x) => db.doc('problemDrafts/' + id + x)), ...seeded].map((ref) => ref.delete()));

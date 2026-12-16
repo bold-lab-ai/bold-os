@@ -127,20 +127,21 @@ function screen(doc, request){
 
 const failures = {
   400:['invalid-argument','Review the verifier inputs and try again.'],
-  403:['permission-denied','Use an approved BOLD Slack profile in Arena with the same email as BOLD OS. Only the creator, a PI or an administrator can publish.'],
+  403:['permission-denied','Use an approved BOLD profile in Arena with the same email as BOLD OS. Only the creator, a PI or an administrator can publish.'],
   404:['not-found','No Arena workspace exists for this problem and project. Open one first.'],
   409:['aborted','The verifier changed or is not ready for this action. Refresh its status and review the latest version.'],
   422:['invalid-argument','Arena could not validate these inputs. Check the draft and the current revision.'],
   429:['resource-exhausted','Arena is busy. Wait before you try again.']
 };
 
-async function invoke({env,fetch=globalThis.fetch}, error, target, problem, email, can_publish, operation, payload={}){
+async function invoke({env,fetch=globalThis.fetch}, error, target, problem, email, can_publish, operation, payload={}, keycloak=false){
   validate(operation,payload,error);
   if (!can_publish && (operation === 'publish' || (operation === 'visibility' && payload.visibility === 'public')))
     throw error('permission-denied','Only the problem creator, a PI or an administrator can publish or share a verifier publicly.');
   const config = connection(env);
   if (!config) throw error('failed-precondition','A BOLD OS administrator must configure the Arena connection.');
   const request = {operation,email,can_publish,...target,title:problem.title,summary:summaryOf(problem),payload};
+  if (keycloak) request.auth_provider = 'keycloak';
   const body = JSON.stringify(request);
   const stamp = String(Math.floor(Date.now()/1000)), nonce = crypto.randomBytes(16).toString('hex');
   const signature = crypto.createHmac('sha256',config.key).update(stamp+'.'+nonce+'.'+body).digest('hex');

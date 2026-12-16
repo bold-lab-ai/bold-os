@@ -127,6 +127,7 @@ function primary(links){
   return { project_id: first.id || '', project_board: first.board || '', project_title: first.title || '' };
 }
 // Pure: what makes a release itself; registering it again must match exactly.
+const bankAuth = require('./problem-bank-auth');
 const releaseFingerprint = (data) => sha(canonical({ evaluator: data.evaluator, validation: data.validation, research: data.research, reported_approval: data.reported_approval, stage: data.stage }));
 
 module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsError, readDirectory, onSessionLinked, onBaselineRequested, validatePanLinks, arenaBridge = {}, registrySecrets = [] }){
@@ -198,6 +199,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
 
   async function run(request, serviceMember){
     const email = serviceMember || callerEmail(request), d = request.data || {}, action = d.action || 'list';
+    const keycloak = !serviceMember && await bankAuth.authorize(request,email,db,access,error);
     if (action === 'register_past_paper' || action === 'past_paper_problem_choices') {
       if (!(await access.can(email,'ml-cycle','edit'))) await access.requireAccess(email,'projects','edit');
       if (action === 'past_paper_problem_choices') return activeProblemChoices(false);
@@ -239,8 +241,9 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         await access.requireAccess(email,'problem-bank','view');
         const doc = await db.runTransaction(tx=>verifierTarget(tx,target));
         // A Firestore transaction can run more than once. Only send the operation after it completes.
-        return arena.invoke(arenaBridge,error,target,doc.data(),email,canEdit(doc),d.operation,d.payload);
+        return arena.invoke(arenaBridge,error,target,doc.data(),email,canEdit(doc),d.operation,d.payload,keycloak);
       }
+      if (keycloak) throw error('failed-precondition','Open the verifier in BOLD OS.');
       return handoffs.issue(target,email);
     }
     if (action === 'unlink_verifier_session') {
@@ -345,8 +348,8 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
       problem.selected_projects = storedProjects(doc.data());
       problem.arena_studio_enabled = arena.configured(arenaBridge.env) && mayEdit && !via.current() &&
         !require('./agent-list').isAgent(email) && !problem.archived && categories.needsVerifier(problem);
-      const handoffRequired = linkedVerifier.enabled();
-      problem.handoff_enabled = linkedVerifier.configured() && mayEdit && !problem.archived && categories.needsVerifier(problem);
+      const handoffRequired = !keycloak && linkedVerifier.enabled();
+      problem.handoff_enabled = !keycloak && linkedVerifier.configured() && mayEdit && !problem.archived && categories.needsVerifier(problem);
       if (handoffRequired && !problem.handoff_enabled) {
         if (!linkedVerifier.configured()) problem.handoff_unavailable_reason = 'A BOLD OS administrator must finish configuring the AutoKaggle Lite connection.';
         else if (!mayEdit) problem.handoff_unavailable_reason = 'You need permission to edit the Problem Bank to start a verifier in Lite.';
@@ -600,6 +603,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
     throw error('invalid-argument', 'Unknown registry action.');
   }
   async function runLinkedService(action, args) {
+    if (await bankAuth.required(db)) throw error('permission-denied','Use the BOLD OS Problem Bank.');
     handoffs.requireConfigured();
     if (action === 'claim_verifier_handoff') {
       if (typeof args.email !== 'string') throw error('invalid-argument','Supply the verified Lite email.');

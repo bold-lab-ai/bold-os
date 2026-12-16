@@ -19,7 +19,7 @@ function snapshot(){
 class ProblemError extends Error {
   constructor(code,message){super(message);this.code=code;}
 }
-function fixture({denied, env=demoEnv, remote=() => Response.json(snapshot())}={}){
+function fixture({token, denied, env=demoEnv, remote=() => Response.json(snapshot())}={}){
   const calls = [];
   const problem = {title:'Research', objective:'Test a method', significance:'Help lab members', difficulties:'Cost',
     existing_solutions:'Exhaustive search', notes:'Private note', createdBy:owner, projects:[{id:'card-1',board:'research'}]};
@@ -32,12 +32,12 @@ function fixture({denied, env=demoEnv, remote=() => Response.json(snapshot())}={
   const db = {collection,runTransaction:fn=>fn({get:ref=>ref.get()})};
   const {benchmarkRegistry} = registry({db,readDirectory:async()=>({projects:[]}),onCall:(_,fn)=>fn,HttpsError:ProblemError,
     callerEmail:r=>{if (!r.auth?.slack) throw new ProblemError('unauthenticated','Slack required');return r.auth.email.toLowerCase();},
-    isFullWrite:async e=>e===admin, access:{can:async(_,area,op)=>area==='problem-bank' && op!==denied,
+    isFullWrite:async e=>e===admin, access:{groupFor:async()=>"internal",can:async(_,area,op)=>area==='problem-bank' && op!==denied,
       requireAccess:async(_,area,op)=>{if (area==='problem-bank' && op===denied) throw new ProblemError('permission-denied','Access denied');}},
     arenaBridge:{env,fetch:async(url,opts)=>{calls.push({url,...opts});return remote(JSON.parse(opts.body));}}});
   const call = (operation='open',payload={},email=owner,extra={}) => benchmarkRegistry({
-    auth:email ? {slack:true,email} : null,data:{action:'arena_studio',operation,...target,payload,...extra}});
-  return {call,calls,problem,data};
+    auth:email ? {slack:true,email,token} : null,data:{action:'arena_studio',operation,...target,payload,...extra}});
+  return {call,calls,problem,data,benchmarkRegistry};
 }
 test('Studio signs only the latest Problem Bank brief and authorized project with a fresh nonce',async()=>{
   const {call, calls, problem} = fixture();
@@ -175,4 +175,28 @@ test('the Problem Bank receives only the fields needed to answer a choice',async
     options:[{...option,private_log:'private'},{...option,recommended:false}]}]})});
   const doc=await call();
   assert.deepEqual(doc.question_choices,[{label:'Choose a sweep',options:[option,{...option,recommended:false}]}]);
+});
+
+test('The Keycloak switch protects catalogue, private records and every signed Studio operation',async()=>{
+  const enable=({data})=>{
+    data.set('settings/problemBankAuth',{requireKeycloak:true});
+    data.set('people/UOWNER',{email:owner});
+  };
+  const denied=fixture();
+  enable(denied);
+  for(const action of ['list','get','family','open_choices','search','benchmark_catalogue','create','issue_verifier_handoff'])
+    await assert.rejects(denied.benchmarkRegistry({auth:{slack:true,email:owner},data:{action,...target,auth_provider:'keycloak'}}),{code:'permission-denied'});
+  await assert.rejects(denied.call('open',{},owner,{auth_provider:'keycloak'}),{code:'permission-denied'});
+  assert.equal(denied.calls.length,0);
+  const token={email:owner,boldKeycloakUntil:Date.now()+60000,boldKeycloakSub:'identity',boldKeycloakSlack:'UOWNER',boldKeycloakEmail:owner,
+    firebase:{sign_in_provider:'oidc.keycloak',identities:{'oidc.slack':['UOWNER'],'oidc.keycloak':['identity']}}};
+  const allowed=fixture({token});
+  enable(allowed);
+  await allowed.call('open');
+  await allowed.call('publish',{revision,spec_sha256,lock_sha256});
+  assert.equal(allowed.calls.length,2);
+  for (const {body} of allowed.calls){
+    assert.equal(JSON.parse(body).auth_provider,'keycloak');
+    assert.ok(!body.includes('identity'));
+  }
 });
