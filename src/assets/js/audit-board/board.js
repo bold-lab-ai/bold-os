@@ -771,6 +771,9 @@
     var venueAdminOnly = state.canApproveVenues ? '' : ' disabled title="Only PIs and admins can edit or delete a venue"';
     html += '<div class="board-meta" style="display:block;">' +
       '<a href="#" id="backToList" style="font-size:13.5px;color:var(--muted);text-decoration:none;">&larr; All venues</a>' +
+      (current && current.status === 'approved' && !current.archived
+        ? ' · <a class="btn-text" href="submissions.html#venue=' + encodeURIComponent(current.id) + '">Browse submissions</a>'
+        : '') +
       '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;">' +
         '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">' +
           '<h2>' + (current ? escapeHtml(current.label) : '') + '</h2>' +
