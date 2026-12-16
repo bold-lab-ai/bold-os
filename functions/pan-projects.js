@@ -32,11 +32,13 @@ module.exports = function createPanProjects(d) {
     if (!s.exists) fail('not-found','This project is not available. Only projects outside a venue are supported for conversion in this version.');
     return s;
   }
-  async function active(list) {
+  async function active(list, existing=[]) {
     const out=[];
     for (const email of emails(list)) {
       const m=await db.collection('members').doc(email).get();
-      if (m.exists && !m.data().deactivated && !m.data().disabled) out.push(email);
+      // Legacy workspace membership predates registration. Retain that access only;
+      // a missing profile must never confer new explicit or inherited access.
+      if (m.exists ? !m.data().deactivated && !m.data().disabled : existing.includes(email)) out.push(email);
     }
     return out;
   }
@@ -75,9 +77,8 @@ module.exports = function createPanProjects(d) {
     if(explicit.length>100) fail('invalid-argument','Choose at most 100 additional people.');
     const base=create ? [email] : oldKind==='normal' ? emails((w.members || []).concat(d.projectMembers(c,w.joined))) : d.projectMembers(c,[]);
     if(oldKind==='pan' && kind==='normal') explicit=emails(d.projectMembers(c,w.joined));
-    if (JSON.stringify(await active(explicit)) !== JSON.stringify(explicit)) fail('invalid-argument','Choose active registered BOLD members for explicit membership.');
     if (!create && oldKind === 'normal' && kind === 'pan' && !(await db.collection('panProjects').where('links','array-contains',id).get()).empty) fail('failed-precondition','Unlink this project from its existing pan-projects before converting it; nested pan-projects are not supported.');
-    explicit=await active(base.concat(explicit));
+    explicit=await active(base.concat(explicit),emails(w.members));
     const effective=membership(explicit,links);
     let name;
     try{name=channelName(create ? a.channelName || title.toLowerCase().replace(/[^a-z0-9_-]+/g,'-') : a.channelName === undefined ? c.slackChannel || '' : a.channelName,kind);}catch(e){fail('invalid-argument',e.message);}
