@@ -68,7 +68,12 @@ var ProjectWork = (function(){
   }
   // A link to a page of BOLD.OS (the server's are whole addresses on the live site) stays on
   // the site the board is on: the live one, a preview or localhost.
-  function href(u){ return String(u || '').replace(/^https:\/\/bold-lab-ai\.github\.io\/bold-os\//, ''); }
+  function href(u){
+    var path = String(u || '').replace(/^https:\/\/(?:bold-lab-ai\.github\.io\/bold-os|os\.bold-lab\.ai)\//, './');
+    // Previews are siblings. A link from pr-12 to pr-34 must leave pr-12 first.
+    if (/^\.\/pr-\d+\//.test(path) && /\/pr-\d+\//.test(location.pathname)) return '../' + path.slice(2);
+    return path;
+  }
   // A card moved to Done tells whoever raised it on Slack (onWorkCardDone), unless it's you:
   // asked first, with the message a box to untick (then doneQuiet: true on the card).
   // → Promise of the fields to save with the move ({} or { doneQuiet }), or null to stay put.
@@ -926,7 +931,7 @@ var ProjectWork = (function(){
         // Ready for review: its draft, marked so on GitHub (build-session.js markReady, which asks first).
         (agent.open ? '<p class="wk-ready-line">' + (agent.ready ? '<span class="detail-muted">Ready for review ✓</span>'
           : '<button type="button" class="btn-box wk-ready"' + (readyWhy ? ' disabled title="' + esc(readyWhy) + '"' : '') + '>Ready for review</button>') + '</p>' : ''));
-      rows += row('Preview', ext('https://bold-lab-ai.github.io/bold-os/pr-' + Number(agent.pr.number) + '/', 'pr-' + Number(agent.pr.number)) +
+      rows += row('Preview', ext('./pr-' + Number(agent.pr.number) + '/', 'pr-' + Number(agent.pr.number)) +
         ' <span class="detail-muted">· a few minutes after each change, longer if it needs a copy of the data</span>');
     }
     if (links.length) rows += row('Linked', '<ul class="wk-linked">' + links.join('') + '</ul>');
