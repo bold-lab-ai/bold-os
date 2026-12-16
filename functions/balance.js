@@ -270,7 +270,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     // What each is about (functions/embeddings.js), by the one model they were last given.
     const stands = similar.data() || {}, vecs = {};
     vectors.docs.forEach((s) => { const d = s.data(); if (things[d.thing] && d.model === stands.model) vecs[d.thing] = embeddings.unpack(d.vec); });
-    return { recs, makers, things, links, members, vecs, similar: stands, places: JSON.parse((map.data() || {}).json || '{}'), at: {} };
+    return { recs, makers, things, links, members, vecs, similar: stands, places: JSON.parse((map.data() || {}).json || '{}'), places3: JSON.parse((map.data() || {}).json3 || '{}'), at: {} };
   }
 
   // Everything, worked out at most every KEEP_MS, or again once what everything is about has been (embeddings.js); and, of these areas, the ones somebody sees.
@@ -300,19 +300,21 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
   });
   // Where what this graph shows goes (places.js), people by what of theirs is on it; worked out once for those who see the same.
   function placesIn(from, g, k){
-    if (from.at[k]) return from.at[k];
-    const at = {}, vecs = {};
-    Object.keys(g.things).forEach((t) => { if (from.places[t]) { at[t] = from.places[t]; if (from.vecs[t]) vecs[t] = from.vecs[t]; } });
-    return from.at[k] = Object.assign(at, peopleAt(vecs, at, g.people));
+    const on = (places) => {
+      const at = {}, vecs = {};
+      Object.keys(g.things).forEach((t) => { if (places[t]) { at[t] = places[t]; if (from.vecs[t]) vecs[t] = from.vecs[t]; } });
+      return Object.assign(at, peopleAt(vecs, at, g.people));
+    };
+    return from.at[k] = from.at[k] || { at: on(from.places), at3: on(from.places3) };
   }
-  // contentGraph() → graphOf's, with at: { thing or email: [x, y] }, where each goes by what it's about, and similar: how that stands (embeddings.js), for whoever sees People, of the pages they see.
+  // contentGraph() → graphOf's, with at: { thing or email: [x, y] }, where each goes by what it's about, at3: the same in 3D, and similar: how that stands (embeddings.js), for whoever sees People, of the pages they see.
   const contentGraph = onCall(OPTIONS, async (request) => {
     const email = signedInEmail(request);
     await access.requireAccess(email, 'people', 'view');
     const from = await latest(), { recs, things, links, members, similar } = from, areas = recs.made.concat(recs.used).map((r) => r.area);
     Object.keys(things).forEach((t) => areas.push(...things[t].areas));
     const sees = await seenBy(email, areas), g = graphOf(recs, things, links, members, sees);
-    return Object.assign(g, { at: placesIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
+    return Object.assign(g, placesIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), { similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
   });
 
   // { thing: its words (embeddings.contextOf) } of everything that's open, read in full.

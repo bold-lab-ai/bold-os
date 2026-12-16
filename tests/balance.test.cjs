@@ -146,6 +146,13 @@ test('on the page: filters take away lines and whatever they leave alone; nothin
   assert.ok(Math.abs(x('thing:project:p').x + 20 * 24 * Math.sqrt(3)) < 12);
   assert.ok(Math.hypot(x('a').x - x('thing:conversation:c').x, x('a').y - x('thing:conversation:c').y) > 10 && Math.abs(x('a').x - 20 * 24 * Math.sqrt(3)) < 20);
   assert.ok(Number.isFinite(x('b').x) && !x('b').at);
+  // In 3D: by its place in 3D; what has none is beside what it's joined to; nothing's on top of another, and nearer is bigger.
+  const d = G.build(Object.assign({ at3: { 'project:p': [0, 0, 1], 'conversation:c': [0, 0, -1], a: [0, 0, -1] } }, content), met, Object.assign(on(''), { deep: true }));
+  G.layout3(d); G.project(d, { x: 0, y: 0 });
+  for (const a of d.nodes) for (const b of d.nodes) if (a !== b) assert.ok(Math.hypot(...a.p.map((v, i) => v - b.p[i])) > 8, a.id + ' on ' + b.id);
+  assert.ok(d.byId['thing:conversation:c'].size > 1 && d.byId['thing:project:p'].size < 1 && d.nodes.every((v) => Number.isFinite(v.x)));
+  const front = d.byId['thing:conversation:c'].x; G.project(d, { x: 0, y: Math.PI / 2 });
+  assert.ok(Math.abs(d.byId['thing:conversation:c'].x) > Math.abs(front) + 10, 'turned, what was behind is beside');
 });
 test('an AI agent’s replies and comments are its own', () => {
   const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');

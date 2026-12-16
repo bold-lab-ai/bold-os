@@ -313,8 +313,9 @@ window.BoldConnections = (function(){
     }).join('') + '</span>';
   }
   // opts: [[key, label, count?, a mark before it, as HTML?]].
-  function chips(label, attr, opts, isOn){
-    return '<span class="view-toggle cx-seg cx-multi" role="group" aria-label="' + esc(label) + '">' + opts.map(function(x){
+  // one: only one of them at a time.
+  function chips(label, attr, opts, isOn, one){
+    return '<span class="view-toggle cx-seg' + (one ? '' : ' cx-multi') + '" role="group" aria-label="' + esc(label) + '">' + opts.map(function(x){
       return '<button type="button" class="view-btn" ' + attr + '="' + x[0] + '" aria-pressed="' + !!isOn(x[0]) + '">' + (x[3] || '') +
         '<span>' + esc(x[1]) + '</span>' + (x[2] !== undefined ? '<span class="cx-chip-n">' + x[2] + '</span>' : '') + '</button>';
     }).join('') + '</span>';

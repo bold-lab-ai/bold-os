@@ -7,7 +7,7 @@
 // what's open to everyone who sees its page is ever sent. A person has no words and none is kept: what they're about is
 // worked out when it's asked for, from what they made and took part in (places.js peopleAt), never from what they viewed.
 // Once all have one, where each goes on the map is worked out from them (places.js placesOf), kept in meta/embeddingPlaces
-// { from, json: { thing: [x, y] }, at }.
+// { from, json: { thing: [x, y] }, json3: { thing: [x, y, z] }, at }.
 //
 // It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Sofya's server may be logged for
 // training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
@@ -67,11 +67,12 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
 
   // Where each goes, again if anything changed, from where it was unless another model says so.
   async function place(from, texts, changed){
-    const ref = db.doc('meta/embeddingPlaces'), was = (await ref.get()).data() || {}, same = was.from === from && was.json;
-    if (same && !changed) return;
+    const ref = db.doc('meta/embeddingPlaces'), was = (await ref.get()).data() || {}, same = was.from === from, stays = (j) => same && j && !changed;
+    if (stays(was.json) && stays(was.json3)) return;
     const vecs = {};
     (await col().get()).docs.forEach((s) => { const d = s.data(); if (texts[d.thing] && d.hash === hashOf(from, texts[d.thing])) vecs[d.thing] = unpack(d.vec); });
-    await ref.set({ from, json: JSON.stringify(placesOf(vecs, same ? JSON.parse(was.json) : null)), at: Date.now() });
+    const go = (j, dims) => stays(j) ? j : JSON.stringify(placesOf(vecs, same && j ? JSON.parse(j) : null, dims));
+    await ref.set({ from, json: go(was.json, 2), json3: go(was.json3, 3), at: Date.now() });
   }
 
   // What's new or changed given its vector, what's gone taken away, for as long as `ms` allows; what's left, next time.

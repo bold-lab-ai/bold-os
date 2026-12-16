@@ -66,6 +66,10 @@ test('everything is placed once it’s all done, again only when something chang
   assert.deepStrictEqual(Object.keys(JSON.parse(first.json)).sort(), Object.keys(texts));
   await j.e.embedNow({ email: 'pi@x' });
   assert.strictEqual(at(), first);
+  assert.deepStrictEqual(Object.values(JSON.parse(first.json3)).map((p) => p.length), [3, 3, 3, 3]);
+  // Placed before there was 3D: only that's worked out.
+  j.db.docs['meta/embeddingPlaces'] = { from: first.from, json: first.json, at: 1 }; await j.e.embedNow({ email: 'pi@x' });
+  assert.deepStrictEqual([at().json, at().json3], [first.json, first.json3]);
   delete texts['a:4']; await j.e.embedNow({ email: 'pi@x' });
   assert.strictEqual(Object.keys(JSON.parse(at().json)).length, 3);
 });

@@ -25,6 +25,17 @@ nav: "network.html"
   <div id="nwMap" hidden></div>
   <div class="cx-graph" id="nwGraph" hidden></div>
   <div id="nwLegend"></div>
+  <details class="busy-how" id="nwHow" hidden>
+    <summary>How the graph is built</summary>
+    <ul>
+      <li><strong>What’s on it:</strong> what’s open on BOLD.OS and you can see, and the people joined to it. Never private conversations.</li>
+      <li><strong>Where things are:</strong> the lab’s embedding model reads each thing’s title, description and discussion, and turns them into a long list of numbers: its meaning. <a href="https://en.wikipedia.org/wiki/T-distributed_stochastic_neighbor_embedding" target="_blank" rel="noopener">t-SNE</a> then lays them all out in 2D or 3D, keeping what’s close in meaning close.</li>
+      <li><strong>Where people are:</strong> among the things closest in meaning to what they made (counted three times), took part in or used. What they only viewed doesn’t count.</li>
+      <li><strong>Lines:</strong> who made, took part in, used or viewed what. They don’t move anything.</li>
+      <li><strong>How to read it:</strong> neighbours are usually about similar things, not always. How far apart groups are, how big they are, and up, down, left and right mean nothing.</li>
+      <li><strong>When:</strong> every night between 2 and 4. Until then, something new is beside what it’s joined to.</li>
+    </ul>
+  </details>
   <div id="nwPerson"></div>
   <div class="nw-admin" id="nwAdmin" hidden>
     <button type="button" class="btn-text" id="nwRebuild">Rebuild from everything on BOLD.OS</button>

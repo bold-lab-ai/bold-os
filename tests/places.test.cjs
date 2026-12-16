@@ -14,6 +14,12 @@ test('each topic ends up together, the same every time', () => {
   for (const k of Object.keys(vecs)) assert.ok(near(at, at[k], k).slice(0, 8).every((o) => topic(o) === topic(k)), k);
   assert.deepEqual(placesOf(vecs), at);
 });
+test('the same in three dimensions, people too', () => {
+  const at = placesOf(vecs, null, 3), gap3 = (a, b) => Math.hypot(...a.map((x, d) => x - b[d]));
+  for (const k of Object.keys(vecs)) assert.ok(at[k].length === 3 && Object.keys(vecs).filter((o) => o !== k).sort((a, b) => gap3(at[a], at[k]) - gap3(at[b], at[k])).slice(0, 8).every((o) => topic(o) === topic(k)), k);
+  assert.equal(peopleAt(vecs, at, [['a', 't0:1', 'made']]).a.length, 3);
+  assert.equal(placesOf(vecs, placesOf(vecs), 3)['t0:1'].length, 3, 'from 2D places it starts afresh');
+});
 test('something new joins its own, and the rest stays about where it was', () => {
   const some = Object.assign({}, vecs); delete some['t1:5'];
   const was = placesOf(some), now = placesOf(vecs, was);
