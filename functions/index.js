@@ -10309,7 +10309,10 @@ async function tellBaselineRequested({ problem_id, benchmark_id, email }) {
     href: SITE_URL + 'problem.html?problem=' + encodeURIComponent(problem_id) + '#tab=releases&release=' + encodeURIComponent(benchmark_id),
     feature: 'baseline-requests', source: 'bold', about: 'problem:' + problem_id });
 }
-const problemBank = require('./benchmark-registry')({ db, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
+// Opt in at deploy time after provisioning the shared key. The emulator has its own loopback-only key.
+const registrySecrets = process.env.BOLD_PREVIEW !== '1' && process.env.FUNCTIONS_EMULATOR !== 'true' && process.env.BOLD_ARENA_BRIDGE_ENABLED === 'true'
+  ? [defineSecret('BOLD_ARENA_BRIDGE_KEY')] : [];
+const problemBank = require('./benchmark-registry')({ db, registrySecrets, validatePanLinks: (email,id,ids) => panProjects.proposalLinks(email,id,ids), onCall, callerEmail, isFullWrite, access, HttpsError, onSessionLinked: tellVerifierSessionLinked, onBaselineRequested: tellBaselineRequested, readDirectory: async function(includePapers){
 
   const fields = ['title','openProblemId','projectId','registrationKind','createdAt','updatedAt','status','outcome','proposal.status'];
   const [boardsSnap,cardsSnap,unassignedSnap] = await Promise.all([
