@@ -48,7 +48,7 @@
     };
   }
 
-  function row(p){
+  function row(p, expanded){
     const actions = p.sources.map(s => '<a href="' + esc(s.href) + '" target="_blank" rel="noopener noreferrer">' + s.label + '</a>');
     if (!actions.length) actions.push('<span>No paper link</span>');
     if (p.projectURL && BOLD.can('projects','list')) actions.push('<a href="' + esc(p.projectURL) + '">Project</a>');
@@ -56,14 +56,14 @@
     return '<li><div class="proj-main">' +
       '<div class="paper-heading"><a href="' + esc(p.boardURL) + '">' + esc(p.venue) + '</a>' +
       (p.labels.length ? '<span class="badge">' + esc(p.labels.join(' · ')) + '</span>' : '') + '</div>' +
-      '<a class="proj-title" href="' + esc(p.cardURL) + '">' + esc(p.title) + '</a>' +
+      '<a class="proj-title" target="_blank" rel="noopener" title="Open the review card in a new tab" href="' + esc(p.cardURL) + '">' + esc(p.title) + '</a>' +
       (p.authors.length ? '<span class="proj-meta">' + esc(p.authors.join(', ')) + '</span>' : '') +
-      (p.abstract ? '<details class="paper-abstract"><summary>Abstract</summary><p>' + esc(p.abstract) + '</p></details>' : '') +
+      (p.abstract ? '<details class="paper-abstract"' + (expanded.has(p.cardURL) ? ' open' : '') + '><summary>Abstract</summary><p>' + esc(p.abstract) + '</p></details>' : '') +
       '<div class="paper-actions">' + actions.join('') + '</div></div></li>';
   }
 
   function draw(){
-    const all = [...active.values()].flatMap(v => v.papers);
+    const all = venues.flatMap(v => active.get(v.id)?.papers || []);
     const query = fold(search.value.trim()).split(/\s+/), kind = source.value;
     const matches = all.filter(p => query.every(q => p.text.includes(q)) &&
       (!kind || (kind === 'missing' ? !p.sources.some(s => s.kind === 'submission') : p.sources.some(s => s.kind === kind))));
@@ -76,7 +76,10 @@
       : matches.length + (matches.length < all.length ? ' of ' + all.length : '') +
         (all.length === 1 ? ' paper' : ' papers') + ' · ' +
         matches.filter(p => p.sources.some(s => s.kind === 'submission')).length + ' with a submission link';
-    rows.innerHTML = matches.slice(0,shown).map(row).join('');
+    // Keep an abstract open if another venue arrives or the reader asks for more rows.
+    const expanded = new Set([...rows.querySelectorAll('details[open]')].map(d =>
+      d.closest('li').querySelector('.proj-title').getAttribute('href')));
+    rows.innerHTML = matches.slice(0,shown).map(p => row(p, expanded)).join('');
     more.hidden = matches.length <= shown;
     // This list stays inside the lab. Never copy Overleaf edit links or other private URLs.
     copy.hidden = !matches.length || waiting || !!errors.length;
@@ -113,6 +116,9 @@
     session = null;
     for (const v of active.values()) v.stop();
     active.clear();
+    search.value = '';
+    shown = pageSize;
+    copy.open = false;
     venues = [];
     filters.hidden = copy.hidden = more.hidden = true;
     venue.innerHTML = rows.innerHTML = links.innerHTML = msg.textContent = count.textContent = '';

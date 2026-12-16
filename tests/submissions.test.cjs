@@ -164,3 +164,44 @@ test('a failed venue shows a warning, clears its rows and preserves the others',
   assert.equal(p.rows().length,0);
   assert.equal(p.find('paperLinks').textContent,'');
 });
+
+test('reading a paper survives live updates and paging, with all matching cards in the copy box', () => {
+  const p = open();
+  p.send('boards',venues);
+  p.send('iclr',papers.iclr);
+  const abstract = () => p.document.querySelector('#paperRows details');
+  abstract().setAttribute('open','');
+  p.send('icml',Object.fromEntries(Array.from({length:21}, (_,i) => ['paper'+i, {title:'ICML paper '+i}])));
+  assert.ok(abstract().hasAttribute('open'));
+  assert.equal(p.rows().length,20);
+  assert.equal(p.find('paperLinks').textContent.split('\n').length,23);
+  p.find('paperMore').click();
+  assert.equal(p.rows().length,23);
+  assert.ok(abstract().hasAttribute('open'));
+  const card = p.rows()[0].querySelector('.proj-title');
+  assert.equal(card.getAttribute('target'),'_blank');
+  assert.ok(card.getAttribute('rel').includes('noopener'));
+  p.send('iclr', {old:papers.iclr.old});
+  assert.equal(abstract().hasAttribute('open'),false);
+});
+
+test('changing venue drops the old subscription and clears stale matches', () => {
+  const p = open();
+  p.send('boards', venues);
+  p.send('iclr',papers.iclr);
+  p.send('icml',papers.icml);
+  const late = p.watchers.get('iclr');
+  const select = p.find('paperVenue');
+  select.querySelector('[value="icml"]').selected = true;
+  select.dispatchEvent(new p.document.defaultView.Event('change'));
+  assert.equal(p.location.hash,'#venue=icml');
+  assert.ok(!p.watchers.has('iclr'));
+  late.send(p.snap(papers.iclr));
+  assert.equal(p.rows().length,1);
+  assert.match(p.rows()[0].textContent,/Same card id/);
+  p.search('no matches expected');
+  assert.ok(!p.find('paperLinks').textContent);
+  assert.equal(p.find('paperCopy').hidden,true);
+  p.revoke();
+  assert.equal(p.find('paperSearch').value,'');
+});
