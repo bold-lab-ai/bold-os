@@ -1,23 +1,22 @@
 'use strict';
-// What everything on BOLD.OS is about, as vectors (2026-12-13), for what's similar on Network › Graph.
+// What everything on BOLD.OS is about, as vectors (2026-12-13), for where everything goes on Network › Graph.
 //
 // Each night between 2 and 4 (embedNightly), each thing the graph shows that's new or has changed is put into words
-// (contextOf: its title, description and discussion) and given a vector by the lab's embedding model (embed-endpoint.js), kept in
+// (contextOf: its title, description and discussion) and given a vector by the lab's embedding model (endpoints.js), kept in
 // embeddings/{key} { thing, model, hash, vec, at }, which only the server reads; what's gone or no longer open goes. Only
 // what's open to everyone who sees its page is ever sent. A person has no words and none is kept: what they're about is
-// worked out when it's asked for, from what they made and took part in (alikeOf), never from what they viewed.
+// worked out when it's asked for, from what they made and took part in (places.js peopleAt), never from what they viewed.
+// Once all have one, where each goes on the map is worked out from them (places.js placesOf), kept in meta/embeddingPlaces
+// { from, json: { thing: [x, y] }, at }.
 //
 // It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Sofya's server may be logged for
 // training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
 const crypto = require('crypto');
 
-const { post, vectorsIn } = require('./embed-endpoint');
+const { post, vectorsIn } = require('./endpoints');
+const { placesOf } = require('./places');
 
 const MAX_CHARS = 8000, SHORT_CHARS = 1500, BATCH = 16, BUDGET_MS = 7 * 60 * 1000;
-// Similar: how many each is joined to, and how close they must be (their cosine, once what all of them share is taken out).
-const NEAREST = 4, CLOSE = 0.35;
-// How much of somebody is what they made, and what they only took part in or used.
-const WEIGHT = { made: 3, did: 1, used: 1 };
 
 // What says what a thing is about, whatever its type. Not `name` where that's whoever wrote it (a conversation).
 const FIELDS = ['abstractText', 'abstract', 'description', 'summary', 'objective', 'significance', 'difficulties', 'existing_solutions', 'task_kind', 'text', 'gpus', 'gpuModel', 'access', 'rules', 'body', 'keywords'];
@@ -45,46 +44,13 @@ const hashOf = (model, text) => crypto.createHash('sha1').update(model + '\n' + 
 function unit(v){ let n = 0; for (let i = 0; i < v.length; i++) n += v[i] * v[i]; n = Math.sqrt(n) || 1; return Float32Array.from(v, (x) => x / n); }
 function pack(v){ const u = unit(v); return Buffer.from(u.buffer, u.byteOffset, u.byteLength); }
 function unpack(b){ const c = new Uint8Array(b); return new Float32Array(c.buffer, 0, Math.floor(c.byteLength / 4)); }
-const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
-
-// Pure: what's similar and not joined already. vecs: { thing: its vector }; people: graphOf's [[email, thing, rel, …]]; links:
-// its [[thing, thing, …]] → [[a, b, how close]], a and b things or emails, each its NEAREST at most.
-function alikeOf(vecs, people, links){
-  const things = Object.keys(vecs);
-  if (things.length < 3) return [];
-  // What they all share (they're all a lab's) says nothing of which are alike.
-  const size = vecs[things[0]].length, mean = new Float32Array(size), at = {}, joined = new Set();
-  things.forEach((t) => { for (let i = 0; i < size; i++) mean[i] += vecs[t][i] / things.length; });
-  things.forEach((t) => { at[t] = unit(vecs[t].map((x, i) => x - mean[i])); });
-  const key = (a, b) => a < b ? a + ' ' + b : b + ' ' + a, sums = {};
-  links.forEach((l) => joined.add(key(l[0], l[1])));
-  people.forEach((p) => {
-    joined.add(key(p[0], p[1]));
-    if (!WEIGHT[p[2]] || !at[p[1]]) return;
-    const s = sums[p[0]] = sums[p[0]] || { v: new Float32Array(size), things: new Set() };
-    s.things.add(p[1]);
-    for (let i = 0; i < size; i++) s.v[i] += at[p[1]][i] * WEIGHT[p[2]];
-  });
-  // Somebody with one thing is only that thing.
-  Object.keys(sums).forEach((e) => { if (sums[e].things.size > 1) at[e] = unit(sums[e].v); });
-  const all = Object.keys(at), near = {};
-  all.forEach((a) => { near[a] = []; });
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j], c = dot(at[a], at[b]);
-    if (c < CLOSE || joined.has(key(a, b))) continue;
-    near[a].push([b, c]); near[b].push([a, c]);
-  }
-  const out = {};
-  all.forEach((a) => near[a].sort((p, q) => q[1] - p[1]).slice(0, NEAREST).forEach((n) => { out[key(a, n[0])] = [a, n[0], Math.round(n[1] * 100) / 100]; }));
-  return Object.keys(out).map((k) => out[k]);
-}
 
 module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents, endpoint, secrets, ask = post }){
   const state = () => db.doc('meta/embeddings'), col = () => db.collection('embeddings');
   // Texts → their vectors, in order. One that's too long for the model is tried shorter, by itself; null if even that fails.
   async function vectors(to, texts){
     const some = async (list) => {
-      const r = await ask(to, list), d = vectorsIn(r, list.length);
+      const r = await ask(to, { input: list }), d = vectorsIn(r, list.length);
       if (d) return d;
       const err = new Error('The embedding model answered ' + r.status);
       err.theirs = !(r.status === 400 || r.status === 413 || r.status === 422);
@@ -97,6 +63,15 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
       for (const t of texts) out.push(await some([t.slice(0, SHORT_CHARS)]).then((v) => v[0], (e) => { if (e.theirs) throw e; return null; }));
       return out;
     }
+  }
+
+  // Where each goes, again if anything changed, from where it was unless another model says so.
+  async function place(from, texts, changed){
+    const ref = db.doc('meta/embeddingPlaces'), was = (await ref.get()).data() || {}, same = was.from === from && was.json;
+    if (same && !changed) return;
+    const vecs = {};
+    (await col().get()).docs.forEach((s) => { const d = s.data(); if (texts[d.thing] && d.hash === hashOf(from, texts[d.thing])) vecs[d.thing] = unpack(d.vec); });
+    await ref.set({ from, json: JSON.stringify(placesOf(vecs, same ? JSON.parse(was.json) : null)), at: Date.now() });
   }
 
   // What's new or changed given its vector, what's gone taken away, for as long as `ms` allows; what's left, next time.
@@ -117,6 +92,7 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
         await b.commit();
         done += some.length;
       }
+      if (done >= todo.length) await place(from, texts, todo.length || gone.length);
       const out = { state: done < todo.length ? 'working' : 'done', model, things: Object.keys(texts).length, left: todo.length - done };
       await say(Object.assign({}, out, out.left ? {} : { doneAt: Date.now() }));
       return out;
@@ -144,4 +120,4 @@ module.exports = function({ db, logger, onCall, onSchedule, HttpsError, signedIn
   });
   return { embedNightly, embedNow, work };
 };
-Object.assign(module.exports, { contextOf, alikeOf, pack, unpack, hashOf, plain });
+Object.assign(module.exports, { contextOf, pack, unpack, hashOf, plain });

@@ -80,7 +80,7 @@ function asItWas(t){
   const { part, ...properties } = t.input_schema.properties;
   return Object.assign({}, t, { description: String(t.description || '').replace('; or one part of it.', '.'), input_schema: Object.assign({}, t.input_schema, { properties }) });
 }
-module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea, logger, access, sofyaKey, secrets, readingTools, runReading, SITE_URL, post, now = () => Date.now() }){
+module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea, logger, access, sofyaEndpoint, secrets, readingTools, runReading, SITE_URL, post, now = () => Date.now() }){
   const col = () => db.collection('sofyaWatch');
   const on = async () => ((await db.doc('settings/sofyaWatch').get()).data() || {}).on === true;
   const labWide = async (page) => !page || ['everyone', 'pan'].indexOf(await access.levelOf(page, 'view')) >= 0;
@@ -183,7 +183,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
   }
 
   async function ask(text, own, at){
-    const sofya = Sofya({ key: sofyaKey, post });
+    const sofya = Sofya({ endpoint: sofyaEndpoint, post });
     let read = '';
     const tools = [];
     for (const t of readingTools()) if (NOT.indexOf(t.name) < 0 && (t.name === 'read_page' || await labWide(t.pageOf({})))) tools.push(asItWas(t));

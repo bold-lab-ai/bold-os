@@ -12,6 +12,7 @@ const T = require('./monitor-things');
 const lists = require('./collections').all;
 const { makersOf, isOpen } = require('./monitor')._internal;
 const embeddings = require('./embeddings');
+const { peopleAt } = require('./places');
 const Agents = require('./agent-list');
 
 const SINCE = Date.UTC(2026, 11, 11);
@@ -209,7 +210,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
   let kept = null, keptAt = 0;
   async function load(){
     const top = Object.keys(THING).concat(['introOffers'], Object.keys(OWN_LISTS));
-    const [tops, changes, cards, inside, proposals, people, uses, boards, vectors, similar] = await Promise.all([
+    const [tops, changes, cards, inside, proposals, people, uses, boards, vectors, similar, map] = await Promise.all([
       Promise.all(top.map((c) => db.collection(c).select(...FIELDS).get())),
       db.collection('changelog').select('kind', 'collection', 'docId', 'by', 'at', 'proposedBy').get(),
       db.collectionGroup('cards').select('submittedBy', 'authorEmails', 'createdAt', 'updatedAt', 'projectId', 'discussion', 'checklist', 'reviewers', 'jrReviewState', 'srReviewState', 'title').get(),
@@ -220,6 +221,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
       db.collection('boards').select('status').get(),
       db.collection('embeddings').get(),
       db.doc('meta/embeddings').get(),
+      db.doc('meta/embeddingPlaces').get(),
     ]);
     const names = {}, paper = {};
     people.docs.forEach((s) => { const n = String(s.data().name || '').trim().toLowerCase(); if (n) names[n] = n in names ? '' : lower(s.data().email); });   // two of the same name: neither
@@ -268,12 +270,13 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     // What each is about (functions/embeddings.js), by the one model they were last given.
     const stands = similar.data() || {}, vecs = {};
     vectors.docs.forEach((s) => { const d = s.data(); if (things[d.thing] && d.model === stands.model) vecs[d.thing] = embeddings.unpack(d.vec); });
-    return { recs, makers, things, links, members, vecs, similar: stands, alike: {} };
+    return { recs, makers, things, links, members, vecs, similar: stands, places: JSON.parse((map.data() || {}).json || '{}'), at: {} };
   }
 
-  // Everything, worked out at most every KEEP_MS; and, of these areas, the ones somebody sees.
-  function latest(){
-    if (!kept || Date.now() - keptAt > KEEP_MS) {
+  // Everything, worked out at most every KEEP_MS, or again once what everything is about has been (embeddings.js); and, of these areas, the ones somebody sees.
+  async function latest(){
+    const s = kept && await db.doc('meta/embeddings').get().catch(() => null), done = (s && (s.data() || {}).doneAt) || 0;
+    if (!kept || Date.now() - keptAt > KEEP_MS || done > keptAt) {
       keptAt = Date.now();
       kept = load();
       kept.catch(() => { kept = null; });
@@ -295,19 +298,21 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access }){
     const { recs, makers } = await latest();
     return { since: SINCE, made: MADE, used: USED.map((u) => [u[0], u[1]]), use: USE, people: balanceOf(recs, makers, await seenBy(email, recs.made.concat(recs.used).map((r) => r.area)), SINCE) };
   });
-  // What's similar of what this graph shows, so nothing is said of what somebody doesn't see; worked out once for those who see the same.
-  function alikeIn(from, g, k){
-    const seen = Object.keys(from.vecs).filter((t) => g.things[t]);
-    return from.alike[k] = from.alike[k] || embeddings.alikeOf(Object.fromEntries(seen.map((t) => [t, from.vecs[t]])), g.people, g.links);
+  // Where what this graph shows goes (places.js), people by what of theirs is on it; worked out once for those who see the same.
+  function placesIn(from, g, k){
+    if (from.at[k]) return from.at[k];
+    const at = {}, vecs = {};
+    Object.keys(g.things).forEach((t) => { if (from.places[t]) { at[t] = from.places[t]; if (from.vecs[t]) vecs[t] = from.vecs[t]; } });
+    return from.at[k] = Object.assign(at, peopleAt(vecs, at, g.people));
   }
-  // contentGraph() → graphOf's, with alike: [[a, b, how close]] (embeddings.js) and similar: how that stands, for whoever sees People, of the pages they see.
+  // contentGraph() → graphOf's, with at: { thing or email: [x, y] }, where each goes by what it's about, and similar: how that stands (embeddings.js), for whoever sees People, of the pages they see.
   const contentGraph = onCall(OPTIONS, async (request) => {
     const email = signedInEmail(request);
     await access.requireAccess(email, 'people', 'view');
     const from = await latest(), { recs, things, links, members, similar } = from, areas = recs.made.concat(recs.used).map((r) => r.area);
     Object.keys(things).forEach((t) => areas.push(...things[t].areas));
     const sees = await seenBy(email, areas), g = graphOf(recs, things, links, members, sees);
-    return Object.assign(g, { alike: alikeIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
+    return Object.assign(g, { at: placesIn(from, g, Array.from(new Set(areas)).filter(sees).sort().join(' ')), similar: { on: !!similar.on, state: similar.state || '', things: Object.keys(from.vecs).length, at: similar.at || 0 } });
   });
 
   // { thing: its words (embeddings.contextOf) } of everything that's open, read in full.

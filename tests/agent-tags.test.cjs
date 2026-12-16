@@ -23,7 +23,7 @@ function setUp(docs, o){
   const db = fakeDb(docs), asked = [];
   const post = async (url, init) => { const body = JSON.parse(init.body); asked.push({ url, body }); const m = (o && o.say && o.say(body)) || { content: 'Forty-two, @[Ann](U1).' }; return { ok: m.status === undefined, status: m.status || 200, json: async () => m.status ? { error: { message: 'no' } } : { choices: [{ message: m }] } }; };
   const api = require('../functions/agent-tags.js')({ db, post, onDocumentCreated: (a, f) => f, onCall: (f) => f, FieldValue: { serverTimestamp: () => 99 }, logger: { error(){} }, guideArea: () => 'guides',
-    access: { levelOf: async (p) => ((o && o.levels) || {})[p] || 'everyone', can: async () => true }, claudeKey: async () => 'k', keyFor: async () => 'k', sofyaKey: () => 'k', secrets: [],
+    access: { levelOf: async (p) => ((o && o.levels) || {})[p] || 'everyone', can: async () => true }, claudeKey: async () => 'k', keyFor: async () => 'k', sofyaEndpoint: async () => ({ url: 'https://llm.bold-lab.ai/v1/chat/completions', model: 'Qwen/Qwen3.8-27B-FP8', key: 'k' }), secrets: [],
     chatTools: () => ['search', 'read_page', 'my_items'].map((name) => ({ name, description: '', input_schema: {} })), runChatTool: async (who, name) => ({ who: who.email, name, mail: 'x@y.com' }),
     agentActions: require('../functions/agent-actions.js')({ db, logger: { error(){} }, agentName: () => 'Sofya', api: { list: async () => TOOLS, named: async (who, name) => TOOLS.find((t) => t.name === name), describe: async () => ({}), log(){} } }) });
   return { db, asked, api };
@@ -37,7 +37,7 @@ test('the list: each agent, and whether it has a key', () => {
   assert.deepEqual(Object.keys(by({})), ['sofya', 'claude', 'gpt', 'gemini']);
   assert.equal(by({}).gpt.ready, false);
   assert.equal(by({ gpt: { ready: true } }).gpt.ready, true);
-  assert.ok(L.AGENTS.every((a) => !('model' in a) && L.MODELS[a.id].chat));
+  assert.ok(L.AGENTS.every((a) => !('model' in a) && (a.id === 'sofya' || L.MODELS[a.id].chat)));
 });
 test('a tag names an agent; a person’s doesn’t; both read as @Name', () => {
   assert.deepEqual(L.tagged('@[Sofya](agent:sofya) and @[GPT](agent:gpt) @[Sofya](agent:sofya) @[Ann](U1) @[X](agent:nope)'), ['sofya', 'gpt']);
