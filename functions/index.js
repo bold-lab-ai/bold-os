@@ -8463,12 +8463,12 @@ exports.decideJoinRequest = onCall(
     const d = request.data || {};
     if (!/^[A-Za-z0-9]{1,40}$/.test(String(d.id || ''))) throw new HttpsError('invalid-argument', 'No such request.');
     const ref = db.collection('joinRequests').doc(d.id);
-    const name = request.auth.token.name || '', twoStep = (await logins.mode()) !== 'slack';
+    const name = request.auth.token.name || '', twoStep = await logins.staffApprove();
     const r = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new HttpsError('not-found', 'No such request.');
       const q = snap.data();
-      // Whoever invited them decides it; once accounts follow joining (Settings › Sign-in), they confirm it and a PI or
+      // Whoever invited them decides it, or, if Settings › Sign-in says so, they confirm it and a PI or
       // admin decides (joinStep). PIs and admins decide one without an inviter (from before it was required).
       const inviter = !!(q.invitedBy && q.invitedBy.email === email);
       const step = loginsLib.joinStep(q, { email, full }, !!d.accept, twoStep);

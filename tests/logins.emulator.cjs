@@ -49,6 +49,7 @@ const kcUser = async (slackId) => { const u = (await kc('GET', '/users?idpAlias=
   await run({ action: 'mode', mode: 'keycloak' }); ok((await db.doc('settings/signIn').get()).data().mode === 'keycloak', 'then it can be the main one');
 
   // Joining.
+  await run({ action: 'approval', approval: 'staff' });
   const req = (o) => Object.assign({ name: 'Nell New', email: 'nell@example.com', role: 'Visitor', institution: 'UCL', status: 'open', at: Date.now(), invitedBy: { id: 'UINES', name: 'Ines Internal', email: INES, status: 'pending' } }, o);
   await set('joinRequests/nell', req());
   const decide = (who, accept = true) => F.decideJoinRequest.run(as(who, { id: 'nell', accept }));

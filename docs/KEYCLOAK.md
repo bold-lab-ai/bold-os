@@ -22,6 +22,8 @@ How it works: "BOLD's single login" in [REFERENCE.md](REFERENCE.md). Do the step
 1. Settings › Sign-in: *Slack, and the BOLD login to try*. Then *Make the other …*, for everyone's account.
 2. A few people sign in with the BOLD login, on a computer and a phone. Check that it's the same account (their projects, votes and private conversations), and that someone who hasn't joined is refused.
 
+Who approves someone joining BOLD is its own setting on the same page, whichever way people sign in.
+
 ## 5. The gate, on Keycloak
 
 Only once everyone's account is made: until then it would keep new people out of the chat and the wiki.

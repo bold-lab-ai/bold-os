@@ -4,9 +4,13 @@
 window.BoldSignIn = (function(){
   var esc = BOLD.escapeHtml;
   var MODES = [
-    ['slack', 'Slack', 'As it’s always been. Whoever invited someone approves them, and anyone on the BOLD Slack can sign in.'],
-    ['both', 'Slack, and the BOLD login to try', 'Slack stays the main button. Only people who’ve joined BOLD get an account, once a PI or admin approves them.'],
+    ['slack', 'Slack', 'As it’s always been: anyone on the BOLD Slack can sign in.'],
+    ['both', 'Slack, and the BOLD login to try', 'Slack stays the main button. New accounts are only for people who’ve joined BOLD.'],
     ['keycloak', 'The BOLD login', 'The main button, the same one as for the chat and the wiki. Slack stays below it, in case.'],
+  ];
+  var APPROVALS = [
+    ['inviter', 'Whoever invited them', 'Their yes is enough.'],
+    ['staff', 'Whoever invited them, then a PI or admin', 'Their inviter confirms they know them, and a PI or admin approves.'],
   ];
   function nameOfMode(m){ return MODES.filter(function(x){ return x[0] === m; })[0][1]; }
   function many(n, one, some){ return n + ' ' + (n === 1 ? one : some); }
@@ -29,6 +33,9 @@ window.BoldSignIn = (function(){
     var mode = '<fieldset class="md-group"><legend>Sign in with</legend>' + MODES.map(function(m){
       return '<label class="si-mode"><input type="radio" name="si-mode" value="' + m[0] + '"' + (m[0] === data.mode ? ' checked' : '') + (st.busy || (m[0] !== 'slack' && !data.url) ? ' disabled' : '') + '> <span><strong>' + m[1] + '</strong><br><span class="proj-meta">' + m[2] + '</span></span></label>';
     }).join('') + '</fieldset>';
+    var approval = '<fieldset class="md-group"><legend>Who approves someone joining BOLD</legend>' + APPROVALS.map(function(a){
+      return '<label class="si-mode"><input type="radio" name="si-approval" value="' + a[0] + '"' + (a[0] === data.approval ? ' checked' : '') + off + '> <span><strong>' + a[1] + '</strong><br><span class="proj-meta">' + a[2] + '</span></span></label>';
+    }).join('') + '</fieldset>';
     var left = data.wanted - data.made;
     var people = !on ? '' : '<fieldset class="md-group"><legend>People</legend><p>' + (left ? data.made + ' of ' + many(data.wanted, 'person has', 'people have') + ' a BOLD login.' : 'Everyone has a BOLD login (' + data.made + ').') + '</p>' +
       (data.noRecord ? '<p class="proj-meta">' + many(data.noRecord, 'of them uses', 'of them use') + ' BOLD.OS without a member record: they keep their access, as PAN-BOLD.</p>' : '') +
@@ -42,7 +49,7 @@ window.BoldSignIn = (function(){
             '<button type="button" class="btn-text si-unpick"' + off + '>Cancel</button></div>'
             : ' <button type="button" class="btn-text si-match" data-email="' + esc(m.email) + '"' + off + '>Find on Slack</button>') + '</li>';
       }).join('') + '</ul></fieldset>';
-    return '<div class="event-form join-form">' + said + mode + people + unmatched + connection + '</div>';
+    return '<div class="event-form join-form">' + said + approval + mode + people + unmatched + connection + '</div>';
   }
 
   function mount(el, opts){
@@ -67,10 +74,15 @@ window.BoldSignIn = (function(){
       });
     }
     function setMode(m){
-      var effects = { slack: ['Show only Sign in with Slack', 'Stop making and updating BOLD logins: those there are stay as they are', 'Let anyone on the BOLD Slack sign in to BOLD.OS again, and whoever invited someone approve them'],
-        both: ['Show the BOLD login beside Sign in with Slack', 'Ask a PI or admin to approve each request to join, once their inviter confirms it', 'Make a BOLD login for whoever joins, follow their group, and turn it off when they leave', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'],
+      var effects = { slack: ['Show only Sign in with Slack', 'Stop making and updating BOLD logins: those there are stay as they are', 'Let anyone on the BOLD Slack sign in to BOLD.OS again'],
+        both: ['Show the BOLD login beside Sign in with Slack', 'Make a BOLD login for whoever joins, follow their group, and turn it off when they leave', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'],
         keycloak: ['Make the BOLD login everyone’s main way to sign in to BOLD.OS', 'Keep Sign in with Slack below it'] }[m];
       BOLD.confirmAlways({ title: 'Sign in with: ' + nameOfMode(m) + '?', go: 'Change it', effects: effects }).then(function(ok){ if (ok) send({ action: 'mode', mode: m }, 'Changed.'); else show(); });
+    }
+    function setApproval(a){
+      var effects = { inviter: ['Let whoever invited someone approve their request to join, alone', 'Requests already confirmed go back to their inviter to approve'],
+        staff: ['Ask a PI or admin to approve each request to join, once their inviter confirms it', 'Message the PIs and admins on Slack when one is confirmed', 'Requests already waiting follow this too'] }[a];
+      BOLD.confirmAlways({ title: 'Who approves someone joining: ' + APPROVALS.filter(function(x){ return x[0] === a; })[0][1].toLowerCase().replace('pi or', 'PI or') + '?', go: 'Change it', effects: effects }).then(function(ok){ if (ok) send({ action: 'approval', approval: a }, 'Changed.'); else show(); });
     }
     function make(){
       var left = data.wanted - data.made;
@@ -95,6 +107,7 @@ window.BoldSignIn = (function(){
     }
     el.addEventListener('change', function(e){
       if (e.target.name === 'si-mode') setMode(e.target.value);
+      else if (e.target.name === 'si-approval') setApproval(e.target.value);
       else if (e.target.classList.contains('si-who') && e.target.value) match(e.target.value);
     });
     el.addEventListener('click', function(e){

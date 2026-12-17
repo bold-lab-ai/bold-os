@@ -11,14 +11,14 @@ const INV = { email: 'ines@x.org', name: 'Ines' };
 const q = (o) => Object.assign({ status: 'open', invitedBy: INV }, o);
 const ines = { email: 'ines@x.org', full: false }, pi = { email: 'pi@x.org', full: true }, other = { email: 'o@x.org', full: false };
 
-test('with Slack alone, whoever invited them decides, as before', () => {
+test('when their inviter alone approves them, as before', () => {
   assert.deepStrictEqual(joinStep(q(), ines, true, false), { decide: true });
   assert.match(joinStep(q(), pi, true, false).refuse, /Only whoever invited them decides/);
   assert.deepStrictEqual(joinStep(q({ invitedBy: null }), pi, true, false), { decide: true });
   assert.ok(joinStep(q({ status: 'approved' }), ines, true, false).refuse);
 });
 
-test('once accounts follow joining: their inviter confirms, then a PI or admin decides', () => {
+test('when PIs and admins approve too: their inviter confirms, then a PI or admin decides', () => {
   assert.deepStrictEqual(joinStep(q(), ines, true, true), { vouch: true });
   assert.match(joinStep(q(), pi, true, true).refuse, /Ines, who invited them, confirms them first/);
   const v = q({ vouched: { by: 'ines@x.org' } });
@@ -162,6 +162,17 @@ test('the BOLD login can’t be the main one while someone has none', async () =
   assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).mode, 'keycloak');
 });
 
+test('who approves and how people sign in are set apart: changing one leaves the other', async () => {
+  const l = lab({ mode: 'slack' });
+  assert.strictEqual(await l.api.staffApprove(), false, 'their inviter, until it’s set');
+  assert.strictEqual((await l.api.run({ action: 'approval', approval: 'staff' }, 'p')).mode, 'slack');
+  assert.strictEqual(await l.api.staffApprove(), true);
+  await l.connect();
+  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'both' }, 'p')).approval, 'staff');
+  assert.deepStrictEqual([(await l.api.run({ action: 'approval', approval: 'inviter' }, 'p')).approval, await l.api.mode()], ['inviter', 'both']);
+  await assert.rejects(l.api.run({ action: 'approval', approval: 'nobody' }, 'p'));
+});
+
 test('someone on the Slack under another email: matched by a PI or admin, unless either is someone else’s', async () => {
   const l = lab({ people: { UBOB: { email: 'bob@slack.org', name: 'Bob' }, UADA: { email: 'ada@x.org', name: 'Ada' } }, members: { 'bob@x.org': { approvedAt: 5, name: 'Bob' }, 'ada@x.org': {} }, accounts: [slackAccount('fb-ada', 'UADA', 'ada@x.org')] });
   await l.connect();
@@ -175,9 +186,9 @@ test('someone on the Slack under another email: matched by a PI or admin, unless
 test('the page: what’s open to change follows how it is', () => {
   global.window = {}; global.BOLD = { escapeHtml: (s) => String(s).replace(/</g, '&lt;') };
   new Function('window', 'BOLD', fs.readFileSync(path.join(__dirname, '../src/assets/js/settings-signin.js'), 'utf8'))(global.window, global.BOLD);
-  const html = global.window.BoldSignIn.html, base = { mode: 'slack', url: '', clientId: '', last4: '', wanted: 3, made: 1, noRecord: 0, errors: [], unmatched: [], strangers: [] };
+  const html = global.window.BoldSignIn.html, base = { mode: 'slack', approval: 'staff', url: '', clientId: '', last4: '', wanted: 3, made: 1, noRecord: 0, errors: [], unmatched: [], strangers: [] };
   const off = html(base, {}, String);
-  assert.match(off, /value="keycloak" disabled/); assert.ok(!/si-make/.test(off));
+  assert.match(off, /value="keycloak" disabled/); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
   const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
   assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Make the other 2/); assert.ok(!/<b>/.test(on));
 });

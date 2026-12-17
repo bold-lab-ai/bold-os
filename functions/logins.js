@@ -6,7 +6,9 @@
 // joined BOLD (or if they already used BOLD.OS), tied to their Slack ID, with their BOLD.OS (Firebase) account, which
 // carries both logins. So every BOLD.OS account still has its Slack identity, which is what firestore.rules checks.
 //
-// settings/signIn { mode } (public: the sign-in button reads it signed out; written only here):
+// settings/signIn { mode, approval } (public: the sign-in button reads it signed out; written only here). approval is who
+// lets someone join, whichever way they sign in: 'inviter' (whoever invited them, the default) or 'staff' (they confirm it,
+// then a PI or admin approves: joinStep). mode is how people sign in:
 //   'slack'    Slack alone, and nothing here runs (the default)
 //   'both'     accounts are made and kept; Sign in with Slack, and BOLD login beside it
 //   'keycloak' BOLD login, and Slack beside it as a fallback
@@ -15,7 +17,7 @@
 // logins/{slackId} (no client reads it): { email, keycloakId, uid, group, at, off?, error? }, what was done for each.
 const { seal, open, master } = require('./api-keys')._internal;
 
-const MODES = ['slack', 'both', 'keycloak'];
+const MODES = ['slack', 'both', 'keycloak'], APPROVALS = ['inviter', 'staff'];
 const PROVIDER = 'oidc.keycloak', SLACK = 'oidc.slack';
 // BOLD.OS's groups → Keycloak's. Only these are ever changed there: the apps' own (wiki-users…) are left alone.
 const GROUP_NAMES = { exec: 'bold-exec', staff: 'bold-staff', internal: 'bold-internal', associate: 'bold-associate', pan: 'pan-bold' };
@@ -102,6 +104,8 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
   const bad = (msg) => new HttpsError('invalid-argument', msg), not = (msg) => new HttpsError('failed-precondition', msg);
 
   async function mode(){ const m = ((await settings.get()).data() || {}).mode; return MODES.indexOf(m) >= 0 ? m : 'slack'; }
+  // Does a PI or admin approve who joins, once their inviter confirms them?
+  async function staffApprove(){ return ((await settings.get()).data() || {}).approval === 'staff'; }
   async function client(){
     const c = (await conn.get()).data();
     if (!c) throw not('Keycloak isn’t connected yet.');
@@ -230,11 +234,11 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
   }
   const isMade = (x) => !!x && !!x.keycloakId && !x.off && !x.error;
   async function status(){
-    const [m, c, all] = await Promise.all([mode(), conn.get(), everyone()]);
+    const [m, staff, c, all] = await Promise.all([mode(), staffApprove(), conn.get(), everyone()]);
     const k = c.data(), emails = new Set(all.on.map((p) => p.email));
     const names = {}; all.on.forEach((p) => { names[p.slackId] = p.name; });
     return {
-      mode: m, ready: !!master(secret()), url: k ? k.url : '', clientId: k ? k.clientId : '', last4: k ? k.last4 : '', by: k ? k.by : '', at: k ? k.at : 0,
+      mode: m, approval: staff ? 'staff' : 'inviter', ready: !!master(secret()), url: k ? k.url : '', clientId: k ? k.clientId : '', last4: k ? k.last4 : '', by: k ? k.by : '', at: k ? k.at : 0,
       wanted: all.wanted.length, made: all.wanted.filter((p) => isMade(all.got[p.slackId])).length, noRecord: all.wanted.filter((p) => !all.rec[p.email]).length,
       errors: Object.keys(all.got).filter((id) => all.got[id].error).map((id) => ({ slackId: id, name: names[id] || all.got[id].email || id, error: all.got[id].error })),
       // Joined BOLD, but nobody on the Slack has their email: not there yet, or there with another one.
@@ -266,7 +270,10 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
         const s = await status();
         if (s.made < s.wanted) throw not('Not everyone has a BOLD login yet (' + (s.wanted - s.made) + ' to go): make them first.');
       }
-      await settings.set({ mode: d.mode, updatedBy: by, updatedAt: now() });
+      await settings.set({ mode: d.mode, updatedBy: by, updatedAt: now() }, { merge: true });
+    } else if (d.action === 'approval'){
+      if (APPROVALS.indexOf(d.approval) < 0) throw bad('Their inviter, or a PI or admin too?');
+      await settings.set({ approval: d.approval, updatedBy: by, updatedAt: now() }, { merge: true });
     } else if (d.action === 'make'){
       // A batch at a time: the page asks again until none is left (failed: those that just didn't work, not tried again now).
       if (await mode() === 'slack') throw not('Switch it on first.');
@@ -288,10 +295,10 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       // As for anyone whose account's email isn't their Slack one (withAccountEmail, index.js). Their accounts follow (onPerson).
       await db.collection('people').doc(slackId).set({ email, slackEmail: lower(p.email) }, { merge: true });
     } else if (d.action !== 'status') throw bad('Unknown action.');
-    if (d.action !== 'status') logger.info('logins: ' + d.action, { by, mode: d.mode });
+    if (d.action !== 'status') logger.info('logins: ' + d.action, { by, mode: d.mode, approval: d.approval });
     return status();
   }
-  return { mode, run, reconcile, onMember, onPerson, retry, maySignUp };
+  return { mode, staffApprove, run, reconcile, onMember, onPerson, retry, maySignUp };
 };
 module.exports.joinStep = joinStep;
 module.exports._internal = { joinStep, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };
