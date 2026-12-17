@@ -604,6 +604,7 @@
     } catch (e){ auth = null; return null; }
     auth.onAuthStateChanged(function(user){
       current = user; authReady = true; skipConfirm = null;
+      if (user) signingIn(false);
       var nextPhotoUid = user && user.uid || null;
       if (photoUid !== nextPhotoUid) { photoUid = nextPhotoUid; if (BOLD.photo) BOLD.photo.reset(); }
       try {
@@ -613,11 +614,14 @@
       listeners.slice().forEach(function(fn){ fn(user); });
       copyFor(user);
     });
+    // Back from signing in: “Signing you in…” in place of the sign-in screen, which would show for a moment, as Firebase first
+    // says nobody is signed in (bold.css .is-signing-in). Until it's done, has failed or was given up, 15 seconds at most.
     // Finishes a sign-in after Slack redirects back here (or linking an
     // account, BOLD.link); onAuthStateChanged above picks up the user, this
     // only surfaces errors from the round trip. A page can read the outcome
     // from BOLD.redirectResult.
     BOLD.redirectResult = auth.getRedirectResult();
+    BOLD.redirectResult.then(function(r){ if (!r || !r.user) signingIn(false); }, function(){ signingIn(false); });
     BOLD.redirectResult.then(keepSid, function(){});
     BOLD.redirectResult.catch(function(err){
       console.error('[BOLD Lab] sign-in failed', err);
@@ -663,6 +667,15 @@
     document.addEventListener('visibilitychange', stamp);
     setInterval(stamp, 5 * 60000 + 1000);
   })();
+
+  // A sign-in under way, across the trip to Slack or Keycloak and back (BOLD.signIn sets it, this tab only).
+  function signingIn(on){
+    document.documentElement.classList.toggle('is-signing-in', on);
+    if (!on) try { sessionStorage.removeItem('boldSigningIn'); } catch (e){}
+  }
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('boldSigningIn') || 0) < 10 * 60000) { signingIn(true); setTimeout(function(){ signingIn(false); }, 15000); }
+  } catch (e){}
 
   // The last visit's { n: displayName, e: email }, or null — for painting before auth resolves.
   BOLD.authHint = function(){ return hint; };
@@ -717,7 +730,9 @@
     // BOLD's workspace (site.js slackTeam): Slack then signs a returning person straight in,
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
     if (id === 'oidc.slack' && window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
+    if (!isLocalDev) try { sessionStorage.setItem('boldSigningIn', String(Date.now())); } catch (e){}
     (isLocalDev ? a.signInWithPopup(provider).then(keepSid) : a.signInWithRedirect(provider)).catch(function(err){
+      signingIn(false);
       console.error('[BOLD Lab] sign-in failed', err);
       if (typeof onError === 'function') onError(err);
     });
