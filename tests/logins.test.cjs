@@ -299,7 +299,7 @@ test('your profile’s settings: change your password, add a passkey, and nothin
   new Function('window', 'BOLD', 'document', fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/profile-signin.js'), 'utf8'))(global.window, global.BOLD, global.document);
   const html = global.window.BoldProfileSignIn.html;
   assert.ok(!/<button/.test(html('a@x.org', null, '', '')));
-  const none = html('a@x.org', { open: true }, '', ''); assert.match(none, /Choose a password/); assert.match(none, /Add a passkey/); assert.ok(!/Remove one/.test(none));
-  const both = html('a@x.org', { open: true, realm: 'https://k/realms/b', password: true, passkey: true }, 'success', ''); assert.match(both, /Change password/); assert.match(both, /Add another/); assert.match(both, /Saved\./);
+  const none = html('a@x.org', { open: true }, '', ''); assert.match(none, /Choose a password/); assert.match(none, /Add a passkey/); assert.ok(!/Remove/.test(none));
+  const both = html('a@x.org', { open: true, realm: 'https://k/realms/b', password: true, passkey: true }, 'success', ''); assert.match(both, /Change your password/); assert.match(both, /Add another/); assert.match(both, /Saved\./);
   assert.ok(!/<img/.test(html('<img>', null, '', '<img>')));
 });

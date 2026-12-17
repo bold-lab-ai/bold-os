@@ -7,13 +7,13 @@ window.BoldProfileSignIn = (function(){
   // Pure: st, the server's answer (null: not yet); said: how a step just ended.
   function html(email, st, said, error){
     var row = function(name, has, buttons){ return '<div class="ps-row"><span class="ps-name">' + name + '</span><span class="ps-state">' + has + '</span><span class="ps-do">' + buttons + '</span></div>'; };
-    var b = function(cls, label){ return '<button type="button" class="btn-box ' + cls + '">' + label + '</button>'; };
+    var b = function(cls, label, full){ return '<button type="button" class="btn-text ' + cls + '" aria-label="' + full + '">' + label + '</button>'; };
     return '<legend>Signing in</legend><p class="event-form-hint">With <strong>' + esc(email) + '</strong>: choose BOLD.OS native on the sign-in page.</p>' +
       (SAID[said] ? '<p class="' + (said === 'error' ? 'ev-error' : 'ak-note') + '" role="status">' + SAID[said] + '</p>' : '') +
       (error ? '<p class="ev-error" role="alert">' + esc(error) + ' <button type="button" class="btn-text ps-again">Try again</button></p>' : !st ? '<p class="proj-msg">Loading&hellip;</p>' :
-        row('Password', st.password ? 'Set' : 'Not set', b('ps-password', st.password ? 'Change password' : 'Choose a password')) +
-        row('Passkey', st.passkey ? 'Added' : 'Your fingerprint, face or device PIN, instead of your password', b('ps-passkey', st.passkey ? 'Add another' : 'Add a passkey') +
-          (st.passkey ? ' <a class="btn-text" href="' + esc(st.realm) + '/account/account-security/signing-in" target="_blank" rel="noopener">Remove one</a>' : '')) +
+        row('Password', st.password ? 'Set' : 'Not set', b('ps-password', st.password ? 'Change' : 'Choose one', st.password ? 'Change your password' : 'Choose a password')) +
+        row('Passkey', st.passkey ? 'Added' : 'Your fingerprint, face or device PIN, instead of your password', b('ps-passkey', st.passkey ? 'Add another' : 'Add one', st.passkey ? 'Add another passkey' : 'Add a passkey') +
+          (st.passkey ? '<a class="btn-text" aria-label="Remove a passkey, on Keycloak" href="' + esc(st.realm) + '/account/account-security/signing-in" target="_blank" rel="noopener">Remove</a>' : '')) +
         '<p class="event-form-hint">You may be asked to sign in to Slack first, to check it’s you.</p>');
   }
   function start(box){
