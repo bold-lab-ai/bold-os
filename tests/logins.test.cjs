@@ -1,0 +1,183 @@
+// BOLD's single login (functions/logins.js): who decides a request to join, who gets an account, and how accounts are
+// made and turned off, on a stand-in Keycloak and Firebase. The real Keycloak: tests/logins.emulator.cjs. Run: npm test
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const L = require('../functions/logins.js');
+const { joinStep, wantsLogin, realmOf, GROUP_NAMES } = L._internal;
+
+const INV = { email: 'ines@x.org', name: 'Ines' };
+const q = (o) => Object.assign({ status: 'open', invitedBy: INV }, o);
+const ines = { email: 'ines@x.org', full: false }, pi = { email: 'pi@x.org', full: true }, other = { email: 'o@x.org', full: false };
+
+test('with Slack alone, whoever invited them decides, as before', () => {
+  assert.deepStrictEqual(joinStep(q(), ines, true, false), { decide: true });
+  assert.match(joinStep(q(), pi, true, false).refuse, /Only whoever invited them decides/);
+  assert.deepStrictEqual(joinStep(q({ invitedBy: null }), pi, true, false), { decide: true });
+  assert.ok(joinStep(q({ status: 'approved' }), ines, true, false).refuse);
+});
+
+test('once accounts follow joining: their inviter confirms, then a PI or admin decides', () => {
+  assert.deepStrictEqual(joinStep(q(), ines, true, true), { vouch: true });
+  assert.match(joinStep(q(), pi, true, true).refuse, /Ines, who invited them, confirms them first/);
+  const v = q({ vouched: { by: 'ines@x.org' } });
+  assert.match(joinStep(v, ines, true, true).refuse, /a PI or admin decides now/);
+  assert.deepStrictEqual(joinStep(v, pi, true, true), { decide: true });
+  assert.deepStrictEqual(joinStep(v, pi, false, true), { decide: true });
+  assert.deepStrictEqual(joinStep(q(), ines, false, true), { decide: true }, 'their inviter can decline them');
+  assert.deepStrictEqual(joinStep(q({ invitedBy: { email: 'pi@x.org' } }), pi, true, true), { decide: true }, 'a PI who invited them decides at once');
+  assert.ok(joinStep(v, other, true, true).refuse);
+});
+
+test('who gets an account: members on the Slack, and whoever already uses BOLD.OS', () => {
+  const p = { email: 'a@x.org' };
+  assert.strictEqual(wantsLogin(p, { category: 'pan' }, false), true);
+  assert.strictEqual(wantsLogin(p, null, true), true);
+  assert.strictEqual(wantsLogin(p, null, false), false);
+  assert.strictEqual(wantsLogin(p, { agent: true }, true), false);
+  assert.strictEqual(wantsLogin(null, { category: 'pan' }, true), false);
+});
+
+test('a realm’s address, as its pages or its console give it; https only', () => {
+  const r = { base: 'https://kc.example', realm: 'bold' };
+  assert.deepStrictEqual(realmOf('https://kc.example/realms/bold'), r);
+  assert.deepStrictEqual(realmOf('https://kc.example/admin/bold/console/'), r);
+  assert.strictEqual(realmOf('http://kc.example/realms/bold'), null);
+  assert.strictEqual(realmOf('http://localhost:8180/realms/bold'), null);
+  assert.strictEqual(realmOf('https://kc.example/'), null);
+});
+
+// A lab: Firestore, Firebase Auth and Keycloak in memory.
+function lab({ people = {}, members = {}, accounts = [], users = [], mode = 'both', gone = [] }){
+  const docs = { settings: { signIn: { mode } }, people, members, logins: {}, apiKeys: {} };
+  const snap = (c, id) => ({ id, exists: !!docs[c][id], data: () => docs[c][id], ref: ref(c, id) });
+  const ref = (c, id) => ({ get: async () => snap(c, id), set: async (v, o) => { docs[c][id] = o && o.merge ? Object.assign({}, docs[c][id], v) : v; } });
+  const col = (c) => ({ doc: (id) => ref(c, id), get: async () => ({ docs: Object.keys(docs[c]).map((id) => snap(c, id)) }),
+    where: (f, op, v) => ({ limit: () => ({ get: async () => ({ docs: Object.keys(docs[c]).filter((id) => (op === '==' ? docs[c][id][f] === v : docs[c][id][f] > v)).map((id) => snap(c, id)) }) }) }) });
+  const auth = { getUsers: async ([by]) => ({ users: accounts.filter((a) => (by.email ? a.email === by.email : a.providerData.some((p) => p.providerId === by.providerId && p.uid === by.providerUid))) }),
+    createUser: async (o) => { const a = Object.assign({ uid: 'new' + accounts.length, providerData: [] }, o); accounts.push(a); return a; },
+    updateUser: async (uid, o) => { const a = accounts.find((x) => x.uid === uid); if (o.providerToLink) a.providerData.push(o.providerToLink); if ('disabled' in o) a.disabled = o.disabled; return a; },
+    revokeRefreshTokens: async (uid) => { accounts.find((x) => x.uid === uid).revoked = true; },
+    listUsers: async () => ({ users: accounts }) };
+  const groups = [], secret = '0'.repeat(64);
+  const K = L._internal, kc = async (url, o = {}) => {
+    const u = new URL(url), seg = u.pathname.split('/').slice(4), body = o.body && o.method !== 'GET' && !u.pathname.endsWith('/token') ? JSON.parse(o.body) : null;
+    const res = (status, j, location) => ({ ok: status < 400, status, headers: { get: () => location || null }, text: async () => (j === undefined ? '' : JSON.stringify(j)), json: async () => j });
+    if (u.pathname.endsWith('/token')) return String(o.body).includes('right-secret') ? res(200, { access_token: 't', expires_in: 300 }) : res(401, { error: 'unauthorized_client' });
+    const user = users.find((x) => x.id === seg[1]);
+    if (seg[0] === 'groups') { if (o.method === 'POST') { groups.push({ id: 'g-' + body.name, name: body.name }); return res(201); } return res(200, groups); }
+    if (seg[1] === 'count') return res(200, users.length);
+    if (!seg[1] && o.method === 'POST') { users.push(Object.assign({ id: 'k' + users.length, links: [], groups: [] }, body)); return res(201, undefined, url + '/k' + (users.length - 1)); }
+    if (!seg[1]) return res(200, users.filter((x) => (u.searchParams.get('email') ? x.email === u.searchParams.get('email') : x.links.some((l) => l.userId === u.searchParams.get('idpUserId')))));
+    if (seg[2] === 'federated-identity') { if (o.method === 'POST') { user.links.push(body); return res(204); } return res(200, user.links); }
+    if (seg[2] === 'logout') { user.loggedOut = true; return res(204); }
+    if (seg[2] === 'groups') { if (o.method === 'PUT') user.groups.push(groups.find((x) => x.id === seg[3])); else if (o.method === 'DELETE') user.groups = user.groups.filter((x) => x.id !== seg[3]); return res(200, user.groups); }
+    if (o.method === 'PUT') { Object.assign(user, body); return res(204); }
+    return res(200, user);
+  };
+  const api = L({ db: { collection: col }, auth: () => auth, secret: () => secret, HttpsError: class extends Error { constructor(c, m){ super(m); this.code = c; } },
+    logger: { info(){}, error(){} }, groupOf: (m) => (m && GROUP_NAMES[m.category] ? m.category : 'pan'), slackGone: async (id) => gone.includes(id), fetch: kc });
+  return { api, docs, accounts, users, connect: () => api.run({ action: 'connect', url: 'https://kc.example/realms/bold', clientId: 'bold-os-sync', secret: 'right-secret' }, 'pi@x.org') };
+}
+const slackAccount = (uid, id, email) => ({ uid, email, providerData: [{ providerId: 'oidc.slack', uid: id }] });
+
+test('a newcomer gets both accounts, tied to their Slack ID, in their group; doing it again changes nothing', async () => {
+  const l = lab({ people: { UNEW: { email: 'new@x.org', name: 'Nell New' } }, members: { 'new@x.org': { category: 'associate' } } });
+  await l.connect();
+  assert.strictEqual(await l.api.reconcile('UNEW'), 'made');
+  assert.strictEqual(l.users[0].links[0].userId, 'UNEW');
+  assert.deepStrictEqual(l.users[0].groups.map((g) => g.name), ['bold-associate']);
+  assert.deepStrictEqual(l.accounts[0].providerData.map((p) => p.providerId + ' ' + p.uid), ['oidc.slack UNEW', 'oidc.keycloak k0']);
+  await l.api.reconcile('UNEW');
+  assert.strictEqual(l.users.length, 1); assert.strictEqual(l.accounts.length, 1); assert.strictEqual(l.accounts[0].providerData.length, 2);
+  // Moved up: the one group of ours changes, an app's own stays.
+  l.users[0].groups.push({ id: 'w', name: 'wiki-users' });
+  l.docs.members['new@x.org'] = { category: 'staff' };
+  await l.api.onMember('new@x.org', { category: 'associate' }, { category: 'staff' });
+  assert.deepStrictEqual(l.users[0].groups.map((g) => g.name).sort(), ['bold-staff', 'wiki-users']);
+});
+
+test('someone who already has both is linked, not made again, and keeps their BOLD.OS account', async () => {
+  const l = lab({ people: { UADA: { email: 'ada@x.org', name: 'Ada' } }, accounts: [slackAccount('fb-ada', 'UADA', 'ada@x.org')],
+    users: [{ id: 'kc-ada', email: 'ada@x.org', emailVerified: true, enabled: true, links: [], groups: [] }] });
+  await l.connect();
+  assert.strictEqual(await l.api.reconcile('UADA'), 'made');
+  assert.strictEqual(l.users.length, 1);
+  assert.deepStrictEqual(l.accounts.map((a) => a.uid + ' ' + a.providerData.map((p) => p.uid)), ['fb-ada UADA,kc-ada']);
+});
+
+test('nobody gets another person’s account by having their email', async () => {
+  const l = lab({ people: { UEVIL: { email: 'ada@x.org' } }, members: { 'ada@x.org': { category: 'exec' } }, accounts: [slackAccount('fb-ada', 'UADA', 'ada@x.org')] });
+  await l.connect();
+  assert.strictEqual(await l.api.reconcile('UEVIL'), 'error');
+  assert.match(l.docs.logins.UEVIL.error, /Another Slack account/);
+  assert.strictEqual(l.accounts[0].providerData.length, 1);
+});
+
+test('off the roster: turned off only if Slack says they’ve gone, and on again if they come back', async () => {
+  const l = lab({ people: { UADA: { email: 'ada@x.org', name: 'Ada' } }, members: { 'ada@x.org': { category: 'pan' } }, gone: [] });
+  await l.connect(); await l.api.reconcile('UADA');
+  const p = l.docs.people.UADA; delete l.docs.people.UADA;
+  assert.strictEqual(await l.api.reconcile('UADA'), 'none', 'a gap in the roster turns nobody off');
+  assert.strictEqual(l.users[0].enabled, true);
+  const l2 = lab({ people: { UADA: p }, members: { 'ada@x.org': { category: 'pan' } }, gone: ['UADA'] });
+  await l2.connect(); await l2.api.reconcile('UADA'); delete l2.docs.people.UADA;
+  assert.strictEqual(await l2.api.reconcile('UADA'), 'off');
+  assert.ok(!l2.users[0].enabled && l2.users[0].loggedOut && l2.accounts[0].disabled && l2.accounts[0].revoked);
+  l2.docs.people.UADA = p;
+  assert.strictEqual(await l2.api.reconcile('UADA'), 'made');
+  assert.ok(l2.users[0].enabled && !l2.accounts[0].disabled);
+  l2.users[0].enabled = false;
+  assert.strictEqual(await l2.api.reconcile('UADA'), 'error', 'turned off by hand on Keycloak: that stands');
+});
+
+test('who may make their own account by signing in: anyone on the roster with Slack alone, else who has joined', async () => {
+  const of = (mode) => lab({ mode, people: { UA: { email: 'a@x.org' }, UB: { email: 'b@x.org' } }, members: { 'a@x.org': {} } }).api;
+  assert.strictEqual(await of('slack').maySignUp('UB'), true);
+  assert.strictEqual(await of('both').maySignUp('UB'), false);
+  assert.strictEqual(await of('both').maySignUp('UA'), true);
+});
+
+test('with Slack alone nothing is made', async () => {
+  const l = lab({ mode: 'slack', people: { UA: { email: 'a@x.org' } }, members: { 'a@x.org': {} } });
+  await l.api.onMember('a@x.org', null, {}); await l.api.onPerson('UA', null, { email: 'a@x.org' }); await l.api.retry();
+  assert.deepStrictEqual([l.users.length, l.accounts.length, Object.keys(l.docs.logins).length], [0, 0, 0]);
+});
+
+test('the secret: tested, encrypted, never sent back, and never sent to another address', async () => {
+  const l = lab({});
+  await assert.rejects(l.api.run({ action: 'connect', url: 'https://kc.example/realms/bold', clientId: 'c', secret: 'wrong-secret' }, 'p'), /refused BOLD.OS’s client/);
+  const out = await l.connect();
+  assert.ok(!JSON.stringify([out, l.docs.apiKeys]).includes('right-secret'));
+  assert.strictEqual(out.last4, 'cret');
+  await assert.rejects(l.api.run({ action: 'connect', url: 'https://evil.example/realms/bold', clientId: 'bold-os-sync', secret: '' }, 'p'), /Paste the client’s secret/);
+});
+
+test('the BOLD login can’t be the main one while someone has none', async () => {
+  const l = lab({ people: { UA: { email: 'a@x.org', name: 'A' } }, members: { 'a@x.org': {} } });
+  await l.connect();
+  await assert.rejects(l.api.run({ action: 'mode', mode: 'keycloak' }, 'p'), /Not everyone has a BOLD login yet \(1 to go\)/);
+  assert.deepStrictEqual(await l.api.run({ action: 'make' }, 'p'), { left: 0, tried: 1, failed: [] });
+  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).mode, 'keycloak');
+});
+
+test('someone on the Slack under another email: matched by a PI or admin, unless either is someone else’s', async () => {
+  const l = lab({ people: { UBOB: { email: 'bob@slack.org', name: 'Bob' }, UADA: { email: 'ada@x.org', name: 'Ada' } }, members: { 'bob@x.org': { approvedAt: 5, name: 'Bob' }, 'ada@x.org': {} }, accounts: [slackAccount('fb-ada', 'UADA', 'ada@x.org')] });
+  await l.connect();
+  const s = await l.api.run({ action: 'status' }, 'p');
+  assert.deepStrictEqual([s.unmatched.map((x) => x.email), s.strangers.map((x) => x.slackId)], [['bob@x.org'], ['UBOB']]);
+  await assert.rejects(l.api.run({ action: 'match', email: 'bob@x.org', slackId: 'UADA' }, 'p'), /already uses BOLD.OS/);
+  await l.api.run({ action: 'match', email: 'bob@x.org', slackId: 'UBOB' }, 'p');
+  assert.deepStrictEqual([l.docs.people.UBOB.email, l.docs.people.UBOB.slackEmail], ['bob@x.org', 'bob@slack.org']);
+});
+
+test('the page: what’s open to change follows how it is', () => {
+  global.window = {}; global.BOLD = { escapeHtml: (s) => String(s).replace(/</g, '&lt;') };
+  new Function('window', 'BOLD', fs.readFileSync(path.join(__dirname, '../src/assets/js/settings-signin.js'), 'utf8'))(global.window, global.BOLD);
+  const html = global.window.BoldSignIn.html, base = { mode: 'slack', url: '', clientId: '', last4: '', wanted: 3, made: 1, noRecord: 0, errors: [], unmatched: [], strangers: [] };
+  const off = html(base, {}, String);
+  assert.match(off, /value="keycloak" disabled/); assert.ok(!/si-make/.test(off));
+  const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
+  assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Make the other 2/); assert.ok(!/<b>/.test(on));
+});

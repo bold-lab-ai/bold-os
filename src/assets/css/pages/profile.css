@@ -315,6 +315,11 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-do{flex:none; display:inline-flex; gap:12px;}
 .ak-form{margin-top:10px;}
 .ak-state code{overflow-wrap:anywhere;}
+.join-form label.si-mode{display:flex; flex-direction:row; align-items:baseline; gap:8px; margin:0 0 10px; font-weight:400;}
+.join-form .si-mode input{flex:none; width:auto; margin:0;}
+.si-list{margin:0; padding-left:18px;}
+.si-list li{margin:0 0 6px;}
+.si-pick{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;}
 .ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
 #stKeys > div > .event-form, #stEndpoints .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}

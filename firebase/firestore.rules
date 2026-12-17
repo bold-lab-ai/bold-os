@@ -376,6 +376,11 @@ service cloud.firestore {
         && request.resource.data.autokaggleUrl is string && request.resource.data.autokaggleUrl.matches('https://[^\\s"<>]{1,300}')
         && request.resource.data.autokaggleLiteUrl is string && request.resource.data.autokaggleLiteUrl.matches('https://[^\\s"<>]{1,300}');
     }
+    // How people sign in (Settings › Sign-in, functions/logins.js): read signed out, for the button; the signIn function writes it.
+    match /settings/signIn {
+      allow read: if true;
+      allow write: if false;
+    }
     match /settings/joinForm {
       allow read: if true;
       allow write: if hasFullWrite() && request.resource.data.keys().hasOnly(['roles', 'pillars', 'updatedAt', 'updatedBy'])

@@ -197,6 +197,11 @@ function signedInEmail(request){
 // And only the BOLD Slack's own people (2026-11-05): not someone from another organisation in a
 // channel shared with ours (Slack Connect), who isn't on the roster (syncPeopleFromSlack). Someone who
 // just joined the Slack and isn't on it yet is looked up on Slack, and added if they're ours.
+// Once accounts follow joining (Settings › Sign-in, logins.js), only someone who has joined BOLD gets one this way.
+async function joinedFirst(slackId, before){
+  if (before) await before();
+  if (!(await logins.maySignUp(slackId))) throw new IdentityHttpsError('permission-denied', 'Ask to join BOLD first: ' + SITE_URL + 'join.html');
+}
 const NOT_BOLD_SLACK = 'BOLD.OS is for the BOLD Slack’s members: this Slack account belongs to another organisation.';
 exports.onlySlackSignUps = beforeUserCreated({ secrets: [SLACK_BOT_TOKEN] }, async (event) => {
   const provider = (event.additionalUserInfo && event.additionalUserInfo.providerId) ||
@@ -208,7 +213,7 @@ exports.onlySlackSignUps = beforeUserCreated({ secrets: [SLACK_BOT_TOKEN] }, asy
   const slack = ((event.data && event.data.providerData) || []).filter((p) => p.providerId === SIGN_IN_PROVIDER)[0];
   const id = slack && slack.uid;
   if (!id || !/^U[A-Z0-9]+$/.test(id)) throw new IdentityHttpsError('permission-denied', NOT_BOLD_SLACK);
-  if ((await db.collection('people').doc(id).get()).exists) return;
+  if ((await db.collection('people').doc(id).get()).exists) return joinedFirst(id);
   // Not on the roster (yet): ask Slack.
   const token = SLACK_BOT_TOKEN.value();
   const info = await fetch('https://slack.com/api/users.info?' + new URLSearchParams({ user: id }), { headers: { Authorization: 'Bearer ' + token } })
@@ -219,7 +224,7 @@ exports.onlySlackSignUps = beforeUserCreated({ secrets: [SLACK_BOT_TOKEN] }, asy
     logger.warn('onlySlackSignUps: refused a Slack account not of the BOLD Slack', { slackId: id });
     throw new IdentityHttpsError('permission-denied', NOT_BOLD_SLACK);
   }
-  await upsertPerson(u, team);
+  await joinedFirst(id, () => upsertPerson(u, team));
 });
 
 // Deep links (2026-09-12) — mirrors audit-board.html's stateUrl(): a hash,
@@ -2120,7 +2125,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch', 'logins'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -6366,8 +6371,8 @@ async function requestWork(email, full, person){
     // Changes asked for (joinChanges): it waits on the applicant, not whoever decides it.
     const asked = r.status === 'open' && r.changes && r.changes.status === 'asked';
     add({ kind: 'join', ref: d.ref.path, title: 'Join BOLD: ' + (r.name || 'someone') + (r.role ? ' (' + r.role + ')' : ''), url: SITE_URL + 'join-requests.html#r=' + d.id,
-      by: { name: r.name || '' }, on: asked ? [] : r.status === 'open' && inv ? [person(inv, r.invitedBy.name)] : r.decidedBy ? [person(r.decidedBy, r.decidedByName)] : [],
-      waiting: r.status === 'open' && !inv && !asked ? PIS_ADMINS : '', state: asked ? 'changes asked' : r.status },
+      by: { name: r.name || '' }, on: asked ? [] : r.status === 'open' && inv && !r.vouched ? [person(inv, r.invitedBy.name)] : r.decidedBy ? [person(r.decidedBy, r.decidedByName)] : [],
+      waiting: r.status === 'open' && (!inv || r.vouched) && !asked ? PIS_ADMINS : '', state: asked ? 'changes asked' : r.status },
     requestColumn(r.status === 'open', asked, r.decidedAt, r.at, now));
   });
   groups.forEach(function(d){
@@ -8458,15 +8463,21 @@ exports.decideJoinRequest = onCall(
     const d = request.data || {};
     if (!/^[A-Za-z0-9]{1,40}$/.test(String(d.id || ''))) throw new HttpsError('invalid-argument', 'No such request.');
     const ref = db.collection('joinRequests').doc(d.id);
-    const name = request.auth.token.name || '';
+    const name = request.auth.token.name || '', twoStep = (await logins.mode()) !== 'slack';
     const r = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new HttpsError('not-found', 'No such request.');
       const q = snap.data();
-      // Only whoever invited them decides it; PIs and admins only one without an inviter (from before it was required).
-      const inviter = !!(q.invitedBy && q.invitedBy.email === email), noInviter = !(q.invitedBy && q.invitedBy.email);
-      if (!inviter && !(full && noInviter)) throw new HttpsError('permission-denied', 'Only whoever invited them decides this.');
-      if (q.status !== 'open') throw new HttpsError('failed-precondition', 'It has already been ' + q.status + '.');
+      // Whoever invited them decides it; once accounts follow joining (Settings › Sign-in), they confirm it and a PI or
+      // admin decides (joinStep). PIs and admins decide one without an inviter (from before it was required).
+      const inviter = !!(q.invitedBy && q.invitedBy.email === email);
+      const step = loginsLib.joinStep(q, { email, full }, !!d.accept, twoStep);
+      if (step.refuse) throw new HttpsError(step.code, step.refuse);
+      if (step.vouch) {
+        const vouched = { by: email, byName: agentVia.actor(name), at: Date.now() };
+        tx.update(ref, { vouched, invitedBy: Object.assign({}, q.invitedBy, { status: 'confirmed', at: Date.now() }) });
+        return Object.assign({}, q, { vouched });
+      }
       const m = db.collection('members').doc(q.email);
       const had = d.accept ? await tx.get(m) : null;
       const status = d.accept ? 'approved' : 'declined';
@@ -8486,6 +8497,13 @@ exports.decideJoinRequest = onCall(
       }
       return Object.assign({}, q, { status });
     });
+    if (r.status === 'open') {
+      // Their inviter knows them: the PIs and admins decide.
+      const staff = (await rolesEmails('pis')).concat(await rolesEmails('admins'));
+      await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'join-requests', emails: staff, excludeEmail: email, headline: '👋 ' + slackText(r.name) + ' (' + slackText(r.role) + ', ' + slackText(r.institution) + ') asked to join BOLD, and ' +
+        slackText(r.vouched.byName || r.invitedBy.name) + ' confirms inviting them. ' + linkedTitle('Approve or decline', joinPageUrl() + '#r=' + d.id) + '.' });
+      return { status: r.status, vouched: true };
+    }
     if (r.status !== 'approved') {
       // Declined: a request for another group sent with it goes too.
       const g = await db.collection('groupRequests').where('email', '==', String(r.email || '').toLowerCase()).where('status', '==', 'open').get();
@@ -10267,7 +10285,7 @@ exports.rebuildInteractions = onCall(
       let page;
       do {
         page = await admin.auth().listUsers(1000, page && page.pageToken);
-        for (const u of page.users) if (u.email) await recordSignUp(u.uid, String(u.email).toLowerCase());
+        for (const u of page.users) if (u.email && u.metadata.lastSignInTime) await recordSignUp(u.uid, String(u.email).toLowerCase());
       } while (page.pageToken);
     } catch (err){ logger.warn('Listing first sign-ins failed', { error: String(err && err.message || err) }); }
     return { count: Object.keys(want.interactions).length + Object.keys(want.privateInteractions).length, sources: docs.length };
@@ -10482,6 +10500,21 @@ const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
 // under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
 const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
+// BOLD's single login (Settings › Sign-in, functions/logins.js): everyone's account on the lab's Keycloak, kept in line with the roster and the groups.
+const loginsLib = require('./logins');
+const logins = loginsLib({ db, auth: () => admin.auth(), secret: () => API_KEYS_SECRET.value(), HttpsError, logger, groupOf,
+  // Gone from the BOLD Slack for sure (deactivated), not just off the roster.
+  slackGone: async (slackId) => { const r = await slackGet(SLACK_BOT_TOKEN.value(), 'users.info', { user: slackId }); return !!(r && r.ok && r.user && r.user.deleted); } });
+const LOGIN_SECRETS = { secrets: [API_KEYS_SECRET, SLACK_BOT_TOKEN], timeoutSeconds: 120 };
+exports.signIn = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 300 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change how people sign in.');
+  return logins.run(request.data, email);
+});
+const dataOf = (s) => (s.exists ? s.data() : null);
+exports.loginMember = onDocumentWritten(Object.assign({ document: 'members/{email}' }, LOGIN_SECRETS), (event) => logins.onMember(event.params.email, dataOf(event.data.before), dataOf(event.data.after)));
+exports.loginPerson = onDocumentWritten(Object.assign({ document: 'people/{slackId}' }, LOGIN_SECRETS), (event) => logins.onPerson(event.params.slackId, dataOf(event.data.before), dataOf(event.data.after)));
+exports.retryLogins = onSchedule(Object.assign({ schedule: '40 * * * *', timeZone: 'Europe/London' }, LOGIN_SECRETS), () => logins.retry());
 const claudeKey = () => apiKeys.keyFor('claude', () => ANTHROPIC_API_KEY.value());
 exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, async (request) => {
   const email = callerEmail(request);

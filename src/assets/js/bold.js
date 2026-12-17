@@ -672,16 +672,50 @@
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
   // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
-  BOLD.signIn = function(onError){
+  // With Slack, or the BOLD login (the lab's Keycloak) once Settings › Sign-in says so (settings/signIn: 'slack', 'both'
+  // or 'keycloak'; functions/logins.js). `other`: the one that isn't the main button. Either opens the same account.
+  var signInMode = 'slack';
+  try { signInMode = localStorage.getItem('boldSignIn') || 'slack'; } catch (e){}
+  function signInWays(){
+    var slack = ['oidc.slack', 'Sign in with Slack'], bold = ['oidc.keycloak', 'Sign in with BOLD'];
+    return signInMode === 'keycloak' ? [bold, slack] : signInMode === 'both' ? [slack, bold] : [slack];
+  }
+  // The main way's name on every sign-in button, and the other one's below it (gate.njk, the home page).
+  function nameSignIn(){
+    var ways = signInWays();
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD)$/.test(b.textContent.trim())) b.textContent = ways[0][1]; });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(b){ b.hidden = !ways[1]; b.textContent = ways[1] ? ways[1][1] : ''; });
+  }
+  var signInAsked = false;
+  function loadSignIn(){
+    nameSignIn();
+    if (signInAsked || !BOLD.getApp() || !firebase.firestore) return;
+    signInAsked = true;
+    firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
+      var m = (s.exists && s.data().mode) || 'slack';
+      signInMode = ['both', 'keycloak'].indexOf(m) >= 0 ? m : 'slack';
+      try { localStorage.setItem('boldSignIn', signInMode); } catch (e){}
+      nameSignIn();
+    }).catch(function(err){ console.warn('[BOLD Lab] reading how to sign in failed', err && err.code); });
+  }
+  BOLD.onUser(function(user){ if (!user) loadSignIn(); });
+  // Pure: why a sign-in was refused, for the gate.
+  BOLD.signInProblem = function(err){
+    var said = String((err && err.message) || '');
+    return /join BOLD first/.test(said) ? 'You haven’t joined BOLD yet: ask to join below.'
+      : /another organisation/.test(said) ? 'This Slack account belongs to another organisation.' : 'Couldn’t sign you in — try again.';
+  };
+  BOLD.signIn = function(onError, other){
     var a = BOLD.getAuth();
     if (!a) return;
-    var provider = new firebase.auth.OAuthProvider('oidc.slack');
+    var ways = signInWays(), id = (other === true && ways[1] ? ways[1] : ways[0])[0];
+    var provider = new firebase.auth.OAuthProvider(id);
     provider.addScope('openid');
     provider.addScope('profile');
     provider.addScope('email');
     // BOLD's workspace (site.js slackTeam): Slack then signs a returning person straight in,
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
-    if (window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
+    if (id === 'oidc.slack' && window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
     (isLocalDev ? a.signInWithPopup(provider) : a.signInWithRedirect(provider)).catch(function(err){
       console.error('[BOLD Lab] sign-in failed', err);
       if (typeof onError === 'function') onError(err);
@@ -735,7 +769,7 @@
       // Painted at once from this browser's copy (also before sign-in resolves), else after one call.
       if (BOLD.photo) BOLD.photo.mountOwn(region.querySelector('.mast-avatar'), name).catch(function(){});
     } else {
-      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">Sign in with Slack</button>';
+      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">' + signInWays()[0][1] + '</button>';
       region.querySelector('#mastSignInBtn').addEventListener('click', BOLD.signIn);
     }
   }
@@ -1818,6 +1852,11 @@
   document.addEventListener('DOMContentLoaded', function(){
     var gateBtn = document.getElementById('gateSignInBtn');
     if (gateBtn) gateBtn.addEventListener('click', function(){ BOLD.signIn(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(b){ b.addEventListener('click', function(){ BOLD.signIn(null, true); }); });
+    var gateErrors = document.querySelectorAll('.gate-error');
+    if (gateErrors.length && BOLD.getAuth() && BOLD.redirectResult) BOLD.redirectResult.catch(function(err){
+      Array.prototype.forEach.call(gateErrors, function(p){ p.textContent = BOLD.signInProblem(err); p.hidden = false; });
+    });
 
     var shell = document.getElementById('shell');
     if (!shell) return;
