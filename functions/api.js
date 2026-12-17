@@ -21,6 +21,7 @@
 // (prefix), tool, args, at, expireAt } (expireAt: for a Firestore TTL policy, 90 days).
 const crypto = require('crypto');
 const keycloak = require('./keycloak');
+const mcpOAuth = require('./mcp-oauth');
 // The lists with the shared pages (functions/collections.js).
 const OWN_LISTS = require('./collections').all.filter((d) => d.own);
 const verifierHandoff = require('./verifier-handoff');
@@ -53,18 +54,20 @@ module.exports = function(deps){
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
     monitor, SLACK_BOT_TOKEN, tellStaff, tellPerson, slackText, linkedTitle, joinPageUrl, skillMd, onSchedule, access } = deps;
 
+  const oauth = mcpOAuth.configure(deps.mcpEnv, deps.mcpKeys);
   const TOKENS_PER_PERSON = 5, RATE_PER_MINUTE = 60, LOG_DAYS = 90;
   const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
   const GROUP_LABEL = { exec: 'BOLD-exec', staff: 'BOLD-staff', internal: 'BOLD-internal', associate: 'BOLD-associate', pan: 'PAN-BOLD' };
 
   // ---------- tokens (the profile's Agents row) ----------
-  // A token reads; it acts too only once a PI or admin approves (actRequest on the
+  // A token starts with read access. Acting needs PI or admin approval (actRequest on the
   // token: { status: open | approved | declined | stopped, note, at, decidedBy,
   // decidedByName, decidedAt }), from the Requests page's Agents tab.
-  // data: { action: 'list' } → { tokens: [{ id, label, prefix, write, act, createdAt, lastUsedAt }] }
+  // data: { action: 'list' } → { oauth, tokens: [{ id, label, prefix, write, act, createdAt, lastUsedAt }] }
   //       { action: 'create', label, askAct, note } → { token, id, … }: the token, once;
   //                                       `askAct`: also asks for it to act
   //       { action: 'revoke', id }        its owner, or a PI or admin
+  //       { action: 'restoreOAuth', id }  its owner, only if they revoked it themselves
   //       { action: 'askAct', id, note }  its owner, for a token that only reads
   //       { action: 'stopAct', id }       its owner, or a PI or admin: back to reading only
   //       { action: 'actRequests' }       PIs and admins → { requests }
@@ -76,7 +79,12 @@ module.exports = function(deps){
     const email = callerEmail(request);
     const d = request.data || {};
     const mine = async () => (await db.collection('apiTokens').where('email', '==', email).get()).docs;
-    const view = (doc) => { const x = doc.data(); return { id: doc.id, label: (x.label || '') + (x.revoked ? ' (turned off)' : ''), prefix: x.prefix, write: !!x.write, act: x.revoked ? '' : (x.actRequest && x.actRequest.status) || '', createdAt: x.createdAt || 0, lastUsedAt: x.lastUsedAt || 0, kind: x.kind || '', off: !!x.revoked }; };
+    const view = (doc) => {
+      const x = doc.data();
+      return { id: doc.id, label: (x.label || '') + (x.revoked ? ' (turned off)' : ''), prefix: x.prefix, write: !!x.write,
+        act: x.revoked ? '' : (x.actRequest && x.actRequest.status) || '', createdAt: x.createdAt || 0, lastUsedAt: x.lastUsedAt || 0,
+        kind: x.kind || '', off: !!x.revoked, canRestore: x.kind === 'oauth' && !!x.revoked && x.revokedBy === email && x.email === email };
+    };
     const myName = async () => ((await personByEmail(email)) || {}).name || email;
     const askAct = async (ref, label, note) => {
       const n = String(note || '').trim().slice(0, 1000);
@@ -88,11 +96,11 @@ module.exports = function(deps){
       if (!/^[0-9a-f]{64}$/.test(String(id || ''))) throw new HttpsError('invalid-argument', 'No such token.');
       return db.collection('apiTokens').doc(String(id));
     };
-    if (d.action === 'list') return { tokens: (await mine()).map(view).sort((a, b) => b.createdAt - a.createdAt) };
+    if (d.action === 'list') return { oauth: !!oauth, tokens: (await mine()).map(view).sort((a, b) => b.createdAt - a.createdAt) };
     if (d.action === 'create') {
       const label = String(d.label || '').trim().slice(0, 60);
       if (!label) throw new HttpsError('invalid-argument', 'Name it, e.g. after the agent that will use it.');
-      if ((await mine()).length >= TOKENS_PER_PERSON) throw new HttpsError('resource-exhausted', 'You have ' + TOKENS_PER_PERSON + ' tokens: revoke one first.');
+      if ((await mine()).filter(t => t.data().kind !== 'oauth').length >= TOKENS_PER_PERSON) throw new HttpsError('resource-exhausted', 'You have ' + TOKENS_PER_PERSON + ' tokens: revoke one first.');
       const person = await personByEmail(email);
       const token = 'bold_' + crypto.randomBytes(32).toString('base64url');
       const now = Date.now(), id = sha(token);
@@ -108,6 +116,17 @@ module.exports = function(deps){
       if (x.write) throw new HttpsError('failed-precondition', 'It acts already.');
       if (x.actRequest && x.actRequest.status === 'open') throw new HttpsError('already-exists', 'You’ve asked already: a PI or admin will decide.');
       await askAct(ref, x.label, d.note);
+      return { ok: true };
+    }
+    // Only the owner who turned it off can restore it. An admin's revocation stays in force.
+    if (d.action === 'restoreOAuth') {
+      const ref = tokenRef(d.id);
+      await db.runTransaction(async tx => {
+        const x = (await tx.get(ref)).data();
+        if (!x || x.kind !== 'oauth' || !x.revoked || x.email !== email || x.revokedBy !== email)
+          throw new HttpsError('permission-denied', 'You can only restore your own disabled OAuth client.');
+        tx.update(ref, { revoked: false, write: false, actRequest: null, revokedAt: null, revokedBy: null });
+      });
       return { ok: true };
     }
     if (d.action === 'stopAct') {
@@ -130,7 +149,7 @@ module.exports = function(deps){
       const ref = tokenRef(d.id), accept = d.accept === true, decider = await myName();
       const x = await db.runTransaction(async (tx) => {
         const x = (await tx.get(ref)).data();
-        if (!x || !x.actRequest) throw new HttpsError('not-found', 'That request isn’t there: the token may have been revoked.');
+        if (!x || x.revoked || !x.actRequest) throw new HttpsError('not-found', 'That request isn’t there: the token may have been revoked.');
         if (x.actRequest.status !== 'open') throw new HttpsError('failed-precondition', 'It’s already been decided.');
         if (x.email === email) throw new HttpsError('permission-denied', 'Another PI or admin decides your own.');
         tx.update(ref, { write: accept, actRequest: Object.assign({}, x.actRequest, { status: accept ? 'approved' : 'declined', decidedBy: email, decidedByName: decider, decidedAt: Date.now() }) });
@@ -142,14 +161,23 @@ module.exports = function(deps){
       return { ok: true };
     }
     if (d.action === 'revoke') {
-      const id = String(d.id || '');
-      if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpsError('invalid-argument', 'No such token.');
-      const ref = db.collection('apiTokens').doc(id), snap = await ref.get();
-      if (!snap.exists) return { ok: true };
-      if (snap.data().email !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'That’s not your token.');
-      // Sofya's access (sofyaAccess): kept, off, so using the chat doesn't make it again.
-      if (snap.data().kind === 'sofya') await ref.update({ revoked: true, write: false, revokedAt: Date.now(), revokedBy: email });
-      else await ref.delete();
+      const ref = tokenRef(d.id);
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) {
+          // A profile deletion may have raced an admin's decision.
+          const deleted = db.collection('deletedOAuthGrants').doc(ref.id);
+          if ((await tx.get(deleted)).exists && await isFullWrite(email)) tx.update(deleted, { adminRevoked: true });
+          return;
+        }
+        const x = snap.data();
+        if (x.email !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'That’s not your token.');
+        // Keep a disabled grant so a token refresh cannot recreate it.
+        if (['sofya', 'oauth'].includes(x.kind)) {
+          // An admin can make an owner's decision binding, never the reverse.
+          if (!x.revoked || (x.kind === 'oauth' && email !== x.email && x.revokedBy === x.email)) tx.update(ref, { revoked: true, write: false, actRequest: null, revokedAt: Date.now(), revokedBy: email });
+        } else tx.delete(ref);
+      });
       return { ok: true };
     }
     // People › Personal agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
@@ -207,12 +235,24 @@ module.exports = function(deps){
     return snap.docs[0].data();
   }
 
-  // The token in the request → its owner's email, or an error with an HTTP status. A BOLD.OS token (bold_…), or the
-  // Keycloak sign-in of whoever is using Sofya's chat (chat.bold-lab.ai: functions/keycloak.js; sofyaAccess).
-  async function authorize(req){
-    const jwt = /^Bearer\s+(\S+)\s*$/.exec(req.get('authorization') || '');
-    if (jwt && keycloak.looksLikeJwt(jwt[1])) return sofyaAccess(jwt[1]);
+  // The JSON API keeps its existing credentials. OAuth grants are only for /mcp.
+  async function authorize(req, path){
+    const jwt = /^Bearer\s+(\S+)\s*$/i.exec(req.get('authorization') || '');
+    if (jwt && keycloak.looksLikeJwt(jwt[1])) {
+      let identity;
+      try {
+        if (mcpOAuth.forMcp(jwt[1])) {
+          if (!oauth || path !== '/mcp') throw new Error();
+          identity = await oauth.verify(jwt[1]);
+        } else identity = await keycloak.verify(jwt[1], deps.sofyaKeys);
+      } catch {
+        throw httpError(401, 'Could not verify this access token.');
+      }
+      if (identity.client && !identity.read) throw scopeError(false);
+      return signInAccess(identity);
+    }
     const m = /^Bearer\s+(bold_[A-Za-z0-9_-]{20,})\s*$/.exec(req.get('authorization') || '');
+    if (!m && oauth && path === '/mcp') throw httpError(401, 'Connect with OAuth or a personal BOLD.OS token.');
     if (!m) throw httpError(401, 'Send your BOLD.OS token: Authorization: Bearer bold_…  Make one on your BOLD.OS profile, in its Agents tab.');
     const ref = db.collection('apiTokens').doc(sha(m[1]));
     const currentLiteService = ref.id === verifierHandoff.serviceHash();
@@ -235,35 +275,49 @@ module.exports = function(deps){
     if (!currentLiteService && !(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
     return { liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
   }
-  // Someone using BOLD.OS through Sofya's chat: their access is an entry among their tokens (apiTokens/<sha of
-  // 'sofya:' + email>, kind 'sofya', made the first time), so their profile's Agents tab shows it and its activity, and
-  // acting is asked for and approved as for any token. Revoked, it stays, off (revoked: true), so it isn't made again.
-  async function sofyaAccess(token){
-    let p;
-    try { p = await keycloak.verify(token); }
-    catch (err){ throw httpError(401, 'Sofya’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
+  // A stable entry per issuer, client and subject. Token rotation must neither discard
+  // a decision nor carry Sofya's permissions over to another client.
+  async function signInAccess(p){
     const person = await personByEmail(p.email);
-    if (!person) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS (no BOLD.OS member has ' + p.email + ').');
-    const ref = db.collection('apiTokens').doc(sha('sofya:' + p.email)), minute = Math.floor(Date.now() / 60000);
+    if (!person) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
+    const id = sha(p.client ? JSON.stringify(['oauth', p.issuer, p.client, p.subject]) : 'sofya:' + p.email);
+    const ref = db.collection('apiTokens').doc(id), minute = Math.floor(Date.now() / 60000);
+    const agent = p.client ? { label: p.client + ' (OAuth)', kind: 'oauth', prefix: 'oauth_' + id.slice(0, 12) }
+      : { label: 'Sofya (chat.bold-lab.ai)', kind: 'sofya', prefix: 'sofya' };
     const t = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
+      const [snap, member] = await Promise.all([tx.get(ref), p.client && tx.get(db.collection('members').doc(p.email))]);
+      if (p.client && !member.exists) throw httpError(403, 'An active BOLD.OS profile is required for OAuth.');
       if (!snap.exists) {
-        const x = { email: p.email, name: person.name || p.name || '', label: 'Sofya (chat.bold-lab.ai)', kind: 'sofya', write: false, prefix: 'sofya', createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
+        const x = { email: p.email, name: person.name || p.name || '', ...agent, write: false, createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
+        if (p.client) {
+          const deleted = db.collection('deletedOAuthGrants').doc(id), previous = await tx.get(deleted);
+          if (previous.exists) {
+            // Rejoining makes the disabled connection visible for explicit restoration.
+            // A prior admin block remains binding without retaining the admin's identity.
+            x.revoked = true;
+            x.revokedBy = previous.data().adminRevoked === false ? p.email : null;
+            tx.delete(deleted);
+          }
+        }
         tx.set(ref, x);
         return x;
       }
       const x = snap.data();
+      if (x.email !== p.email || x.kind !== agent.kind) throw httpError(403, 'This account has changed. Contact a BOLD.OS admin.');
       if (x.revoked) return x;
       const count = x.minute === minute ? (x.count || 0) + 1 : 1;
-      // The Lite service token carries every member's handoffs: it has ten times the limit, and each member
-      // has their own (verifier-handoff.js, countFor).
-      if (count > (currentLiteService ? RATE_PER_MINUTE * 10 : RATE_PER_MINUTE)) return Object.assign({ limited: true }, x);
+      if (count > RATE_PER_MINUTE) return { limited: true };
       tx.update(ref, { minute, count, lastUsedAt: Date.now() });
       return x;
     });
-    if (t.revoked) throw httpError(403, 'You turned off Sofya’s access to BOLD.OS (your profile, Agents tab).');
+    if (t.revoked) throw httpError(403, 'This agent’s access to BOLD.OS has been turned off.');
     if (t.limited) throw httpError(429, 'At most ' + RATE_PER_MINUTE + ' requests a minute: wait a moment.');
-    return { email: t.email, prefix: 'sofya', name: t.name || '', label: t.label || 'Sofya', write: !!t.write };
+    return { email: t.email, prefix: agent.prefix, name: t.name || '', label: t.label || agent.label,
+      write: !!t.write && (!p.client || p.write), needsWriteScope: !!(p.client && t.write && !p.write) };
+  }
+  function scopeError(writeScope){
+    const message = writeScope ? 'Reconnect with the bold.write scope to act.' : 'Grant bold.read to connect to BOLD.OS.';
+    return Object.assign(httpError(403, message), { insufficientScope: true, writeScope });
   }
   function httpError(status, message){ const e = new Error(message); e.status = status; return e; }
 
@@ -1145,6 +1199,7 @@ module.exports = function(deps){
           const k = await agentActions.kit(who, { place: 'chat' }), said = await k.run(p.name, p.arguments || {});
           return reply({ content: [{ type: 'text', text: k.asked.length ? 'Not done: it waits for their approval. Give them this link, where they see exactly what it would do and approve it or not: ' + url('agent-action.html#id=' + k.asked[0]) : said }], isError: !k.asked.length });
         }
+        if (tool.write && who.needsWriteScope) throw scopeError(true);
         if (tool.write && !who.write && who.prefix !== 'sofya') return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
         log(who, tool.name, p.arguments);
         try {
@@ -1178,10 +1233,14 @@ module.exports = function(deps){
   // The secrets are those of the callables the write tools go through.
   const boldApi = onRequest({ cors: true, memory: '512MiB', timeoutSeconds: 300, secrets }, async (req, res) => {
     const path = req.path.replace(/\/+$/, '') || '/';
+    if (oauth && path === mcpOAuth.PATH) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).set('Allow', 'GET, HEAD').end();
+      return res.json(oauth.metadata);
+    }
     if (path === '/' && req.method === 'GET') {
       return res.json({ name: 'BOLD.OS API', mcp: '/mcp', mcp_also: 'prompts (the skills) and resources (every page, bold://…)', read: TOOLS.filter((t) => !t.write && !t.setup).map((t) => 'GET /v1/' + t.name), act: TOOLS.filter((t) => t.write).map((t) => 'POST /v1/' + t.name),
         // Each with what it does, for the MCP server page (tools.html); the same text agents get (public in the repo too).
-        tools: TOOLS.filter((t) => !t.setup).map((t) => ({ name: t.name, description: t.description, acting: !!t.write })), auth: 'Authorization: Bearer <token from the Agents tab of your BOLD.OS profile>' });
+        tools: TOOLS.filter((t) => !t.setup).map((t) => ({ name: t.name, description: t.description, acting: !!t.write })), auth: 'Authorization: Bearer <token from the Agents tab of your BOLD.OS profile>' + (oauth ? ' or OAuth on /mcp' : '') });
     }
     // A Calendar subscription (calendarFeed): the link is the key, as calendar apps can't send one.
     const cal = /^\/calendar\/([^/]+)\.ics$/.exec(path);
@@ -1198,12 +1257,17 @@ module.exports = function(deps){
     }
     if (path === '/mcp' && req.method !== 'POST') return res.status(405).set('Allow', 'POST').json({ error: 'POST JSON-RPC to /mcp.' });
     let who;
-    try { who = await authorize(req); }
-    catch (err) {
+    function deny(err){
       if (!err.status) { logger.error('boldApi auth failed', { error: String(err.stack || err) }); return res.status(500).json({ error: 'Something went wrong.' }); }
-      if (err.status === 401) res.set('WWW-Authenticate', 'Bearer realm="BOLD.OS"');
+      if (oauth && path === '/mcp' && (err.status === 401 || err.insufficientScope)) {
+        const error = err.insufficientScope ? 'insufficient_scope' : req.get('authorization') ? 'invalid_token' : '';
+        res.set('Access-Control-Expose-Headers', 'WWW-Authenticate');
+        res.set('WWW-Authenticate', oauth.challenge(error, err.writeScope));
+      } else if (err.status === 401) res.set('WWW-Authenticate', 'Bearer realm="BOLD.OS"');
       return res.status(err.status).json(path === '/mcp' ? { jsonrpc: '2.0', id: null, error: { code: -32001, message: err.message } } : { error: err.message });
     }
+    try { who = await authorize(req, path); }
+    catch (err) { return deny(err); }
     // This service credential can act only on member-authorized Lite handoffs.
     const linked = /^\/v1\/(claim_verifier_handoff|register_linked_verifier)$/.exec(path);
     if (linked || who.liteService) {
@@ -1223,7 +1287,9 @@ module.exports = function(deps){
     if (path === '/mcp') {
       const body = req.body;
       if (Array.isArray(body)) return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batches aren’t supported.' } });
-      const out = await mcp(who, body);
+      let out;
+      try { out = await mcp(who, body); }
+      catch (err) { if (err.insufficientScope) return deny(err); throw err; }
       return out ? res.json(out) : res.status(202).end();
     }
     const m = /^\/v1\/([a-z0-9_]+)$/.exec(path);

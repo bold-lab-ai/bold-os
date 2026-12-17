@@ -16,7 +16,7 @@
     var d = new Date(t);
     return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + (time ? ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
   }
-  function may(t){ return t.off ? 'Turned off' : t.write ? 'Reads and acts' : t.act === 'open' ? 'Reads · asked to act' : 'Reads'; }
+  function may(t){ return t.off ? 'Turned off' : t.write && t.kind === 'oauth' ? 'Reads · acts only with bold.write consent' : t.write ? 'Reads and acts' : t.act === 'open' ? 'Reads · asked to act' : 'Reads'; }
 
   function render(d){
     var t = d.agent;
@@ -54,8 +54,8 @@
     var b = e.target.closest('.ag-revoke, .ag-stop');
     if (!b || b.disabled || !a) return;
     var stop = b.classList.contains('ag-stop');
-    BOLD.confirmAction({ always: true, title: stop ? 'Stop this agent acting?' : 'Revoke this agent’s token?', go: stop ? 'Stop acting' : 'Revoke',
-      effects: [stop ? 'It still reads; acting again needs a PI’s or admin’s approval' : 'Whatever uses the token stops working at once'] }).then(function(go){
+    BOLD.confirmAction({ always: true, title: stop ? 'Stop this agent acting?' : 'Revoke this agent’s access?', go: stop ? 'Stop acting' : 'Revoke',
+      effects: [stop ? 'It still reads; acting again needs a PI’s or admin’s approval' : a.kind === 'oauth' ? 'Stop every session of this client from accessing BOLD.OS.' : 'Whatever uses the token stops working at once'] }).then(function(go){
       if (!go) return;
       busy = true; render(last);
       call({ action: stop ? 'stopAct' : 'revoke', id: id }).catch(function(err){

@@ -6965,6 +6965,23 @@ function ownDocs(email, uid){
   return ['members', 'googleLinks', 'githubLinks', 'calendarFeeds', 'busyFeeds', 'onboarding', 'visits', 'homeLetters', 'letterJobs', 'chatCounts']
     .map(function(c){ return c + '/' + email; }).concat(uid ? ['prefs/' + uid] : []);
 }
+// Remove the profile and grants together. A concurrent OAuth login reads the same
+// member record in its transaction. Keep only the grant hash and who may restore it.
+async function deleteProfileData(email, uid){
+  await db.runTransaction(async tx => {
+    const [tokens, devices] = await Promise.all(['apiTokens', 'pushTokens'].map(c =>
+      tx.get(db.collection(c).where('email', '==', email))));
+    ownDocs(email, uid).forEach(p => tx.delete(db.doc(p)));
+    devices.docs.forEach(d => tx.delete(d.ref));
+    for (const d of tokens.docs) {
+      const t = d.data();
+      if (t.kind === 'oauth') {
+        tx.set(db.collection('deletedOAuthGrants').doc(d.id), { adminRevoked: !!t.revoked && t.revokedBy !== email });
+      }
+      tx.delete(d.ref);
+    }
+  });
+}
 exports.deleteMyProfile = onCall({ secrets: [GOOGLE_OAUTH, GITHUB_APP], timeoutSeconds: 300 }, async (request) => {
   const email = signedInEmail(request).toLowerCase(), uid = request.auth.uid;
   const roles = (await rolesEmails('pis')).concat(await rolesEmails('admins')).map((e) => String(e).toLowerCase());
@@ -6974,10 +6991,7 @@ exports.deleteMyProfile = onCall({ secrets: [GOOGLE_OAUTH, GITHUB_APP], timeoutS
     await d.ref.update({ members: FieldValue.arrayRemove(email) });
     await syncWorkspace(d.id).catch((err) => logger.warn('deleteMyProfile: a project couldn’t be synced', { id: d.id, error: String(err && err.message || err) }));
   }
-  const batch = db.batch();
-  ownDocs(email, uid).forEach((p) => batch.delete(db.doc(p)));
-  for (const c of ['apiTokens', 'pushTokens']) (await db.collection(c).where('email', '==', email).get()).docs.forEach((d) => batch.delete(d.ref));
-  await batch.commit();
+  await deleteProfileData(email, uid);
   await monitor.forget(email).catch((err) => logger.warn('deleteMyProfile: what they consumed couldn’t be removed', { error: String(err && err.message || err) }));
   await admin.auth().deleteUser(uid);
   logger.info('A profile was deleted by its person');
@@ -10605,7 +10619,7 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   return turn(() => projectInterview.interview(d.turns, d.level, lab, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
 });
 
-exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
+exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs, deleteProfileData, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
   slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,

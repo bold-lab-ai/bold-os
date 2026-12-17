@@ -350,7 +350,8 @@
     BOLD.confirmAlways({ title: 'Delete your BOLD.OS profile?', go: 'Delete my profile', no: 'Keep it',
       warn: 'This can’t be undone. To come back, you join BOLD again.',
       effects: ['Delete your details, your group and your settings', 'Take you off your projects, with their meeting invitations, files and GitHub team',
-        'Unlink your Google and GitHub accounts and revoke your agents’ tokens', 'Delete your sign-in, and sign you out',
+        'Unlink your Google and GitHub accounts and revoke your agents’ tokens',
+        'Keep a record of disabled OAuth connections so they stay off if you rejoin', 'Delete your sign-in, and sign you out',
         'Keep what you wrote with others (comments, cards, conversations), as on Slack'] }).then(function(ok){
       if (!ok) return;
       btn.disabled = true; btn.textContent = 'Deleting…';
