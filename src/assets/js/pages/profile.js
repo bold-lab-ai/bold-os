@@ -173,7 +173,7 @@
       var url = ((s.data() || {}).ownLogin || {}).account || '';
       if (!/^https:\/\//.test(url)) return;
       el('ownLoginEmail').textContent = user.email || 'your email';
-      el('ownLoginLink').href = url; row.hidden = false;
+      row.hidden = false;
     }).catch(function(err){ console.warn('[BOLD Lab] reading the BOLD.OS native login failed', err && err.code); });
   }
 

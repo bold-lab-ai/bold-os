@@ -12,12 +12,7 @@
   var asked = new URLSearchParams(location.search).get('kc_action_status') || '';
   if (/[?&](code|state|kc_action_status|error)=/.test(location.search)) history.replaceState(null, '', location.pathname);
 
-  // Keycloak's page for one step (UPDATE_PASSWORD, webauthn-register-passwordless), signing them in with Slack first if
-  // need be. It comes back with a sign-in code nobody uses: they're signed in to BOLD.OS already.
-  function go(action){
-    var q = { client_id: 'bold-os', redirect_uri: location.origin + location.pathname, response_type: 'code', scope: 'openid', kc_idp_hint: 'slack', kc_action: action };
-    location.href = st.realm + '/protocol/openid-connect/auth?' + Object.keys(q).map(function(k){ return k + '=' + encodeURIComponent(q[k]); }).join('&');
-  }
+  function go(action){ location.href = BOLD.nativeStepUrl(st.realm, action); }
   function leave(){ try { sessionStorage.removeItem('boldNativeFrom'); } catch (e){} location.href = from; }
   function step(n, title, text, done, buttons){
     return '<li class="nt-step' + (done ? ' is-done' : '') + '"><h2>' + (done ? '<span class="nt-tick" role="img" aria-label="Done:">✓</span> ' : '') + title + '</h2><p class="proj-meta">' + text + '</p>' + (buttons ? '<div class="event-form-actions">' + buttons + '</div>' : '') + '</li>';
@@ -28,9 +23,9 @@
     if (!st.open) { main.innerHTML = '<p>There’s nothing to set up yet.</p><div class="event-form-actions"><button type="button" class="ev-save nt-leave">Back to BOLD.OS</button></div>'; return; }
     var all = st.password && st.passkey;
     main.innerHTML = (asked === 'error' ? '<p class="ev-error" role="alert">That didn’t work: try again.</p>' : '') + '<ol class="nt-steps">' +
-      step(1, 'Choose a password', 'For <strong>' + esc(me) + '</strong>. At least 12 characters.', st.password, st.password ? '' : '<button type="button" class="ev-save nt-password">Choose a password</button>') +
+      step(1, 'Choose a password', 'For <strong>' + esc(me) + '</strong>. At least 12 characters.', st.password, '<button type="button" class="' + (st.password ? '' : 'ev-save ') + 'nt-password">' + (st.password ? 'Change password' : 'Choose a password') + '</button>') +
       step(2, 'Add a passkey', st.passkey ? 'Next time, your fingerprint, face or device PIN is enough.' : 'Optional. Then your fingerprint, face or device PIN is enough. Not on a shared computer.', st.passkey, st.passkey || !st.password ? '' : '<button type="button" class="ev-save nt-passkey">Add a passkey</button>') + '</ol>' +
-      (st.password ? '<div class="event-form-actions"><button type="button" class="' + (all ? 'ev-save ' : '') + 'nt-leave">' + (all ? 'Done' : 'Finish without one') + '</button></div><p class="proj-meta">Change them any time: your profile, under Linked accounts.</p>'
+      (st.password ? '<div class="event-form-actions"><button type="button" class="' + (all ? 'ev-save ' : '') + 'nt-leave">' + (all ? 'Done' : 'Finish without one') + '</button></div><p class="proj-meta">Come back any time: your profile, under Linked accounts.</p>'
         : st.required ? '<p class="proj-meta">BOLD.OS needs this before you go on. You may be asked to sign in to Slack first, to check it’s you.</p>'
         : '<div class="event-form-actions"><button type="button" class="nt-later">Later</button></div><p class="proj-meta">' + (st.until ? 'Needed from ' + esc(new Date(st.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })) + '. ' : '') + 'You may be asked to sign in to Slack first, to check it’s you.</p>');
   }

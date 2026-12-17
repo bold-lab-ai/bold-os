@@ -75,7 +75,7 @@ function lab({ people = {}, members = {}, accounts = [], users = [], mode = 'bot
     if (u.pathname.endsWith('/token')) return String(o.body).includes('right-secret') ? res(200, { access_token: 't', expires_in: 300 }) : res(401, { error: 'unauthorized_client' });
     const user = users.find((x) => x.id === seg[1]);
     if (seg[0] === 'sessions') { users.forEach((x) => { x.sessions = (x.sessions || []).filter((s) => s.id !== seg[1]); }); return res(204); }
-    if (seg[2] === 'credentials') return res(200, (user.creds || []).map((type) => ({ type })));
+    if (seg[2] === 'credentials') { if (seg[4] === 'moveToFirst') { user.creds = [seg[3]].concat(user.creds.filter((c) => c !== seg[3])); return res(204); } return res(200, (user.creds || []).map((type) => ({ id: type, type }))); }
     if (seg[2] === 'sessions') return res(200, user.sessions || []);
     if (seg[0] === 'groups') { if (o.method === 'POST') { groups.push({ id: 'g-' + body.name, name: body.name }); return res(201); } return res(200, groups); }
     if (seg[1] === 'count') return res(200, users.length);
@@ -209,6 +209,7 @@ test('setting it up: who is asked, until when, and what they have', async () => 
   assert.strictEqual((await l.api.native(token)).required, true, 'past the day');
   l.users[0].creds = ['password', 'webauthn-passwordless'];
   const has = await l.api.native(token); assert.ok(has.password && has.passkey);
+  assert.deepStrictEqual(l.users[0].creds, ['webauthn-passwordless', 'password'], 'the passkey is what they’re asked for first');
   await l.api.reconcile('UADA');
   assert.strictEqual((await l.api.run({ action: 'status' }, 'p')).native, 1, 'counted, and kept when their account is brought in line');
   assert.deepStrictEqual(await l.api.native({ firebase: { identities: { 'oidc.slack': ['U9'] } } }), { open: false }, 'no such login');

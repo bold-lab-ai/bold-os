@@ -94,7 +94,8 @@ function keycloak({ realm, clientId, secret, fetch: fetcher }){
     create: (u) => call('POST', '/users', u),
     update: (u) => call('PUT', '/users/' + u.id, u),
     link: (id, slackId, email) => call('POST', '/users/' + id + '/federated-identity/slack', { identityProvider: 'slack', userId: slackId, userName: email }),
-    credentials: async (id) => (await call('GET', '/users/' + id + '/credentials')).map((c) => c.type),
+    credentials: (id) => call('GET', '/users/' + id + '/credentials'),
+    firstCredential: (id, cid) => call('POST', '/users/' + id + '/credentials/' + cid + '/moveToFirst'),
     sessions: (id) => call('GET', '/users/' + id + '/sessions'),
     endSession: (sid) => call('DELETE', '/sessions/' + sid),
     logout: (id) => call('POST', '/users/' + id + '/logout'),
@@ -241,7 +242,11 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     const s = (await settings.get()).data() || {}, ids = ((token && token.firebase) || {}).identities || {}, sub = (ids[PROVIDER] || [])[0], slackId = (ids[SLACK] || [])[0];
     const k = (await conn.get()).data();
     if (!sub || !k || !s.ownLogin || MODES.indexOf(s.mode) < 1) return { open: false };
-    const types = await (await client()).credentials(sub), has = { password: types.indexOf('password') >= 0, passkey: types.indexOf('webauthn-passwordless') >= 0 };
+    const K = await client(), creds = await K.credentials(sub), types = creds.map((c) => c.type);
+    // Keycloak asks first for whatever is first on their list, the one they added first: their passkey, if they have one.
+    const key = types.indexOf('webauthn-passwordless');
+    if (key > 0) await K.firstCredential(sub, creds[key].id).catch((err) => logger.warn('logins: putting a passkey first failed', { error: String((err && err.message) || err) }));
+    const has = { password: types.indexOf('password') >= 0, passkey: types.indexOf('webauthn-passwordless') >= 0 };
     if (slackId) await logins.doc(slackId).set({ native: Object.assign({ at: now() }, has) }, { merge: true });
     const until = (s.setup && s.setup.until) || 0;
     return Object.assign({ open: true, realm: k.url, until, required: !!until && now() >= until }, has);

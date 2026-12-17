@@ -64,7 +64,7 @@ People add a passkey (fingerprint or face) or a password to their BOLD.OS native
 7. **Clients › bold-os › Advanced › Authentication flow overrides**: *Browser flow* `bold-login`. Not the realm's own browser flow: the other apps follow that.
 8. Press *Sign in with BOLD.OS native* in a private window. It should ask for an email, with Slack below. If it doesn't, the realm's theme hides it: **Clients › bold-os › Settings › Login theme** `keycloak.v2`.
 
-Forgotten passwords: people sign in with Slack and set a new one. Once the realm can send email (**Realm settings › Email**), turn on *Forgot password* (**Login**).
+Forgotten passwords: the sign-in page's *Forgot your BOLD.OS native password?* goes through Slack to choose a new one. Once the realm can send email (**Realm settings › Email**), turn on *Forgot password* (**Login**).
 
 ### On BOLD.OS
 
@@ -73,7 +73,7 @@ Forgotten passwords: people sign in with Slack and set a new one. Once the realm
 3. A few people open `native.html`: choose a password, add a passkey, sign out, and sign in with each. On a computer and a phone.
 4. The same page, *Ask everyone*, with the day it's needed from. Whoever has no password is taken to `native.html` as they next open BOLD.OS, and can put it off a day at a time until then. Nobody is signed out or messaged. If Keycloak can't be reached, nobody is sent or kept there.
 
-Keycloak asks first for whichever they added first; the other is under *Try another way*. Don't give people temporary passwords on Keycloak: it then stops them at "change your password" in every app, signing in with Slack included.
+Keycloak asks first for whichever is first on their list; `nativeLogin` puts a passkey first, when `native.html` sees one. The password is then under *Try another way*. Don't give people temporary passwords on Keycloak: it then stops them at "change your password" in every app, signing in with Slack included.
 
 ### Back
 

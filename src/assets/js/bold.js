@@ -710,6 +710,9 @@
       signInMode = ['both', 'keycloak'].indexOf(m) >= 0 ? m : 'slack';
       try { localStorage.setItem('boldSignIn', signInMode); } catch (e){}
       nameSignIn();
+      // Forgotten passwords (the gate, the home page): through Slack, to choose a new one.
+      var account = signInMode === 'slack' ? '' : ((s.data().ownLogin || {}).account || '');
+      if (/^https:\/\//.test(account)) Array.prototype.forEach.call(document.querySelectorAll('.gate-forgot'), function(a){ a.href = BOLD.nativeStepUrl(account.replace(/\/account\/.*$/, ''), 'UPDATE_PASSWORD'); a.hidden = false; });
     }).catch(function(err){ console.warn('[BOLD Lab] reading how to sign in failed', err && err.code); });
   }
   BOLD.onUser(function(user){ if (!user) loadSignIn(); });
@@ -1338,6 +1341,12 @@
       });
     });
   }
+  // Keycloak's page for one step of BOLD.OS native (UPDATE_PASSWORD, webauthn-register-passwordless), signing them in with Slack
+  // first if need be; it comes back to native.html. realm: its address. It brings a sign-in code nobody uses.
+  BOLD.nativeStepUrl = function(realm, action){
+    var q = { client_id: 'bold-os', redirect_uri: new URL('native.html', location.href).href, response_type: 'code', scope: 'openid', kc_idp_hint: 'slack', kc_action: action };
+    return realm + '/protocol/openid-connect/auth?' + Object.keys(q).map(function(k){ return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  };
   // BOLD.OS native (Settings › Sign-in; native.html): once everyone's asked to set it up, whoever has no password is taken
   // there as they open a page, and can put it off a day at a time until the last day. Remembered in this browser, per person.
   // Anything that can't be checked, the sign-in server down included, sends nobody.
