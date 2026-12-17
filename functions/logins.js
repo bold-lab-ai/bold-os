@@ -42,6 +42,14 @@ function wantsLogin(person, member, account){
   return !!(person && person.email) && (member ? !member.agent : !!account);
 }
 
+// Pure: a name as Keycloak takes it → { firstName, lastName }. It refuses some characters in one (its person-name
+// check: brackets, &, / …): "Ada (Al) Lovelace" → "Ada Al Lovelace". Only Keycloak's copy; BOLD.OS keeps theirs.
+function personName(name, email){
+  const parts = String(name || '').replace(/[<>&"$%!#?§;*~/\\|^=[\]{}()\p{Cc}]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  const first = (parts[0] || String(email).split('@')[0].replace(/[^\p{L}\p{N}._-]/gu, '') || 'BOLD').slice(0, 250);
+  return { firstName: first, lastName: parts.slice(1).join(' ').slice(0, 250) || first };
+}
+
 // Pure: a Keycloak realm's address, as pasted (its console's or its pages') → { base, realm }, or null.
 function realmOf(url){
   let u; try { u = new URL(String(url || '').trim()); } catch (e){ return null; }
@@ -128,8 +136,7 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       u = await K.byEmail(email);
       if (u && (await K.links(u.id)).some((l) => l.identityProvider === 'slack' && l.userId !== slackId)) throw new Error('Another Slack account has ' + email + ' on Keycloak.');
     }
-    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-    if (!u) u = { id: await K.create({ username: email, email, emailVerified: true, enabled: true, firstName: parts[0] || email, lastName: parts.slice(1).join(' ') || parts[0] || email }), email, emailVerified: true, enabled: true };
+    if (!u) u = { id: await K.create(Object.assign({ username: email, email, emailVerified: true, enabled: true }, personName(name, email))), email, emailVerified: true, enabled: true };
     // Turned off by us (they'd left): on again. By hand, on Keycloak: that stands.
     const on = !u.enabled && !!(was && was.off);
     if (!u.enabled && !on) throw new Error('Their account was turned off on Keycloak.');
@@ -301,4 +308,4 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
   return { mode, staffApprove, run, reconcile, onMember, onPerson, retry, maySignUp };
 };
 module.exports.joinStep = joinStep;
-module.exports._internal = { joinStep, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };
+module.exports._internal = { joinStep, personName, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };

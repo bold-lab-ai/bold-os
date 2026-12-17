@@ -29,7 +29,7 @@ const kcUser = async (slackId) => { const u = (await kc('GET', '/users?idpAlias=
   await set('settings/access', { pages: { requests: { view: 'everyone', edit: 'internal' } } });
   await set('people/UPI', { email: PI, name: 'Pat PI' }); await set('members/' + PI, { category: 'exec', name: 'Pat PI' });
   await set('people/UINES', { email: INES, name: 'Ines Internal' }); await set('members/' + INES, { category: 'internal', name: 'Ines Internal' });
-  await set('people/UOLD', { email: 'old@example.com', name: 'Old Timer' });   // uses BOLD.OS, no record
+  await set('people/UOLD', { email: 'old@example.com', name: 'Old (Al) Timer' });   // uses BOLD.OS, no record
   await set('people/USTR', { email: 'stranger@example.com', name: 'Never Joined' });
   for (const [uid, id, email] of [['fb-pi', 'UPI', PI], ['fb-old', 'UOLD', 'old@example.com']]) await auth.importUsers([{ uid, email, emailVerified: true, providerData: [{ providerId: 'oidc.slack', uid: id }] }]);
 

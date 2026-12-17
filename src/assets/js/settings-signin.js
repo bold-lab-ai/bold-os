@@ -39,7 +39,7 @@ window.BoldSignIn = (function(){
     var left = data.wanted - data.made;
     var people = !on ? '' : '<fieldset class="md-group"><legend>People</legend><p>' + (left ? data.made + ' of ' + many(data.wanted, 'person has', 'people have') + ' a BOLD login.' : 'Everyone has a BOLD login (' + data.made + ').') + '</p>' +
       (data.noRecord ? '<p class="proj-meta">' + many(data.noRecord, 'of them uses', 'of them use') + ' BOLD.OS without a member record: they keep their access, as PAN-BOLD.</p>' : '') +
-      (left ? '<div class="event-form-actions"><button type="button" class="ev-save si-make"' + off + '>' + (st.busy === 'make' ? 'Making them…' : 'Make the other ' + left) + '</button></div>' : '') +
+      (left ? '<div class="event-form-actions"><button type="button" class="ev-save si-make"' + off + '>' + (st.busy === 'make' ? 'Creating them…' : 'Create ' + many(left, 'BOLD login', 'BOLD logins')) + '</button></div>' : '') +
       (data.errors.length ? '<p class="proj-meta">Didn’t work; tried again each hour:</p><ul class="si-list">' + data.errors.map(function(e){ return '<li>' + esc(e.name) + ': ' + esc(e.error) + '</li>'; }).join('') + '</ul>' : '') + '</fieldset>';
     var unmatched = !on || !data.unmatched.length ? '' : '<fieldset class="md-group"><legend>Joined, not found on Slack</legend><p class="proj-meta">They haven’t joined the BOLD Slack yet, or did with another email. If they’re there, choose who they are.</p><ul class="si-list">' +
       data.unmatched.map(function(m){
@@ -86,14 +86,14 @@ window.BoldSignIn = (function(){
     }
     function make(){
       var left = data.wanted - data.made;
-      BOLD.confirmAlways({ title: 'Make ' + many(left, 'BOLD login', 'BOLD logins') + '?', go: 'Make them', effects: ['Make an account on the lab’s Keycloak for ' + many(left, 'person', 'people') + ', tied to their Slack account and in their group', 'Link it to their BOLD.OS account, so it’s the same one whichever way they sign in', 'Nobody is told, and nothing changes for them until they use it'] }).then(function(ok){
+      BOLD.confirmAlways({ title: 'Create ' + many(left, 'BOLD login', 'BOLD logins') + '?', go: 'Create them', effects: ['Make an account on the lab’s Keycloak for ' + many(left, 'person', 'people') + ', tied to their Slack account and in their group', 'Link it to their BOLD.OS account, so it’s the same one whichever way they sign in', 'Nobody is told, and nothing changes for them until they use it'] }).then(function(ok){
         if (!ok) return;
         var failed = [];
         st.busy = 'make'; st.error = st.note = ''; show();
         (function next(){
           call({ action: 'make', failed: failed }).then(function(r){
             failed = failed.concat(r.failed);
-            if (r.left && r.tried) { if ($('.si-make')) $('.si-make').textContent = 'Making them… ' + r.left + ' left'; return next(); }
+            if (r.left && r.tried) { if ($('.si-make')) $('.si-make').textContent = 'Creating them… ' + r.left + ' left'; return next(); }
             send({ action: 'status' }, failed.length ? '' : 'Done.');
           }).catch(function(err){ st.busy = false; st.error = say(err, 'Couldn’t make them all — try again.'); show(); });
         })();

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const L = require('../functions/logins.js');
-const { joinStep, wantsLogin, realmOf, GROUP_NAMES } = L._internal;
+const { joinStep, personName, wantsLogin, realmOf, GROUP_NAMES } = L._internal;
 
 const INV = { email: 'ines@x.org', name: 'Ines' };
 const q = (o) => Object.assign({ status: 'open', invitedBy: INV }, o);
@@ -37,6 +37,14 @@ test('who gets an account: members on the Slack, and whoever already uses BOLD.O
   assert.strictEqual(wantsLogin(p, null, false), false);
   assert.strictEqual(wantsLogin(p, { agent: true }, true), false);
   assert.strictEqual(wantsLogin(null, { category: 'pan' }, true), false);
+});
+
+test('a name as Keycloak takes it: without the characters it refuses', () => {
+  assert.deepStrictEqual(personName('Ada (Al) Lovelace', 'a@x.org'), { firstName: 'Ada', lastName: 'Al Lovelace' });
+  assert.deepStrictEqual(personName('Zoë O’Neil-Müller [she/her] & co', 'a@x.org'), { firstName: 'Zoë', lastName: 'O’Neil-Müller she her co' });
+  assert.deepStrictEqual(personName('安 俊明', 'a@x.org'), { firstName: '安', lastName: '俊明' });
+  assert.deepStrictEqual(personName('Ada', 'a@x.org'), { firstName: 'Ada', lastName: 'Ada' });
+  assert.deepStrictEqual(personName('()', 'ada+1@x.org'), { firstName: 'ada1', lastName: 'ada1' });
 });
 
 test('a realm’s address, as its pages or its console give it; https only', () => {
@@ -190,5 +198,5 @@ test('the page: what’s open to change follows how it is', () => {
   const off = html(base, {}, String);
   assert.match(off, /value="keycloak" disabled/); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
   const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
-  assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Make the other 2/); assert.ok(!/<b>/.test(on));
+  assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Create 2 BOLD logins/); assert.ok(!/<b>/.test(on));
 });
