@@ -103,7 +103,8 @@ window.BoldJoin = (function(){
   }
 
   // The fields, filled from v. opts: { withIdentity: name and email too, people: the roster for the point of contact,
-  // noInviter: without who invited them (an inviter proposing changes to a request, join-requests.js) }.
+  // noInviter: without who invited them (an inviter proposing changes to a request, join-requests.js), other: someone
+  // else's, changed by a PI or admin (person.js) }.
   function fieldsHtml(v, opt, o){
     v = v || {}; o = o || {};
     var t = function(cls, label, val, ph, max, type){
@@ -121,10 +122,11 @@ window.BoldJoin = (function(){
       // Your position (#260): not your group of Who is BOLD, which some roles' names sound like (Staff, PI).
       // The hint between the label and the box (a span: a label can't hold a <p>). join.html is for
       // people outside BOLD, who can't open the BOLDiquette yet: no links there.
-      '<label>How are you related to BOLD?' +
+      '<label>How are ' + (o.other ? 'they' : 'you') + ' related to BOLD?' +
+      (o.other ? '<span class="event-form-hint">Their role in BOLD itself, not their group, which you change on <a href="people.html">People</a>.</span>' :
       '<span class="event-form-hint">Your role in BOLD itself, not one you hold only elsewhere. This is not your group in ' + (o.withIdentity ? 'Who is BOLD' : '<a href="boldiquette.html#who-is-bold">Who is BOLD</a>') +
         ' (PAN-BOLD, BOLD-internal…), which decides what you can see and do: ' +
-        (o.withIdentity ? 'everyone joins as PAN-BOLD, and asks for another group once in.' : '<a href="group-request.html">ask for another group</a>.') + '</span>' +
+        (o.withIdentity ? 'everyone joins as PAN-BOLD, and asks for another group once in.' : '<a href="group-request.html">ask for another group</a>.') + '</span>') +
       '<select class="jn-role"><option value="">Choose…</option>' + opt.roles.map(function(r){
         return '<option' + (r === v.role ? ' selected' : '') + '>' + esc(r) + '</option>';
       }).join('') + (v.role && opt.roles.indexOf(v.role) === -1 ? '<option selected>' + esc(v.role) + '</option>' : '') + '</select></label>' +
@@ -136,7 +138,7 @@ window.BoldJoin = (function(){
         '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' : '') +
       '<div class="jn-dates">' + t('jn-start', 'Start date', v.startDate, '', 10, 'date') +
         t('jn-end', 'End date (not needed for PIs, adjuncts, alumni and collaborators)', v.endDate, '', 10, 'date') + '</div>' +
-      '<label class="jn-check"><input type="checkbox" class="jn-list"' + (v.listOnWebsite ? ' checked' : '') + '> List me on the BOLD website</label>') +
+      '<label class="jn-check"><input type="checkbox" class="jn-list"' + (v.listOnWebsite ? ' checked' : '') + '> List ' + (o.other ? 'them' : 'me') + ' on the BOLD website</label>') +
     group('Research',
       t('jn-interests', 'Main research interests (up to 5 keywords)', v.interests, 'e.g. reinforcement learning, world models', 300) +
       '<fieldset class="jn-pillars"><legend>Closest BOLD research pillars</legend>' + opt.pillars.map(function(p){
@@ -144,12 +146,12 @@ window.BoldJoin = (function(){
       }).join('') + '</fieldset>') +
     group('Working with you',
       (o.withIdentity ? '' : t('jn-booking', 'Booking link, for “Book time with me” (a Google Calendar booking page, Calendly…)', v.bookingUrl, 'https://calendar.app.google/…', 300, 'url')) +
-      '<fieldset class="jn-feedback"><legend>How you like to receive feedback</legend>' + FEEDBACK.map(function(f){
+      '<fieldset class="jn-feedback"><legend>How ' + (o.other ? 'they' : 'you') + ' like to receive feedback</legend>' + FEEDBACK.map(function(f){
         return '<label class="jn-check"><input type="radio" name="jn-feedback" value="' + f[0] + '"' + (v.feedback === f[0] ? ' checked' : '') + '> <span><strong>' + f[1] + '</strong>: ' + esc(f[2]) + '</span></label>';
       }).join('') + '</fieldset>');
   }
 
-  // One row of factsHtml edited in place (profile.html): the same field as in the whole form, the record's
+  // One row of factsHtml edited in place (profile.html, person.html): the same field as in the whole form, the record's
   // fields it sets, and which of problems() are about it.
   var ROWS = {
     pronouns: { at: '.jn-pronouns', sets: ['pronouns'] },
@@ -171,14 +173,23 @@ window.BoldJoin = (function(){
     var f = d.querySelector(ROWS[key].at);
     return f.closest('.jn-pillars, .jn-feedback, .jn-dates, label').outerHTML + (key === 'links' && BOLD.linkNote ? BOLD.linkNote() : '');
   }
-  // What a row's editor in el sets → { d, problem }; rec: the rest of the record, for the checks.
-  function readRow(key, el, rec){
+  // That row's editor, with Save and Cancel.
+  function editorHtml(key, v, opt, o){
+    return '<div class="event-form join-form md-editor">' + rowHtml(key, v, opt, o) +
+      '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save md-save">Save</button><button type="button" class="md-cancel">Cancel</button></div></div>';
+  }
+  // The rows a PI or admin changes on someone's page (person.js; firestore.rules): not their point of contact, whom
+  // only they choose and who's then asked to confirm (setMyInviter).
+  var STAFF_ROWS = Object.keys(ROWS).filter(function(k){ return k !== 'contact'; });
+  // What a row's editor in el sets → { d, problem }; rec: the rest of the record, for the checks; other: someone else's.
+  function readRow(key, el, rec, other){
     var all = read(el), d = {}, r = ROWS[key];
     r.sets.forEach(function(k){ if (all[k] !== undefined) d[k] = all[k]; });
     var whole = Object.assign({}, rec, d);
     delete whole.invitedBy;
     var p = r.bad ? problems(whole).filter(function(x){ return x.field === r.bad; })[0] : null;
-    return { d: d, problem: p ? p.msg : '' };
+    var msg = p ? p.msg : '';
+    return { d: d, problem: other ? msg.replace('you’re', 'they’re').replace(/\byour\b/g, 'their') : msg };
   }
 
   // What the fields in el say.
@@ -248,15 +259,16 @@ window.BoldJoin = (function(){
 
   // The details as lists of facts, for reading, in the form's groups. o: { name, email }
   // to show first (the profile's own sign-in), else d's; group: the Group row's html;
-  // other: someone else's (person.html), for the headings; edit: your own, each row with a pencil (editing: the
-  // one being edited, editor: its html), as on a project's page.
+  // other: someone else's (person.html), for the headings; edit: each row with a pencil, or
+  // those in this list (editing: the one being edited, editor: its html), as on a project's page.
   function factsHtml(d, o){
     o = o || {};
     var fb = FEEDBACK.filter(function(f){ return f[0] === d.feedback; })[0];
+    var edits = function(key){ return o.edit && key && (o.edit === true || o.edit.indexOf(key) >= 0); };
     var row = function(k, v, key){
-      if (o.edit && key && o.editing === key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd">' + o.editor + '</dd></div>';
-      if (o.edit && key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd"><div class="md-val">' + (v || '<span class="md-none">Not set</span>') + '</div>' +
-        BOLD.pencilButton(' data-edit="' + key + '"', '', 'your ' + k.toLowerCase(), 'md-edit') + '</dd></div>';
+      if (edits(key) && o.editing === key) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd">' + o.editor + '</dd></div>';
+      if (edits(key)) return '<div class="fact"><dt>' + k + '</dt><dd class="md-dd"><div class="md-val">' + (v || '<span class="md-none">Not set</span>') + '</div>' +
+        BOLD.pencilButton(' data-edit="' + key + '"', '', (o.other ? 'their ' : 'your ') + k.toLowerCase(), 'md-edit') + '</dd></div>';
       return v ? '<div class="fact"><dt>' + k + '</dt><dd>' + v + '</dd></div>' : '';
     };
     var group = function(title, rows){ return rows ? '<div class="md-group"><h3>' + title + '</h3><dl class="facts">' + rows + '</dl></div>' : ''; };
@@ -278,5 +290,5 @@ window.BoldJoin = (function(){
         row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : '', 'booking'));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, rowHtml: rowHtml, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, editorHtml: editorHtml, STAFF_ROWS: STAFF_ROWS, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
 })();

@@ -1,59 +1,46 @@
-// The person page's pencils (person.js, firestore.rules on members/{email}): a PI or admin
-// edits one detail field at a time (role among them, noting who and when, roleBy/roleAt);
-// the rules allow exactly those fields for them, and a member keeps editing their own.
-// Run: npm test
+// A PI or admin changes a row of someone's details on their page (person.js), in the profile's own editor
+// (join-common.js); the rules are tried in tests/members-edit-rules.cjs. Run: npm test
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const at = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-function boldJoin(){
-  const ctx = { window: {}, BOLD: { escapeHtml: (x) => String(x) } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/assets/js/join-common.js'), 'utf8'), ctx);
-  return ctx.window.BoldJoin;
-}
+const ctx = { window: {}, BOLD: { escapeHtml: (x) => String(x), pencilButton: (attrs, off, what) => '<button' + attrs + ' title="Edit ' + what + '"></button>' } };
+vm.runInNewContext(at('src/assets/js/join-common.js'), ctx);
+const J = ctx.window.BoldJoin;
+const ada = { name: 'Ada', email: 'ada@example.org', role: 'Visitor', contact: 'Bob', institution: 'UCL' };
+const pencils = (html) => [...html.matchAll(/data-edit="(\w+)"/g)].map((m) => m[1]);
+const el = (values) => ({ querySelector: (s) => (s in values ? { value: values[s] } : null), querySelectorAll: () => [] });
 
-test('the role choices are the join form’s, with the defaults when it has none', () => {
-  const j = boldJoin();
-  assert.deepStrictEqual(j.roleOptions('PI', ['Postdoc', 'PI']), ['Postdoc', 'PI']);
-  assert.deepStrictEqual(j.roleOptions('PI', []), j.ROLES);
+test('someone else’s page has no pencils, unless it’s drawn for a PI or admin', () => {
+  assert.deepEqual(pencils(J.factsHtml(ada, { other: true })), []);
+  assert.deepEqual(pencils(J.factsHtml(ada, { other: true, edit: J.STAFF_ROWS })).sort(), Array.from(J.STAFF_ROWS).sort());
 });
 
-test('a current role that left the join form stays on offer, first', () => {
-  const j = boldJoin();
-  assert.deepStrictEqual(j.roleOptions('Researcher', ['PhD student', 'PI']), ['Researcher', 'PhD student', 'PI']);
-  assert.deepStrictEqual(j.roleOptions('', ['PI']), ['PI']);
-  assert.deepStrictEqual(j.roleOptions(undefined, ['PI']), ['PI']);
+test('not on their name, email, group or point of contact, which the profile keeps', () => {
+  const html = J.factsHtml(ada, { other: true, edit: J.STAFF_ROWS });
+  for (const k of ['contact', 'name', 'email', 'category']) assert.ok(!J.STAFF_ROWS.includes(k), k);
+  assert.match(html, /<dt>Point of contact<\/dt><dd>Bob<\/dd>/);
+  assert.ok(pencils(J.factsHtml(ada, { edit: true })).includes('contact'));
 });
 
-test('the pencils are on the detail rows, but not on Name, Email, Group or Invited by', () => {
-  const page = fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/person.js'), 'utf8');
-  const m = page.match(/var EDITABLE = \{([^}]+)\}/);
-  assert.ok(m, 'the rows with a pencil (EDITABLE)');
-  const labels = [...m[1].matchAll(/'([^']+)':/g)].map((x) => x[1]);
-  assert.deepStrictEqual(labels.slice().sort(),
-    ['Based in', 'Booking link', 'Dates', 'Feedback', 'Interests', 'Institution', 'Links', 'On the website', 'Point of contact', 'Pillars', 'Pronouns', 'Role'].sort());
-  assert.match(page, /BOLD\.pencilButton\(' data-edit="' \+ key \+ '"', '', label, 'fact-edit'\)/, 'the pencil, the same everywhere');
-  assert.match(page, /a\.fullWrite && !a\.viewAs/, 'only PIs and admins, not viewing as another group');
+test('the pencils say whose they are', () => {
+  assert.match(J.factsHtml(ada, { other: true, edit: ['role'] }), /Edit their role/);
+  assert.match(J.factsHtml(ada, { edit: true }), /Edit your role/);
 });
 
-test('a PI or admin writes just the field, and a role change notes who and when', () => {
-  const page = fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/person.js'), 'utf8');
-  assert.match(page, /db\.collection\('members'\)\.doc\(personEmail\)\.update\(writes\)/);
-  assert.match(page, /writes\.updatedAt = Date\.now\(\)/);
-  assert.match(page, /if \(key === 'role'\) \{ writes\.roleBy = viewer; writes\.roleAt = Date\.now\(\); \}/);
+test('a row gives only its own field, and a wrong one says why, about them', () => {
+  assert.equal(JSON.stringify(J.readRow('role', el({ '.jn-role': 'Postdoc' }), ada, true)), '{"d":{"role":"Postdoc"},"problem":""}');
+  assert.equal(J.readRow('role', el({ '.jn-role': '' }), ada, true).problem, 'Choose how they’re related to BOLD.');
+  assert.equal(J.readRow('role', el({ '.jn-role': '' }), ada).problem, 'Choose how you’re related to BOLD.');
+  assert.match(J.readRow('dates', el({ '.jn-start': '2026-09-01', '.jn-end': '' }), ada, true).problem, /^Give their end date/);
 });
 
-test('the rules let a PI or admin write those fields only, and note who fixed the role', () => {
-  const rules = fs.readFileSync(path.join(__dirname, '../firebase/firestore.rules'), 'utf8');
-  assert.match(rules, /allow update: if hasFullWrite\(\)\s*&& request\.resource\.data\.keys\(\)\.hasOnly\(\['pronouns', 'institution', 'basedIn', 'links', 'role', 'contact', 'interests', 'pillars', 'listOnWebsite', 'bookingUrl', 'feedback', 'startDate', 'endDate', 'roleBy', 'roleAt', 'updatedAt'\]\)/);
-  // a role change notes who fixed it, and roleBy is never someone else.
-  assert.match(rules, /'roleBy' in request\.resource\.data\)\)/);
-  assert.match(rules, /!\('roleBy' in request\.resource\.data\) \|\| request\.resource\.data\.roleBy == email\(\)/);
-  // the group's and the approval's fields stay out of reach.
-  const staff = rules.match(/allow update: if hasFullWrite\(\)\s*&& request\.resource\.data\.keys\(\)\.hasOnly\(\[(.*?)\]\)/)[1];
-  for (const out of ['category', 'approvedBy', 'requestId', 'invitedBy', 'name', 'email']) assert.ok(!staff.includes("'" + out + "'"), out + ' is out of reach');
-  // the member's own edit keeps the server's roleBy and roleAt fields on the record.
-  assert.match(rules, /'invitedBy', 'roleBy', 'roleAt', 'test', 'testOf'\]/);
+test('the rules let PIs and admins write exactly what the pencils set', () => {
+  const list = at('firebase/firestore.rules').match(/hasOnly\(\[([^\]]*)\]\)\s*&& \(request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasAny\(\['role'/)[1].match(/\w+/g);
+  const none = { querySelector: (s) => (s === '.jn-contact-pick' ? null : { value: 'x', checked: true }), querySelectorAll: () => [] };
+  const sets = Array.from(J.STAFF_ROWS).flatMap((k) => Object.keys(J.readRow(k, none, ada, true).d));
+  assert.deepEqual(list.sort(), sets.concat(['updatedAt', 'roleBy', 'roleAt', 'agentEdit']).sort());
 });
