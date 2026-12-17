@@ -69,7 +69,7 @@ Forgotten passwords: the sign-in page's *Forgot your BOLD.OS native password?* g
 ### On BOLD.OS
 
 1. Deploy `signIn` and `nativeLogin`, then the site.
-2. Settings › Sign-in › *People can sign in with their email and a passkey or password*. Everyone's profile then has BOLD.OS native, under Linked accounts.
+2. Settings › Sign-in › *People can sign in with their email and a password*. Everyone's profile settings then have *Signing in*, to add or change a password and a passkey.
 3. A few people open `native.html`: choose a password, add a passkey, sign out, and sign in with each. On a computer and a phone.
 4. The same page, *Ask everyone*, with the day it's needed from. Whoever has no password is taken to `native.html` as they next open BOLD.OS, and can put it off a day at a time until then. Nobody is signed out or messaged. If Keycloak can't be reached, nobody is sent or kept there.
 

@@ -164,19 +164,6 @@
     });
   }
 
-  // Their own BOLD.OS native login (Settings › Sign-in, functions/logins.js): a passkey or password, added on Keycloak's page. Only once
-  // it's on, and for whoever has an account there.
-  function showOwnLogin(user){
-    var row = el('ownLogin'); row.hidden = true;
-    if (!user || !providerOf(user, 'oidc.keycloak')) return;
-    firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
-      var url = ((s.data() || {}).ownLogin || {}).account || '';
-      if (!/^https:\/\//.test(url)) return;
-      el('ownLoginEmail').textContent = user.email || 'your email';
-      row.hidden = false;
-    }).catch(function(err){ console.warn('[BOLD Lab] reading the BOLD.OS native login failed', err && err.code); });
-  }
-
   // The GitHub login of a linked account, from GitHub's public API (no token),
   // so the account shows even if the org check fails.
   var ghLogin = {};
@@ -442,7 +429,6 @@
     showGithub(user);
     showGoogle(user);
     if (user) renderSlackAccount(null);
-    showOwnLogin(user);
     if (!user) { cacheClear(); BOLD.slackFields = []; BOLD.photo.clear(photoId); photoId = ''; BOLD.photo.mount(el('profilePhoto'), '', ''); photoButtons(); return; }
     renderIdentity(user.displayName || '', user.email);
     photoId = ''; photoButtons();

@@ -270,3 +270,13 @@ test('the page signs out of both, and out of BOLD.OS whatever Keycloak does', as
   const token = 'x.' + Buffer.from(JSON.stringify({ sid: 'abc' })).toString('base64url') + '.y';
   assert.deepStrictEqual([a.BOLD.sidOf({ credential: { providerId: 'oidc.keycloak', idToken: token } }), a.BOLD.sidOf({ credential: { providerId: 'oidc.slack', idToken: token } }), a.BOLD.sidOf(null)], ['abc', '', '']);
 });
+
+test('your profile’s settings: change your password, add a passkey, and nothing before the server answers', () => {
+  global.window = {}; global.BOLD = { escapeHtml: (s) => String(s).replace(/</g, '&lt;') }; global.document = { getElementById: () => null };
+  new Function('window', 'BOLD', 'document', fs.readFileSync(path.join(__dirname, '../src/assets/js/pages/profile-signin.js'), 'utf8'))(global.window, global.BOLD, global.document);
+  const html = global.window.BoldProfileSignIn.html;
+  assert.ok(!/<button/.test(html('a@x.org', null, '', '')));
+  const none = html('a@x.org', { open: true }, '', ''); assert.match(none, /Choose a password/); assert.match(none, /Add a passkey/); assert.ok(!/Remove one/.test(none));
+  const both = html('a@x.org', { open: true, realm: 'https://k/realms/b', password: true, passkey: true }, 'success', ''); assert.match(both, /Change password/); assert.match(both, /Add another/); assert.match(both, /Saved\./);
+  assert.ok(!/<img/.test(html('<img>', null, '', '<img>')));
+});

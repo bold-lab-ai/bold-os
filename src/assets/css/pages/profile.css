@@ -6,6 +6,12 @@
 /* ---------- profile settings ---------- */
 .profile-photo-style{margin:0; padding:0; border:0; min-width:0;}
 .profile-photo-style legend{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft);}
+.profile-signin{margin:0 0 24px; max-width:640px;}
+.profile-signin[hidden]{display:none;}
+.ps-row{display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; padding:8px 0; border-bottom:1px solid var(--rule); font-family:var(--sans); font-size:14px;}
+.ps-name{flex:0 0 84px; font-weight:600;}
+.ps-state{flex:1 1 200px; color:var(--ink-soft);}
+.ps-do{display:inline-flex; align-items:center; gap:12px;}
 .profile-photo-style label{display:inline-flex; align-items:center; gap:6px; margin:4px 20px 4px 0; font-family:var(--sans); font-size:14px; cursor:pointer;}
 .profile-photo-style input{margin:0; accent-color:var(--accent);}
 /* ---------- article ---------- */

@@ -4,7 +4,7 @@ title: "Profile | BOLD Lab"
 description: "Your BOLD Lab profile."
 sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["project-roles.js", "pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "local-time.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js"]
+scripts: ["project-roles.js", "pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "local-time.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js", "pages/profile-signin.js"]
 permalink: "profile.html"
 ---
 <div class="hero">
@@ -60,8 +60,6 @@ permalink: "profile.html"
   <section class="profile-panel" id="linked-accounts" hidden>
     <dl class="facts" id="accounts">
       <div class="fact"><dt>Slack</dt><dd id="slackAccount">Signed in with Slack</dd></div>
-      <div class="fact" id="ownLogin" hidden><dt>BOLD.OS native</dt><dd class="acct-row"><span class="gh-line">Sign in to BOLD.OS with <strong id="ownLoginEmail"></strong> and a passkey or password, without Slack.</span>
-        <span class="gh-actions"><a class="btn-box" href="native.html?from=profile.html%23linked-accounts">Set up</a></span></dd></div>
       <div class="fact"><dt>GitHub</dt><dd class="acct-row" id="githubBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
       <div class="fact"><dt>Google</dt><dd class="acct-row" id="googleBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
       <div class="fact"><dt>Calendars</dt><dd class="acct-row" id="busyBody"><span class="proj-msg">Loading&hellip;</span></dd></div>
@@ -74,6 +72,7 @@ permalink: "profile.html"
   </section>
 
   <section class="profile-panel" id="settings" hidden>
+    <fieldset class="profile-photo-style profile-signin" id="signInSettings" hidden></fieldset>
     <fieldset class="profile-photo-style" id="photoStyle" aria-describedby="photoStyleHint">
       <legend>Profile pictures</legend>
       <p class="event-form-hint" id="photoStyleHint">How everyone’s profile pictures appear to you in this browser.</p>
