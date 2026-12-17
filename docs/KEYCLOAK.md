@@ -73,7 +73,7 @@ Forgotten passwords: the sign-in page's *Forgot your BOLD.OS native password?* g
 3. A few people open `native.html`: choose a password, add a passkey, sign out, and sign in with each. On a computer and a phone.
 4. The same page, *Ask everyone*, with the day it's needed from. Whoever has no password is taken to `native.html` as they next open BOLD.OS, and can put it off a day at a time until then. Nobody is signed out or messaged. If Keycloak can't be reached, nobody is sent or kept there.
 
-Keycloak asks first for whichever is first on their list; `nativeLogin` puts a passkey first, when `native.html` sees one. The password is then under *Try another way*. Don't give people temporary passwords on Keycloak: it then stops them at "change your password" in every app, signing in with Slack included.
+Keycloak asks first for whichever is first on their list; `nativeLogin` puts the password first, when `native.html` is opened. A passkey is then under *Try another way*. Don't give people temporary passwords on Keycloak: it then stops them at "change your password" in every app, signing in with Slack included.
 
 ### Back
 

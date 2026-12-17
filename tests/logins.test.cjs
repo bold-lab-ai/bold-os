@@ -207,9 +207,9 @@ test('setting it up: who is asked, until when, and what they have', async () => 
   assert.deepStrictEqual(await l.api.native(token), { open: true, realm: 'https://kc.example/realms/bold', until, required: false, password: false, passkey: false });
   l.docs.settings.signIn.setup.until = Date.now() - 1;
   assert.strictEqual((await l.api.native(token)).required, true, 'past the day');
-  l.users[0].creds = ['password', 'webauthn-passwordless'];
+  l.users[0].creds = ['webauthn-passwordless', 'password'];
   const has = await l.api.native(token); assert.ok(has.password && has.passkey);
-  assert.deepStrictEqual(l.users[0].creds, ['webauthn-passwordless', 'password'], 'the passkey is what they’re asked for first');
+  assert.deepStrictEqual(l.users[0].creds, ['password', 'webauthn-passwordless'], 'the password is what they’re asked for first');
   await l.api.reconcile('UADA');
   assert.strictEqual((await l.api.run({ action: 'status' }, 'p')).native, 1, 'counted, and kept when their account is brought in line');
   assert.deepStrictEqual(await l.api.native({ firebase: { identities: { 'oidc.slack': ['U9'] } } }), { open: false }, 'no such login');

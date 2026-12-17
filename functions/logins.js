@@ -243,9 +243,10 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     const k = (await conn.get()).data();
     if (!sub || !k || !s.ownLogin || MODES.indexOf(s.mode) < 1) return { open: false };
     const K = await client(), creds = await K.credentials(sub), types = creds.map((c) => c.type);
-    // Keycloak asks first for whatever is first on their list, the one they added first: their passkey, if they have one.
-    const key = types.indexOf('webauthn-passwordless');
-    if (key > 0) await K.firstCredential(sub, creds[key].id).catch((err) => logger.warn('logins: putting a passkey first failed', { error: String((err && err.message) || err) }));
+    // Keycloak asks first for whatever is first on their list, the one they added first: always the
+    // password, with a passkey under the other ways.
+    const pw = types.indexOf('password');
+    if (pw > 0) await K.firstCredential(sub, creds[pw].id).catch((err) => logger.warn('logins: putting a password first failed', { error: String((err && err.message) || err) }));
     const has = { password: types.indexOf('password') >= 0, passkey: types.indexOf('webauthn-passwordless') >= 0 };
     if (slackId) await logins.doc(slackId).set({ native: Object.assign({ at: now() }, has) }, { merge: true });
     const until = (s.setup && s.setup.until) || 0;
