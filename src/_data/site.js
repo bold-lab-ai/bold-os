@@ -111,6 +111,8 @@ export default {
     ], separatorAfter: true },
     // The apps the lab uses (apps/{id}, Settings › Apps), the Open Intelligence Arenas first; filled in by bold.js. No page of its own.
     { label: 'Apps', links: [], apps: true, area: 'service-desk' },
+    // What the lab is trying out, on its own site (signs in through Keycloak), in a new tab as the apps. Not experimental.html, below.
+    { label: 'Experimental', href: 'https://dev.bold-lab.ai/', external: true, links: [], area: 'service-desk' },
     // Hidden from the sidebar for now (2026-11-05: Conversations, its only experiment, has its own
     // place); experimental.html still works. To bring it back, uncomment it and put
     // separatorAfter: true back on the Service desk.
