@@ -74,6 +74,8 @@ function lab({ people = {}, members = {}, accounts = [], users = [], mode = 'bot
     const res = (status, j, location) => ({ ok: status < 400, status, headers: { get: () => location || null }, text: async () => (j === undefined ? '' : JSON.stringify(j)), json: async () => j });
     if (u.pathname.endsWith('/token')) return String(o.body).includes('right-secret') ? res(200, { access_token: 't', expires_in: 300 }) : res(401, { error: 'unauthorized_client' });
     const user = users.find((x) => x.id === seg[1]);
+    if (seg[0] === 'sessions') { users.forEach((x) => { x.sessions = (x.sessions || []).filter((s) => s.id !== seg[1]); }); return res(204); }
+    if (seg[2] === 'sessions') return res(200, user.sessions || []);
     if (seg[0] === 'groups') { if (o.method === 'POST') { groups.push({ id: 'g-' + body.name, name: body.name }); return res(201); } return res(200, groups); }
     if (seg[1] === 'count') return res(200, users.length);
     if (!seg[1] && o.method === 'POST') { users.push(Object.assign({ id: 'k' + users.length, links: [], groups: [] }, body)); return res(201, undefined, url + '/k' + (users.length - 1)); }
@@ -191,6 +193,19 @@ test('someone on the Slack under another email: matched by a PI or admin, unless
   assert.deepStrictEqual([l.docs.people.UBOB.email, l.docs.people.UBOB.slackEmail], ['bob@x.org', 'bob@slack.org']);
 });
 
+test('signing out ends the Keycloak session they signed in with, and only one of theirs', async () => {
+  const l = lab({ users: [{ id: 'kc-ada', sessions: [{ id: 'ada-laptop' }, { id: 'ada-phone' }] }, { id: 'kc-bob', sessions: [{ id: 'bob-laptop' }] }] });
+  await l.connect();
+  const token = (attrs) => ({ firebase: { identities: { 'oidc.slack': ['UADA'], 'oidc.keycloak': ['kc-ada'] }, sign_in_attributes: attrs } });
+  assert.deepStrictEqual(await l.api.signOut(token({ sid: 'ada-laptop' })), { ended: true });
+  assert.deepStrictEqual(l.users[0].sessions, [{ id: 'ada-phone' }], 'the one on their phone stays');
+  assert.deepStrictEqual(await l.api.signOut(token(), 'bob-laptop'), { ended: false });
+  assert.strictEqual(l.users[1].sessions.length, 1, 'nobody else’s');
+  assert.deepStrictEqual(await l.api.signOut(token()), { ended: false }, 'signed in with Slack');
+  assert.deepStrictEqual(await l.api.signOut(token(), '../users'), { ended: false });
+  assert.deepStrictEqual(await l.api.signOut(token(), 'ada-phone'), { ended: true }, 'the page’s copy, when the token has none');
+});
+
 test('the page: what’s open to change follows how it is', () => {
   global.window = {}; global.BOLD = { escapeHtml: (s) => String(s).replace(/</g, '&lt;') };
   new Function('window', 'BOLD', fs.readFileSync(path.join(__dirname, '../src/assets/js/settings-signin.js'), 'utf8'))(global.window, global.BOLD);
@@ -199,4 +214,26 @@ test('the page: what’s open to change follows how it is', () => {
   assert.match(off, /value="keycloak" disabled/); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
   const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
   assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Create 2 BOLD logins/); assert.ok(!/<b>/.test(on));
+});
+
+test('the page signs out of both, and out of BOLD.OS whatever Keycloak does', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/assets/js/bold.js'), 'utf8');
+  const i = src.indexOf('  // Pure: the Keycloak session (its id, sid)'), code = src.slice(i, src.indexOf('\n  };\n', src.indexOf('BOLD.signOut = function(){', i)) + 5);
+  const page = ({ sid, attrs, answer }) => {
+    const store = sid ? { boldSid: sid } : {}, called = [], out = []; let late;
+    const user = { getIdTokenResult: async () => ({ claims: { firebase: { sign_in_attributes: attrs } } }) };
+    const BOLD = { getAuth: () => ({ currentUser: user, signOut: () => out.push(1) }) };
+    new Function('BOLD', 'firebase', 'localStorage', 'withFunctions', 'setTimeout', 'console', code)(BOLD, { app: () => ({ functions: () => ({ httpsCallable: (n) => (d) => { called.push([n, d]); return answer(); } }) }) },
+      { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } }, (fn) => fn(), (fn) => { late = fn; }, { warn(){} });
+    return { BOLD, store, called, out, late: () => late() };
+  };
+  const settle = () => new Promise((r) => setImmediate(r));
+  const a = page({ sid: 's-1234567', answer: async () => ({}) }); a.BOLD.signOut(); await settle();
+  assert.deepStrictEqual([a.called, a.out.length, a.store], [[['signOut', { sid: 's-1234567' }]], 1, {}]);
+  const slack = page({ answer: async () => ({}) }); slack.BOLD.signOut(); await settle();
+  assert.deepStrictEqual([slack.called.length, slack.out.length], [0, 1], 'with Slack: nothing to end');
+  const down = page({ sid: 's-1234567', answer: async () => { throw new Error('down'); } }); down.BOLD.signOut(); await settle(); assert.strictEqual(down.out.length, 1);
+  const slow = page({ sid: 's-1234567', answer: () => new Promise(() => {}) }); slow.BOLD.signOut(); await settle(); assert.strictEqual(slow.out.length, 0); slow.late(); assert.strictEqual(slow.out.length, 1);
+  const token = 'x.' + Buffer.from(JSON.stringify({ sid: 'abc' })).toString('base64url') + '.y';
+  assert.deepStrictEqual([a.BOLD.sidOf({ credential: { providerId: 'oidc.keycloak', idToken: token } }), a.BOLD.sidOf({ credential: { providerId: 'oidc.slack', idToken: token } }), a.BOLD.sidOf(null)], ['abc', '', '']);
 });

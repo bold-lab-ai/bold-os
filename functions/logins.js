@@ -91,6 +91,8 @@ function keycloak({ realm, clientId, secret, fetch: fetcher }){
     create: (u) => call('POST', '/users', u),
     update: (u) => call('PUT', '/users/' + u.id, u),
     link: (id, slackId, email) => call('POST', '/users/' + id + '/federated-identity/slack', { identityProvider: 'slack', userId: slackId, userName: email }),
+    sessions: (id) => call('GET', '/users/' + id + '/sessions'),
+    endSession: (sid) => call('DELETE', '/sessions/' + sid),
     logout: (id) => call('POST', '/users/' + id + '/logout'),
     // Puts them in one of our groups and takes them out of the others. Made if it isn't there.
     async setGroup(id, name){
@@ -219,6 +221,17 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     if (await mode() === 'slack') return;
     for (const d of (await logins.where('errorAt', '>', 0).limit(50).get()).docs) await reconcile(d.id);
   }
+  // Signing out of BOLD.OS ends the Keycloak session they signed in to it with (on this browser; those elsewhere stay), so
+  // the next person at a shared computer can't come back in with the BOLD login. token: their verified sign-in, which
+  // carries that session's id (sid); sid: the page's copy, in case it doesn't. Only a session of theirs is ended.
+  async function signOut(token, sid){
+    const f = (token && token.firebase) || {}, sub = ((f.identities || {})[PROVIDER] || [])[0], want = String((f.sign_in_attributes || {}).sid || sid || '');
+    if (!sub || !/^[\w-]{8,100}$/.test(want)) return { ended: false };
+    const K = await client();
+    if (!(await K.sessions(sub)).some((x) => x.id === want)) return { ended: false };
+    await K.endSession(want);
+    return { ended: true };
+  }
   // May this Slack account make its own BOLD.OS account, by signing in? Once accounts follow joining: only if they've joined.
   async function maySignUp(slackId){
     if (await mode() === 'slack') return true;
@@ -305,7 +318,7 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     if (d.action !== 'status') logger.info('logins: ' + d.action, { by, mode: d.mode, approval: d.approval });
     return status();
   }
-  return { mode, staffApprove, run, reconcile, onMember, onPerson, retry, maySignUp };
+  return { mode, staffApprove, run, reconcile, onMember, onPerson, retry, maySignUp, signOut };
 };
 module.exports.joinStep = joinStep;
 module.exports._internal = { joinStep, personName, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };

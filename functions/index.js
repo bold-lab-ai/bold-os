@@ -10511,6 +10511,11 @@ exports.signIn = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 300 }, asy
   if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change how people sign in.');
   return logins.run(request.data, email);
 });
+// Signing out (bold.js BOLD.signOut): ends their Keycloak session too.
+exports.signOut = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 20 }, async (request) => {
+  signedInEmail(request);
+  return logins.signOut(request.auth.token, (request.data || {}).sid);
+});
 const dataOf = (s) => (s.exists ? s.data() : null);
 exports.loginMember = onDocumentWritten(Object.assign({ document: 'members/{email}' }, LOGIN_SECRETS), (event) => logins.onMember(event.params.email, dataOf(event.data.before), dataOf(event.data.after)));
 exports.loginPerson = onDocumentWritten(Object.assign({ document: 'people/{slackId}' }, LOGIN_SECRETS), (event) => logins.onPerson(event.params.slackId, dataOf(event.data.before), dataOf(event.data.after)));

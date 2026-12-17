@@ -618,6 +618,7 @@
     // only surfaces errors from the round trip. A page can read the outcome
     // from BOLD.redirectResult.
     BOLD.redirectResult = auth.getRedirectResult();
+    BOLD.redirectResult.then(keepSid, function(){});
     BOLD.redirectResult.catch(function(err){
       console.error('[BOLD Lab] sign-in failed', err);
     });
@@ -716,7 +717,7 @@
     // BOLD's workspace (site.js slackTeam): Slack then signs a returning person straight in,
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
     if (id === 'oidc.slack' && window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
-    (isLocalDev ? a.signInWithPopup(provider) : a.signInWithRedirect(provider)).catch(function(err){
+    (isLocalDev ? a.signInWithPopup(provider).then(keepSid) : a.signInWithRedirect(provider)).catch(function(err){
       console.error('[BOLD Lab] sign-in failed', err);
       if (typeof onError === 'function') onError(err);
     });
@@ -731,9 +732,33 @@
     return isLocalDev ? u.linkWithPopup(provider) : u.linkWithRedirect(provider);
   };
 
+  // Pure: the Keycloak session (its id, sid) a sign-in with the BOLD login opened, or ''.
+  BOLD.sidOf = function(result){
+    var c = result && result.credential;
+    if (!c || c.providerId !== 'oidc.keycloak' || !c.idToken) return '';
+    try { return String(JSON.parse(atob(c.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sid || ''); } catch (e){ return ''; }
+  };
+  function keepSid(result){
+    var sid = BOLD.sidOf(result);
+    try { if (sid) localStorage.setItem('boldSid', sid); } catch (e){}
+  }
+  // Signs out of BOLD.OS, and of the BOLD login's session on this browser (the signOut function; functions/logins.js), so
+  // nobody comes back in as you without signing in. Out of BOLD.OS whatever happens, after 4 seconds at most.
   BOLD.signOut = function(){
-    var a = BOLD.getAuth();
-    if (a) a.signOut();
+    var a = BOLD.getAuth(), u = a && a.currentUser;
+    if (!a) return;
+    var gone = false, sid = '';
+    var out = function(){ if (gone) return; gone = true; try { localStorage.removeItem('boldSid'); } catch (e){} a.signOut(); };
+    try { sid = localStorage.getItem('boldSid') || ''; } catch (e){}
+    if (!u) return out();
+    setTimeout(out, 4000);
+    u.getIdTokenResult().then(function(t){
+      var f = (t.claims && t.claims.firebase) || {};
+      if (!sid && !(f.sign_in_attributes || {}).sid) return out();   // signed in with Slack: no such session
+      withFunctions(function(){
+        firebase.app().functions('europe-west2').httpsCallable('signOut')({ sid: sid }).catch(function(err){ console.warn('[BOLD Lab] ending the BOLD login’s session failed', err && err.code); }).then(out);
+      });
+    }).catch(out);
   };
 
   /* ---------- masthead ---------- */

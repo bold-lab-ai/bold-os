@@ -14,7 +14,7 @@ How it works: "BOLD's single login" in [REFERENCE.md](REFERENCE.md). Do the step
 
 ## 3. BOLD.OS
 
-1. Deploy the rules (`settings/signIn`) and the functions `signIn`, `loginMember`, `loginPerson`, `retryLogins`, `decideJoinRequest`, `onlySlackSignUps`, `myRequests`, `projectWork`, `agentAction` and `boldApi`; then the site.
+1. Deploy the rules (`settings/signIn`) and the functions `signIn`, `loginMember`, `loginPerson`, `retryLogins`, `signOut`, `decideJoinRequest`, `onlySlackSignUps`, `myRequests`, `projectWork`, `agentAction` and `boldApi`; then the site.
 2. Settings › Sign-in › Keycloak › Connect: `https://keycloak.bold-lab.ai/realms/bold`, `bold-os-sync` and its secret.
 
 ## 4. Trying it
