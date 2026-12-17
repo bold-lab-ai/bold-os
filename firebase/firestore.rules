@@ -862,6 +862,12 @@ service cloud.firestore {
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
     }
+    // An event being read from a Slack message (/event; functions/slack-event.js): its preview, filled
+    // in by onEventDraft. The server's alone.
+    match /eventDrafts/{id} { allow read, write: if false; }
+    // A Slack thread whose anchor is an event's link (/event): the thread's ts → its slug and maker, so
+    // the maker's replies there update it (eventThreadUpdate). The server's alone.
+    match /eventThreads/{id} { allow read, write: if false; }
 
     // Claude skills (skills/{name}; see skillPackage in functions/index.js).
     // Public anyway — anyone can download one — so any lab member reads them;
