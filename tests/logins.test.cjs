@@ -75,6 +75,7 @@ function lab({ people = {}, members = {}, accounts = [], users = [], mode = 'bot
     if (u.pathname.endsWith('/token')) return String(o.body).includes('right-secret') ? res(200, { access_token: 't', expires_in: 300 }) : res(401, { error: 'unauthorized_client' });
     const user = users.find((x) => x.id === seg[1]);
     if (seg[0] === 'sessions') { users.forEach((x) => { x.sessions = (x.sessions || []).filter((s) => s.id !== seg[1]); }); return res(204); }
+    if (seg[2] === 'credentials') return res(200, (user.creds || []).map((type) => ({ type })));
     if (seg[2] === 'sessions') return res(200, user.sessions || []);
     if (seg[0] === 'groups') { if (o.method === 'POST') { groups.push({ id: 'g-' + body.name, name: body.name }); return res(201); } return res(200, groups); }
     if (seg[1] === 'count') return res(200, users.length);
@@ -192,6 +193,26 @@ test('a passkey or password of their own: off until switched on, and only with t
   assert.strictEqual(l.docs.settings.signIn.ownLogin.account, 'https://kc.example/realms/bold/account/account-security/signing-in');
   assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).ownLogin, true);
   assert.strictEqual((await l.api.run({ action: 'ownLogin', on: false }, 'p')).ownLogin, false);
+});
+
+test('setting it up: who is asked, until when, and what they have', async () => {
+  const l = lab({ people: { UADA: { email: 'ada@x.org', name: 'Ada' } }, members: { 'ada@x.org': { category: 'pan' } } });
+  await l.connect(); await l.api.reconcile('UADA');
+  const token = { firebase: { identities: { 'oidc.slack': ['UADA'], 'oidc.keycloak': ['k0'] } } };
+  assert.deepStrictEqual(await l.api.native(token), { open: false }, 'not switched on');
+  await assert.rejects(l.api.run({ action: 'setup', until: Date.now() + 1e9 }, 'p'), /with their email first/);
+  await l.api.run({ action: 'ownLogin', on: true }, 'p');
+  await assert.rejects(l.api.run({ action: 'setup', until: Date.now() - 1e9 }, 'p'), /next three months/);
+  const until = Date.now() + 1e9; assert.strictEqual((await l.api.run({ action: 'setup', until }, 'p')).until, until);
+  assert.deepStrictEqual(await l.api.native(token), { open: true, realm: 'https://kc.example/realms/bold', until, required: false, password: false, passkey: false });
+  l.docs.settings.signIn.setup.until = Date.now() - 1;
+  assert.strictEqual((await l.api.native(token)).required, true, 'past the day');
+  l.users[0].creds = ['password', 'webauthn-passwordless'];
+  const has = await l.api.native(token); assert.ok(has.password && has.passkey);
+  await l.api.reconcile('UADA');
+  assert.strictEqual((await l.api.run({ action: 'status' }, 'p')).native, 1, 'counted, and kept when their account is brought in line');
+  assert.deepStrictEqual(await l.api.native({ firebase: { identities: { 'oidc.slack': ['U9'] } } }), { open: false }, 'no such login');
+  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: false }, 'p')).until, 0, 'switching it off stops asking');
 });
 
 test('someone on the Slack under another email: matched by a PI or admin, unless either is someone else’s', async () => {

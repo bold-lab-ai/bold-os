@@ -318,6 +318,14 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-state code{overflow-wrap:anywhere;}
 .join-form label.si-mode{display:flex; flex-direction:row; align-items:baseline; gap:8px; margin:0 0 10px; font-weight:400;}
 .join-form .si-mode input{flex:none; width:auto; margin:0;}
+.si-setup{margin:0 0 10px 24px; font-family:var(--sans); font-size:14px;}
+.join-form .si-setup label{display:inline-flex; flex-direction:row; align-items:center; gap:8px; margin:0;}
+.join-form .si-setup input{width:auto; margin:0;}
+.nt-steps{list-style:none; margin:0 0 20px; padding:0; max-width:560px;}
+.nt-step{padding:16px 0; border-bottom:1px solid var(--rule);}
+.nt-step h2{margin:0 0 4px; font-size:20px; font-weight:500;}
+.nt-step.is-done h2{color:var(--muted);}
+.nt-tick{color:var(--success-text);}
 .si-list{margin:0; padding-left:18px;}
 .si-list li{margin:0 0 6px;}
 .si-pick{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;}

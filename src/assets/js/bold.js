@@ -1323,6 +1323,28 @@
       });
     });
   }
+  // BOLD.OS native (Settings › Sign-in; native.html): once everyone's asked to set it up, whoever has no password is taken
+  // there as they open a page, and can put it off a day at a time until the last day. Remembered in this browser, per person.
+  // Anything that can't be checked, the sign-in server down included, sends nobody.
+  BOLD.onUser(function(user){
+    if (!user || !user.email || isLocalDev || /\/(native|join|settings)\.html$/.test(location.pathname)) return;
+    if (!(user.providerData || []).some(function(p){ return p && p.providerId === 'oidc.keycloak'; })) return;
+    var k = 'boldNative:' + user.email.toLowerCase(), was = '';
+    try { was = localStorage.getItem(k) || ''; } catch (e){ return; }
+    if (was === 'done' || Number(was) > Date.now()) return;
+    firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
+      var d = s.data() || {};
+      if (!d.setup || !d.ownLogin || ['both', 'keycloak'].indexOf(d.mode) < 0) return;
+      withFunctions(function(){
+        firebase.app().functions('europe-west2').httpsCallable('nativeLogin')({}).then(function(r){
+          var n = r.data || {};
+          if (!n.open) return;
+          if (n.password) { try { localStorage.setItem(k, 'done'); } catch (e){} return; }
+          location.href = 'native.html?from=' + encodeURIComponent((location.pathname.split('/').pop() || 'index.html') + location.search + location.hash);
+        }).catch(function(){});
+      });
+    }).catch(function(){});
+  });
   // In a new group (#152): once, they're sent to Get started, but only if that group's steps
   // aren't all done (the onboarding callable): someone accepted through Ask for another group did
   // them before asking; someone a PI or admin placed there may not have. The group last seen is

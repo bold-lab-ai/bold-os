@@ -10516,6 +10516,11 @@ exports.signOut = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 20 }, asy
   signedInEmail(request);
   return logins.signOut(request.auth.token, (request.data || {}).sid);
 });
+// Setting up BOLD.OS native (native.html): what the caller has, and whether they're asked to.
+exports.nativeLogin = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 30 }, async (request) => {
+  signedInEmail(request);
+  return logins.native(request.auth.token);
+});
 const dataOf = (s) => (s.exists ? s.data() : null);
 exports.loginMember = onDocumentWritten(Object.assign({ document: 'members/{email}' }, LOGIN_SECRETS), (event) => logins.onMember(event.params.email, dataOf(event.data.before), dataOf(event.data.after)));
 exports.loginPerson = onDocumentWritten(Object.assign({ document: 'people/{slackId}' }, LOGIN_SECRETS), (event) => logins.onPerson(event.params.slackId, dataOf(event.data.before), dataOf(event.data.after)));
