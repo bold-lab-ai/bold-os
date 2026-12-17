@@ -37,6 +37,42 @@ Accounts that were on Keycloak before stay. Look through *Users* for any that sh
 
 Settings › Sign-in: *The BOLD login*. Slack stays below it.
 
+## Signing in without Slack
+
+People add a passkey (fingerprint or face) or a password to their BOLD login, and sign in with their email. Only BOLD.OS's sign-in changes: the chat, the wiki and the other apps keep theirs, and open by themselves for someone already signed in. Tried on a local Keycloak 26.1 with these settings.
+
+### On Keycloak, realm `bold`
+
+1. **Realm settings › Login**: *Login with email* on. Leave *User registration* and *Duplicate emails* off.
+2. **Realm settings › Security defenses › Brute force detection**: *Lockout temporarily*; max login failures 10, wait increment 1 minute, max wait 5 minutes. The lock also stops that person's Slack button on Keycloak, so keep it short.
+3. **Authentication › Policies › Password policy**: *Minimum length* 12, *Not username*, *Not email*.
+4. **Authentication › Policies › Webauthn passwordless policy**: *Relying party entity name* `BOLD`, *Require discoverable credential* Yes, *User verification requirement* Required. Leave *Relying party ID* empty.
+5. **Authentication › Flows › Create flow**: name `bold-login`, type *Basic flow*. Build this, each with its requirement:
+
+   ```
+   Cookie                                   Alternative
+   Identity Provider Redirector             Alternative
+   bold-login forms        (sub-flow)       Alternative
+     Username Form                          Required
+     bold-login credential (sub-flow)       Required
+       WebAuthn Passwordless Authenticator  Alternative
+       Password Form                        Alternative
+   ```
+
+   *Add execution* and *Add sub-flow* (type *Generic*) make the top three rows; the + on a sub-flow's row adds inside it. New rows start Disabled: set each one.
+6. **Clients › bold-os › Advanced › Authentication flow overrides**: *Browser flow* `bold-login`. Not the realm's own browser flow: the other apps follow that.
+7. Press *Sign in with BOLD* in a private window. It should ask for an email, with Slack below. If it doesn't, the realm's theme hides it: **Clients › bold-os › Settings › Login theme** `keycloak.v2`.
+
+Forgotten passwords: people sign in with Slack and set a new one. Once the realm can send email (**Realm settings › Email**), turn on *Forgot password* (**Login**).
+
+### On BOLD.OS
+
+Settings › Sign-in › *People can sign in with their email and a passkey or password*: everyone's profile then has a BOLD login, under Linked accounts. Keycloak asks first for whichever they added first, the other is under *Try another way*.
+
+### Back
+
+Clear the *Browser flow* override on `bold-os`, and untick it on BOLD.OS. Slack sign-in isn't touched by any of this.
+
 ## Going back
 
 Settings › Sign-in: *Slack*. At once: everyone signs in with Slack, to the same accounts. On Keycloak, set slack's *First login flow* back to *first broker login*, or new people can't reach the chat and the wiki.

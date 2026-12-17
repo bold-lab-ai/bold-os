@@ -32,7 +32,8 @@ window.BoldSignIn = (function(){
       '</li></ul></fieldset>';
     var mode = '<fieldset class="md-group"><legend>Sign in with</legend>' + MODES.map(function(m){
       return '<label class="si-mode"><input type="radio" name="si-mode" value="' + m[0] + '"' + (m[0] === data.mode ? ' checked' : '') + (st.busy || (m[0] !== 'slack' && !data.url) ? ' disabled' : '') + '> <span><strong>' + m[1] + '</strong><br><span class="proj-meta">' + m[2] + '</span></span></label>';
-    }).join('') + '</fieldset>';
+    }).join('') +
+      '<label class="si-mode"><input type="checkbox" class="si-own"' + (data.ownLogin ? ' checked' : '') + (st.busy || (!on && !data.ownLogin) ? ' disabled' : '') + '> <span><strong>People can sign in with their email and a passkey or password</strong><br><span class="proj-meta">They add one from their profile. Keycloak must be set up for it first (<a href="https://github.com/bold-lab-ai/bold-os/blob/main/docs/KEYCLOAK.md#signing-in-without-slack" target="_blank" rel="noopener">how</a>).</span></span></label></fieldset>';
     var approval = '<fieldset class="md-group"><legend>Who approves someone joining BOLD</legend>' + APPROVALS.map(function(a){
       return '<label class="si-mode"><input type="radio" name="si-approval" value="' + a[0] + '"' + (a[0] === data.approval ? ' checked' : '') + off + '> <span><strong>' + a[1] + '</strong><br><span class="proj-meta">' + a[2] + '</span></span></label>';
     }).join('') + '</fieldset>';
@@ -79,6 +80,11 @@ window.BoldSignIn = (function(){
         keycloak: ['Make the BOLD login everyone’s main way to sign in to BOLD.OS', 'Keep Sign in with Slack below it'] }[m];
       BOLD.confirmAlways({ title: 'Sign in with: ' + nameOfMode(m) + '?', go: 'Change it', effects: effects }).then(function(ok){ if (ok) send({ action: 'mode', mode: m }, 'Changed.'); else show(); });
     }
+    function setOwn(yes){
+      BOLD.confirmAlways({ title: yes ? 'Let people sign in without Slack?' : 'Stop offering a passkey or password?', go: yes ? 'Let them' : 'Stop', effects: yes ?
+        ['Show a BOLD login on everyone’s profile, to add a passkey or password to', 'From then on, whoever adds one can use it with Sign in with BOLD, with their email'] :
+        ['Take the BOLD login off people’s profiles', 'Passkeys and passwords already added keep working: turn them off on Keycloak'] }).then(function(ok){ if (ok) send({ action: 'ownLogin', on: yes }, 'Changed.'); else show(); });
+    }
     function setApproval(a){
       var effects = { inviter: ['Let whoever invited someone approve their request to join, alone', 'Requests already confirmed go back to their inviter to approve'],
         staff: ['Ask a PI or admin to approve each request to join, once their inviter confirms it', 'Message the PIs and admins on Slack when one is confirmed', 'Requests already waiting follow this too'] }[a];
@@ -107,6 +113,7 @@ window.BoldSignIn = (function(){
     }
     el.addEventListener('change', function(e){
       if (e.target.name === 'si-mode') setMode(e.target.value);
+      else if (e.target.classList.contains('si-own')) setOwn(e.target.checked);
       else if (e.target.name === 'si-approval') setApproval(e.target.value);
       else if (e.target.classList.contains('si-who') && e.target.value) match(e.target.value);
     });

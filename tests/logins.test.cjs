@@ -183,6 +183,17 @@ test('who approves and how people sign in are set apart: changing one leaves the
   await assert.rejects(l.api.run({ action: 'approval', approval: 'nobody' }, 'p'));
 });
 
+test('a passkey or password of their own: off until switched on, and only with the BOLD login', async () => {
+  const l = lab({ mode: 'slack' });
+  await l.connect();
+  await assert.rejects(l.api.run({ action: 'ownLogin', on: true }, 'p'), /Switch the BOLD login on first/);
+  await l.api.run({ action: 'mode', mode: 'both' }, 'p');
+  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: true }, 'p')).ownLogin, true);
+  assert.strictEqual(l.docs.settings.signIn.ownLogin.account, 'https://kc.example/realms/bold/account/account-security/signing-in');
+  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).ownLogin, true);
+  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: false }, 'p')).ownLogin, false);
+});
+
 test('someone on the Slack under another email: matched by a PI or admin, unless either is someone else’s', async () => {
   const l = lab({ people: { UBOB: { email: 'bob@slack.org', name: 'Bob' }, UADA: { email: 'ada@x.org', name: 'Ada' } }, members: { 'bob@x.org': { approvedAt: 5, name: 'Bob' }, 'ada@x.org': {} }, accounts: [slackAccount('fb-ada', 'UADA', 'ada@x.org')] });
   await l.connect();
