@@ -8,11 +8,11 @@
 //
 // settings/signIn { mode, approval } (public: the sign-in button reads it signed out; written only here). approval is who
 // lets someone join, whichever way they sign in: 'inviter' (whoever invited them, the default) or 'staff' (they confirm it,
-// then a PI or admin approves: joinStep). ownLogin { account }: people may add a password or passkey to their BOLD login, on
+// then a PI or admin approves: joinStep). ownLogin { account }: people may add a password or passkey to their BOLD.OS native login, on
 // that page of Keycloak's (their profile links to it); unset, they can't yet. mode is how people sign in:
 //   'slack'    Slack alone, and nothing here runs (the default)
-//   'both'     accounts are made and kept; Sign in with Slack, and BOLD login beside it
-//   'keycloak' BOLD login, and Slack beside it as a fallback
+//   'both'     accounts are made and kept; Sign in with Slack, and BOLD.OS native login beside it
+//   'keycloak' BOLD.OS native login, and Slack beside it as a fallback
 // apiKeys/keycloak (no client reads it): { url, clientId, enc, last4, by, at }, the service account BOLD.OS uses there
 //   (realm role manage-users only), its secret encrypted as the API keys are (api-keys.js).
 // logins/{slackId} (no client reads it): { email, keycloakId, uid, group, at, off?, error? }, what was done for each.
@@ -223,7 +223,7 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     for (const d of (await logins.where('errorAt', '>', 0).limit(50).get()).docs) await reconcile(d.id);
   }
   // Signing out of BOLD.OS ends the Keycloak session they signed in to it with (on this browser; those elsewhere stay), so
-  // the next person at a shared computer can't come back in with the BOLD login. token: their verified sign-in, which
+  // the next person at a shared computer can't come back in with the BOLD.OS native login. token: their verified sign-in, which
   // carries that session's id (sid); sid: the page's copy, in case it doesn't. Only a session of theirs is ended.
   async function signOut(token, sid){
     const f = (token && token.firebase) || {}, sub = ((f.identities || {})[PROVIDER] || [])[0], want = String((f.sign_in_attributes || {}).sid || sid || '');
@@ -285,16 +285,16 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       catch (err){ throw bad(/Keycloak|realm/.test(String(err && err.message)) ? err.message : 'Couldn’t reach it.'); }
       await conn.set({ url: realmUrl(r), clientId, enc: seal(m, s, 'keycloak'), last4: s.slice(-4), by, at: now() });
     } else if (d.action === 'mode'){
-      if (MODES.indexOf(d.mode) < 0) throw bad('Slack, both or the BOLD login?');
+      if (MODES.indexOf(d.mode) < 0) throw bad('Slack, both or the BOLD.OS native login?');
       if (d.mode !== 'slack') await (await client()).test().catch((err) => { throw not('Keycloak doesn’t answer BOLD.OS: ' + err.message); });
       if (d.mode === 'keycloak'){
         const s = await status();
-        if (s.made < s.wanted) throw not('Not everyone has a BOLD login yet (' + (s.wanted - s.made) + ' to go): make them first.');
+        if (s.made < s.wanted) throw not('Not everyone has a BOLD.OS native login yet (' + (s.wanted - s.made) + ' to go): make them first.');
       }
       await settings.set({ mode: d.mode, updatedBy: by, updatedAt: now() }, { merge: true });
     } else if (d.action === 'ownLogin'){
       const k = (await conn.get()).data();
-      if (d.on && (!k || await mode() === 'slack')) throw not('Switch the BOLD login on first.');
+      if (d.on && (!k || await mode() === 'slack')) throw not('Switch the BOLD.OS native login on first.');
       await settings.set({ ownLogin: d.on ? { account: k.url + '/account/account-security/signing-in' } : null, updatedBy: by, updatedAt: now() }, { merge: true });
     } else if (d.action === 'approval'){
       if (APPROVALS.indexOf(d.approval) < 0) throw bad('Their inviter, or a PI or admin too?');

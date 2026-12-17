@@ -5,8 +5,8 @@ window.BoldSignIn = (function(){
   var esc = BOLD.escapeHtml;
   var MODES = [
     ['slack', 'Slack', 'As it’s always been: anyone on the BOLD Slack can sign in.'],
-    ['both', 'Slack, and the BOLD login to try', 'Slack stays the main button. New accounts are only for people who’ve joined BOLD.'],
-    ['keycloak', 'The BOLD login', 'The main button, the same one as for the chat and the wiki. Slack stays below it, in case.'],
+    ['both', 'Slack, and BOLD.OS native to try', 'Slack stays the main button. New accounts are only for people who’ve joined BOLD.'],
+    ['keycloak', 'BOLD.OS native', 'The main button, the same one as for the chat and the wiki. Slack stays below it, in case.'],
   ];
   var APPROVALS = [
     ['inviter', 'Whoever invited them', 'Their yes is enough.'],
@@ -38,9 +38,9 @@ window.BoldSignIn = (function(){
       return '<label class="si-mode"><input type="radio" name="si-approval" value="' + a[0] + '"' + (a[0] === data.approval ? ' checked' : '') + off + '> <span><strong>' + a[1] + '</strong><br><span class="proj-meta">' + a[2] + '</span></span></label>';
     }).join('') + '</fieldset>';
     var left = data.wanted - data.made;
-    var people = !on ? '' : '<fieldset class="md-group"><legend>People</legend><p>' + (left ? data.made + ' of ' + many(data.wanted, 'person has', 'people have') + ' a BOLD login.' : 'Everyone has a BOLD login (' + data.made + ').') + '</p>' +
+    var people = !on ? '' : '<fieldset class="md-group"><legend>People</legend><p>' + (left ? data.made + ' of ' + many(data.wanted, 'person has', 'people have') + ' a BOLD.OS native login.' : 'Everyone has a BOLD.OS native login (' + data.made + ').') + '</p>' +
       (data.noRecord ? '<p class="proj-meta">' + many(data.noRecord, 'of them uses', 'of them use') + ' BOLD.OS without a member record: they keep their access, as PAN-BOLD.</p>' : '') +
-      (left ? '<div class="event-form-actions"><button type="button" class="ev-save si-make"' + off + '>' + (st.busy === 'make' ? 'Creating them…' : 'Create ' + many(left, 'BOLD login', 'BOLD logins')) + '</button></div>' : '') +
+      (left ? '<div class="event-form-actions"><button type="button" class="ev-save si-make"' + off + '>' + (st.busy === 'make' ? 'Creating them…' : 'Create ' + many(left, 'BOLD.OS native login', 'BOLD.OS native logins')) + '</button></div>' : '') +
       (data.errors.length ? '<p class="proj-meta">Didn’t work; tried again each hour:</p><ul class="si-list">' + data.errors.map(function(e){ return '<li>' + esc(e.name) + ': ' + esc(e.error) + '</li>'; }).join('') + '</ul>' : '') + '</fieldset>';
     var unmatched = !on || !data.unmatched.length ? '' : '<fieldset class="md-group"><legend>Joined, not found on Slack</legend><p class="proj-meta">They haven’t joined the BOLD Slack yet, or did with another email. If they’re there, choose who they are.</p><ul class="si-list">' +
       data.unmatched.map(function(m){
@@ -75,15 +75,15 @@ window.BoldSignIn = (function(){
       });
     }
     function setMode(m){
-      var effects = { slack: ['Show only Sign in with Slack', 'Stop making and updating BOLD logins: those there are stay as they are', 'Let anyone on the BOLD Slack sign in to BOLD.OS again'],
-        both: ['Show the BOLD login beside Sign in with Slack', 'Make a BOLD login for whoever joins, follow their group, and turn it off when they leave', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'],
-        keycloak: ['Make the BOLD login everyone’s main way to sign in to BOLD.OS', 'Keep Sign in with Slack below it'] }[m];
+      var effects = { slack: ['Show only Sign in with Slack', 'Stop making and updating BOLD.OS native logins: those there are stay as they are', 'Let anyone on the BOLD Slack sign in to BOLD.OS again'],
+        both: ['Show the BOLD.OS native login beside Sign in with Slack', 'Make a BOLD.OS native login for whoever joins, follow their group, and turn it off when they leave', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'],
+        keycloak: ['Make the BOLD.OS native login everyone’s main way to sign in to BOLD.OS', 'Keep Sign in with Slack below it'] }[m];
       BOLD.confirmAlways({ title: 'Sign in with: ' + nameOfMode(m) + '?', go: 'Change it', effects: effects }).then(function(ok){ if (ok) send({ action: 'mode', mode: m }, 'Changed.'); else show(); });
     }
     function setOwn(yes){
       BOLD.confirmAlways({ title: yes ? 'Let people sign in without Slack?' : 'Stop offering a passkey or password?', go: yes ? 'Let them' : 'Stop', effects: yes ?
-        ['Show a BOLD login on everyone’s profile, to add a passkey or password to', 'From then on, whoever adds one can use it with Sign in with BOLD, with their email'] :
-        ['Take the BOLD login off people’s profiles', 'Passkeys and passwords already added keep working: turn them off on Keycloak'] }).then(function(ok){ if (ok) send({ action: 'ownLogin', on: yes }, 'Changed.'); else show(); });
+        ['Show a BOLD.OS native login on everyone’s profile, to add a passkey or password to', 'From then on, whoever adds one can use it with Sign in with BOLD.OS native, with their email'] :
+        ['Take the BOLD.OS native login off people’s profiles', 'Passkeys and passwords already added keep working: turn them off on Keycloak'] }).then(function(ok){ if (ok) send({ action: 'ownLogin', on: yes }, 'Changed.'); else show(); });
     }
     function setApproval(a){
       var effects = { inviter: ['Let whoever invited someone approve their request to join, alone', 'Requests already confirmed go back to their inviter to approve'],
@@ -92,7 +92,7 @@ window.BoldSignIn = (function(){
     }
     function make(){
       var left = data.wanted - data.made;
-      BOLD.confirmAlways({ title: 'Create ' + many(left, 'BOLD login', 'BOLD logins') + '?', go: 'Create them', effects: ['Make an account on the lab’s Keycloak for ' + many(left, 'person', 'people') + ', tied to their Slack account and in their group', 'Link it to their BOLD.OS account, so it’s the same one whichever way they sign in', 'Nobody is told, and nothing changes for them until they use it'] }).then(function(ok){
+      BOLD.confirmAlways({ title: 'Create ' + many(left, 'BOLD.OS native login', 'BOLD.OS native logins') + '?', go: 'Create them', effects: ['Make an account on the lab’s Keycloak for ' + many(left, 'person', 'people') + ', tied to their Slack account and in their group', 'Link it to their BOLD.OS account, so it’s the same one whichever way they sign in', 'Nobody is told, and nothing changes for them until they use it'] }).then(function(ok){
         if (!ok) return;
         var failed = [];
         st.busy = 'make'; st.error = st.note = ''; show();

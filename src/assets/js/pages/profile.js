@@ -164,7 +164,7 @@
     });
   }
 
-  // Their own BOLD login (Settings › Sign-in, functions/logins.js): a passkey or password, added on Keycloak's page. Only once
+  // Their own BOLD.OS native login (Settings › Sign-in, functions/logins.js): a passkey or password, added on Keycloak's page. Only once
   // it's on, and for whoever has an account there.
   function showOwnLogin(user){
     var row = el('ownLogin'); row.hidden = true;
@@ -174,7 +174,7 @@
       if (!/^https:\/\//.test(url)) return;
       el('ownLoginEmail').textContent = user.email || 'your email';
       el('ownLoginLink').href = url; row.hidden = false;
-    }).catch(function(err){ console.warn('[BOLD Lab] reading the BOLD login failed', err && err.code); });
+    }).catch(function(err){ console.warn('[BOLD Lab] reading the BOLD.OS native login failed', err && err.code); });
   }
 
   // The GitHub login of a linked account, from GitHub's public API (no token),

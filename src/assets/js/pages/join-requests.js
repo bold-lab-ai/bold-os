@@ -27,7 +27,7 @@
   // Proposing changes to an applicant's answers (joinChanges, #261): the request whose form is open, its
   // answers as edited so far and the note (one at a time); and the join form's choices (BoldJoin.options).
   var asking = null, formOpt = null;
-  // Settings › Sign-in: whether a PI or admin decides once their inviter confirms them (functions/logins.js joinStep), and whether a BOLD login is made for who joins.
+  // Settings › Sign-in: whether a PI or admin decides once their inviter confirms them (functions/logins.js joinStep), and whether a BOLD.OS native login is made for who joins.
   var twoStep = false, makesLogin = false;
   BoldJoin.options(db, function(o){ formOpt = o; });
 
@@ -305,7 +305,7 @@
       }
       var unconfirmed = !inv.name || inv.email === me.email ? '' : inv.status === 'denied' ? inv.name + ' says they didn’t invite them.'
         : inv.status !== 'confirmed' ? inv.name + ' hasn’t confirmed inviting them yet.' : '';
-      BOLD.confirmAlways({ title: 'Approve ' + r.name + '?' + (unconfirmed ? ' ' + unconfirmed : ''), go: 'Approve', effects: ['Email ' + r.name + ' the welcome, with how to join the BOLD Slack', 'Put them in PAN-BOLD (' + (staff ? 'change it on People' : 'a higher group is theirs to ask for, and the PIs and admins decide') + ')'].concat(makesLogin ? ['Make their BOLD login once they’re on the Slack: for BOLD.OS, the chat and the wiki'] : []) })
+      BOLD.confirmAlways({ title: 'Approve ' + r.name + '?' + (unconfirmed ? ' ' + unconfirmed : ''), go: 'Approve', effects: ['Email ' + r.name + ' the welcome, with how to join the BOLD Slack', 'Put them in PAN-BOLD (' + (staff ? 'change it on People' : 'a higher group is theirs to ask for, and the PIs and admins decide') + ')'].concat(makesLogin ? ['Make their BOLD.OS native login once they’re on the Slack: for BOLD.OS, the chat and the wiki'] : []) })
         .then(function(ok){ if (ok) run(function(){ return fn('decideJoinRequest')({ id: id, accept: true }); }); });
     } else if (t.classList.contains('jr-changes')) {
       asking = { id: id, answers: {}, note: '', error: '' }; render();

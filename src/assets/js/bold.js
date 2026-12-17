@@ -673,18 +673,18 @@
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
   // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
-  // With Slack, or the BOLD login (the lab's Keycloak) once Settings › Sign-in says so (settings/signIn: 'slack', 'both'
+  // With Slack, or the BOLD.OS native login (the lab's Keycloak) once Settings › Sign-in says so (settings/signIn: 'slack', 'both'
   // or 'keycloak'; functions/logins.js). `other`: the one that isn't the main button. Either opens the same account.
   var signInMode = 'slack';
   try { signInMode = localStorage.getItem('boldSignIn') || 'slack'; } catch (e){}
   function signInWays(){
-    var slack = ['oidc.slack', 'Sign in with Slack'], bold = ['oidc.keycloak', 'Sign in with BOLD'];
+    var slack = ['oidc.slack', 'Sign in with Slack'], bold = ['oidc.keycloak', 'Sign in with BOLD.OS native'];
     return signInMode === 'keycloak' ? [bold, slack] : signInMode === 'both' ? [slack, bold] : [slack];
   }
   // The main way's name on every sign-in button, and the other one's below it (gate.njk, the home page).
   function nameSignIn(){
     var ways = signInWays();
-    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD)$/.test(b.textContent.trim())) b.textContent = ways[0][1]; });
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD\.OS native)$/.test(b.textContent.trim())) b.textContent = ways[0][1]; });
     Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(b){ b.hidden = !ways[1]; b.textContent = ways[1] ? ways[1][1] : ''; });
   }
   var signInAsked = false;
@@ -732,7 +732,7 @@
     return isLocalDev ? u.linkWithPopup(provider) : u.linkWithRedirect(provider);
   };
 
-  // Pure: the Keycloak session (its id, sid) a sign-in with the BOLD login opened, or ''.
+  // Pure: the Keycloak session (its id, sid) a sign-in with the BOLD.OS native login opened, or ''.
   BOLD.sidOf = function(result){
     var c = result && result.credential;
     if (!c || c.providerId !== 'oidc.keycloak' || !c.idToken) return '';
@@ -742,7 +742,7 @@
     var sid = BOLD.sidOf(result);
     try { if (sid) localStorage.setItem('boldSid', sid); } catch (e){}
   }
-  // Signs out of BOLD.OS, and of the BOLD login's session on this browser (the signOut function; functions/logins.js), so
+  // Signs out of BOLD.OS, and of the BOLD.OS native login's session on this browser (the signOut function; functions/logins.js), so
   // nobody comes back in as you without signing in. Out of BOLD.OS whatever happens, after 4 seconds at most.
   BOLD.signOut = function(){
     var a = BOLD.getAuth(), u = a && a.currentUser;
@@ -756,7 +756,7 @@
       var f = (t.claims && t.claims.firebase) || {};
       if (!sid && !(f.sign_in_attributes || {}).sid) return out();   // signed in with Slack: no such session
       withFunctions(function(){
-        firebase.app().functions('europe-west2').httpsCallable('signOut')({ sid: sid }).catch(function(err){ console.warn('[BOLD Lab] ending the BOLD login’s session failed', err && err.code); }).then(out);
+        firebase.app().functions('europe-west2').httpsCallable('signOut')({ sid: sid }).catch(function(err){ console.warn('[BOLD Lab] ending the BOLD.OS native login’s session failed', err && err.code); }).then(out);
       });
     }).catch(out);
   };

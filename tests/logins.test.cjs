@@ -164,10 +164,10 @@ test('the secret: tested, encrypted, never sent back, and never sent to another 
   await assert.rejects(l.api.run({ action: 'connect', url: 'https://evil.example/realms/bold', clientId: 'bold-os-sync', secret: '' }, 'p'), /Paste the client’s secret/);
 });
 
-test('the BOLD login can’t be the main one while someone has none', async () => {
+test('the BOLD.OS native login can’t be the main one while someone has none', async () => {
   const l = lab({ people: { UA: { email: 'a@x.org', name: 'A' } }, members: { 'a@x.org': {} } });
   await l.connect();
-  await assert.rejects(l.api.run({ action: 'mode', mode: 'keycloak' }, 'p'), /Not everyone has a BOLD login yet \(1 to go\)/);
+  await assert.rejects(l.api.run({ action: 'mode', mode: 'keycloak' }, 'p'), /Not everyone has a BOLD.OS native login yet \(1 to go\)/);
   assert.deepStrictEqual(await l.api.run({ action: 'make' }, 'p'), { left: 0, tried: 1, failed: [] });
   assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).mode, 'keycloak');
 });
@@ -183,10 +183,10 @@ test('who approves and how people sign in are set apart: changing one leaves the
   await assert.rejects(l.api.run({ action: 'approval', approval: 'nobody' }, 'p'));
 });
 
-test('a passkey or password of their own: off until switched on, and only with the BOLD login', async () => {
+test('a passkey or password of their own: off until switched on, and only with the BOLD.OS native login', async () => {
   const l = lab({ mode: 'slack' });
   await l.connect();
-  await assert.rejects(l.api.run({ action: 'ownLogin', on: true }, 'p'), /Switch the BOLD login on first/);
+  await assert.rejects(l.api.run({ action: 'ownLogin', on: true }, 'p'), /Switch the BOLD.OS native login on first/);
   await l.api.run({ action: 'mode', mode: 'both' }, 'p');
   assert.strictEqual((await l.api.run({ action: 'ownLogin', on: true }, 'p')).ownLogin, true);
   assert.strictEqual(l.docs.settings.signIn.ownLogin.account, 'https://kc.example/realms/bold/account/account-security/signing-in');
@@ -224,7 +224,7 @@ test('the page: what’s open to change follows how it is', () => {
   const off = html(base, {}, String);
   assert.match(off, /value="keycloak" disabled/); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
   const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
-  assert.match(on, /1 of 3 people have a BOLD login/); assert.match(on, /Create 2 BOLD logins/); assert.ok(!/<b>/.test(on));
+  assert.match(on, /1 of 3 people have a BOLD.OS native login/); assert.match(on, /Create 2 BOLD.OS native logins/); assert.ok(!/<b>/.test(on));
 });
 
 test('the page signs out of both, and out of BOLD.OS whatever Keycloak does', async () => {

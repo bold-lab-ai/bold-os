@@ -19,8 +19,8 @@ How it works: "BOLD's single login" in [REFERENCE.md](REFERENCE.md). Do the step
 
 ## 4. Trying it
 
-1. Settings › Sign-in: *Slack, and the BOLD login to try*. Then *Create … BOLD logins*, for everyone's account.
-2. A few people sign in with the BOLD login, on a computer and a phone. Check that it's the same account (their projects, votes and private conversations), and that someone who hasn't joined is refused.
+1. Settings › Sign-in: *Slack, and BOLD.OS native to try*. Then *Create … BOLD.OS native logins*, for everyone's account.
+2. A few people sign in with the BOLD.OS native login, on a computer and a phone. Check that it's the same account (their projects, votes and private conversations), and that someone who hasn't joined is refused.
 
 Who approves someone joining BOLD is its own setting on the same page, whichever way people sign in.
 
@@ -35,11 +35,11 @@ Accounts that were on Keycloak before stay. Look through *Users* for any that sh
 
 ## 6. The main login
 
-Settings › Sign-in: *The BOLD login*. Slack stays below it.
+Settings › Sign-in: *BOLD.OS native*. Slack stays below it.
 
 ## Signing in without Slack
 
-People add a passkey (fingerprint or face) or a password to their BOLD login, and sign in with their email. Only BOLD.OS's sign-in changes: the chat, the wiki and the other apps keep theirs, and open by themselves for someone already signed in. Tried on a local Keycloak 26.1 with these settings.
+People add a passkey (fingerprint or face) or a password to their BOLD.OS native login, and sign in with their email. Only BOLD.OS's sign-in changes: the chat, the wiki and the other apps keep theirs, and open by themselves for someone already signed in. Tried on a local Keycloak 26.1 with these settings.
 
 ### On Keycloak, realm `bold`
 
@@ -61,13 +61,13 @@ People add a passkey (fingerprint or face) or a password to their BOLD login, an
 
    *Add execution* and *Add sub-flow* (type *Generic*) make the top three rows; the + on a sub-flow's row adds inside it. New rows start Disabled: set each one.
 6. **Clients › bold-os › Advanced › Authentication flow overrides**: *Browser flow* `bold-login`. Not the realm's own browser flow: the other apps follow that.
-7. Press *Sign in with BOLD* in a private window. It should ask for an email, with Slack below. If it doesn't, the realm's theme hides it: **Clients › bold-os › Settings › Login theme** `keycloak.v2`.
+7. Press *Sign in with BOLD.OS native* in a private window. It should ask for an email, with Slack below. If it doesn't, the realm's theme hides it: **Clients › bold-os › Settings › Login theme** `keycloak.v2`.
 
 Forgotten passwords: people sign in with Slack and set a new one. Once the realm can send email (**Realm settings › Email**), turn on *Forgot password* (**Login**).
 
 ### On BOLD.OS
 
-Settings › Sign-in › *People can sign in with their email and a passkey or password*: everyone's profile then has a BOLD login, under Linked accounts. Keycloak asks first for whichever they added first, the other is under *Try another way*.
+Settings › Sign-in › *People can sign in with their email and a passkey or password*: everyone's profile then has a BOLD.OS native login, under Linked accounts. Keycloak asks first for whichever they added first, the other is under *Try another way*.
 
 ### Back
 
