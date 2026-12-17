@@ -1,11 +1,11 @@
 // Sofya's chat (chat.bold-lab.ai, Open WebUI) using BOLD.OS's MCP as whoever is signed in there (2026-11-12): it sends
-// each person's own Keycloak access token (the lab's realm bold-internal, client open-webui) instead of a BOLD.OS token,
+// each person's own Keycloak access token (the lab's realm bold, client open-webui) instead of a BOLD.OS token,
 // so no one's token is kept on that server. BOLD.OS checks it against the realm's published keys, its issuer, that it
 // was issued to that client and hasn't expired, and takes the email it vouches for (functions/api.js authorize).
 // Whoever controls the realm could vouch for anyone: it must be the lab's own.
 'use strict';
 
-const ISSUER = 'https://keycloak.bold-lab.ai/realms/bold-internal';
+const ISSUER = 'https://keycloak.bold-lab.ai/realms/bold';
 const CLIENTS = ['open-webui'];
 // Made when first used: no other function starts slower for it.
 let made = null;
