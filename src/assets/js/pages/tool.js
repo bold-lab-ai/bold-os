@@ -46,7 +46,7 @@
   function formHtml(){
     var d = shownContent();
     var removing = form === 'delete';
-    return '<div class="event-form skill-form">' +
+    return '<div class="event-form skill-form" data-draft-scope="tool">' +
       (isNew ? '<label>Name<input type="text" class="tl-name" spellcheck="false" autocapitalize="off" placeholder="e.g. overdue_letters"></label><p class="event-form-hint">Lowercase letters, digits and _: how agents call it. It can’t be changed later.</p>' : '') +
       (removing ? '<p class="hero-note">Propose removing this tool: agents won’t have it any more.</p>' :
         '<label>Title<input type="text" class="tl-title" maxlength="120" value="' + esc(d.title || '') + '"></label>' +
@@ -109,7 +109,7 @@
       '<ul class="sk-proposals">' + openQs.map(function(q){
         var what = q.kind === 'new' ? 'A new tool' : q.kind === 'delete' ? 'Removing it' : 'A change';
         var r = q.review && q.review.of === (q.editedAt || q.at) ? q.review : null;
-        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head"><strong>' + what + '</strong> · ' + esc((q.by && q.by.name) || 'Someone') + ' · ' + BoldHistory.when(q.editedAt || q.at) +
+        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head"><strong>' + what + '</strong> · ' + esc((q.by && q.by.name) || 'Someone') + BOLD.agents.tagHtml(q) + ' · ' + BoldHistory.when(q.editedAt || q.at) +
             (BOLD.branchId() === q.id ? ' · you’re on it' : '') + '</p>' +
           (q.note ? '<p class="sk-p-note">' + esc(q.note) + '</p>' : '') +
           '<p class="event-form-hint">' + (r ? '<strong>Reviewer: ' + esc(r.verdict) + '.</strong> ' + esc(r.summary) : 'Claude is reviewing it…') + '</p>' +

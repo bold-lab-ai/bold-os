@@ -158,30 +158,36 @@ async function main(){
 
     const prompt = (text) => oc.call('POST', '/session/' + sid + '/prompt_async', { system, model: { providerID: model, modelID: MODELS[model] }, parts: [{ type: 'text', text }] });
     let first = true, last = Date.now(), stopped = false, queue = [];
-    const opening = () => 'The card on BOLD.OS’s board:\n# ' + job.card.title + '\n' + job.card.text + (job.history ? '\n\nThe chat so far (you have been restarted; the files are as you last left them, if you changed any):\n\n' + job.history : '');
+    const opening = () => 'The card on BOLD.OS’s board:\n# ' + job.card.title + '\n' + job.card.text + (job.history ? '\n\nIts conversation so far (if you were in it, you have been restarted: the files are as you last left them):\n\n' + job.history : '');
 
     // Its changes, sent to BOLD.OS, which commits them.
     const publish = async () => {
       const c = JSON.parse(await run('node', path.join(here, 'changes.cjs')));
       if (!c.files.length) return;
       const t = /^\s*title:[ \t]*(.+)\r?\n/i.exec(c.body);
-      try { base = (await ask('publish', { base, files: c.files, body: t ? c.body.slice(t[0].length) : c.body, title: t ? t[1] : '' }, 3)).base; }
+      try {
+        const r = await ask('publish', { base, files: c.files, body: t ? c.body.slice(t[0].length) : c.body, title: t ? t[1] : '' }, 3);
+        base = r.base;
+        if (r.note) cur.parts.set('publish', { t: 'text', text: r.note });
+      }
       catch (e){ if (e instanceof Gone) throw e; cur.parts.set('publish', { t: 'text', text: '**These changes weren’t saved to GitHub:** ' + e.message }); cur.state = 'failed'; return; }
       await run('git', '-c', 'user.name=agent', '-c', 'user.email=agent@example.com', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'work', '--', ...c.files.map((f) => f.path));
     };
 
     for (;;) {
       if (gone) throw gone;
+      // Only a message that tags it asks it something: the rest of the conversation waits in `queue`, and goes with it.
       // It has finished, and its changes are being saved: what's said meanwhile waits.
-      if (queue.length && cur && !idle) { await sleep(300); continue; }
-      const said = queue.length ? { messages: [], model, stop: false } : await ask('next', { busy: !!cur });
+      const asked = () => queue.some((m) => m.tagged);
+      if (asked() && cur && !idle) { await sleep(300); continue; }
+      const said = asked() ? { messages: [], model, stop: false } : await ask('next', { busy: !!cur });
       queue.push(...said.messages);
       if (MODELS[said.model]) model = said.model;
-      if (queue.length && cur && !idle) continue;
+      if (asked() && cur && !idle) continue;
       if (cur && said.stop) { stopped = true; await oc.call('POST', '/session/' + sid + '/abort').catch(() => {}); }
-      if (queue.length) {
+      if (asked()) {
         last = Date.now();
-        const text = queue.splice(0).map((m) => m.name + ': ' + (m.text || 'Build this.')).join('\n\n');
+        const text = queue.splice(0).slice(-200).map((m) => m.name + ': ' + (m.text || 'Build this.')).join('\n\n');
         const fresh = !cur;
         if (fresh) {
           cur = { id: 't' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), at: Date.now(), model, state: 'working', parts: new Map() };

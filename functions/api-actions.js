@@ -8,8 +8,10 @@
 // So every check, Slack message and version-history entry is the page's own.
 // Not here: the Internal Review Board (it saves whole boards at once), files
 // (uploading slides) and the site's settings.
+const commitmentModel = require('./project-commitment');
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
+const pitchModel = require('./project-pitch');
 
 // The web app's public key (src/_data/site.js): it names the project, grants nothing.
 const WEB_API_KEY = 'AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY';
@@ -30,6 +32,8 @@ function toFields(o){
   return out;
 }
 
+const lists = require('./collections');
+const via = require('./agent-via');
 module.exports = function(ctx){
   const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
   const doFetch = fetchImpl || fetch;
@@ -59,6 +63,8 @@ module.exports = function(ctx){
   // fields of an existing document) or delete. → the document's id.
   async function asUser(who, op, docPath, data, id){
     const token = await idTokenFor(who.email);
+    // By an agent: what's written says so.
+    if (data) data = Object.assign({}, data, via.on(docPath, op, data));
     let endpoint = FIRESTORE + '/' + docPath, method = 'PATCH', body = null;
     if (op === 'create') { method = 'POST'; if (id) endpoint += '?documentId=' + encodeURIComponent(id); body = { fields: toFields(data) }; }
     else if (op === 'set') body = { fields: toFields(data) };
@@ -67,7 +73,10 @@ module.exports = function(ctx){
       body = { fields: toFields(data) };
     } else if (op === 'delete') method = 'DELETE';
     const r = await doFetch(endpoint, { method, headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    if (r.ok) { const j = method === 'DELETE' ? {} : await r.json(); return j.name ? j.name.split('/').pop() : docPath.split('/').pop(); }
+    if (r.ok) {
+      const j = method === 'DELETE' ? {} : await r.json(), made = j.name ? j.name.split('/').pop() : docPath.split('/').pop();
+      return made;
+    }
     const j = await r.json().catch(() => ({}));
     const status = (j.error && j.error.status) || '';
     if (status === 'PERMISSION_DENIED') throw httpError(403, 'BOLD.OS’s rules don’t let you do that (as on the page).');
@@ -104,6 +113,11 @@ module.exports = function(ctx){
     const proposals = (await db.collection(pg.col).doc(pg.slug).collection('proposals').where('status', '==', 'open').get()).docs
       .map((d) => { const q = d.data(); return { id: d.id, commits: q.kind === 'batch' ? (q.changes || []).map((c) => ({ kind: c.kind, part_id: c.partId || '', note: c.note || '', by: (c.by && c.by.name) || '' })) : undefined,
         kind: q.kind, part_id: q.partId || '', title: (q.after && q.after.title) || (q.before && q.before.title) || '', note: q.note || '', by: (q.by && q.by.name) || '', url: url('proposal.html?b=' + encodeURIComponent(d.id)) }; });
+    if (a.part) {
+      const p = partOf(pg, String(a.part));
+      return { title: pg.data.title, url: url(pg.href + '#' + (pg.col === 'guides' ? 'p-' : '') + p.id), parts: [{ id: p.id, section: p.section || '', title: p.title, body: p.body }],
+        open_proposals: proposals.filter((q) => q.part_id === p.id || (q.commits || []).some((c) => c.part_id === p.id)) };
+    }
     return {
       title: pg.data.title, description: pg.data.description || '', url: url(pg.href),
       parts: (pg.data.parts || []).map((p) => ({ id: p.id, section: p.section || '', title: p.title, body: p.body })),
@@ -149,7 +163,7 @@ module.exports = function(ctx){
         return Object.assign({}, r, { url: url('conversations.html#post=' + encodeURIComponent(r.id)) });
       }
       case 'edit': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { text: text(), editedAt: now }); return { ok: true }; }
-      case 'resolve': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { resolved: true, resolvedBy: who.email, resolvedByName: nameOfMe(who), resolvedAt: now }); return { ok: true }; }
+      case 'resolve': { const c = await existing(); await asUser(who, 'update', col + '/' + c.id, { resolved: true, resolvedBy: who.email, resolvedByName: via.actor(nameOfMe(who)), resolvedAt: now }); return { ok: true }; }
       case 'delete': {
         const c = await existing();
         // A thread's first comment takes its replies with it, as on the page.
@@ -243,9 +257,32 @@ module.exports = function(ctx){
     return Object.assign(r, { reviewed: 'Claude reviews it meanwhile; once accepted, every agent gets it.' });
   }
 
+  // An item of one of the lists with the shared pages (functions/collections.js): a new one is on the list at once, on
+  // probation (list-items.js); a change to one, or removing it, is proposed.
+  async function listProposals(who, a, def, id){
+    if (a.action !== 'propose') return decideBranchAs(who, a);
+    const store = def.stores[0].store, snap = id ? await db.collection(store).doc(id).get() : { exists: false }, cur = snap.exists ? snap.data() : null;
+    if (a.remove === true || (id && !cur)) {
+      if (!cur) throw httpError(404, 'There’s no ' + def.one + ' called ' + id + '. To add one, give the page "' + def.key + ':".');
+      return commitAs(who, a, { collection: store, slug: id }, { kind: 'delete', before: null, after: null, note: need(a.note, 'a note: why') });
+    }
+    const keys = ['title', 'description'].concat(def.fields.map((f) => f.key)), side = (d) => { const o = {}; keys.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); return o; };
+    const given = Object.assign({}, a.fields || {});
+    ['title', 'description'].forEach((k) => { if (a[k] !== undefined) given[k] = a[k]; });
+    const r = lists.check(def, Object.assign(side(cur || {}), given));
+    if (r.error) throw httpError(400, r.error + ' Its fields: ' + def.fields.map((f) => f.key + ' (' + f.type + (f.required ? ', required' : '') + ')').join(', ') + '.');
+    if (!cur) {
+      const made = await act(who, 'listItems', { action: 'add', store, after: r.value, why: a.note || '' });
+      return { id: made.id, url: url(made.href), note: 'It’s on the list, on probation for ' + lists.PROBATION_DAYS + ' days: someone BOLD-internal can object and take it off.' };
+    }
+    return commitAs(who, a, { collection: store, slug: id }, { kind: 'item', before: side(cur), after: r.value, note: need(a.note, 'a note: what you changed and why') });
+  }
+
   async function proposals(who, a){
     const sk = /^skill:([a-z0-9-]{1,64})$/.exec(String(a.page || ''));
     if (sk) return skillProposals(who, a, sk[1]);
+    const li = /^([a-z][a-z0-9-]{1,40}):([a-z0-9-]{0,60})$/.exec(String(a.page || '')), of = li && li[1] !== 'tool' && lists.get(li[1]);
+    if (of && of.own) return listProposals(who, a, of, li[2]);
     const tl = /^tool:([a-z][a-z0-9_]{2,40})$/.exec(String(a.page || ''));
     if (tl) return toolProposals(who, a, tl[1]);
     if (a.action !== 'propose') return decideBranchAs(who, a);
@@ -376,7 +413,7 @@ module.exports = function(ctx){
     const x = cur.data();
     const next = { title: x.title, notes: x.notes || '', kind: a.type !== undefined ? String(a.type) : x.kind || '', column: x.column, assignees: x.assignees || [], assigneeEmails: x.assigneeEmails || [], links: x.links || [],
       ...(x.images ? { images: x.images } : {}), ...(x.milestone ? { milestone: x.milestone } : {}), ...(x.labels ? { labels: x.labels } : {}),
-      ...(x.announce !== undefined ? { announce: x.announce } : {}), ...(x.doneQuiet !== undefined ? { doneQuiet: x.doneQuiet } : {}), by: x.by, at: x.at, movedAt: x.movedAt || x.at, updatedAt: now, updatedBy: who.email };
+      ...(x.announce !== undefined ? { announce: x.announce } : {}), ...(x.doneQuiet !== undefined ? { doneQuiet: x.doneQuiet } : {}), by: x.by, ...(x.byAgent ? { byAgent: x.byAgent } : {}), at: x.at, movedAt: x.movedAt || x.at, updatedAt: now, updatedBy: who.email };
     if (a.action === 'move') { next.column = need(a.column, 'the column'); next.movedAt = now; }
     else {
       if (a.title !== undefined) next.title = need(a.title, 'a title').slice(0, 200);
@@ -396,8 +433,17 @@ module.exports = function(ctx){
   const cardPath = (c) => c.boardId ? 'boards/' + c.boardId + '/cards/' + c.id : 'projects/' + c.id;
   async function projects(who, a){
     const user = { name: nameOfMe(who), email: who.email };
+    const needsCommitment = ['register', 'join', 'set_commitment'].includes(a.action);
+    const commitment = needsCommitment ? commitmentModel.required(a.commitment, (_, msg) => httpError(400, msg)) : null;
     if (a.action === 'register') {
-      const title = need(a.title, 'a title'), abstract = need(a.abstract, 'an abstract or pitch');
+      const title = need(a.title, 'a title');
+      // A stepping stone has a pitch (pitch_parts, project-pitch.js), every part written, its abstract the parts joined;
+      // a pan-project, moonshot or northstar an abstract.
+      const pitched = (a.level === undefined || a.level === 'project') && a.project_kind !== 'pan';
+      const pitchBad = pitched ? pitchModel.issue(a.pitch_parts, true) : '';
+      if (pitchBad) throw httpError(400, pitchBad + ' (pitch_parts: ' + pitchModel.KEYS.join(', ') + ')');
+      const pitchParts = pitched ? pitchModel.normalize(a.pitch_parts) : null;
+      const abstract = pitched ? pitchModel.text(pitchParts) : need(a.abstract, 'an abstract');
       // Proposed (#226): a PI or admin approves it, then its channel, meeting, slides and notes are made.
       // Within the standard compute allowance unless gpu_hours is given (more than it): see projectProposal.
       const more = a.gpu_hours !== undefined && a.gpu_hours !== null && a.gpu_hours !== '';
@@ -417,6 +463,7 @@ module.exports = function(ctx){
       // A stepping stone needs its channel; a northstar or moonshot may have one.
       const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
+      if (pitchParts) card.pitch = pitchParts;
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
@@ -425,7 +472,7 @@ module.exports = function(ctx){
       card.proposal = Object.assign({ status: 'proposed', more, at: Date.now(), by: who.email }, more ? { gpuHours: Math.round(hours) } : {});
       if (a.meeting) card.setUpMeeting = a.meeting;
       const id = card.id; delete card.id;
-      await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card});
+      await act(who, 'benchmarkRegistry', {action:'create_project_proposal', project_id:id, card, commitment});
       return { id, url: url('project.html#id=' + encodeURIComponent(id)), slack_channel: ch ? '#' + ch.name : '', note: 'Proposed. BOLD-internal and above: within the standard allowance it\u2019s approved at once; asking for more, PIs and admins have 7 days, then it\u2019s approved by itself. Below BOLD-internal: a PI or admin approves it. Then its channel, meeting, slides and notes are set up.' };
     }
     const c = await cardOf(a.id);
@@ -437,6 +484,18 @@ module.exports = function(ctx){
         Object.keys(MAP).forEach((k) => { if (a[k] !== undefined) patch[MAP[k]] = String(a[k]).trim(); });
         Object.keys(LINKS).forEach((k) => { if (a[k] !== undefined) patch[LINKS[k]] = http(String(a[k]).trim()); });
         if (patch.title === '') throw httpError(400, 'The title can’t be blank.');
+        // A stepping stone's pitch, part by part; off a venue its abstract is the pitch joined (at a venue it's the paper's).
+        const isPitched = research.levelOf(c.data) === 'project' && c.data.projectKind !== 'pan';
+        if (a.pitch_parts !== undefined) {
+          if (!isPitched) throw httpError(400, 'Only a stepping stone has a pitch: change its abstract.');
+          const merged = pitchModel.normalize(Object.assign({}, c.data.pitch || {}, a.pitch_parts || {}));
+          const bad = pitchModel.issue(merged, true);
+          if (bad) throw httpError(400, bad);
+          patch.pitch = merged;
+          if (!c.boardId) patch.abstractText = pitchModel.text(merged);
+        } else if (patch.abstractText !== undefined && isPitched && !c.boardId && pitchModel.has(c.data.pitch)) {
+          throw httpError(400, 'A stepping stone’s abstract is its pitch: change pitch_parts.');
+        }
         if (a.keywords !== undefined) patch.keywords = (a.keywords || []).map(String);
         // Its level and what it's part of (#248): the whole set, checked as on the page.
         if (a.level !== undefined || a.parents !== undefined || a.problems !== undefined || a.connection !== undefined) {
@@ -458,7 +517,13 @@ module.exports = function(ctx){
         return { ok: true, changed: Object.keys(patch).filter((k) => k !== 'updatedAt') };
       }
       case 'remove': await asUser(who, 'delete', cardPath(c)); return { ok: true };
-      case 'join': case 'leave': case 'start': case 'plan': case 'complete': case 'reopen': case 'pause_meeting': case 'resume_meeting':
+      case 'join': case 'set_commitment':
+        await act(who, 'projectWorkspace', {...ws, action: a.action === 'join' ? 'join' : 'setCommitment', commitment});
+        return {ok: true, project: c.data.title};
+      case 'follow': case 'unfollow':
+        await act(who, 'projectWorkspace', Object.assign({ action: a.action }, ws));
+        return { ok: true, project: c.data.title };
+      case 'leave': case 'start': case 'plan': case 'complete': case 'reopen': case 'pause_meeting': case 'resume_meeting':
         await act(who, 'projectWorkspace', Object.assign({ action: a.action.replace('_meeting', '') }, ws));
         return { ok: true, project: c.data.title };
       case 'set_meeting': case 'remove_meeting':
@@ -471,7 +536,7 @@ module.exports = function(ctx){
         if (!b) throw httpError(404, 'No venue “' + v + '”. Venues: ' + boards.filter((x) => (x.status || 'approved') !== 'pending').map((x) => x.label).join(', '));
         const d = c.data;
         const next = makeRegisteredCard(user, { title: d.title, abstractText: d.abstractText, keywords: d.keywords, slackChannel: d.slackChannel, computeEstimate: d.computeEstimate });
-        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
+        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
         const r = await act(who, 'projectWorkspace', Object.assign({ action: 'submit', venue: b._id, card: next }, ws));
         return { ok: true, url: url('project.html#id=' + encodeURIComponent(r.cardId) + '&board=' + encodeURIComponent(r.boardId)) };
       }
@@ -511,7 +576,7 @@ module.exports = function(ctx){
       occasion,
       slidesUrl: http(a.slides !== undefined ? String(a.slides).trim() : old ? old.slidesUrl : ''),
       recordingUrl: http(a.recording !== undefined ? String(a.recording).trim() : old ? old.recordingUrl : ''),
-      by: old ? old.by : { email: who.email, name: nameOfMe(who) }, at: Date.now(),
+      by: old ? old.by : { email: who.email, name: nameOfMe(who) }, ...(old && old.byAgent ? { byAgent: old.byAgent } : {}), at: Date.now(),
     };
     if (!t.title) throw httpError(400, 'Give it a title.');
     if (!t.date) throw httpError(400, 'Give its date.');
@@ -599,7 +664,7 @@ module.exports = function(ctx){
     const meeting = () => ({ day: String(a.day || '').toUpperCase(), time: a.time, minutes: Number(a.minutes || 60), every: Number(a.every || 1),
       until: a.until || '', link: a.link || '' });
     const invite = () => a.invite && a.invite !== 'join' ? { mode: 'group', group: a.invite } : { mode: 'join' };
-    if (a.action === 'add') return act(who, 'eventSeries', { action: 'save', title: need(a.title, 'a title'), description: a.description || '', meeting: meeting(), invite: invite(), organisers: [], visibleTo: a.visible || 'internal' });
+    if (a.action === 'add') return act(who, 'listItems', { action: 'add', store: 'eventSeries', after: { kind: 'meeting', title: need(a.title, 'a title'), description: a.description || '', meeting: meeting(), invite: invite(), organisers: [], visibleTo: a.visible || 'internal' } }).then((r) => Object.assign({}, r, { url: url(r.href) }));
     const id = pool.find((x) => x.id === a.meeting) ? a.meeting : (pool.find((x) => fold(x.name) === fold(a.meeting)) || {}).id;
     if (!id) throw httpError(404, 'No recurring event “' + (a.meeting || '') + '”.');
     if (a.action === 'update') {
@@ -660,10 +725,9 @@ module.exports = function(ctx){
     if (a.action === 'add') {
       const title = need(a.title, 'a title'), start = iso(need(a.start, 'the start date'), 'the start date'), end = iso(a.end || start, 'the end date');
       if (end < start) throw httpError(400, 'It has to end on or after the day it starts.');
-      const slug = (fold(title).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'event') + '-' + Math.random().toString(16).slice(2, 8);
       const visibleTo = ['public', 'everyone', 'associate', 'internal', 'staff', 'exec'].indexOf(a.visible) >= 0 ? a.visible : 'internal';
-      await asUser(who, 'create', 'events', { slug, hidden: true, visibleTo, title, startDate: start, endDate: end, place: a.place || '', description: a.description || '', createdAt: now, createdBy: who.email, updatedAt: now, updatedBy: who.email }, slug);
-      return { slug, url: url('event.html?event=' + slug), note: 'It starts hidden: you release it (action release), which shows it to the lab and has Google Calendar invite its group. Tell your person exactly that first.' };
+      const r = await act(who, 'listItems', { action: 'add', store: 'events', after: { title, startDate: start, endDate: end, place: a.place || '', description: a.description || '', inviteGroup: 'none', visibleTo } }), slug = r.id;
+      return { slug, url: url('event.html?event=' + slug), note: 'It starts hidden: you release it (action release), which shows it to the lab and has Google Calendar invite its group. Tell your person exactly that first. Once released it’s on probation for 7 days: someone BOLD-internal can object and take it off the list.' };
     }
     const full = await isFullWrite(who.email);
     // Hidden ones: a PI's or admin's, or the ones they added. Releasing and hiding are
@@ -707,7 +771,7 @@ module.exports = function(ctx){
       case 'approve_group': case 'decline_group': return act(who, 'groupRequest', { action: 'decide', id: need(a.request_id, 'the request_id'), accept: a.action === 'approve_group' });
       case 'set_group': {
         const email = resolve((await lab.members()).map((m) => ({ email: m.email || m._id, name: m.name || '' })), a.member, 'members');
-        await asUser(who, 'update', 'members/' + String(email).toLowerCase(), { category: need(a.group, 'the group'), categoryBy: who.email, categoryAt: Date.now() });
+        await asUser(who, 'update', 'members/' + String(email).toLowerCase(), { category: need(a.group, 'the group'), categoryBy: who.email, categoryAt: Date.now(), ...via.edited() });
         return { ok: true };
       }
     }
@@ -808,8 +872,8 @@ module.exports = function(ctx){
         return act(who,'benchmarkRegistry',{action:views[view],cursor});
       } },
 
-    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes.',
-      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).') }, ['page']), run: readPage },
+    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes; or one part of it.',
+      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).'), part: str('Only this part: its id.') }, ['page']), run: readPage },
     { name: 'list_skills', description: 'The lab’s Claude skills (Skills page).', inputSchema: S({}, []), run: listSkills },
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
@@ -854,6 +918,7 @@ module.exports = function(ctx){
     { name: 'proposals', run: proposals,
       description: 'Propose a change to the BOLDiquette, a guide, a skill or a tool: this is how BOLD.OS, and the MCP with it, improves itself. Every change is a commit on a proposed change (a branch of the site, with its own page, as a pull request): propose opens one with it, or, given branch, adds it to that open one (anyone may commit to any), so one proposed change can change several pages together. Anyone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts it, all its pages at once; with no decision for 7 days after its last commit, it’s accepted by itself. Actions: propose (with a note on why), withdraw (whoever opened it, or a PI or admin), or, for anyone BOLD-internal (PIs and admins for the BOLDiquette), accept or decline (proposal_id: its id). ' +
         'For the BOLDiquette or a guide: kind add, edit or remove a part (read_page). For a skill (page "skill:<name>", get_skill): its new title, description or body (SKILL.md’s instructions), and its files (set_files, remove_files, or all of them in files); a new name proposes a new skill. ' +
+        (lists.all.some((d) => d.own) ? 'For an item of a list (page "<list>:<id>"; lists: ' + lists.all.filter((d) => d.own).map((d) => d.key + ' (' + ['title', 'description'].concat(d.fields.map((f) => f.key)).join(', ') + ')').join('; ') + '): its title, description and fields; "<list>:" without an id adds one, on the list at once, on probation for ' + lists.PROBATION_DAYS + ' days (tell your person first); remove: true proposes removing it. ' : '') +
         'For a tool (page "tool:<name>", list_tools): its title, description, acting, input and code; a new name proposes a new tool; remove: true proposes removing it.',
       inputSchema: S({ action: ACTIONS(['propose', 'withdraw', 'accept', 'decline']), page: str('"boldiquette", a guide’s slug, "skill:<name>" or "tool:<name>".'), kind: ACTIONS(['add', 'edit', 'remove']),
         reviewer: str('propose: the Slack id of whom you’d like to review it (find_people: the id in their profile address, person.html?id=<id>); they’re asked to, and anyone else who may still can decide it. Someone BOLD-internal or above who hasn’t committed to it (a PI or admin, for the BOLDiquette).'),
@@ -865,14 +930,18 @@ module.exports = function(ctx){
         acting: { type: 'boolean', description: 'A tool: whether it writes or calls the site’s functions.' },
         input: { type: 'object', description: 'A tool: its inputs, { name: { type, description, required } }.' },
         code: str('A tool: the body of an async function (input, bold) returning JSON.'),
-        remove: { type: 'boolean', description: 'A tool: propose removing it.' },
+        fields: { type: 'object', description: 'An item of a list: its fields.' },
+        remove: { type: 'boolean', description: 'A tool or an item of a list: propose removing it.' },
         note: str('propose: what you changed and why.'), proposal_id: str('withdraw, accept, decline: the proposed change’s id.') }, ['action', 'page']) },
     { name: 'projects', run: projects,
-      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
+      description: 'Projects, as on the Projects page and a project’s page; each is a northstar, a moonshot or a stepping stone (level: project), part of what’s above it (parents, required: a moonshot of northstars, a stepping stone of moonshots or of problems it explores). Propose a new one (register: with its Slack channel, and gpu_hours only if it needs more than the standard compute allowance; once approved (at once for BOLD-internal and above within the allowance), the channel, created if new, its meeting, slides and notes are made), update its fields (a new Slack channel name renames the old channel), remove it, join or leave it, follow or unfollow it (hear of its new conversations without joining it; following also invites you to its Slack channel if you could join it), update your own roles and weekly hours (set_commitment), mark it ongoing (start: being worked on) or back to approved, not started (plan), mark it complete or reopen it, set, remove, pause or resume its weekly meeting, or submit it to a venue on the board.',
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
-        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
-        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str(''), keywords: { type: 'array', items: { type: 'string' } },
+        verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'follow', 'unfollow', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
+        project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str('A pan-project’s, moonshot’s or northstar’s (a stepping stone has pitch_parts).'),
+        pitch_parts: { type: 'object', description: 'register, update: a stepping stone’s pitch (BOLDiquette › Research Project Lifecycle › Write the pitch), every part required to register; update changes the parts given. Its abstract is the parts joined.', properties: Object.fromEntries(pitchModel.PIECES.map((x) => [x.key, str(x.label + ' (about ' + x.words + ' words, at most ' + pitchModel.MAX_CHARS + ' characters): ' + x.ask)])) }, keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
+        commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
+          properties: {roles: {type: 'array', minItems: 1, uniqueItems: true, items: ACTIONS(commitmentModel.roles)}, hoursPerWeek: {type: 'number', minimum: 0, description: 'Total across all selected roles.'}}},
         meeting: { type: 'object', description: 'register, set_meeting: London time.', properties: { day: ACTIONS(['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']), time: str('HH:MM'), minutes: { type: 'integer', enum: [30, 45, 60, 90, 120] }, every: { type: 'integer', enum: [1, 2, 3, 4] }, until: str('YYYY-MM-DD (optional)') } },
         venue: str('submit_to_venue: the venue’s name, e.g. "ICLR 2027".'),
         level: ACTIONS(['northstar', 'moonshot', 'project']), parents: { type: 'array', items: { type: 'string' }, description: 'register, update: what it’s part of, by project id: a moonshot’s northstars, a stepping stone’s moonshots (list_projects gives each one’s level).' },
@@ -912,7 +981,7 @@ module.exports = function(ctx){
         invite: ACTIONS(['join', 'everyone', 'associate', 'internal', 'staff', 'exec']), visible: ACTIONS(['public', 'everyone', 'associate', 'internal', 'staff', 'exec']) }) },
     { name: 'meetings', run: (who, a) => act(who, 'meeting', { action: a.action === 'invitees' ? 'invitees' : a.action === 'add' ? 'add' : 'channels', channel: a.channel,
         title: a.title, date: a.date, time: a.time, minutes: a.minutes || 60, every: a.every || 0, notes: a.description || '', link: a.link || '' }),
-      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, any guest edits it in Google Calendar.',
+      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, your person does on the Calendar (calendar.html).',
       inputSchema: S({ action: ACTIONS(['channels', 'invitees', 'add']), channel: str('invitees, add: its id (channels lists them) or #name'), title: str('add'), date: str('add: YYYY-MM-DD'), time: str('add: HH:MM, London time'),
         minutes: { type: 'integer', description: 'add: 5–480, in 5s (default 60)' }, every: { type: 'integer', description: 'add: 0 once (default), or every 1–4 weeks' },
         description: str('add: what it’s about, an agenda (optional)'), link: str('add: its own meeting link (https), instead of a new Google Meet') }) },

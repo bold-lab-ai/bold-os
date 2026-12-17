@@ -61,6 +61,13 @@
   }
 
   var state = {}, unsubs = [], asked = '', user = null;
+  // A document as the server has it, however long the connection takes → Promise of its snapshot.
+  function fromServer(ref){
+    return new Promise(function(ok, no){
+      var off = ref.onSnapshot({ includeMetadataChanges: true }, function(s){ if (s.metadata && s.metadata.fromCache) return; ok(s); setTimeout(function(){ off(); }); }, no);
+      unsubs.push(off);
+    });
+  }
   function stop(){ unsubs.forEach(function(u){ u(); }); unsubs = []; state = {}; asked = ''; }
 
   // Their meetings in the next 7 days (as the Calendar's: every N weeks from its first date).
@@ -243,6 +250,8 @@
     letterAt = al ? state.llmLetter.at : (ruleAt = ruleAt || Date.now());
     drawToday();
     if (al) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + al); return; }
+    // Who writes it isn't known yet (the database hasn't answered): the greeting, and no claim that the rules wrote it.
+    if (!state.letterChoice) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>'); return; }
     // While BOLD LLM writes it: only the greeting (and a meeting on now), and that it's being written; no other letter.
     if (state.letterChoice === 'bold' && state.letterWriting) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + writingHtml()); return; }
     put(el, '<p>' + hello + ' ' + you.join(' ') + '</p>' + (lab.length ? '<p>' + lab.join(' ') + '</p>' : '') +
@@ -255,15 +264,14 @@
     'Skimming Conversations', 'Following the deadlines', 'Weighing what matters', 'Finding the bold bits',
     'Asking the reviewers nicely', 'Sharpening the argument', 'Licking the envelope'];
   var writing = { since: 0, verb: '', next: 0, timer: null };
-  function waveHtml(text){
-    return Array.from(text).map(function(ch, i){ return '<span style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : esc(ch)) + '</span>'; }).join('');
-  }
+  // The wave (bold.js waveHtml): its letters, the line's own span keeping its place.
+  function waveHtml(text){ return BOLD.waveHtml(text).replace(/^<span class="ai-wave"[^>]*>|<\/span>$/g, ''); }
   function pickVerb(){
     var others = VERBS.filter(function(v){ return v !== writing.verb; });
     writing.verb = others[Math.floor(Math.random() * others.length)];
     writing.next = Date.now() + 5000 + Math.random() * 4000;
   }
-  function writingWords(){ return ({ sofya: 'Sofya', claude: 'Claude' }[state.letterFirst] || 'BOLD LLM') + ' is writing today’s letter · ' + writing.verb + '…'; }
+  function writingWords(){ return (BOLD.agents.get(state.letterFirst) && BOLD.agents.name(state.letterFirst) || 'BOLD LLM') + ' is writing today’s letter · ' + writing.verb + '…'; }
   function writingHtml(){
     if (!writing.since) { writing.since = Date.now(); pickVerb(); }
     if (!writing.timer) writing.timer = setInterval(function(){
@@ -272,7 +280,7 @@
       if (Date.now() >= writing.next) { pickVerb(); line.querySelector('.hl-wave').innerHTML = waveHtml(writingWords()); line.querySelector('.hl-wave').setAttribute('aria-label', writingWords()); }
       line.querySelector('.hl-secs').textContent = Math.round((Date.now() - writing.since) / 1000) + 's';
     }, 1000);
-    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
+    return '<p class="hl-by hl-writing" role="status"><span class="hl-wave ai-wave" aria-label="' + esc(writingWords()) + '">' + waveHtml(writingWords()) + '</span> ' +
       '<span class="hl-secs">' + Math.round((Date.now() - writing.since) / 1000) + 's</span></p>';
   }
   // BOLD LLM's letter as Markdown, with who wrote it; or ''. One letter (`long`; a short one from before isn't shown).
@@ -280,7 +288,7 @@
     var l = state.llmLetter;
     if (state.letterChoice !== 'bold' || !BoldLetterDue.isFresh(l, state.letterRefresh) || !window.BoldMarkdown || !l.long) return '';
     return '<div class="hl-agent-text">' + BoldMarkdown.render(String(l.long)) + '</div>' +
-      '<p class="hl-by">Written by ' + ({ sofya: 'Sofya', claude: 'Claude' }[l.writer] || 'BOLD LLM') + '</p>';
+      '<p class="hl-by">Written by ' + (BOLD.agents.get(l.writer) && BOLD.agents.name(l.writer) || 'BOLD LLM') + '</p>';
   }
 
   // ---- Beside the letter: the lab and them (each part only when it has something) ----
@@ -298,7 +306,7 @@
     var el = document.getElementById(id);
     if (!el) return;
     el.hidden = !body;
-    if (body) el.innerHTML = '<h2 class="home-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
+    if (body) el.innerHTML = '<h2 class="home-box-title side-box-title"><a href="' + href + '">' + esc(title) + '</a></h2>' + body;
   }
   // Every item, the first three shown and the rest behind "N more", which opens them in place (nothing left out).
   var SHOWN = 3;
@@ -385,7 +393,7 @@
     var box = document.getElementById('next-steps'), s = state.stepsFull;
     if (!box) return;
     if (!s || s.done) { box.hidden = true; return; }
-    box.innerHTML = '<h2 class="home-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
+    box.innerHTML = '<h2 class="home-box-title side-box-title"><a href="onboarding.html">Your first steps</a></h2>' +
       '<p class="home-box-sub">' + (window.BoldJoin ? BoldJoin.groupBadge(s.group) + ' · ' : '') + esc(BoldOnboarding.count(s)) + ' done</p>' +
       '<div class="home-steps-text">' + BoldOnboarding.listHtml(s, 'your first steps') + '</div>' +
       (!s.tour ? '<p class="home-more"><a href="onboarding.html#tour">Take the tour</a></p>' : '');
@@ -423,13 +431,15 @@
     var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
     var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
     // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
-    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.ha-effort-pick');
+    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much ' + BOLD.agents.name('sofya') + ' thinks before answering' });
+    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
     try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
     effortPick.addEventListener('change', function(){ try { localStorage.setItem(EFFORT, effortPick.value); } catch (e){} });
     var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
     function item(m, isNew){
-      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : 'Sofya') + '</p><div class="ha-text md-desc">' + md(m.text) + '</div></li>';
+      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(m.text) + '</div>' + BOLD.agents.actionsHtml(m.actions) +
+        (m.id && m.conv ? BOLD.agents.rateHtml({ source: 'bold-llm' }, 'conversations/' + m.conv + '/messages/' + m.id, false) : '') + '</li>';
     }
     function save(){ try { sessionStorage.setItem(LOG, JSON.stringify(log.slice(-40))); sessionStorage.setItem(INTENT, intent); } catch (e){} }
     // BOLD LLM's answer (homeLetter 'ask'), or what went wrong. The talk is kept as a private conversation of theirs
@@ -465,7 +475,7 @@
     // Without BOLD LLM on for them (the #ask preview): that it isn't, and a way to what they asked meanwhile.
     function placeholder(q){
       var words = q.replace(/[#*_`>\[\]()?!.,;:]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ');
-      return 'Sofya isn’t on: PIs and admins turn it on in Settings › BOLD Agent.' +
+      return BOLD.agents.name('sofya') + ' isn’t on: PIs and admins turn it on in Settings › BOLD Agent.' +
         (words ? '\n\nMeanwhile, [search BOLD.OS for “' + words + '”](search.html?q=' + encodeURIComponent(words) + ').' : '');
     }
     function fn(){ return firebase.app().functions('europe-west2').httpsCallable('homeLetter', { timeout: 300000 }); }
@@ -476,16 +486,16 @@
         .then(function(r){
           var d = r.data || {};
           if (d.conversation && d.conversation !== conv) { conv = d.conversation; try { sessionStorage.setItem(CONV, conv); } catch (e){} }
-          return String(d.text || '');
+          return { text: String(d.text || ''), actions: d.actions || [], id: d.id || '', conv: d.conversation || '' };
         })
         .catch(function(err){ console.error('[BOLD Lab] Sofya’s answer failed', err); return (err && err.message && err.code !== 'functions/internal') ? err.message : 'Sofya couldn’t answer just now — try again.'; });
     }
     // Sofya's answer writes itself out, word by word, as a model streams.
-    function stream(full){
-      var m = { who: 'bold', text: full };
+    function stream(full, actions, id, at){
+      var m = { who: 'bold', text: full, actions: actions || [], id: id || '', conv: at || '' };
       log.push(m); save();
       list.hidden = false;
-      list.insertAdjacentHTML('beforeend', item({ who: 'bold', text: '' }, true));
+      list.insertAdjacentHTML('beforeend', item(Object.assign({}, m, { text: '' }), true));
       var el = list.lastElementChild.querySelector('.ha-text'), parts = full.split(/(\s+)/), n = 0;
       drawAround();
       if (still) { el.innerHTML = md(full); return; }
@@ -501,13 +511,14 @@
       list.insertAdjacentHTML('beforeend', item({ who: 'you', text: q }, true));
       drawAround();
       // While it thinks: a quiet line, replaced by the answer as it writes itself out.
-      list.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">Sofya</p><div class="ha-text"><p>Thinking…</p></div></li>');
+      list.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>');
       send.disabled = true;
       answer(q).then(function(a){
         var p = list.querySelector('.ha-pending');
         if (p) p.remove();
         send.disabled = false;
-        stream(a || 'Nothing to say to that.');
+        if (typeof a === 'string') a = { text: a };
+        stream(a.text || 'Nothing to say to that.', a.actions, a.id, a.conv);
       });
     }
     form.addEventListener('submit', function(e){
@@ -617,7 +628,7 @@
     var el = document.getElementById('homeToday'); if (!el) return;
     var d = new Date(), t = letterAt ? new Date(letterAt) : null;
     el.textContent = DAY_FULL[(d.getDay() + 6) % 7] + ' ' + d.getDate() + ' ' + MONTHS_FULL[d.getMonth()] +
-      (t ? ' · ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
+      (t ? ' · written ' + (t.toDateString() === d.toDateString() ? '' : 'yesterday ') + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : '');
   }
 
   function load(u){
@@ -635,7 +646,10 @@
     // (settings/homeLetter, Settings › BOLD Agent; functions/home-letter.js ladderOf, as here). Its letter is followed
     // (homeLetters/{email}); without one since they were last due, one is asked for (homeLetter 'write'), written in the
     // background (onLetterJob, letterJobs/{email}, followed too), the rule-based one meanwhile, and if no model can.
-    db.collection('settings').doc('homeLetter').get().then(function(lab){
+    // Followed until the server answers, not read once: a read gives up after 10 seconds without a connection, and the
+    // letter stayed the rule-based one.
+    fromServer(db.collection('settings').doc('homeLetter')).then(function(lab){
+      if (asked !== mine) return;
       var x = lab.exists ? lab.data() : {};
       var first = Array.isArray(x.ladder) && x.ladder.length ? x.ladder[0] : x.writer === 'claude' ? (x.model === 'sofya' ? 'sofya' : 'claude') : 'rules';
       var c = first === 'sofya' || first === 'claude' ? 'bold' : 'rules';
@@ -647,8 +661,8 @@
       // The current letter: written since the letters were last due (letter-due.js), not just in the last day.
       state.letterRefresh = x.refresh;
       var freshNow = function(){ return BoldLetterDue.isFresh(state.llmLetter, x.refresh); };
-      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot(function(x){
-        if (asked !== mine) return;
+      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot({ includeMetadataChanges: true }, function(x){
+        if (asked !== mine || (!x.exists && x.metadata && x.metadata.fromCache)) return;   // no connection yet, not no letter
         state.llmLetter = x.exists ? x.data() : null;
         if (freshNow()) state.letterWriting = false;
         set('letterChoice')(c);
@@ -668,7 +682,7 @@
         if (asked !== mine || !v || !askedAt) return;
         if (v.state === 'failed' && (v.endedAt || 0) >= askedAt - 60000 && !freshNow()) { state.letterWriting = false; set('letterChoice')(c); }
       }, function(){}));
-    }).catch(fail('who writes your letter'));
+    }).catch(fail('who writes your letter', function(){ set('letterChoice')('rules'); }));
     call('myRequests').then(function(r){
       set('forYou')((r.data || {}).forYou || []);
       if (BOLD.setTodoCount) BOLD.setTodoCount((state.forYou || []).length);
@@ -683,7 +697,7 @@
     unsubs.push(db.collection('studies').onSnapshot(function(snap){
       set('studies')(snap.docs.map(function(d){ return Object.assign({ email: d.id }, d.data()); }));
     }, fail('the supervision meetings', function(){ set('studies')([]); })));
-    unsubs.push(db.collection('notifications').where('to', '==', me).onSnapshot(function(s){
+    unsubs.push(db.collection('notifications').where('to', '==', me).where('read', '==', false).onSnapshot(function(s){
       set('notes')(s.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }).sort(function(a, b){ return (b.at || 0) - (a.at || 0); }));
     }, fail('your notifications', function(){ set('notes')([]); })));
     // The lab's conversations (the open ones; firestore.rules), as the forum lists them.

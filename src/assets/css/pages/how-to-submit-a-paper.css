@@ -81,7 +81,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .layout > nav.toc{grid-column:2; grid-row:1;}
 nav.toc{
   position:sticky;
-  top:24px;
+  top:calc(var(--mast-h) + 24px);
   padding-top:4px;
 }
 nav.toc ol{

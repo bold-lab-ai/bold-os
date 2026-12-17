@@ -32,6 +32,7 @@
         (changes.note ? '<p class="lt-text">“' + esc(changes.note) + '”</p>' : '') + '</div>' : '') +
       (invited ? '<p class="jn-notice">' + esc(invited.inviter.name) + ' invited you to their project “' + esc(invited.title) + '”. Ask to join BOLD here, and you’ll be on it once ' + esc(invited.inviter.name.split(' ')[0]) + ' approves.</p>' : '') +
       '<div class="event-form join-form">' + BoldJoin.fieldsHtml(v, opt, { withIdentity: true }) +
+      (invited ? BoldCommitmentForm.fields() : '') +
       // Hidden from people: a bot fills it in.
       '<label class="jn-trap" aria-hidden="true">Website<input type="text" class="jn-website" tabindex="-1" autocomplete="off"></label>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + (changes ? 'Send it again' : 'Ask to join') + '</button></div></div>';
@@ -101,7 +102,12 @@
     showError('');
     if (BoldJoin.showProblems(form, d)) return;
     delete d.inviterTyped;
-    if (invited) d.invite = invite;
+    if (invited) {
+      var result = BoldCommitmentForm.read(form);
+      if (result.error) return showError(result.error);
+      d.invite = invite;
+      d.commitment = result.value;
+    }
     if (changes) {
       BOLD.confirmAction({ title: 'Send your request again?', go: 'Send', effects: ['Send ' + changes.inviterName + ' a Slack message that you’ve sent it again'] }).then(function(ok){ if (ok) sendRequest(d); });
       return;

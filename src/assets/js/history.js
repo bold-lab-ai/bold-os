@@ -14,7 +14,7 @@
 // proposed change (guides) names them too.
 window.BoldHistory = (function(){
   var esc = BOLD.escapeHtml;
-  var META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy'];
+  var META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'probation', 'byAgent', 'agentEdit'];
   var CONTEXT = 3, MAX_LINES = 400, MAX_CELLS = 4e6, FIRST = 3;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -144,7 +144,7 @@ window.BoldHistory = (function(){
     var versions = [], loaded = false, open = null, all = false;
 
     function who(v){
-      return (v.by ? esc(v.by.name || v.by.email) : 'Someone outside the site') +
+      return (v.by ? esc(v.by.name || v.by.email) + (window.BOLD && BOLD.agents ? BOLD.agents.tagHtml(v) : '') : 'Someone outside the site') +
         (v.proposedBy ? ', proposed by ' + esc(v.proposedBy.name || v.proposedBy.email) : '');
     }
     function kindLabel(v){ return v.kind === 'created' ? 'Added' : v.kind === 'deleted' ? 'Deleted' : 'Edited'; }

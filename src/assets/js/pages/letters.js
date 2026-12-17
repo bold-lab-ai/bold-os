@@ -174,7 +174,7 @@
     var mine = store ? store.get('first', q.id) : null;
     if (mine) dr = mine;
     var b = busy[q.id] ? ' disabled' : '';
-    return '<div class="event-form lt-dform" data-id="' + esc(q.id) + '">' +
+    return '<div class="event-form lt-dform" data-id="' + esc(q.id) + '" data-draft-scope="first-draft:' + esc(q.id) + '">' +
       '<p class="detail-muted">' + esc(first(q.requesterName)) + ' asked you to write a first draft for ' + esc(q.writerName) +
         '. Only ' + esc(first(q.writerName)) + ' and you read it; ' + esc(first(q.requesterName)) + ' sees only that it’s in.</p>' +
       '<label>The draft<textarea class="lt-dtext lt-grow no-tags" rows="12" maxlength="20000">' + esc(dr.text || '') + '</textarea></label>' +
@@ -193,10 +193,10 @@
     var asWriter = role === 'writer', asDrafter = role === 'drafter';
     var ack = q.acknowledgedAt ? '<span class="is-ok">Received ' + when(q.acknowledgedAt) + '</span>' : 'Not acknowledged yet';
     var meta = asWriter
-      ? 'Applicant: ' + esc(q.requesterName) + ' · asked ' + when(q.at) + (q.acknowledgedAt ? '' : ' · not acknowledged yet')
+      ? 'Applicant: ' + esc(q.requesterName) + BOLD.agents.tagHtml(q) + ' · asked ' + when(q.at) + (q.acknowledgedAt ? '' : ' · not acknowledged yet')
       : asDrafter
-        ? 'Applicant: ' + esc(q.requesterName) + ' · referee: ' + esc(q.writerName) + ' · asked ' + when(q.at)
-        : 'Referee: ' + esc(q.writerName) + ' · asked ' + when(q.at) + ' · ' + ack;
+        ? 'Applicant: ' + esc(q.requesterName) + BOLD.agents.tagHtml(q) + ' · referee: ' + esc(q.writerName) + ' · asked ' + when(q.at)
+        : 'Referee: ' + esc(q.writerName) + ' · asked' + BOLD.agents.tagHtml(q) + ' ' + when(q.at) + ' · ' + ack;
     var b = busy[q.id] ? ' disabled' : '';
     var controls = asWriter
       ? (q.acknowledgedAt ? '' : '<button type="button" class="btn-text lt-ack" data-id="' + esc(q.id) + '"' + b + '>Got it</button>')
@@ -258,7 +258,7 @@
     var who = q
       ? '<label>Referee<span class="spk-chosen">' + esc(q.writerName) + '</span></label>'
       : '<label>Referee</label><div class="lt-who"></div>';
-    return '<div class="event-form lt-form" data-id="' + esc(q ? q.id : '') + '">' + who +
+    return '<div class="event-form lt-form" data-id="' + esc(q ? q.id : '') + '" data-draft-scope="letter:' + esc(q ? q.id : 'new') + '">' + who +
       '<label>What it’s for<input type="text" class="lt-purpose" maxlength="300" value="' + esc(v.purpose || '') + '" placeholder="e.g. PhD applications, Fall 2027"></label>' +
       '<fieldset><legend>Where it goes</legend><div class="lt-rows">' +
         (rows || [null]).map(rowHtml).join('') + '</div>' +
@@ -722,7 +722,7 @@
     render();
     // gone: the kind of draft to drop once the server says its request is no longer here.
     var listen = function(field, set, gone){
-      unsubs.push(db.collection('letterRequests').where(field, '==', me.email).onSnapshot(function(snap){
+      unsubs.push(db.collection('letterRequests').where(field, '==', me.email).onSnapshot({ includeMetadataChanges: !!gone }, function(snap){
         var list = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
         set(list);
         if (gone && store && snap.metadata && snap.metadata.fromCache === false) store.prune(gone, list.map(function(q){ return q.id; }));

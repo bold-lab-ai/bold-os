@@ -82,11 +82,11 @@ async function rules(path,method='GET',token,body){return fetch('http://'+proces
   const marked=await api('edit_problem',mark);assert.equal(marked.status,200,await marked.clone().text());
   assert.deepEqual(await (await api('register_benchmark',{registration})).json(),receipt);
   assert.equal((await db.collection('benchmarks').where('problem_id','==',parent).get()).size,2);
-  const card={submittedBy:{email:'internal@example.com'},title:'Build a new benchmark',abstractText:'Publish a new test protocol.',
+  const card={submittedBy:{email:'internal@example.com'},title:'Build a new benchmark',abstractText:'Publish a new test protocol.',pitch:{problem:'P',why:'W',hard:'H',method:'M',verify:'V'},
     openProblemId:benchmarkProblem,proposal:{status:'proposed',more:true,gpuHours:24},setUpSkipped:['repo','channel']};
   const projectId='card-'+crypto.randomUUID();
   const proposal=await fetch(base+'/benchmarkRegistry',{method:'POST',headers:{Authorization:'Bearer '+jwt(),'Content-Type':'application/json'},
-    body:JSON.stringify({data:{action:'create_project_proposal',project_id:projectId,card}})});
+    body:JSON.stringify({data:{action:'create_project_proposal',project_id:projectId,card,commitment:{roles:['Advisor'],hoursPerWeek:0.5}}})});
   assert.equal(proposal.status,200,await proposal.clone().text());
   assert.deepEqual((await db.doc('projects/'+projectId).get()).data().verificationPlan,{mode:'benchmark'});
   console.log('Registry HTTP, transactions, search, permissions, and Firestore rules passed.');

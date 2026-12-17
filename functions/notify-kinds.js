@@ -4,8 +4,8 @@
 // kind is a set of the features notifications carry (`feature` on notifications/{id}; the keys senders pass: PILOTS
 // and LIVE_FEATURES in index.js, finer `kind`s beside them, notify.js's kinds). Each is on or off in two places:
 // `os` (the Inbox, its count, and their computers) and `slack`. A section with `act` holds what someone has to act
-// on: on in both unless they untick it; every other kind is off until they tick it. Whatever they choose, what's
-// waiting on them stays in To do (myRequests). A feature in no kind always reaches its person (bar Slack: Nothing).
+// on: on in both unless they untick it; every other kind is off until they tick it, but one they asked for elsewhere (`on`: following a project). Whatever they choose, what's
+// waiting on them stays in To do (myRequests), bar projects to approve: only notified. A feature in no kind always reaches its person (bar Slack: Nothing).
 // `was`: the kind's id before 2026-12-10, when it was split from another (notifyPrefs `off`).
 // Also read by the page (src/_data/notifyKinds.js), so the two agree.
 const KINDS = [
@@ -20,11 +20,13 @@ const KINDS = [
     { id: 'rota', label: 'Group meeting slots offered to me, or asked to swap', features: ['rota-offers', 'rota-swaps'] },
     { id: 'setup', label: 'My projects and problems missing something', features: ['project-setup', 'problem-verifier'], was: 'proj-people-mine' },
     { id: 'organise', label: 'Event series I organise: one to release, or an edition due', features: ['series-added', 'series-due'], was: 'events' },
+    { id: 'probation', label: 'Someone objecting to what I added to a list', features: ['probation-objected'] },
     { id: 'first-week', label: 'My first week in a new group', features: ['group-trial'], was: 'group' },
   ] },
   { section: 'Needs you, as a PI or admin', act: true, pi: true, items: [
     { id: 'pi-requests', label: 'Requests to change group, and to let an agent act', features: ['group-requests', 'agent-requests'] },
     { id: 'pi-proposals', label: 'Proposed changes and projects to decide', features: ['proposals', 'project-proposals'] },
+    { id: 'pi-lists', label: 'What’s new on the lists, while I can object to it', features: ['list-added'] },
     { id: 'pi-venues', label: 'Venues proposed for Internal Review', features: ['venue-proposed'] },
     { id: 'pi-link', label: 'The Slack invite link expiring', features: ['invite-link-reminder'] },
     { id: 'pi-baselines', label: 'AutoAstra baselines waiting for compute', features: ['baseline-requests'] },
@@ -32,6 +34,7 @@ const KINDS = [
   { section: 'What I asked for', items: [
     { id: 'answers', label: 'Answers to my requests', features: ['ask-answered', 'project-decided'], was: 'asks' },
     { id: 'proposal-decided', label: 'Proposed changes accepted or declined, and commits to mine', features: ['proposal-decided', 'proposal-commit'] },
+    { id: 'probation-kept', label: 'What I added to a list, kept', features: ['probation-kept'] },
   ] },
   { section: 'Conversations and comments', items: [
     { id: 'conv-mine', label: 'Replies to my messages', features: ['conversation-reply-mine'] },
@@ -42,6 +45,7 @@ const KINDS = [
   ] },
   { section: 'Projects, boards and pages', items: [
     { id: 'proj-people-mine', label: 'People joining or leaving my projects', features: ['project-joined-mine', 'project-left-mine'] },
+    { id: 'proj-followed', label: 'New conversations in projects I follow', features: ['project-followed'], osOnly: true, on: true },
     { id: 'cards', label: 'Cards I’m on or raised: moved, done', features: ['card-moved', 'card-done'] },
     { id: 'review', label: 'Internal Review: my papers’ progress and comments', features: ['irb-board'] },
     { id: 'page-proposals', label: 'Proposed changes to what I wrote or made', features: ['part-proposal', 'skill-proposal', 'tool-proposal'] },
@@ -57,7 +61,7 @@ const KINDS = [
   ] },
 ];
 const BY_ID = {}, BY_FEATURE = {};
-KINDS.forEach((s) => s.items.forEach((i) => { BY_ID[i.id] = { act: !!s.act, was: i.was || i.id }; i.features.forEach((f) => { BY_FEATURE[f] = i.id; }); }));
+KINDS.forEach((s) => s.items.forEach((i) => { BY_ID[i.id] = { act: !!(s.act || i.on), was: i.was || i.id }; i.features.forEach((f) => { BY_FEATURE[f] = i.id; }); }));
 const IDS = Object.keys(BY_ID);
 // Pure: the kind a feature is in, or ''.
 const kindOf = (feature) => BY_FEATURE[String(feature || '')] || '';

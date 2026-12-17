@@ -4,11 +4,12 @@
 // was issued to that client and hasn't expired, and takes the email it vouches for (functions/api.js authorize).
 // Whoever controls the realm could vouch for anyone: it must be the lab's own.
 'use strict';
-const { createRemoteJWKSet, jwtVerify } = require('jose');
 
 const ISSUER = 'https://keycloak.bold-lab.ai/realms/bold-internal';
 const CLIENTS = ['open-webui'];
-const JWKS = createRemoteJWKSet(new URL(ISSUER + '/protocol/openid-connect/certs'), { cacheMaxAge: 600000 });
+// Made when first used: no other function starts slower for it.
+let made = null;
+const JWKS = () => made || (made = require('jose').createRemoteJWKSet(new URL(ISSUER + '/protocol/openid-connect/certs'), { cacheMaxAge: 600000 }));
 
 // Pure: whether a bearer value looks like a JWT (three base64url parts), not a BOLD.OS token.
 const looksLikeJwt = (s) => /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(String(s || ''));
@@ -25,7 +26,7 @@ function personOf(claims){
 
 // A Keycloak access token → { email, name }, or throws.
 async function verify(token, keys){
-  const { payload } = await jwtVerify(token, keys || JWKS, { issuer: ISSUER, clockTolerance: 30 });
+  const { payload } = await require('jose').jwtVerify(token, keys || JWKS(), { issuer: ISSUER, clockTolerance: 30 });
   return personOf(payload);
 }
 

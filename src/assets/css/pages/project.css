@@ -312,6 +312,11 @@
 .detail-grid dd:has(.detail-act){position:relative; padding-right:120px;}
 .detail-grid dd .detail-act{position:absolute; top:0; right:0; line-height:24.8px; font-family:var(--sans); font-size:13px; white-space:nowrap;}
 .detail-grid dd .detail-act .detail-inline-edit{margin-left:0;}
+/* A row whose value is wrapped (project.js, problem.js row: .detail-val): its actions beside it, as wide as they need
+   (two of them, "Invite someone or Edit", are wider than the 120px kept for one), never over it. */
+.detail-grid dd:has(> .detail-val){display:flex; align-items:flex-start; gap:16px; padding-right:0;}
+.detail-grid dd > .detail-val{flex:1 1 auto; min-width:0;}
+.detail-grid dd > .detail-val + .detail-act{position:static; flex:none;}
 .detail-abstract-label:has(.detail-act){display:flex; align-items:baseline;}
 .detail-abstract-label .detail-act{margin-left:auto;}
 .detail-abstract-label .detail-act .detail-inline-edit{margin-left:0;}
@@ -354,6 +359,15 @@
 .part-picker{margin:8px 0;}
 #partConnection{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; margin-top:4px;}
 #partLevel{font-family:var(--sans); font-size:14px;}
+
+.team-list{list-style:none; margin:0; padding:0;}
+/* Every name's pencil and x in the same two columns. */
+.team-list li{display:grid; grid-template-columns:minmax(0,20rem) auto; justify-content:start; align-items:center; column-gap:12px;}
+.team-acts{display:inline-flex; align-items:center; gap:4px; margin-block:-2px;}
+.team-acts .detail-inline-edit{margin:0;}
+.team-tools{margin:14px 0 24px; font-family:var(--sans); font-size:13px;}
+.team-tools .pj-inv{margin:0;}
+.pj-inv-add + .detail-hint{margin-left:12px;}
 /* Its keywords, as pills under the title (2026-12-10). */
 .detail-keywords{flex:0 0 100%; order:2; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px;}
 .detail-keywords .kw-pill{font-family:var(--sans); font-size:12.5px; line-height:1.6; padding:1px 10px; border-radius:999px; text-decoration:none;
@@ -367,13 +381,6 @@
 .detail-kind.is-editing{flex:0 0 100%; display:block; margin:6px 0;}
 .detail .badge-kind{background:none; cursor:pointer;}
 .detail .badge-kind:disabled{cursor:default;}
-/* Its team on one line, the rest behind +N more. */
-.team-line{display:flex; align-items:baseline; gap:8px; min-width:0;}
-.team-line .team-names{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.team-line.is-open{display:block;}
-.team-line.is-open .team-names{white-space:normal;}
-.team-line .team-toggle{flex:none; font-family:var(--sans); font-size:13px;}
-.team-line.is-open .team-toggle{margin-left:8px;}
 /* Its actions, on their own line under the badges: Join or Leave, then Manage ▾ (the + menu's look). */
 .detail-actions{flex:0 0 100%; order:4; display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:4px;}
 .detail-actions:empty{display:none;}
@@ -409,4 +416,105 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .bd-form textarea{width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; resize:vertical;}
 .bd-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px;}
 .bd-model{font-size:13px; color:var(--muted);}
-.bd-ready{margin-left:auto;}
+.bd-reply .bd-steps, .bd-reply .bd-more{margin:4px 0;}
+
+/* A card open on the board (project-work.js): the card alone, the project's own head and tabs out of the way (the
+   page's back link names the project). Its Assignee: people, and an agent to assign (.wk-agent). */
+#projectBody:has(.wk-card-page) > .detail-head, #projectBody:has(.wk-card-page) > .tabs, #projectBody:has(.wk-card-page) > .detail-hint{display:none;}
+.wk-agent{display:inline-flex; align-items:center; gap:8px;}
+.wk-agent .wk-agent-pick{font:inherit; font-size:13px; color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:4px; padding:1px 4px;}
+.wk-agent-hint{font-size:12.5px;}
+/* Assigning a card to the reader's own agent (local-agent.js). */
+.la-dialog{max-width:520px;}
+.la-dialog .la-pick{display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px;}
+.la-dialog .la-pick select{font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:3px 6px;}
+.la-dialog .copy-box pre{max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;}
+.la-dialog .la-note{font-size:13px; color:var(--muted);}
+.la-dialog .la-said:empty{display:none;}
+/* A card's page in two columns (project-work.js): the home page's (bold.css .side-cols, as wide as it, index.css
+   #homeFeed): its conversation, and beside it what it is. */
+#detail:has(.wk-card-page){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
+#projectBody:has(.wk-card-page) > .setup-panel{display:none;}
+.wk-card-page .wk-main > .detail-head{margin-bottom:14px;}
+.wk-card-page .wk-page-title{overflow-wrap:anywhere;}
+.wk-side .detail-badges{flex-wrap:wrap; gap:6px; margin:0;}
+.wk-side .wk-labels-row{margin-top:8px;}
+.wk-side-value{color:var(--ink-soft); word-break:break-word;}
+.wk-side .wk-agent{flex-wrap:wrap; gap:4px 8px;}
+.wk-side .wk-linked{margin:0; padding-left:16px;}
+.wk-ready-line{margin:8px 0 0;}
+.wk-ready-line .btn-box{font-size:12.5px; padding:4px 10px;}
+.wk-effort{margin-top:8px;}
+/* Its agent at work (build-session.js): a reply on its way, in the conversation above its comment box. */
+.bd-pending{margin:8px 0 0; list-style:none;}
+.bd-pending .bd-status{margin:2px 0 0; font-size:14px; color:var(--muted);}
+.bd-pending .bd-live:empty{display:none;}
+.bd > .bd-actions{margin:4px 0 0 calc(12px + 32px + 8px);}
+.bd > .bd-actions:not(:has(:not([hidden]))){display:none;}
+
+
+/* ---------- auto-compiled paper acknowledgments ---------- */
+.detail-acks, .ack-note{font-family:var(--sans);}
+.detail-acks{margin-top:26px;}
+.ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap;}
+.ack-tabs .mdf-tabs{margin:0 0 6px;}
+.ack-project-picks{display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 26px; font-size:14px; color:var(--ink);}
+.ack-project-picks label{display:inline-flex; align-items:center; gap:8px; cursor:pointer;}
+.ack-project-picks input{margin:0;}
+.ack-project-picks label.is-off{color:var(--muted); cursor:default;}
+/* the plain wording is prose, not code: the reading type */
+.ack-prose .copy-box code{font-family:var(--serif); font-size:17px; line-height:1.5;}
+.ack-note{margin:10px 0 0; font-size:13px; color:var(--muted);}
+.ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
+/* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
+   outside it, as a board card's page (bold.css .side-cols; #detail as wide as the card page's, everything else in it
+   kept to the column). While a fact is edited, the facts take the column, above it. */
+.pj-overview{margin-top:26px;}
+@media (min-width:1101px){
+  #detail:has(.pj-overview:not(.is-wide)){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
+  #detail:has(.pj-overview:not(.is-wide)) > :not(#projectBody), #projectBody:has(.pj-overview:not(.is-wide)) > :not(#projectPanel){max-width:calc(100% - 278px);}
+}
+.pj-overview.is-wide{display:flex; flex-direction:column-reverse; max-width:var(--content-max);}
+.pj-main{min-width:0;}
+.pj-main .detail-abstract{max-width:none;}
+/* each part's title on the left of its text, level with its first line, as a note in the margin; above it where
+   there's no room for both */
+.pj-pitch-piece{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 28px; margin:0 0 26px;}
+.pj-pitch-piece .pj-pitch-h{flex:0 0 var(--hang, 144px); display:block; margin:0; line-height:1.4;}
+/* its pencil hangs on the left, so the titles keep the page's left edge */
+.pj-pitch-piece .pj-pitch-h{position:relative;}
+.pj-pitch-piece .pj-pitch-h .detail-act{position:absolute; right:100%; top:-4px;}
+.pj-pitch-piece .pj-pitch-h .detail-inline-edit{margin:0;}
+.pj-pitch-text{flex:1 1 340px; min-width:0;}
+.pj-pitch-piece:has(textarea){align-items:flex-start;}
+/* with room on the left of the page's column (more of it with the menu shut), the titles go there, out of the column,
+   and the text keeps its full width */
+@media (min-width:1380px){ .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
+@media (min-width:1220px){ .shell.is-collapsed .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
+@media (max-width:560px){
+  .pj-pitch-piece .pj-pitch-h{flex-basis:100%;}
+  .pj-pitch-piece .pj-pitch-h .detail-act{position:static; margin:0 2px 0 -5px;}
+}
+/* each part's title: the BOLDiquette's h6 (guide.css .guide-text h6), a small-caps label */
+.pj-pitch-h{display:flex; align-items:center; gap:6px; font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
+.pj-pitch-h .detail-act{letter-spacing:0; text-transform:none; font-weight:400;}
+.pj-pitch-piece .abstract-render{font-size:16.5px; line-height:1.6; white-space:pre-wrap; overflow-x:auto;}
+.pj-split-ask{font-family:var(--sans); font-size:13px; margin:-18px 0 28px;}
+.pj-split-ask.is-alone{margin:0 0 28px; font-size:14px;}
+.pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
+.pj-split #pitchBoxes{margin-bottom:10px;}
+.pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
+/* the facts, as a card page's side notes: each label a small-caps title over its value, a hairline between */
+.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; font-family:var(--sans); font-size:13px; line-height:1.45; max-width:none;}
+.pj-side .detail-grid dt{margin:0 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.pj-side .detail-grid dd{color:var(--ink-soft); padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);}
+.pj-side .detail-grid dd:last-of-type{border-bottom:none; margin-bottom:0;}
+.pj-side .detail-grid dd:has(.detail-act){padding-right:28px;}
+.pj-side .detail-grid dd .detail-act{line-height:18px;}
+.pj-overview.is-wide .pj-side{position:static;}
+.pj-overview.is-wide .pj-side .detail-grid{display:grid; grid-template-columns:150px 1fr; font-family:inherit; font-size:16px; line-height:1.55; margin-bottom:32px;}
+.pj-overview.is-wide .pj-side .detail-grid dt{font-family:var(--sans); font-size:13px; font-weight:400; letter-spacing:0; text-transform:none; margin:0;}
+.pj-overview.is-wide .pj-side .detail-grid dd{color:inherit; padding-bottom:0; margin-bottom:0; border-bottom:none;}
+.pj-overview.is-wide .pj-side .detail-grid dd:has(.detail-act){padding-right:120px;}
+.pj-overview.is-wide .pj-side .detail-grid dd .detail-act{line-height:24.8px;}
+

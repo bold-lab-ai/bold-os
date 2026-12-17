@@ -76,7 +76,7 @@
     return '<section class="block" id="proposals"><div class="block-head"><h2>' + (x ? 'Proposed changes' : 'Proposed') + '</h2></div>' +
       '<ul class="sk-proposals">' + openQs.map(function(q){
         var fresh = !x && q.kind === 'new';
-        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head">' + (fresh ? '<strong>A new skill</strong> · ' + esc((q.by && q.by.name) || 'Someone') : '<strong>' + esc((q.by && q.by.name) || 'Someone') + '</strong>') +
+        return '<li class="sk-proposal" id="q-' + esc(q.id) + '"><p class="sk-p-head">' + (fresh ? '<strong>A new skill</strong> · ' + esc((q.by && q.by.name) || 'Someone') + BOLD.agents.tagHtml(q) : '<strong>' + esc((q.by && q.by.name) || 'Someone') + '</strong>' + BOLD.agents.tagHtml(q)) +
             ' · ' + BoldHistory.when(q.editedAt || q.at) + (BOLD.branchId() === q.id ? ' · you’re on it' : '') + '</p>' +
           (q.note ? '<p class="sk-p-note">' + esc(q.note) + '</p>' : '') +
           '<div class="event-controls"><a class="btn-text" href="' + esc(BOLD.branchPage(q.branch || q.id)) + '">Its page</a></div></li>';
@@ -110,7 +110,7 @@
   }
 
   function fileRowHtml(f){
-    return '<div class="sk-file"><div class="sk-file-head"><input type="text" class="sk-path" value="' + esc(f.path || '') + '" placeholder="e.g. references/style.md" spellcheck="false">' +
+    return '<div class="sk-file" data-draft-scope="file:' + esc(f.path || 'new') + '"><div class="sk-file-head"><input type="text" class="sk-path" value="' + esc(f.path || '') + '" placeholder="e.g. references/style.md" spellcheck="false">' +
       '<button type="button" class="btn-text danger sk-remove">Remove</button></div>' +
       '<textarea class="sk-content mono no-tags" rows="8" spellcheck="false">' + esc(f.content || '') + '</textarea></div>';
   }
@@ -118,7 +118,7 @@
   function formHtml(){
     // An existing skill's form commits a change to it as the branch you're on shows it.
     return withShown(function(){
-    return '<div class="event-form skill-form">' +
+    return '<div class="event-form skill-form" data-draft-scope="skill">' +
       '<div class="sk-import"><span>Have the skill already?</span>' +
         '<label class="btn-text">Import a folder<input type="file" class="sk-import-folder" webkitdirectory hidden></label>' +
         '</div>' +

@@ -1,7 +1,7 @@
 (function(){
   // A recurring event (eventSeries/{id}; functions/series.js): series.html?series=<id>,
-  // or series.html?new to add any event: Once makes a plain event (events/{slug}, hidden until
-  // released, as from any event's page); anything more often, a recurring one. It may have a recurring Google Calendar invite, at a
+  // or series.html?new to add any event (lists.js; functions/list-items.js): Once, a plain event (events/{slug}, hidden
+  // until released, as from any event's page); anything more often, a recurring one. It may have a recurring Google Calendar invite, at a
   // set day and time every 1–4 weeks, with its invitations (kind 'meeting'); without one,
   // each time (edition) is scheduled with its own dates (kind 'editions'). Read live from Firestore; every change goes through the
   // eventSeries callable, which keeps its Google Calendar event in line.
@@ -68,8 +68,10 @@
     return String(t || '').trim() ? '<div class="hero-note md-desc">' + BoldMarkdown.render(t) + '</div>' : '';
   }
 
+  // Its time is in the reader's timezone (their Slack profile's), once it's known.
+  BOLD.onTimeZone(function(){ if (!editing) render(); });
   function render(){
-    if (editing) { body.innerHTML = BACK + formHtml(); return; }
+    if (editing) { body.innerHTML = BACK + BoldLists.objectionHtml(editing.was) + formHtml(); return; }
     if (isNew) { body.innerHTML = BACK + '<h1>New event series</h1><p class="hero-note">' + esc(msg || 'Loading…') + '</p>'; return; }
     if (!loaded) return;
     if (!s) {
@@ -100,11 +102,11 @@
         (joined ? 'Google Calendar has sent you the invitation.' : 'Join to get the Google Calendar invitation.') + '</div>';
     }
     var link = invited() && s.meetUrl ? '<a href="' + esc(s.meetUrl) + '" target="_blank" rel="noopener">' + (s.meeting.link ? 'Own link' : 'Google Meet') + '</a>' : '';
-    body.innerHTML = BACK +
+    body.innerHTML = BACK + BoldLists.probationHtml('eventSeries', s.id, s) +
       (s.hidden ? '<p class="event-hidden-note">Hidden — only its organisers, PIs and admins see it, and nobody is invited, until an organiser releases it.</p>' : '') +
       '<div><span class="eyebrow">Recurring event' + (s.pausedAt ? ' · paused' : '') + '</span></div>' +
       '<h1>' + esc(s.title) + '</h1>' +
-      '<p class="hero-when">' + esc(meetingText(s.meeting)) + ' · London time' + (link ? ' · ' + link : '') + '</p>' +
+      '<p class="hero-when">' + esc(meetingTextLocal(s.meeting, ' · London time')) + (link ? ' · ' + link : '') + '</p>' +
       paragraphs(s.description) +
       '<dl class="sr-facts">' +
         '<div class="fact"><dt>Invited</dt><dd>' + esc(who) + '</dd></div>' +
@@ -140,7 +142,7 @@
         '<div class="event-form-actions"><button type="button" class="ev-save sr-plan-go"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Scheduling…' : 'Schedule it') + '</button>' +
         '<button type="button" class="sr-plan-cancel">Cancel</button></div></div>';
     }
-    return (s.hidden ? '<p class="event-hidden-note">Hidden — only its organisers, PIs and admins see it, until an organiser releases it.</p>' : '') +
+    return BoldLists.probationHtml('eventSeries', s.id, s) + (s.hidden ? '<p class="event-hidden-note">Hidden — only its organisers, PIs and admins see it, until an organiser releases it.</p>' : '') +
       '<div><span class="eyebrow">Recurring event</span></div>' +
       '<h1>' + esc(s.title) + '</h1>' +
       '<p class="hero-when">' + esc(cadenceText(s.cadence)) + (s.proposals ? ' · takes proposals' : '') +
@@ -177,8 +179,8 @@
 
   // The end of the form when it's a one-off event: no invite, proposals or organisers.
   function onceEnd(){
-    return E.visibleSelectHtml('sr-visible', editing.visibleTo) + '<p class="ev-error"' + (editing.error ? '' : ' hidden') + '>' + esc(editing.error || '') + '</p>' +
-      '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Adding…' : 'Add') + '</button>' +
+    return E.visibleSelectHtml('sr-visible', editing.visibleTo) + whyHtml() + '<p class="ev-error"' + (editing.error ? '' : ' hidden') + '>' + esc(editing.error || '') + '</p>' +
+      '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : 'Add') + '</button>' +
         '<button type="button" class="sr-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button></div></div>';
   }
   function formHtml(){
@@ -188,7 +190,7 @@
     var once = e.often === 'once', weekly = e.often.charAt(0) === 'w', invite = weekly && e.hasInvite, ed = !invite;
     var oftens = s ? OFTEN : [['once', 'Once']].concat(OFTEN);   // a recurring one stays recurring
     var head = '<h1>' + (s ? 'Edit ' + esc(s.title) : 'New event series') + '</h1>' +
-      '<div class="event-form sr-form">' +
+      '<div class="event-form sr-form" data-draft-scope="series">' +
         '<label>Title<input type="text" class="sr-title" maxlength="120" value="' + esc(e.title) + '" placeholder="' + (once ? 'Festival' : 'Hamming Sessions') + '"></label>' +
         '<label>What it’s for<textarea class="sr-desc md-field" rows="5" maxlength="5000">' + esc(e.description) + '</textarea></label>' +
         '<label>How often<select class="sr-often">' + oftens.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === e.often ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
@@ -220,7 +222,7 @@
           return '<li><span>' + esc(nameOf(m)) + '</span>' + (e.organisers.length > 1 ? '<button type="button" class="btn-text danger sr-org-remove" data-i="' + i + '">Remove</button>' : '') + '</li>';
         }).join('') + '</ul>' +
         '<select class="sr-pick" aria-label="Add an organiser"><option value="">' + (roster ? 'Add an organiser…' : 'Loading…') + '</option>' + opts + '</select>' +
-        (s ? '' : '<p class="event-form-hint">' + (ed ? 'It stays hidden until you release it from its page; then you schedule its editions.' : 'It stays hidden, and nobody is invited, until you release it from its page.') + '</p>') +
+        (s ? '' : '<p class="event-form-hint">' + (ed ? 'It stays hidden until you release it from its page; then you schedule its editions.' : 'It stays hidden, and nobody is invited, until you release it from its page.') + '</p>' + whyHtml()) +
         '<p class="ev-error"' + (e.error ? '' : ' hidden') + '>' + esc(e.error || '') + '</p>' +
         '<div class="event-form-actions"><button type="button" class="ev-save sr-save"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Saving…' : s ? 'Save' : 'Add') + '</button>' +
           '<button type="button" class="sr-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button></div>' +
@@ -239,6 +241,7 @@
     if (q('.sr-invite')) editing.invite = q('.sr-invite').value;
     if (q('.sr-required')) editing.requiredFor = q('.sr-required').value;
     if (q('.sr-visible')) editing.visibleTo = q('.sr-visible').value;
+    if (q('.li-why')) editing.why = q('.li-why').value;
     if (q('.sr-often')) editing.often = q('.sr-often').value;
     if (q('.sr-has-invite') && !q('.sr-has-invite').disabled) editing.hasInvite = q('.sr-has-invite').checked;
     if (q('.sr-proposals')) editing.proposals = q('.sr-proposals').checked;
@@ -280,12 +283,11 @@
     var inv = e.invite.indexOf('group:') === 0 ? { mode: 'group', group: e.invite.slice(6) } : { mode: 'join' };
     var payload = { action: 'save', id: s ? s.id : undefined, kind: ed ? 'editions' : 'meeting', title: e.title.trim(), description: e.description.trim(), organisers: e.organisers, visibleTo: e.visibleTo || 'internal' };
     if (ed) { payload.cadence = { every: every, unit: weekly ? 'week' : 'month' }; payload.proposals = e.proposals; payload.inviteGroup = e.inviteGroup || 'none'; } else { payload.meeting = meeting; payload.invite = inv; payload.requiredFor = e.requiredFor || ''; }
+    if (!s) { delete payload.action; delete payload.id; addNew(e, 'eventSeries', 'event series', payload, e.organisers.length > 1 ? ['Tell its other organisers'] : []); return; }
     var send = function(){
       busy = true; e.error = ''; render();
       call(payload).then(function(r){
         busy = false; editing = null;
-        var out = r.data && r.data.series;
-        if (!s && out) { location.replace('series.html?series=' + encodeURIComponent(out.id)); return; }
         if (backTo) { location.href = backTo; return; }
         msg = 'Saved.'; render();
       }).catch(function(err){
@@ -294,27 +296,29 @@
     };
     if (!s || s.hidden || (ed && isEditions(s))) { send(); return; }
     BOLD.confirmAlways({ title: 'Save it?', go: 'Save', effects: [ed ? 'Cancel its Google Calendar invite: Google emails everyone invited the cancellation'
-      : isEditions(s) ? 'Make its Google Calendar invite: Google emails everyone invited' : 'Change it on Google Calendar: Google emails everyone invited the change'] })
+      : isEditions(s) ? 'Make its Google Calendar invite: Google emails everyone invited'
+      // `ownInvite`: an invite BOLD.OS doesn't run, until its link is taken out.
+      : s.ownInvite ? (meeting.link ? 'Change it on BOLD.OS only: its own Google Calendar invite stays as it is'
+        : 'Make a new Google Calendar invite, with a new Google Meet: Google emails everyone invited. Delete the old invite yourself') : 'Change it on Google Calendar: Google emails everyone invited the change'] })
       .then(function(ok){ if (ok) send(); });
   }
 
-  // A one-off event: events/{slug}, as the events page made them (hidden; firestore.rules).
-  function saveOnce(e){
-    var title = e.title.trim(), end = e.end || e.start;
-    if (!title) { e.error = 'Give it a title.'; render(); return; }
-    if (!e.start) { e.error = 'Set when it starts.'; render(); return; }
-    if (end < e.start) { e.error = 'It has to end on or after the day it starts.'; render(); return; }
-    var stem = title.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'event';
-    var slug = stem + '-' + Math.random().toString(16).slice(2, 8), now = Date.now();
+  // A new one, hidden, then to its page, to release it.
+  function addNew(e, store, one, after, effects){
     busy = true; e.error = ''; render();
-    db.collection('events').doc(slug).set({ slug: slug, hidden: true, title: title, startDate: e.start, endDate: end, place: e.place.trim(),
-      description: e.description.trim(), inviteGroup: e.inviteGroup || 'none', visibleTo: e.visibleTo || 'internal', createdAt: now, createdBy: me.email, updatedAt: now, updatedBy: me.email }).then(function(){
-      location.replace('event.html?event=' + encodeURIComponent(slug));
-    }).catch(function(err){
-      console.error('[BOLD Series] adding an event failed', err);
-      busy = false; e.error = 'Couldn’t add the event — try again.'; render();
+    BoldLists.add({ store: store, after: after, one: one, form: body, hidden: true, effects: effects }).then(function(r){ location.replace(r.href); }, function(err){
+      busy = false;
+      if (!(err && err.cancelled)) { console.error('[BOLD Series] adding an event failed', err); e.error = BoldLists.whyNot(err); }
+      render();
     });
   }
+  function saveOnce(e){
+    var r = BoldCollections.checkEvent({ title: e.title, startDate: e.start, endDate: e.end || e.start, place: e.place, description: e.description, inviteGroup: e.inviteGroup || 'none', visibleTo: e.visibleTo || 'internal' });
+    if (r.error) { e.error = r.error; render(); return; }
+    addNew(e, 'events', 'event', r.value);
+  }
+  // Why it's needed, kept as the form is drawn again.
+  function whyHtml(){ return BoldLists.whyHtml(true, editing && editing.why); }
 
   var EFFECTS = {
     release: function(){ return isEditions(s) ? ['Show it to the lab on Events'] : ['Make it on Google Calendar and invite ' + (s.invite.mode === 'group' ? inviteText(s.invite) : 'its organisers, and whoever joins') + ': Google emails them the invitation', 'Show it to the lab on Events and the Calendar']; },
@@ -337,7 +341,7 @@
     };
     if (action === 'retry') { go(); return; }
     // Releasing or hiding reaches everyone it invites: always warned, even with "Don't ask me again".
-    BOLD.confirmAction({ title: TITLES[action], go: action === 'delete' ? 'Delete' : 'Go ahead', effects: EFFECTS[action](), always: action === 'release' || action === 'hide' })
+    BOLD.confirmAction({ title: TITLES[action], go: action === 'delete' ? 'Delete' : 'Go ahead', effects: EFFECTS[action]().concat(action === 'release' && s.probation && !s.probation.until ? ['Start its 7 days on probation, and tell the PIs and admins'] : []), always: action === 'release' || action === 'hide' })
       .then(function(ok){ if (ok) go(); });
   }
 
@@ -386,7 +390,17 @@
     if (isNew) {
       BOLD.onAccess(function(){
         if (editing || !isNew) return;
-        if (BOLD.can('events', 'edit')) { isNew = false; startEditing(); }
+        if (BOLD.can('events', 'edit')) {
+          isNew = false;
+          BoldLists.removed(db).then(function(r){
+            if (!r) { startEditing(); return; }
+            // One someone objected to: as it was, to fix and add again.
+            var d = r.data;
+            if (r.store === 'eventSeries') { s = d; startEditing(); s = null; }
+            else { startEditing(); Object.assign(editing, { title: d.title, description: d.description || '', start: d.startDate, end: d.endDate, place: d.place || '', inviteGroup: d.inviteGroup || 'none', visibleTo: d.visibleTo || 'internal' }); }
+            editing.was = r; render();
+          });
+        }
         else { msg = BOLD.cannotReason('events', 'edit'); render(); }
       });
       return;

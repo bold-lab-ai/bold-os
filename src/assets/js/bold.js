@@ -13,14 +13,14 @@
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
-  // Local development on the real database (npm run start:real) signs in the way it did before 2026-10-04:
-  // popup via Firebase's own auth domain. The live site's setup (self-hosted
-  // helper on bold-lab-ai.github.io + redirect, see BOLD.signIn) needs the page
-  // to be on bold-lab-ai.github.io; from localhost that hand-off is cross-site,
-  // and Firefox, Safari and private windows block it.
+  // Each Pages host serves its own redirect helper at /__/auth/ (docs/OS-DOMAIN.md).
+  // Keep the GitHub default on the old URL. Local development on the real database
+  // still uses Firebase's domain and a popup, since a redirect would be cross-site.
   var isLocalDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (isLocalDev && BOLD.firebaseConfig && !window.BOLD_TEST) {
-    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, { authDomain: 'bold-d7ff2.firebaseapp.com' });
+  if ((isLocalDev || location.origin === 'https://os.bold-lab.ai') && BOLD.firebaseConfig && !window.BOLD_TEST) {
+    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, {
+      authDomain: isLocalDev ? 'bold-d7ff2.firebaseapp.com' : 'os.bold-lab.ai'
+    });
   }
 
   // Under every field where someone adds a link to something outside BOLD.OS (BOLDiquette › Who can
@@ -33,6 +33,11 @@
     });
   };
   // Text → a lowercase-and-hyphens name for a URL or an anchor.
+  // The button beside a search box that opens its filters (Conversations, Network). open: whether they are; n: how many are set.
+  BOLD.filterButton = function(open, n){
+    var says = n ? 'Filters (' + n + ' set)' : 'Filters';
+    return '<button type="button" class="bs-filterbtn' + (n ? ' is-on' : '') + '" aria-expanded="' + !!open + '" aria-label="' + says + '" title="' + says + '"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z"/></svg><span class="bs-filter-n"' + (n ? '' : ' hidden') + '>' + (n || '') + '</span></button>';
+  };
   BOLD.slugify = function(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
@@ -87,8 +92,8 @@
   var ICON_DONE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   // Icons for .icon-btn buttons: edit, and move up and down.
   // Guides with a page of their own elsewhere (guides/{slug} → its page): edited
-  // like any guide, but not listed under How to. guide.html?guide=<slug> goes there.
-  BOLD.GUIDE_PAGES = { 'get-started-at-bold': 'get-started.html' };
+  // like any guide, but not listed under How to (BOLD LLM: no longer a guide, its page is in the code). guide.html?guide=<slug> goes there.
+  BOLD.GUIDE_PAGES = { 'get-started-at-bold': 'get-started.html', 'bold-llm': 'bold-llm.html' };
   // Its page in Who can see what, when not How to's (firestore.rules guideArea, functions/access.js GUIDE_AREAS).
   BOLD.GUIDE_AREAS = { 'get-started-at-bold': 'get-started' };
   BOLD.guideHref = function(slug){ return BOLD.GUIDE_PAGES[slug] || 'guide.html?guide=' + encodeURIComponent(slug); };
@@ -100,8 +105,10 @@
   // linking to their profile in the Slack app (Slack's slack://user link). Pages
   // show text as it's stored; this turns the tags in it into links wherever it
   // appears, except in boxes being edited, code and .no-tags.
-  BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+)\)/g;
+  BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+|agent:[a-z]+)\)/g;
+  // An AI agent's (agents.js) opens its page.
   BOLD.tagHtml = function(name, id){
+    if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="person.html?id=agent-' + id.slice(6) + '">@' + BOLD.escapeHtml(name) + '</a>';
     return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + BOLD.escapeHtml(name) + '</a>';
   };
   var TAG_SKIP = 'textarea, input, script, style, pre, code, [contenteditable], .no-tags';
@@ -114,7 +121,7 @@
     }
     texts.forEach(function(t){
       var v = t.nodeValue;
-      if (v.indexOf('](U') === -1 || !t.parentNode || !t.parentElement || t.parentElement.closest(TAG_SKIP)) return;
+      if ((v.indexOf('](U') === -1 && v.indexOf('](agent:') === -1) || !t.parentNode || !t.parentElement || t.parentElement.closest(TAG_SKIP)) return;
       var html = BOLD.escapeHtml(v).replace(BOLD.TAG, function(all, name, id){ return BOLD.tagHtml(name.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), id); });
       var span = document.createElement('span');
       span.innerHTML = html;
@@ -133,6 +140,21 @@
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   BOLD.ICON_PENCIL = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M11.6 1.6a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1L5.6 13.2l-3.5.9.9-3.5 8.6-9zM10.9 3.7l1.4 1.4 1.1-1.1-1.4-1.4-1.1 1.1z"/></svg>';
+  // An AI at work: its words, a wave running along them (bold.css .ai-wave), the same everywhere (the home page's
+  // letter being written, an agent working on a card). → the HTML, labelled with `text` for screen readers.
+  BOLD.waveHtml = function(text){
+    return '<span class="ai-wave" aria-label="' + BOLD.escapeHtml(text) + '">' + Array.from(String(text)).map(function(ch, i){
+      return '<span aria-hidden="true" style="animation-delay:' + (i * 0.045).toFixed(3) + 's">' + (ch === ' ' ? '&nbsp;' : BOLD.escapeHtml(ch)) + '</span>'; }).join('') + '</span>';
+  };
+  // Edit, as a pencil, the same everywhere a part of a page is edited in place (a title, a row, an abstract: projects,
+  // problems, cards, Internal Review). `attrs`: the button's own (data-edit…); `off`: why it can't, if it can't (then
+  // disabled, said on hovering); `what`: what it edits, said to screen readers and on hovering ("Edit the title").
+  BOLD.pencilButton = function(attrs, off, what, cls){
+    var say = 'Edit' + (what ? ' ' + what : '');
+    return '<button type="button" class="btn-text detail-inline-edit pencil-edit' + (cls ? ' ' + cls : '') + '"' + (attrs || '') + ' aria-label="' + BOLD.escapeHtml(say) + '"' +
+      ' title="' + BOLD.escapeHtml(off || say) + '"' + (off ? ' disabled' : '') + '>' + BOLD.ICON_PENCIL + '</button>';
+  };
+  BOLD.titleEditButton = function(attrs, off, cls){ return BOLD.pencilButton(attrs, off, 'the title', 'title-edit' + (cls ? ' ' + cls : '')); };
   BOLD.ICON_UP = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
   BOLD.ICON_DOWN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>';
   // Switching tabs leaves the tab bar where it is on screen: runs change() (which may
@@ -287,7 +309,7 @@
     d.className = 'confirm-dialog slack-msg';
     d.innerHTML = '<h2>' + esc(o.title || 'Message on Slack') + '</h2>' +
       (o.note ? '<p>' + esc(o.note) + '</p>' : '') +
-      '<label class="slack-msg-label">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
+      '<label class="slack-msg-label" data-draft-scope="slack-msg:' + esc(id || '') + '">Your message to ' + esc((o.to && o.to.name) || 'them') + '<textarea class="slack-msg-text no-tags" rows="6">' + esc(o.text || '') + '</textarea></label>' +
       '<p class="slack-msg-hint">It opens your direct message with them in Slack: paste it there, change it as you like, and send it.</p>' +
       '<div class="confirm-actions"><button class="btn-box" type="button" data-no>Cancel</button>' +
       '<button class="btn-box is-primary" type="button" data-yes' + off + '>Copy and open Slack</button></div>';
@@ -395,7 +417,10 @@
   // A page a branch changes ('collection/slug') → its address here.
   BOLD.targetPage = function(t){
     var m = /^(handbook|guides|skills|agentTools)\/(.+)$/.exec(String(t || ''));
-    if (!m) return '';
+    if (!m) {
+      var li = /^([^\/]+)\/(.+)$/.exec(String(t || '')), l = li && BoldCollections.of(li[1]);
+      return l && l.def.own ? l.store.open + encodeURIComponent(li[2]) : '';
+    }
     if (m[1] === 'handbook') return 'boldiquette.html';
     if (m[1] === 'guides') return BOLD.GUIDE_PAGES[m[2]] || 'guide.html?guide=' + encodeURIComponent(m[2]);
     return (m[1] === 'skills' ? 'skill.html?skill=' : 'tool.html?tool=') + encodeURIComponent(m[2]);
@@ -457,8 +482,102 @@
     if (app) return app;
     try { app = firebase.apps.length ? firebase.app() : firebase.initializeApp(BOLD.firebaseConfig); } catch (e){ app = null; }
     if (window.BOLD_TEST && app) testEmulators(app);
+    if (app) keepCopy(app);
     viewAsCalls();
     return app;
+  };
+
+  // What they've read is kept in this browser (Firestore's own copy, IndexedDB), so a page's live lists (onSnapshot)
+  // show at once from it, then as the server has them; a get() still asks the server. A listener that acts on what it
+  // gets (goes to another page, asks them something), rather than only drawing it, waits for the server's answer:
+  // { includeMetadataChanges: true }, and not snap.metadata.fromCache.
+  // Only for whoever is signed in, and theirs alone: wiped as they sign out, for someone else, and when their access
+  // changes (copyFor). localStorage boldCopy: whose it is.
+  var COPY = 'boldCopy', copyOf = '', leaving = false;
+  window.addEventListener('beforeunload', function(){ leaving = true; });
+  function keepCopy(a){
+    if (keepCopy.done) return;
+    keepCopy.done = true;
+    try {
+      if ((window.BOLD_PREVIEW && window.BOLD_PREVIEW.db) || !window.indexedDB || !firebase.firestore) return;
+      var h = JSON.parse(localStorage.getItem('boldAuthHint') || 'null'), was = localStorage.getItem(COPY), me = (h && h.e) || '';
+      var fs = firebase.firestore(a);
+      if (typeof fs.enablePersistence !== 'function') return;
+      // The browser deletes it before it's opened again, below: asked in that order.
+      if (was !== null && was !== me) { dropCopy(a); localStorage.removeItem(COPY); }
+      if (!me) return;
+      copyOf = me;
+      localStorage.setItem(COPY, me);
+      // One tab at a time has it: another, or a browser that keeps none (a private window), loads from the server alone.
+      // Not shared between tabs (synchronizeTabs): pages then sometimes waited 8 s for the one before to let go of it
+      // (2 of 64, 2026-12-12; none of 192 this way).
+      fs.enablePersistence().catch(function(){ copyOf = ''; });
+    } catch (e){ copyOf = ''; console.warn('[BOLD Lab] no copy kept in this browser', e); }
+  }
+  function dropCopy(a){ indexedDB.deleteDatabase('firestore/' + a.name + '/' + a.options.projectId + '/main'); }
+  // Signed out, or someone else: their copy goes, and the page starts again without it.
+  function copyFor(user){
+    keptFor((user && user.email) || '');
+    if (!copyOf) {
+      // Another tab's, or one from before.
+      try { var was = localStorage.getItem(COPY); if (was !== null && was !== ((user && user.email) || '')) { localStorage.setItem(COPY, '-'); dropCopy(app); } } catch (e){}
+      return;
+    }
+    if (user && user.email === copyOf) return;
+    copyOf = '';
+    try { localStorage.setItem(COPY, '-'); } catch (e){}   // not gone by the next page: wiped there
+    var fs = firebase.firestore(app);
+    fs.terminate().then(function(){ return fs.clearPersistence(); }).then(function(){ localStorage.removeItem(COPY); })
+      .catch(function(err){ console.warn('[BOLD Lab] the copy goes with the next page', err && err.code); })
+      .then(function(){ if (!leaving) location.reload(); });
+  }
+  // Their access as the server has it: changed since the copy was made, the next page starts a new one.
+  function copyAccess(a){
+    try {
+      var sig = JSON.stringify([a.e, a.group, !!a.fullWrite, a.pages || {}]), was = localStorage.getItem('boldCopySig');
+      localStorage.setItem('boldCopySig', sig);
+      if (was && was !== sig && localStorage.getItem(COPY) !== null) localStorage.setItem(COPY, '-');   // whichever tab has it
+      if (was && was !== sig) keptFor('');
+    } catch (e){}
+  }
+  // What a page takes long to get (Network), kept whole in this browser to show at once next time, while it asks again:
+  // BOLD.kept.get(key) → { at, value } or null, BOLD.kept.set(key, value), BOLD.kept.drop(). Wiped as the copy above is.
+  // Not in a preview, nor while viewing as a group. localStorage boldKept: whose it is.
+  var KEPT = 'boldKept';
+  function keptFor(me){
+    try {
+      var was = localStorage.getItem(KEPT);
+      if (was === null || was === me) return;
+      localStorage.removeItem(KEPT); indexedDB.deleteDatabase(KEPT);
+    } catch (e){}
+  }
+  function keptDo(mode, fn){
+    return new Promise(function(ok, no){
+      var o = indexedDB.open(KEPT, 1);
+      o.onupgradeneeded = function(){ o.result.createObjectStore('kept'); };
+      o.onerror = function(){ no(o.error); };
+      o.onsuccess = function(){
+        var d = o.result, t = d.transaction('kept', mode), r = fn(t.objectStore('kept'));
+        d.onversionchange = function(){ d.close(); };   // another tab is wiping it
+        t.oncomplete = function(){ d.close(); ok(r.result); };
+        t.onerror = t.onabort = function(){ d.close(); no(t.error); };
+      };
+    });
+  }
+  function keptBy(){ return (window.BOLD_PREVIEW && window.BOLD_PREVIEW.db) || BOLD.viewAs() || !window.indexedDB || !current ? '' : current.email || ''; }
+  BOLD.kept = {
+    get: function(key){
+      var me = keptBy();
+      try { if (!me || localStorage.getItem(KEPT) !== me) return Promise.resolve(null); } catch (e){ return Promise.resolve(null); }
+      return keptDo('readonly', function(s){ return s.get(key); }).then(function(x){ return x && x.by === me && keptBy() === me ? x : null; }).catch(function(){ return null; });
+    },
+    set: function(key, value){
+      var me = keptBy();
+      if (!me) return Promise.resolve();
+      try { keptFor(me); localStorage.setItem(KEPT, me); } catch (e){ return Promise.resolve(); }
+      return keptDo('readwrite', function(s){ return s.put({ by: me, at: Date.now(), value: value }, key); }).catch(function(e){ console.warn('[BOLD Lab] not kept in this browser', e); });
+    },
+    drop: function(){ keptFor(''); }
   };
 
   // The local test copy only (window.BOLD_TEST, set by a BOLD_TEST=1 build): Firestore and every
@@ -492,6 +611,7 @@
         else localStorage.removeItem('boldAuthHint');
       } catch (e){}
       listeners.slice().forEach(function(fn){ fn(user); });
+      copyFor(user);
     });
     // Finishes a sign-in after Slack redirects back here (or linking an
     // account, BOLD.link); onAuthStateChanged above picks up the user, this
@@ -550,8 +670,7 @@
   // when Slack hands off to Google sign-in, Google's pages cut the popup off
   // from this page, which then reports it as closed (auth/popup-closed-by-user)
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
-  // this same site — the helper is self-hosted at bold-lab-ai.github.io/__/auth/
-  // (bold-lab-ai.github.io repo; authDomain in src/_data/site.js).
+  // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
   BOLD.signIn = function(onError){
     var a = BOLD.getAuth();
@@ -661,15 +780,15 @@
     };
   }
 
-  // The open proposals, for the Version pill (`branches`, kept a minute in this tab), and the
+  // The open proposals, for the Version pill (`branches`, kept ten minutes in this tab, a minute on a branch), and the
   // branch you're on brought up to date from them: gone (accepted, declined or withdrawn
   // meanwhile), you're back on main.
-  var branchList = null, branchError = false, branchLoading = false;
+  var branchList = null, branchError = false, branchLoading = false, branchesLater = 0;
   function loadBranches(){
     if (branchLoading || !access || !access.e) return;
     try {
       var c = JSON.parse(sessionStorage.getItem('boldBranches') || 'null');
-      var fresh = c && c.e === access.e && c.as === (viewAs || '') && Date.now() - c.t < 60000;
+      var fresh = c && c.e === access.e && c.as === (viewAs || '') && Date.now() - c.t < (branch ? 60000 : 10 * 60000);
       // Not without the branch you're on (one proposed since): asked again.
       if (fresh && (!branch || c.list.some(function(b){ return b.ref === branch.ref; }))) { gotBranches(c.list); return; }
     } catch (e){}
@@ -714,22 +833,26 @@
     { label: 'Moonshot', href: 'projects-register.html#level=moonshot', can: may('projects', 'edit') },
     { label: 'Northstar', href: 'projects-register.html#level=northstar', can: may('projects', 'edit') },
     { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
-    { label: 'Event series', href: 'series.html?new', can: may('events', 'edit') },
-    { label: 'Guide', href: 'guide.html?new', can: pi },
+    // What's added to a list (collections.js).
+    { lists: true },
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
-    { label: 'GPU server', href: 'gpu-servers.html#new', can: may('gpu-servers', 'edit') },
+    { label: 'Partnership', href: 'partnerships.html#new', can: may('partnerships', 'edit') },
     { head: 'Ask or offer' },
     // #278: people moved to a lower group couldn't find how to ask for theirs back.
     { label: 'Change your group', href: 'group-request.html', can: function(){ return BOLD.myGroup() === 'exec' ? 'You’re in BOLD-exec, the top group' : ''; } },
     { label: 'Ask for a letter', href: 'letters.html#ask', can: may('service-desk', 'edit') },
     { label: 'Offer an introduction', href: 'introductions.html#offer', can: may('service-desk', 'edit') },
+    { label: 'Request coding agent access', href: 'coding-agents.html#ask', can: may('service-desk', 'edit') },
     { label: 'A paper for internal review', href: 'audit-board.html', can: function(){
       if (!BOLD.can('ml-cycle', 'view')) return BOLD.cannotReason('ml-cycle', 'view');
       return BOLD.can('ml-cycle', 'edit') || BOLD.can('projects', 'edit') ? '' : 'Requires editing access to Internal Review or Projects';
     } },
   ];
+  CREATE = [].concat.apply([], CREATE.map(function(c){
+    return !c.lists ? [c] : BoldCollections.all.map(function(d){ var one = d.createLabel || d.one; return { label: one.charAt(0).toUpperCase() + one.slice(1), href: d.add, can: may(d.area, 'edit') }; });
+  }));
   var ICON_PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
   var ICON_DOWN = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>';
   var ICON_BELL = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z"/><path d="M6.5 14a1.6 1.6 0 0 0 3 0"/></svg>';
@@ -779,7 +902,7 @@
         if (c) BOLD.setTodoCount(c.n);
         if (c && Date.now() - c.t < 3 * 60 * 1000) return;
         if (/notifications\.html$/.test(location.pathname) || !firebase.functions) return;   // the page asks, and sets it
-        firebase.app().functions('europe-west2').httpsCallable('myRequests')().then(function(r){ BOLD.setTodoCount(((r.data || {}).forYou || []).length); })
+        firebase.app().functions('europe-west2').httpsCallable('myRequests')({ count: true }).then(function(r){ var n = (r.data || {}).forYou; BOLD.setTodoCount(Array.isArray(n) ? n.length : n); })
           .catch(function(err){ console.warn('[BOLD Lab] counting what waits on you failed', err); });
       });
     }
@@ -954,10 +1077,21 @@
     BOLD.onAccess(function(a){
       previewBar();
       // The open branches: for the one you're on, and the branch button's dot.
-      if (!branchList && a && a.e) loadBranches();
+      // Once the page has settled, unless you're on one.
+      if (branchList || !a || !a.e) return;
+      if (branch) loadBranches(); else if (!branchesLater) branchesLater = setTimeout(loadBranches, 3000);
     });
+    measureMasthead();
     alignSearch();
   };
+
+  // The masthead stays on screen: its height (two rows on a phone, none while hidden) as --mast-h, for
+  // what sticks or scrolls to under it (bold.css).
+  function measureMasthead(){
+    var mast = document.getElementById('masthead');
+    if (!mast || !window.ResizeObserver) return;
+    new ResizeObserver(function(){ document.documentElement.style.setProperty('--mast-h', mast.offsetHeight + 'px'); }).observe(mast);
+  }
 
   // The masthead's search starts where the page's content does (its first block's text, after
   // its padding), wherever the sidebar and the window put it; kept so as they change. Where
@@ -1024,9 +1158,9 @@
     accessListeners.slice().forEach(function(fn){ fn(a); });
   }
   // Pages where every change is a proposal someone reviews (functions/access.js REVIEWED).
-  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'];
+  var REVIEWED = ['boldiquette', 'guides', 'skills', 'tools', 'get-started'].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return d.area; }));
   // A page that keeps another's row until the table has its own (functions/access.js INHERITS).
-  var INHERITS = { 'problem-bank': 'projects' };
+  var INHERITS = { 'problem-bank': 'projects', clusters: 'gpu-servers' };
   // A page's level for `what`: view, or edit (propose is edit).
   // PAN-BOLD is Everyone (everyone signed in): one level.
   function levelFor(area, what){
@@ -1057,6 +1191,20 @@
     return level === 'none' ? 'nobody' : level === 'everyone' ? 'everyone signed in' : LEVEL_NAMES[level] + ' and above';
   };
   BOLD.myGroup = function(){ return access ? access.group : null; };
+  // The viewer's timezone: their Slack profile's (getMyAccess; people/{slackId}.tz), London until it's known or
+  // without one. Meeting times are shown in it (meetingTextLocal, project-fields.js); a page that shows them
+  // draws again on BOLD.onTimeZone.
+  BOLD.timeZone = function(){ return (access && access.tz) || 'Europe/London'; };
+  // fn(tz) when the viewer's timezone turns out not to be the one the page was drawn with (the last visit's, or
+  // London): a page showing meeting times draws again.
+  var tzDrawn = BOLD.timeZone(), tzListeners = [];
+  BOLD.onTimeZone = function(fn){ tzListeners.push(fn); };
+  accessListeners.push(function(){
+    var tz = BOLD.timeZone();
+    if (tz === tzDrawn) return;
+    tzDrawn = tz;
+    tzListeners.slice().forEach(function(fn){ try { fn(tz); } catch (e){} });
+  });
   // The event and series levels (`visibleTo`) the viewer sees: from 'public' (anyone, even signed out)
   // up to their group's (firestore.rules visibleLevels; functions/access.js). Lists query with them.
   var VIS = ['public', 'everyone', 'associate', 'internal', 'staff', 'exec'];
@@ -1102,14 +1250,15 @@
     Promise.all([table, mine]).then(function(r){
       var known = access && access.e === (user.email || '') ? access : null;
       // Viewing as a group: the server says which (getMyAccess), not the member record.
-      if (!viewAs) setAccess({ e: user.email || '', group: known && known.fullWrite ? 'exec' : r[1], pages: r[0], fullWrite: !!(known && known.fullWrite) });
+      if (!viewAs) setAccess({ e: user.email || '', group: known && known.fullWrite ? 'exec' : r[1], pages: r[0], fullWrite: !!(known && known.fullWrite), tz: (known && known.tz) || '' });
       // PIs and admins count as BOLD-exec and change who can see what, which only the server knows.
       withFunctions(function(){
         firebase.app().functions('europe-west2').httpsCallable('getMyAccess')().then(function(x){
           var d = x.data || {};
           // Asked to view as a group but not a PI or admin: the server ignored it, and so do we.
           if (viewAs && !d.viewAs) { viewAs = null; try { sessionStorage.removeItem('boldViewAs'); } catch (e){} }
-          setAccess(Object.assign({ e: user.email || '', group: d.group || r[1], pages: d.pages || r[0], fullWrite: !!d.fullWrite }, d.viewAs ? { viewAs: d.viewAs } : {}));
+          setAccess(Object.assign({ e: user.email || '', group: d.group || r[1], pages: d.pages || r[0], fullWrite: !!d.fullWrite, tz: d.tz || '' }, d.viewAs ? { viewAs: d.viewAs } : {}));
+          if (!d.viewAs) copyAccess(access);
           if (!d.viewAs) groupChanged(user.email || '', d.group || r[1]);
         }).catch(function(){});
       });
@@ -1168,7 +1317,8 @@
   var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', 'problem-bank': 'Problem Bank', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
-    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers' };
+    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
+  BoldCollections.all.forEach(function(d){ if (!AREA_NAMES[d.area]) AREA_NAMES[d.area] = d.title; });
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){
@@ -1325,7 +1475,7 @@
           (waiting && !changed ? '<p class="ac-note">Waiting: ' + esc(sentence(waiting.lv)) + ' <a href="boldiquette.html#proposal-' + esc(waiting.id) + '">See it on the BOLDiquette</a>.</p>' : '');
         html += viewAsHtml();
         if (!can) html += (access.viewAs ? '' : '<p class="ac-note">' + esc(BOLD.cannotReason('boldiquette', 'edit')) + '</p>') + '<div class="ac-actions"><button type="button" class="btn-text ac-close">Close</button></div>';
-        else html += (changed ? '<label class="ac-why">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
+        else html += (changed ? '<label class="ac-why" data-draft-scope="ac-why:' + esc(area) + '">Why?<textarea class="ac-note-input" maxlength="1000" rows="2">' + esc(panel.note || '') + '</textarea></label>' : '') +
           '<p class="ev-error"' + (panel.error ? '' : ' hidden') + '>' + esc(panel.error || '') + '</p>' +
           '<div class="ac-actions"><button type="button" class="btn-text ac-close">' + (changed ? 'Cancel' : 'Close') + '</button>' +
           '<button type="button" class="btn-box is-primary ac-propose"' + (!changed || panel.busy ? ' disabled' : '') + (changed ? '' : ' title="Change a row first"') + '>Propose change</button></div>';
@@ -1543,6 +1693,7 @@
       // Service desk, for PAN-BOLD): only those links, and its heading goes to the first of them.
       Array.prototype.forEach.call(document.querySelectorAll('#sidebar .nav-group[data-area]'), function(g){
         var label = g.querySelector('.nav-group-label');
+        if (label && !label.hasAttribute('href')) label = null;   // a group with no page (Apps)
         if (label && !label.hasAttribute('data-href')) label.setAttribute('data-href', label.getAttribute('href'));
         var open = BOLD.can(g.getAttribute('data-area'), g.getAttribute('data-area-what') || 'view'), own = [];
         Array.prototype.forEach.call(g.querySelectorAll('.nav-sub'), function(a){
@@ -1563,7 +1714,7 @@
     });
   }
 
-  /* ---------- sidebar: BOLDiquette's sections, the events, the skills and the guides ---------- */
+  /* ---------- sidebar: the lists, the Service desk and the apps ---------- */
 
   // A group's sub-links come from Firestore: [data-nav-<key>] is filled from
   // load() → [{ title, href }]. The last list seen paints first (localStorage
@@ -1583,14 +1734,19 @@
         a.setAttribute('data-loaded', '');
         a.href = e.href;
         a.textContent = e.title;
-        a.title = e.title;
+        a.title = e.text || e.title;
         // Only its organisers, PIs and admins see it until it's released.
         if (e.hidden) { a.classList.add('nav-hidden'); a.title = e.title + ' (hidden: not released yet)'; }
+        if (e.external) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
         var on = e.href === page || e.href === page + location.search;
         if (on) { a.classList.add('active'); anyActive = true; }
         group.appendChild(a);
       });
-      if (anyActive) label.classList.remove('active');
+      // On one of these, not on the group's own page (its first link, in site.js).
+      if (anyActive) {
+        label.classList.remove('active');
+        Array.prototype.forEach.call(group.querySelectorAll('.nav-sub.active:not([data-loaded])'), function(a){ a.classList.remove('active'); });
+      }
     }
     try { draw(JSON.parse(localStorage.getItem(cacheKey) || '[]')); } catch (e){}
     BOLD.onAccess(function(){
@@ -1603,31 +1759,13 @@
     });
   }
 
-  // The event series (eventSeries; series.html), by title, each to its own page; then the
-  // one-off events (events/{slug} with no series), newest first: an event with its own page
-  // links there, the rest to event.html?event=<slug>. The released ones for everyone; a new
-  // one, until it's released, for whoever sees it on Events (PIs and admins, its organisers,
-  // whoever added it), marked hidden. The same queries as pages/events.js.
-  function eventsNav(){
-    firestoreNav('events', 'boldNavEvents', 'events', function(db){
-      var me = String((access && access.e) || '').toLowerCase(), all = BOLD.isFullWrite();
-      var se = db.collection('eventSeries'), ev = db.collection('events');
-      var get = function(qs){
-        return Promise.all(qs.map(function(q){ return q.get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(){ return []; }); }))
-          .then(function(lists){ return [].concat.apply([], lists); });
-      };
-      return Promise.all([
-        get(all ? [se] : [se.where('hidden', '==', false).where('visibleTo', 'in', BOLD.visibleLevels())].concat(me ? [se.where('organisers', 'array-contains', me)] : [])),
-        get(all ? [ev] : [ev.where('hidden', '==', false).where('visibleTo', 'in', BOLD.visibleLevels())].concat(me ? [ev.where('createdBy', '==', me)] : [])),
-      ]).then(function(r){
-        var seen = {}, once = function(k){ if (seen[k]) return false; seen[k] = true; return true; };
-        var series = r[0].filter(function(x){ return x.id && x.title && once('s:' + x.id); })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); })
-          .map(function(x){ return { title: x.title, href: x.page || 'series.html?series=' + encodeURIComponent(x.id), hidden: !!x.hidden }; });
-        var single = r[1].filter(function(e){ return e.slug && e.title && !e.series && once('e:' + e.slug); })
-          .sort(function(a, b){ return a.startDate < b.startDate ? 1 : a.startDate > b.startDate ? -1 : 0; })
-          .map(function(e){ return { title: e.title, href: e.page || 'event.html?event=' + encodeURIComponent(e.slug), hidden: !!e.hidden }; });
-        return series.concat(single);
+  // The lists (collections.js): each entry's sub-links are the list's items, loaded and in the order of its page
+  // (lists.js BoldLists), a hidden one marked so for whoever sees it.
+  function listsNav(){
+    BoldCollections.all.forEach(function(d){
+      if (d.menu !== 'items') return;
+      firestoreNav(d.key, 'boldNav:' + d.key, d.area, function(db){
+        return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return { title: r.title, href: r.href, hidden: r.hidden }; }); });
       });
     });
   }
@@ -1650,24 +1788,16 @@
     });
   }
 
-  // The skills (skills/{name} — see skills-common.js), by title.
-  function skillsNav(){
-    firestoreNav('skills', 'boldNavSkills', 'skills', function(db){
-      return db.collection('skills').get().then(function(snap){
-        return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name; })
-          .map(function(x){ return { title: x.title || x.name, href: 'skill.html?skill=' + encodeURIComponent(x.name) }; })
+  // The apps: research's (registry-links.js), then the ones added in Settings › Apps (apps/{id}), by title. Each opens in a new tab.
+  function appsNav(){
+    firestoreNav('apps', 'boldNavApps', 'service-desk', function(db){
+      return Promise.all([
+        BOLDRegistryLinks.loadServiceUrls().catch(function(){ return null; }),
+        db.collection('apps').get().then(function(s){ return s.docs.map(function(d){ return d.data(); }); }, function(err){ console.error('[BOLD Lab] loading the apps for the sidebar failed', err); return []; }),
+      ]).then(function(r){
+        var added = r[1].filter(function(x){ return x.title && /^https:\/\//.test(x.url || ''); })
           .sort(function(a, b){ return a.title.localeCompare(b.title); });
-      });
-    });
-  }
-
-  // The how-to guides (guides/{slug} — see guides-common.js), by title.
-  function guidesNav(){
-    firestoreNav('guides', 'boldNavGuides', 'guides', function(db){
-      return db.collection('guides').get().then(function(snap){
-        return snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.slug && !BOLD.GUIDE_PAGES[x.slug]; })
-          .map(function(x){ return { title: x.title || x.slug, href: 'guide.html?guide=' + encodeURIComponent(x.slug) }; })
-          .sort(function(a, b){ return a.title.localeCompare(b.title); });
+        return BOLDRegistryLinks.researchApps(r[0]).concat(added).map(function(x){ return { title: x.title, href: x.url, text: x.text, external: true }; });
       });
     });
   }
@@ -1683,21 +1813,6 @@
     });
   }
 
-  // BOLDiquette's sections (handbook/boldiquette — see pages/guide.js), in
-  // order, each linking to its heading on the page.
-  function handbookNav(){
-    firestoreNav('handbook', 'boldNavHandbook', 'boldiquette', function(db){
-      return db.collection('handbook').doc('boldiquette').get().then(function(snap){
-        var out = [];
-        ((snap.exists && snap.data().parts) || []).forEach(function(p){
-          if (p.section && !out.some(function(e){ return e.title === p.section; }))
-            out.push({ title: p.section, href: 'boldiquette.html?section=' + encodeURIComponent(BOLD.slugify(p.section)) });
-        });
-        return out;
-      });
-    });
-  }
-
   /* ---------- behaviour: gate button, sidebar collapse, mobile drawer ---------- */
 
   document.addEventListener('DOMContentLoaded', function(){
@@ -1706,7 +1821,7 @@
 
     var shell = document.getElementById('shell');
     if (!shell) return;
-    if (BOLD.getAuth()) { sidebarAccess(); handbookNav(); eventsNav(); skillsNav(); guidesNav(); deskNav(); experimentsNav(); }
+    if (BOLD.getAuth()) { sidebarAccess(); listsNav(); deskNav(); appsNav(); experimentsNav(); }
     var toggle = document.getElementById('navToggle');
     var collapse = document.getElementById('sidebarCollapse');
     var backdrop = document.getElementById('sidebarBackdrop');
@@ -1737,17 +1852,16 @@
     });
     if (backdrop) backdrop.addEventListener('click', closeNav);
     if (sidebar){
-      Array.prototype.slice.call(sidebar.querySelectorAll('.nav-link, .nav-group-label')).forEach(function(a){
+      Array.prototype.slice.call(sidebar.querySelectorAll('.nav-link')).forEach(function(a){
         a.addEventListener('click', closeNav);
       });
-      // A group's dash fixes it open or closed: an open group (on its own
-      // page, or fixed open) closes; any other opens. A closed group still
-      // opens on hover. Remembered per group
-      // (by its page) across pages.
+      // A group's name or its dash fixes it open or closed: an open group (on its own
+      // page, or fixed open) closes; any other opens. Nothing opens on hover.
+      // Remembered per group (by its page) across pages.
       var fixed = {};
       try { fixed = JSON.parse(localStorage.getItem('boldNavGroups') || '{}') || {}; } catch (e){}
       Array.prototype.slice.call(sidebar.querySelectorAll('.nav-group')).forEach(function(group){
-        var key = group.querySelector('.nav-group-label').getAttribute('href');
+        var key = group.querySelector('.nav-group-label').getAttribute('href') || group.querySelector('.nav-group-label').textContent;
         var btn = group.querySelector('.nav-group-toggle');
         var label = group.querySelector('.nav-group-label').textContent;
         function isOpen(){
@@ -1759,15 +1873,19 @@
           var open = isOpen();
           btn.setAttribute('aria-expanded', open ? 'true' : 'false');
           btn.setAttribute('aria-label', (open ? 'Close ' : 'Open ') + label);
-          btn.title = open ? 'Close' : 'Keep open';
+          btn.title = open ? 'Close' : 'Open';
         }
         show(fixed[key]);
-        // Just closed: hidden even while hovered, until the mouse leaves.
-        group.addEventListener('mouseleave', function(){ group.classList.remove('is-hushed'); });
+        // A group with sub-pages opens and closes on its name too; one without (Calendar) goes to its page.
+        group.querySelector('.nav-group-label').addEventListener('click', function(e){
+          if (!group.querySelector('.nav-sub:not([hidden])')) { closeNav(); return; }
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          btn.click();
+        });
         btn.addEventListener('click', function(){
           var state = isOpen() ? 'closed' : 'open';
           show(state);
-          group.classList.toggle('is-hushed', state === 'closed');
           fixed[key] = state;
           try { localStorage.setItem('boldNavGroups', JSON.stringify(fixed)); } catch (e){}
         });

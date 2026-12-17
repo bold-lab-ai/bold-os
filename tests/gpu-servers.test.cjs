@@ -118,6 +118,10 @@ test('validateServer validates fields and derives slug ID', () => {
   assert.strictEqual(ok.data.overloadPct, 90);
 
   assert.strictEqual(M.validateServer({ name: '', gpuModel: 'H100', expectedGpus: 8 }).ok, false);
+  // The cluster it's in, by its id, or none.
+  assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, cluster: 'flair' }).data.cluster, 'flair');
+  assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8 }).data.cluster, '');
+  assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, cluster: 'Not one' }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', id: 'BAD ID!', gpuModel: 'H100', expectedGpus: 8 }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 0 }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, overloadPct: 20 }).ok, false);

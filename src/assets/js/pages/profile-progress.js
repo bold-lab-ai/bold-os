@@ -4,7 +4,7 @@
 // Master student (studies/{email}: working title, who supervises them, the meeting and
 // the Slack channel), and their linked GitHub and Google accounts (profile.js says when
 // those change: bold:accounts). A link to something in Your details or Studies opens
-// that tab's form; the photo links to its controls. "Profile complete." shows on the
+// that row, to edit; the photo links to its controls. "Profile complete." shows on the
 // visit it's complete, then not on the next ones (remembered in this browser).
 (function(){
   var esc = BOLD.escapeHtml;
@@ -21,26 +21,26 @@
     return !!(u && (u.providerData || []).some(function(p){ return p && p.providerId === id; }));
   }
 
-  // [label, done, tab] (no tab: done elsewhere, in Slack)
+  // [label, done, tab, row] (no tab: done elsewhere, in Slack; row: the row of the tab to edit)
   function items(){
     var m = member || {}, s = studies || {}, has = function(k){ return !!String(m[k] || '').trim(); };
     var u = BOLD.getAuth().currentUser || {};
     var out = [
       ['Name', !!u.displayName, ''], ['Email', !!u.email, ''], ['Profile photo', photoActive, 'photo'],
-      ['Group', !!member, 'details'], ['Pronouns', has('pronouns'), 'details'],
-      ['Role', has('role'), 'details'], ['Institution', has('institution'), 'details'],
+      ['Group', !!member, 'details'], ['Pronouns', has('pronouns'), 'details', 'pronouns'],
+      ['Role', has('role'), 'details', 'role'], ['Institution', has('institution'), 'details', 'institution'],
       // One field since 2026-10-26: who invited them. Not for PIs: nobody invited them.
-      m.role === 'PI' ? null : ['Point of contact', has('contact') || !!(m.invitedBy && m.invitedBy.email), 'details'],
-      ['Research interests', has('interests'), 'details'], ['Research pillars', !!(m.pillars || []).length, 'details'],
-      ['Based in', has('basedIn'), 'details'], ['Links', has('links'), 'details'], ['Feedback preference', has('feedback'), 'details'], ['Booking link', has('bookingUrl'), 'details'],
-      ['Start date', has('startDate'), 'details'],
+      m.role === 'PI' ? null : ['Point of contact', has('contact') || !!(m.invitedBy && m.invitedBy.email), 'details', 'contact'],
+      ['Research interests', has('interests'), 'details', 'interests'], ['Research pillars', !!(m.pillars || []).length, 'details', 'pillars'],
+      ['Based in', has('basedIn'), 'details', 'basedIn'], ['Links', has('links'), 'details', 'links'], ['Feedback preference', has('feedback'), 'details', 'feedback'], ['Booking link', has('bookingUrl'), 'details', 'booking'],
+      ['Start date', has('startDate'), 'details', 'dates'],
     ];
     out = out.filter(Boolean);
-    if (BoldJoin.NO_END.indexOf(m.role) === -1) out.push(['End date', has('endDate'), 'details']);
+    if (BoldJoin.NO_END.indexOf(m.role) === -1) out.push(['End date', has('endDate'), 'details', 'dates']);
     // Not counted below the Calendar's level, where the Studies tab can't save (pages/studies.js).
     if ((STUDY_ROLES.indexOf(m.role) !== -1 || studies) && (BOLD.isFullWrite() || BOLD.can('calendar', 'view'))) {
-      out.push(['Working title', !!String(s.title || '').trim(), 'studies'], ['Supervisors', !!(s.people || []).length, 'studies'],
-        ['Supervision meeting', !!s.meeting, 'studies'], ['Supervision channel', !!s.channelUrl, 'studies']);
+      out.push(['Working title', !!String(s.title || '').trim(), 'studies', 'title'], ['Supervisors', !!(s.people || []).length, 'studies', 'people'],
+        ['Supervision meeting', !!s.meeting, 'studies', 'meeting'], ['Supervision channel', !!s.channelUrl, 'studies', 'channel']);
     }
     out.push(['Link GitHub', linked('github.com'), 'linked-accounts'], ['Link Google', linked('google.com'), 'linked-accounts']);
     return out;
@@ -56,11 +56,11 @@
     box.innerHTML = '<div class="pf-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Profile complete">' +
         '<span style="width:' + pct + '%"></span></div>' +
       '<p class="pf-text">' + (left.length ? 'Profile ' + pct + '% complete. Still to add: ' + left.map(function(i){
-          return i[2] ? '<a href="#' + i[2] + '" data-tab="' + i[2] + '">' + esc(i[0]) + '</a>' : esc(i[0]) + ' (in Slack)';
+          return i[2] ? '<a href="#' + i[2] + '" data-tab="' + i[2] + '"' + (i[3] ? ' data-row="' + i[3] + '"' : '') + '>' + esc(i[0]) + '</a>' : esc(i[0]) + ' (in Slack)';
         }).join(', ') + '.' : 'Profile complete.') + '</p>';
   }
 
-  // A missing detail or study item opens its tab's form.
+  // A missing detail or study item opens its row of the tab, to fill in.
   box.addEventListener('click', function(e){
     var a = e.target.closest('a[data-tab]');
     if (!a) return;
@@ -75,10 +75,10 @@
     }
     if (!edit) return;
     setTimeout(function(){
-      var b = document.querySelector('#' + tab + ' ' + edit);
+      var b = document.querySelector('#' + tab + ' ' + edit + '[data-edit="' + a.getAttribute('data-row') + '"]') || document.querySelector('#' + tab + ' ' + edit + ':not([data-edit])');
       if (b) b.click();
-      var panel = document.getElementById(tab);
-      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var row = document.querySelector('#' + tab + ' .md-editor'), panel = row || document.getElementById(tab);
+      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: row ? 'center' : 'start' });
     }, 0);
   });
   document.addEventListener('bold:accounts', render);

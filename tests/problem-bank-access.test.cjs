@@ -8,7 +8,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 const literal = (source, pattern) => { const m = source.match(pattern); assert.ok(m, String(pattern)); return Function('return (' + m[1] + ')')(); };
 
 test('a page left out of the saved table: the same page inherited in the functions, the rules and the pages', () => {
-  assert.deepEqual(access.INHERITS, { 'problem-bank': 'projects' });
+  assert.deepEqual(access.INHERITS, { 'problem-bank': 'projects', clusters: 'gpu-servers' });
   assert.deepEqual(literal(read('firebase/firestore.rules'), /let inherited = pages\.get\((\{[^}]*\})\.get\(page, ''\)/), access.INHERITS);
   assert.deepEqual(literal(read('src/assets/js/bold.js'), /var INHERITS = (\{[^}]*\});/), access.INHERITS);
 });
@@ -24,6 +24,8 @@ test('without its own row, the Problem Bank has whatever Projects has', () => {
 
 test('the pages name every page the table has', () => {
   const names = literal(read('src/assets/js/bold.js'), /var AREA_NAMES = (\{[^}]*\});/);
+  // A list's page is named by its description, in both (functions/collections.js), so a new list changes nothing here.
+  require('../functions/collections.js').all.forEach((d) => { if (!names[d.area]) names[d.area] = d.title; });
   assert.deepEqual(names, Object.fromEntries(access.PAGES));
 });
 

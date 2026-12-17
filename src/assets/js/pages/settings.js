@@ -11,7 +11,7 @@
   if (!main || !BOLD.getAuth()) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var me = null, staff = null, invite = null, form = null, groups = {}, webPush = {}, problemBank = {}, unsubs = [], editing = false;
+  var me = null, staff = null, invite = null, form = null, groups = {}, webPush = {}, unsubs = [], editing = false;
   // What saving is doing, shown beside its button and kept across redraws: busy ('Checking…',
   // 'Saving…') or when it last saved. One for the Slack, Join form and Notifications tabs, one for Features.
   var saving = { settings: { busy: '', at: 0 }, pilot: { busy: '', at: 0 } };
@@ -45,16 +45,19 @@
   // feature's switch and testers, the pilots; #pilots, its old name, opens it). The first two
   // are one form, saved from either.
   // Notifications (#notifications): the Web Push key desktop notifications use (settings/webPush).
-  // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen.
-  // Problem Bank (#problem-bank): AutoKaggle's addresses, for the links to its sessions (settings/problemBank, problems.html).
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['problem-bank', 'Problem Bank'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
-  var AUTOKAGGLE = BOLDRegistryLinks.defaults;
+  // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen; the
+  // lab's API keys.
+  // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
+  // And there, the lab's API keys for Sofya, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  // So are Sofya's and the embeddings' endpoints (settings-endpoints.js).
+  var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
   // tried in turn until one writes it; the rule-based letter always does, so whatever is below it is never reached.
   var WRITERS = {
-    sofya: ['Sofya', 'BOLD’s own LLM (llm.bold-lab.ai, Qwen). Every request to it is logged for training.'],
-    claude: ['Claude', 'Anthropic’s Claude (Sonnet 5.5). What it reads is sent to Anthropic, and the lab pays for it.'],
+    sofya: [BOLD.agents.name('sofya'), 'BOLD’s own LLM. Every request to it is logged for training.'],
+    claude: [BOLD.agents.name('claude'), 'What it reads is sent to Anthropic, and the lab pays for it.'],
     rules: ['Rule-based', 'Each home page puts its letter together as it opens, from what’s waiting, the meetings and the lab. Nothing is sent anywhere; Talking to BOLD is off. It always works.'],
   };
   function ladderOf(x){
@@ -102,7 +105,7 @@
       .catch(function(err){ console.error('[BOLD Settings] saving how often failed', err); letterError = 'Couldn’t save it — try again.'; letterLab = Object.assign({}, letterLab, { refresh: was }); })
       .then(function(){ letterBusy = false; drawLetter(); });
   }
-  function drawLetter(){ var x = document.getElementById('bold-agent'); if (x) x.innerHTML = letterHtml(); }
+  function drawLetter(){ var x = document.getElementById('stLetter'); if (x) x.innerHTML = letterHtml(); }
   // A rung moved up (-1) or down (1). Asked first: it changes where everyone's day may be sent. Saved with writer and
   // model too (the first model), for pages from before the ladder.
   function moveRung(w, by){
@@ -183,7 +186,7 @@
         (f.roles || BoldJoin.ROLES).map(function(r){
           return row(r, chipsHtml('chan', r, chanList((groups.roleChannels || {})[r]), 'role'), (groups.roleChannelErrors || {})[r]);
         }).join('') + '</fieldset>' + save + '</div><div id="stAlign" class="event-form join-form st-align">' + alignHtml() + '</div></section>' +
-      '<section class="profile-panel" id="join"><div class="event-form join-form">' + group('Join form') +
+      '<section class="profile-panel" id="join"><div class="event-form join-form" data-draft-scope="settings-join">' + group('Join form') +
       row('Roles', chipsHtml('role', '', f.roles || BoldJoin.ROLES)) +
       row('Research pillars', chipsHtml('pillar', '', f.pillars || BoldJoin.PILLARS)) + '</fieldset>' +
       group('Welcome email') + '<label>Subject<input type="text" class="jr-subject" maxlength="200" value="' + esc(inv.subject || SUBJECT) + '"></label>' +
@@ -193,18 +196,15 @@
       '<p class="proj-meta">The public key of the project’s Web Push certificate (Firebase console › Project settings › Cloud Messaging › Web Push certificates). Public: browsers hand it to their push service. Empty: Notifications doesn’t offer desktop notifications.</p>' +
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
-      '<section class="profile-panel" id="problem-bank"><div class="event-form join-form">' + group('AutoKaggle') +
-      '<p class="proj-meta">Service addresses for the Problem Bank.</p>' +
-      '<label>AutoKaggle<input type="url" class="jr-ak-full" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleUrl || AUTOKAGGLE.autokaggleUrl) + '"></label>' +
-      '<label>AutoKaggle Lite<input type="url" class="jr-ak-lite" maxlength="300" spellcheck="false" value="' + esc(problemBank.autokaggleLiteUrl || AUTOKAGGLE.autokaggleLiteUrl) + '"></label></fieldset>' +
-      save + '</div></section></div>' +
-      '<section class="profile-panel" id="bold-agent">' + letterHtml() + '</section>' +
+      '</div><section class="profile-panel" id="apps"></section>' +
+      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div><div id="stEndpoints"></div></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
   }
   function showTab(){
     var tabs = document.getElementById('stTabs');
     if (!tabs) return;
-    var h = location.hash.slice(1) === 'pilots' ? 'features' : location.hash.slice(1), want = TABS.some(function(t){ return t[0] === h; }) ? h : 'slack';
+    var h = location.hash.slice(1); h = { pilots: 'features', 'problem-bank': 'apps', 'api-keys': 'bold-agent' }[h] || h;
+    var want = TABS.some(function(t){ return t[0] === h; }) ? h : 'slack';
     TABS.forEach(function(t){ var x = document.getElementById(t[0]); if (x) x.hidden = t[0] !== want; });
     Array.prototype.forEach.call(tabs.querySelectorAll('.guide-tab'), function(a){
       var on = a.getAttribute('href') === '#' + want;
@@ -223,6 +223,7 @@
     ['Proposed changes and comments', ['proposals', 'proposal-decided', 'proposal-reviewer', 'guide-comments', 'tags']],
     ['Requests', ['join-requests', 'inviter-confirm', 'group-requests', 'invite-link-reminder', 'agent-requests']],
     ['Service desk', ['letters', 'introductions']],
+    ['Lists', ['list-added', 'probation-objected', 'probation-kept']],
     ['Events', ['series-added', 'series-due', 'rota-swaps', 'rota-offers', 'rota-reminders']],
   ];
   // testers: everyone's, for every pilot; pilotTesters: { feature: [emails] }, for that one too.
@@ -358,7 +359,17 @@
     if (staff === null || invite === null || form === null) { main.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
     // Settings being changed aren't redrawn over: only the Features tab is.
     if (editing) { var pp = document.getElementById('features'); if (pp) pp.innerHTML = pilotHtml(); return; }
+    if (!appsEl) { appsEl = document.createElement('div'); unsubs.push(BoldAppsList.mount(appsEl, { db: db, me: me.email })); }
+    if (!keysEl) { keysEl = document.createElement('div'); keysTab = BoldApiKeys.mount(keysEl, { nameOf: nameOf }); }
+    if (!endsEl) { endsEl = document.createElement('div'); endsTab = BoldEndpoints.mount(endsEl, { nameOf: nameOf }); }
+    var typing = [keysEl, endsEl, appsEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
     main.innerHTML = settingsHtml();
+    document.getElementById('apps').appendChild(appsEl);
+    document.getElementById('stKeys').appendChild(keysEl);
+    keysTab.show();
+    document.getElementById('stEndpoints').appendChild(endsEl);
+    endsTab.show();
+    if (typing) typing.focus();
     // Typing in a chip's box isn't a change until it's added.
     main.querySelector('.jr-settings').addEventListener('input', function(e){ if (!e.target.classList.contains('st-chip-in')) editing = true; });
     var drawn = readSettings(); settingsFrom = drawn.error ? null : drawn;
@@ -373,8 +384,6 @@
     var v = function(c){ return s.querySelector(c).value; };
     var url = v('.jr-invite').trim();
     if (url && !/^https:\/\/\S+$/.test(url)) return { error: 'The invite link starts with https://' };
-    var akFull = v('.jr-ak-full').trim(), akLite = v('.jr-ak-lite').trim();
-    if (![akFull, akLite].every(function(x){ return /^https:\/\/[^\s"<>]{1,292}$/.test(x) && BOLDRegistryLinks.serviceUrl(x); })) return { error: 'Enter an HTTPS service address without a username or password.' };
     var box = function(kind){ return s.querySelector('.st-chips[data-kind="' + kind + '"]'); };
     var roles = chipsOf(box('role')), pillars = chipsOf(box('pillar'));
     if (!roles.length) return { error: 'Give at least one role.' };
@@ -392,7 +401,6 @@
       form: { roles: roles, pillars: pillars },
       groups: { channels: channels, roleChannels: roleChannels },
       push: { publicKey: v('.jr-push-key').trim() },
-      problems: { autokaggleUrl: akFull, autokaggleLiteUrl: akLite }
     };
   }
   // What the form showed when it was drawn: saving writes only what was changed since.
@@ -444,7 +452,7 @@
   // Each settings document is written only if something in it was changed, and then
   // only the fields (and, in a map, the entries) that were: the rest is kept as saved
   // now, so two people saving different settings at once both keep theirs.
-  var SETTINGS_DOCS = { invite: 'joinInvite', form: 'joinForm', groups: 'groups', push: 'webPush', problems: 'problemBank' };
+  var SETTINGS_DOCS = { invite: 'joinInvite', form: 'joinForm', groups: 'groups', push: 'webPush' };
   function writeSettings(btn, err, mine){
     var from = settingsFrom || mine;
     var same = function(a, b){ return JSON.stringify(a) === JSON.stringify(b); };
@@ -513,6 +521,7 @@
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: (user.email || '').toLowerCase() } : null;
+    keysEl = keysTab = endsEl = endsTab = appsEl = null;
     staff = null; invite = null; form = null;
     if (!user) return;
     render();
@@ -530,7 +539,6 @@
       watch('groups', function(x){ groups = x; });
       watch('pilot', function(x){ var was = pilot && (pilot.live || {})['channel-alignment']; pilot = x; if (align.status && was !== (x.live || {})['channel-alignment']) loadAlign(); });
       watch('webPush', function(x){ webPush = x; });
-      watch('problemBank', function(x){ problemBank = x; });
       watch('homeLetter', function(x){ letterLab = x; drawLetter(); });
       loadAlign();
     }).catch(function(err){ console.error('[BOLD Settings] checking access failed', err); staff = false; render(); });

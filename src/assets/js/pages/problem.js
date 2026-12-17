@@ -32,7 +32,7 @@
   function row(label, valueHtml){
     var acts = [];
     var value = String(valueHtml).replace(/\s*<span class="detail-act">([\s\S]*?)<\/span>/g, function(m, inner){ acts.push(inner.trim()); return ''; });
-    return '<dt>' + esc(label) + '</dt><dd>' + value + (acts.length ? act(acts.join('<span class="detail-or">or</span>')) : '') + '</dd>';
+    return '<dt>' + esc(label) + '</dt><dd>' + (acts.length ? '<div class="detail-val">' + value + '</div>' + act(acts.join('<span class="detail-or">or</span>')) : value) + '</dd>';
   }
   function when(ms){ return ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function canEdit(){ return !!(p && p.can_edit); }
@@ -94,9 +94,10 @@
   function rosterUnavailable(){
     return BOLD.can('people','view') || BOLD.can('projects','list') ? '' : 'Choosing another definer needs People or Projects access (BOLDiquette › Who can do what).';
   }
-  function editButton(what, why){
+  function editButton(what, why, label){
     var off = !canEdit() ? NOT_EDITOR : (why || '');
-    return ' ' + act('<button class="btn-text detail-inline-edit" type="button" data-edit="' + what + '"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Edit</button>');
+    if (what === 'title') return ' ' + act(BOLD.titleEditButton(' data-edit="title"', off));
+    return ' ' + act(BOLD.pencilButton(' data-edit="' + what + '"', off, 'the ' + String(label || what).replace(/<[^>]*>/g, '').toLowerCase()));
   }
   function saveCancelHtml(){
     return '<div class="field-error" id="detailEditError" hidden></div>' +
@@ -104,7 +105,7 @@
   }
   // A row with an Edit button; while it's being edited, its editor (with Save and Cancel) replaces the value.
   function editableRow(key, label, valueHtml, editorHtml, why){
-    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why));
+    return editing === key ? row(label, editorHtml + saveCancelHtml()) : row(label, valueHtml + editButton(key, why, label));
   }
   function text(v){ return v ? BOLDRegistryLinks.formatText(String(v)) : missing(); }
   function external(href, label){ return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; }
@@ -167,6 +168,7 @@
         '<textarea id="fieldInput" aria-label="What inspired it" maxlength="4000">' + esc(p.inspiration || '') + '</textarea>');
       html += editableRow('owner','Problem definer', d.owner ? (p.owner_id ? '<a href="person.html?id=' + encodeURIComponent(p.owner_id) + '">' + esc(d.owner) + '</a>' : esc(d.owner)) : missing(),
         '<select id="fieldInput" aria-label="Problem definer"></select>', rosterUnavailable());
+      if (p.byAgent) html += '<dt></dt><dd>' + BOLD.agents.markHtml(p) + '</dd>';
       [['significance','Why it matters'],['difficulties','What are the difficulties?'],['existing_solutions','Where is the frontier?']].forEach(function(f){
         html += editableRow(f[0],f[1],text(p[f[0]]),'<textarea id="fieldInput" aria-label="' + esc(f[1]) + '" maxlength="8000">' + esc(p[f[0]] || '') + '</textarea>');
       });

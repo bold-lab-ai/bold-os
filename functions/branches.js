@@ -11,12 +11,17 @@
 // together or none (decideBranch), or, with nobody deciding for AUTO_DAYS, it's accepted by itself (acceptDueBranches); its author or a PI withdraws it. The pages are drawn as the branch you're
 // on makes them (bold.js BOLD.branch), and each branch has its page, as a pull request (proposal.html?b=<id>).
 
+// The lists with the shared pages (functions/collections.js): changing or removing an item is proposed on a branch too, by
+// whoever didn't add it. Adding isn't: it's on the list at once, on probation (functions/list-items.js).
+const lists = require('./collections');
+const ownList = (store) => { const e = lists.of(store); return e && e.def.own ? e : null; };
+
 const MAX_COMMITS = 50, MAX_PAGES = 20, MAX_TITLE = 120, MAX_DESCRIPTION = 5000, MAX_NOTE = 300, MAX_SIZE = 400000;
 const ID = /^[A-Za-z0-9]{1,40}$/, SLUG = /^[a-z0-9_-]{1,64}$/, PART = /^[A-Za-z0-9_-]{1,64}$/;
 const PART_KINDS = ['about', 'edit', 'add', 'remove', 'move', 'restore', 'access'];
 const WHOLE = { skills: ['skill', 'new'], agentTools: ['tool', 'new', 'delete'] };
 const WHOLE_KEYS = { skills: ['title', 'description', 'body', 'files'], agentTools: ['title', 'description', 'acting', 'input', 'code'] };
-const COLLECTIONS = ['handbook', 'guides', 'skills', 'agentTools'];
+const COLLECTIONS = ['handbook', 'guides', 'skills', 'agentTools'].concat(lists.stores.filter(ownList));
 
 class BranchError extends Error { constructor(code, message){ super(message); this.code = code; } }
 const bad = (m) => new BranchError('invalid-argument', m);
@@ -31,10 +36,12 @@ function pageKey(collection, slug){
 // Pure: its area in Who can see what.
 function areaOf(page, guideArea){
   const [collection, slug] = page.split('/');
-  return collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : collection === 'skills' ? 'skills' : 'tools';
+  return collection === 'handbook' ? 'boldiquette' : collection === 'guides' ? guideArea(slug) : collection === 'skills' ? 'skills'
+    // list_<key>: its area is its key, so a function deployed before the list was described still knows it.
+    : /^list_/.test(collection) ? collection.slice(5) : 'tools';
 }
-// Pure: whether a page keeps its parts (a batch of changes) or the whole of it (a skill, a tool).
-const isWhole = (page) => /^(skills|agentTools)\//.test(page);
+// Pure: whether a page keeps its parts (a batch of changes) or the whole of it (a skill, a tool, an item of a list).
+const isWhole = (page) => !/^(handbook|guides)\//.test(page);
 
 const text = (s, max) => String(s == null ? '' : s).trim().slice(0, max);
 const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -47,8 +54,14 @@ function validChange(page, c){
   if (!note) throw bad('Say what you changed and why, for whoever reviews it.');
   if (JSON.stringify(c).length > MAX_SIZE) throw bad('That change is too big.');
   if (isWhole(page)) {
-    if (WHOLE[collection].indexOf(c.kind) < 0) throw bad('Unknown kind of change.');
+    const own = ownList(collection);
+    if ((own ? ['item', 'delete'] : WHOLE[collection]).indexOf(c.kind) < 0) throw bad('Unknown kind of change.');
     if (c.kind === 'delete') return { kind: 'delete', partId: '', before: orNull(c.before), after: null, note };
+    if (own) {
+      const r = lists.check(own.def, c.after);
+      if (r.error) throw bad(r.error);
+      return { kind: c.kind, partId: '', before: orNull(c.before), after: r.value, note };
+    }
     if (!isMap(c.after) || Object.keys(c.after).some((k) => WHOLE_KEYS[collection].indexOf(k) < 0)) throw bad('That isn’t a ' + (collection === 'skills' ? 'skill' : 'tool') + '.');
     return { kind: c.kind, partId: '', before: orNull(c.before), after: c.after, note };
   }

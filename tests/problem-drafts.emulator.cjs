@@ -65,9 +65,19 @@ async function req(path, method, token, body, mask) {
     await table.set({ pages: { projects: { view: 'internal', edit: 'internal' }, people: { view: 'internal', edit: 'internal' } } });
     assert.equal(await req('people/nobody', 'GET', jwt(pan)), 403, 'the roster stays closed to PAN-BOLD');
     assert.equal(await req('problemBank/any', 'GET', jwt(pan)), 403, 'problems only through the callable');
-    console.log('problem draft rules: ok');
+    // A project's drafts (projectDrafts/{id}), by Projects' Edit.
+    const { me: none, ...pr } = row(me);
+    assert.equal(await req('projectDrafts?documentId=' + id, 'POST', jwt(me), pr), 200, 'their own project draft');
+    assert.equal(await req('projectDrafts/' + id, 'PATCH', jwt(me), { ...pr, done: true }), 200, 'they update it');
+    assert.equal(await req('projectDrafts/' + id, 'GET', jwt(other)), 403, 'nobody else reads it');
+    assert.equal(await req('projectDrafts/' + id, 'PATCH', jwt(other), { ...pr, email: other }), 403, 'nor takes it over');
+    assert.equal(await req('projectDrafts?documentId=' + id + 'x', 'POST', jwt(me), { ...pr, email: other }), 403, 'not in someone else’s name');
+    assert.equal(await req('projectDrafts?documentId=' + id + 'x', 'POST', jwt(me), { ...pr, secret: 1 }), 403, 'no other fields');
+    assert.equal(await req('projectDrafts?documentId=' + id + 'x', 'POST', jwt(pan), { ...pr, email: pan }), 403, 'not without Projects’ Edit');
+    assert.equal(await req('projectDrafts/' + id, 'DELETE', jwt(me)), 200, 'they delete it');
+    console.log('problem and project draft rules: ok');
   } finally {
-    await Promise.all([db.doc('problemDrafts/' + id), ...'bcdef'.split('').map((x) => db.doc('problemDrafts/' + id + x)), ...seeded].map((ref) => ref.delete()));
+    await Promise.all([db.doc('problemDrafts/' + id), db.doc('projectDrafts/' + id), ...'bcdef'.split('').map((x) => db.doc('problemDrafts/' + id + x)), ...seeded].map((ref) => ref.delete()));
     if (tableBefore.exists) await table.set(tableBefore.data()); else await table.delete();
     await admin.app().delete();
   }

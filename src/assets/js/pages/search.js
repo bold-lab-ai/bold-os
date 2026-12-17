@@ -19,7 +19,7 @@
 
   // Markdown and tags as plain text.
   function plain(t){
-    return String(t || '').replace(/@\[([^\]]+)\]\(U[A-Z0-9]+\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    return String(t || '').replace(/@\[([^\]]+)\]\((?:U[A-Z0-9]+|agent:[a-z]+)\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[`*_>#]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function item(title, where, text, href){ return { title: plain(title) || 'Untitled', where: where, text: plain(text), href: href }; }
@@ -117,7 +117,7 @@
         return s.docs.map(function(d){
           var x = d.data();
           var where = ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · ');
-          return item(x.name || d.id, where, [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+          return item(x.name || d.id, where, [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-server.html?id=' + encodeURIComponent(d.id));
         });
       });
     },
@@ -129,6 +129,16 @@
         return r[0].docs.map(function(d){ var x = d.data(), id = ids[String(x.email || d.id).toLowerCase()];
           return item(x.name || x.email, [x.role, x.institution].filter(Boolean).join(' · ') || 'Member', [x.interests, x.basedIn, x.pronouns, x.contact].join(' '),
             id ? 'person.html?id=' + encodeURIComponent(id) : 'people.html'); });
+      });
+    },
+    partnerships: function(){
+      var LABELS = { active: 'Active', discussion: 'In discussion', inactive: 'Inactive' };
+      return db.collection('partnerships').get().then(function(s){
+        return s.docs.map(function(d){
+          var x = d.data();
+          return item(x.name || d.id, ['Partnership', LABELS[x.status] || x.status, x.contributionType].filter(Boolean).join(' · '),
+            [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(d.id));
+        });
       });
     },
     board: function(){
@@ -160,7 +170,7 @@
           var c = d.data(), page = d.ref.parent.parent, col = page.parent.id;
           if (col !== 'guides' && col !== 'handbook') return null;
           var url = col === 'guides' ? BOLD.guideHref(page.id) : page.id === 'boldiquette' ? 'boldiquette.html' : 'index.html';
-          return item(titles[page.path] || page.id, 'Comment by ' + (c.by ? c.by.name || c.by.email : 'someone') + (c.resolved ? ' · resolved' : ''),
+          return item(titles[page.path] || page.id, 'Comment by ' + (c.by ? c.by.name || c.by.email : 'someone') + (c.byAgent ? ' (AI)' : '') + (c.resolved ? ' · resolved' : ''),
             [c.text, c.quote].join(' '), url + '#c=' + encodeURIComponent(d.id));
         }).filter(Boolean);
         r[1].forEach(function(cd){
@@ -175,6 +185,12 @@
       });
     },
   };
+  // The lists with the shared pages (collections.js).
+  BoldCollections.all.filter(function(d){ return d.own; }).forEach(function(d){
+    LOAD[d.key] = function(){
+      return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return item(r.title, d.title, d.search.filter(function(k){ return k !== 'title'; }).map(function(k){ return r.data[k]; }).filter(Boolean).join(' '), r.href); }); });
+    };
+  });
 
   // ---------- matching ----------
   var R = window.BoldSearchRank, query = R.prepare(q);

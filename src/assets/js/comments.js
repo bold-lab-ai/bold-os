@@ -103,7 +103,6 @@ window.BoldComments = (function(){
     var drafts = {};          // what's typed, by thread ('new' too), across re-renders
     var busy = false, error = '';
     var editing = null, editError = '';  // the comment being edited, by its author
-    var btn = null;           // the floating "Comment" button
     var target = null;        // the comment a link named (#c=), marked
 
     function changed(){ opts.onChange(); }
@@ -127,7 +126,7 @@ window.BoldComments = (function(){
     }
 
     // ---------- selecting text ----------
-    function hideButton(){ if (btn) { btn.remove(); btn = null; } }
+    function hideButton(){ if (window.BoldSelect) BoldSelect.hide(); }
     function partOf(node){
       var el = node && (node.nodeType === 1 ? node : node.parentNode);
       var text = el && el.closest && el.closest('.guide-part[data-pid] .guide-text');
@@ -135,34 +134,22 @@ window.BoldComments = (function(){
     }
     function canComment(){ return !opts.area || BOLD.can(opts.area, 'edit'); }
     function cannotNote(){ return '<p class="cm-moved">' + esc(BOLD.cannotReason(opts.area, 'edit')) + '</p>'; }
-    function onSelect(){
-      var sel = window.getSelection();
-      if (!me || !canComment() || !sel || sel.isCollapsed || !sel.rangeCount) { hideButton(); return; }
-      var r = sel.getRangeAt(0), a = partOf(r.startContainer), b = partOf(r.endContainer);
-      if (!a || !b || a.text !== b.text || opts.root.querySelector('.guide-form, .gd-viewing')) { hideButton(); return; }
+    // Comment, among what can be done with selected text (select-bar.js): the new comment's anchor, or null where it can't.
+    function anchorOf(sel, r){
+      if (!me || !canComment()) return null;
+      var a = partOf(r.startContainer), b = partOf(r.endContainer);
+      if (!a || !b || a.text !== b.text || opts.root.querySelector('.guide-form, .gd-viewing')) return null;
       var quote = sel.toString();
-      if (!quote.trim() || quote.length > MAX_QUOTE) { hideButton(); return; }
+      if (!quote.trim() || quote.length > MAX_QUOTE) return null;
       // Where it starts in the part's text, for its context.
       var pre = document.createRange(); pre.setStart(a.text, 0); pre.setEnd(r.startContainer, r.startOffset);
       var start = pre.toString().length, map = textMap(a.text);
-      var anchor = { partId: a.partId, quote: quote, prefix: map.text.slice(Math.max(0, start - CONTEXT), start), suffix: map.text.slice(start + quote.length, start + quote.length + CONTEXT) };
-      var box = r.getBoundingClientRect();
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'cm-add';
-        btn.innerHTML = BUBBLE + 'Comment';
-        btn.addEventListener('mousedown', function(e){ e.preventDefault(); });
-        document.body.appendChild(btn);
-      }
-      btn.onclick = function(){
-        pending = anchor; open = 'new'; error = '';
-        hideButton(); window.getSelection().removeAllRanges();
-        changed();
-      };
-      btn.style.top = (box.top + window.scrollY - 38) + 'px';
-      btn.style.left = (box.left + window.scrollX + box.width / 2) + 'px';
+      return { partId: a.partId, quote: quote, prefix: map.text.slice(Math.max(0, start - CONTEXT), start), suffix: map.text.slice(start + quote.length, start + quote.length + CONTEXT) };
     }
-    document.addEventListener('selectionchange', function(){ clearTimeout(onSelect.t); onSelect.t = setTimeout(onSelect, 150); });
+    if (window.BoldSelect) BoldSelect.add('comment', { label: 'Comment', icon: BUBBLE, order: 1, of: anchorOf, go: function(anchor){
+      pending = anchor; open = 'new'; error = '';
+      changed();
+    } });
 
     // ---------- on the page ----------
     // After each render of the parts: highlights, margin icons, and the open card.
@@ -222,11 +209,11 @@ window.BoldComments = (function(){
     function when(ms){ return BoldHistory.when(ms); }
     // A comment's author edits its text in place (editing: its id; drafts['e:' + id]).
     function metaHtml(c){
-      return '<strong>' + esc(c.by ? (c.by.name || c.by.email) : 'Someone') + '</strong> ' + esc(when(c.at)) + (c.editedAt ? ' · edited' : '');
+      return '<strong>' + (c.agent && BOLD.agents ? '<a href="' + BOLD.agents.href(c.agent) + '">' + esc((c.by || {}).name || BOLD.agents.name(c.agent)) + '</a>' : esc(c.by ? (c.by.name || c.by.email) : 'Someone')) + '</strong> ' + (c.agent ? '<span class="mention-ai">AI</span> ' : BOLD.agents && BOLD.agents.nameHtml(c) ? BOLD.agents.nameHtml(c) + ' ' : '') + esc(when(c.at)) + (c.editedAt ? ' · edited' + (c.agentEdit && c.agentEdit.at === c.editedAt && !c.byAgent ? BOLD.agents.tagHtml({ byAgent: c.agentEdit }) : '') : '') + (BOLD.agents ? BOLD.agents.byHtml(c) : '');
     }
     function editBoxHtml(c){
       var key = 'e:' + c.id;
-      return '<textarea rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
+      return '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" data-key="' + esc(key) + '">' + esc(key in drafts ? drafts[key] : c.text) + '</textarea>' +
         (editError ? '<p class="ev-error">' + esc(editError) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-e-save" data-id="' + esc(c.id) + '"' + (busy ? ' disabled' : '') + '>Save</button>' +
         '<button type="button" class="btn-text cm-e-cancel" data-id="' + esc(c.id) + '">Cancel</button></div>';
@@ -236,7 +223,8 @@ window.BoldComments = (function(){
       if (editing === c.id) return '<div class="cm-comment"><p class="cm-meta">' + metaHtml(c) + '</p>' + editBoxHtml(c) + '</div>';
       var can = mine(c) || opts.fullWrite();
       return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) + '</p>' +
-        '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' +
+        '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' + (BOLD.agents ? BOLD.agents.stateHtml(c) : '') +
+        (BOLD.agents ? BOLD.agents.rateHtml(c, opts.ref.path + '/comments/' + c.id) : '') +
         (can ? '<p class="cm-actions">' + editButton(c) +
           '<button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button></p>' : '') + '</div>';
     }
@@ -259,7 +247,7 @@ window.BoldComments = (function(){
         (c.conversation ? '<p class="cm-moved">This thread goes on in Conversations. <a href="conversations.html#post=' + encodeURIComponent(c.conversation) + '">Open the conversation</a></p>' +
           (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
         !canComment() ? cannotNote() + (id === 'new' ? '' : '<div class="cm-buttons">' + convoButton() + '</div>') + (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') :
-        '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + (id === 'new' ? 'Your comment' : 'Reply') + '" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
         (error ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
         '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-send"' + (busy ? ' disabled' : '') + '>' + (id === 'new' ? 'Comment' : 'Reply') + '</button>' +
           '<button type="button" class="btn-text cm-cancel">Cancel</button>' +
@@ -278,9 +266,9 @@ window.BoldComments = (function(){
           return '<div class="cm-comment' + (c.id === target ? ' is-target' : '') + '" data-cid="' + esc(c.id) + '" data-monitor="#c=' + esc(c.id) + '"><p class="cm-meta">' + metaHtml(c) +
             (mine(c) ? ' ' + editButton(c) : '') +
             (mine(c) || opts.fullWrite() ? ' <button type="button" class="btn-text danger cm-delete" data-id="' + esc(c.id) + '">Delete</button>' : '') + '</p>' +
-            '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p></div>';
+            '<p class="cm-text">' + BoldMarkdown.plain(c.text) + '</p>' + (BOLD.agents ? BOLD.agents.stateHtml(c) : '') + '</div>';
         }).join('') +
-        (boxOpen[key] ? '<textarea rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
+        (boxOpen[key] ? '<textarea data-draft-scope="comments" rows="3" maxlength="' + MAX_TEXT + '" placeholder="Your comment" data-key="' + esc(key) + '">' + esc(drafts[key] || '') + '</textarea>' +
           (error && open === key ? '<p class="ev-error">' + esc(error) + '</p>' : '') +
           '<div class="cm-buttons"><button type="button" class="btn-box is-primary cm-p-send" data-pid="' + esc(pid) + '"' + (busy ? ' disabled' : '') + '>Comment</button>' +
           '<button type="button" class="btn-text cm-p-cancel" data-pid="' + esc(pid) + '">Cancel</button></div>' :
@@ -447,7 +435,7 @@ window.BoldComments = (function(){
             : 'Comment resolved by ' + esc(c.resolvedByName || c.resolvedBy || 'someone'),
           msg: c.proposalId || !c.quote ? 'On a proposed change' : '“' + esc(c.quote.length > 80 ? c.quote.slice(0, 80) + '…' : c.quote) + '”',
           body: '<div class="cm-history">' + all.map(function(r){
-            return '<p class="cm-meta"><strong>' + esc(r.by ? (r.by.name || r.by.email) : 'Someone') + '</strong> ' + esc(when(r.at)) + '</p><p class="cm-text">' + BoldMarkdown.plain(r.text) + '</p>';
+            return '<p class="cm-meta"><strong>' + esc(r.by ? (r.by.name || r.by.email) : 'Someone') + '</strong>' + BOLD.agents.tagHtml(r) + ' ' + esc(when(r.at)) + '</p><p class="cm-text">' + BoldMarkdown.plain(r.text) + '</p>';
           }).join('') + '</div>' };
       });
     }

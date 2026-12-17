@@ -18,6 +18,7 @@
 // the site's Slack-signed-in callable and, for agents, boldApi's acting tokens; each
 // registration is recorded as whoever's token sent it (docs/BENCHMARK_REGISTRY.md).
 const crypto = require('crypto');
+const via = require('./agent-via');
 const linkedVerifier = require('./verifier-handoff');
 const categories = require('./problem-category');
 const {isPastPaper, registerPastPaper} = require('./past-paper');
@@ -304,7 +305,7 @@ module.exports = function({ db, onCall, callerEmail, isFullWrite, access, HttpsE
         const row = { ...definition, origin: 'problem_bank', stage: 'open', archived: false, task_kind: '',
           ...primary(links), projects:links, owner_id:owner ? owner.owner_id : null,
           details:owner ? {owner:owner.owner,collaborators} : {}, notes: '', createdBy: email, updatedBy: email, createdAt: at, updatedAt: at, builds_benchmark: buildsBenchmark, category, reminders };
-        tx.set(ref, { ...row, createFingerprint: fingerprint, verifierNoticeDue: reminders ? at : null });
+        tx.set(ref, { ...row, createFingerprint: fingerprint, verifierNoticeDue: reminders ? at : null, ...via.field() });
         tx.set(ref.collection('versions').doc('created'), { ...row, changeNote: 'Defined the open problem', ...(familyChange ? {familyChange} : {}) });
         return { problem_id: id };
       });

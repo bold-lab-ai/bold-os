@@ -34,7 +34,7 @@
         '<button type="button" class="in-cancel">Cancel</button></div></div>';
   }
   function askForm(o){
-    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '">' +
+    return '<div class="event-form lt-form" data-key="a:' + esc(o.id) + '" data-draft-scope="intro-ask:' + esc(o.id) + '">' +
       '<label>What you’d like, and why<textarea class="in-why no-tags" rows="5" maxlength="2000" placeholder="Who you’d like to meet there, what about, and a line on you"></textarea></label>' +
       '<p class="edit-hint">Only ' + esc(o.by.name || 'they') + ' sees this, and gets a Slack message.</p>' +
       '<p class="ev-error" hidden></p><div class="event-form-actions">' +
@@ -55,7 +55,7 @@
     return '<li class="lt-item" id="o-' + esc(o.id) + '" data-monitor="offer:' + esc(o.id) + '">' +
       '<span class="lt-title">' + esc(o.org) + '</span>' +
       (o.area ? '<span class="lt-text">' + esc(o.area) + '</span>' : '') +
-      '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + ' · ' + when(o.at) + '</span>' +
+      '<span class="lt-meta">Offered by ' + (mine ? 'you' : esc(o.by.name || o.by.email)) + BOLD.agents.tagHtml(o) + ' · ' + when(o.at) + '</span>' +
       (editing === 'o:' + o.id ? offerForm(o) : editing === 'a:' + o.id ? askForm(o) : '<div class="event-controls">' + controls + '</div>') + '</li>';
   }
   function shownOffers(){
@@ -69,7 +69,7 @@
   // ---------- requests ----------
   function requestHtml(q, asOfferer){
     var open = OPEN.indexOf(q.status) !== -1, b = busy[q.id] ? ' disabled' : '';
-    var meta = (asOfferer ? 'From ' + esc(q.requesterName) : 'Offered by ' + esc(q.offererName)) + ' · asked ' + when(q.at);
+    var meta = (asOfferer ? 'From ' + esc(q.requesterName) : 'Offered by ' + esc(q.offererName)) + ' · asked' + (q.byAgent ? BOLD.agents.tagHtml(q) : '') + ' ' + when(q.at);
     var controls = '', note = '';
     if (asOfferer && q.status === 'asked') {
       note = '<input type="text" class="in-reply" maxlength="1000" placeholder="A note for ' + esc(first(q.requesterName)) + ' (optional)" aria-label="A note">';

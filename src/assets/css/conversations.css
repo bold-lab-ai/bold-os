@@ -106,7 +106,7 @@ a.bs-author:hover, a.bs-author:focus-visible{text-decoration:underline; text-und
 .bs-node{position:relative; min-width:0;}
 .bs-top > .bs-node + .bs-node{margin-top:8px;}
 .bs-node > .bs-line{position:relative; padding:var(--comment-pad) 0 12px;}
-.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
+.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform,.ag-rate){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
 /* The one you're reasoning about with your agent: an ink bar. */
 .bs-line.is-about{box-shadow:inset 3px 0 0 var(--ink);}
 .bs-line .bs-text{margin:2px 0 0; font-size:14px;}
@@ -227,12 +227,6 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-filters{display:flex; flex-wrap:nowrap; align-items:center; gap:8px; margin:0 0 12px;}
 .bs-filters .bs-filter{flex:0 1 auto; min-width:0; text-overflow:ellipsis;}
 @media (max-width:640px){ .bs-filters{flex-wrap:wrap;} .bs-filters .bs-filter{flex:1 1 40%;} .bs-find{flex-basis:120px; min-width:120px;} }
-/* Its icon, beside the search box: in ink while open or while any filter is set, with how many. */
-.bs-filterbtn{position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; cursor:pointer;}
-.bs-filterbtn svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linejoin:round;}
-.bs-filterbtn:hover, .bs-filterbtn[aria-expanded="true"], .bs-filterbtn.is-on{color:var(--ink); border-color:var(--ink);}
-.bs-filterbtn.is-on svg{fill:currentColor;}
-.bs-filter-n{position:absolute; top:-7px; right:-7px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box; font-family:var(--sans); font-size:10px; font-weight:600; line-height:15px; text-align:center; color:var(--surface); background:var(--ink);}
 .bs-filters[hidden]{display:none;}
 .bs-filter{font-family:var(--sans); font-size:13px; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; padding:5px 26px 5px 8px; -webkit-appearance:none; appearance:none;
   background-image:linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
@@ -279,7 +273,8 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 /* The top-level comment composer shares the home page’s Markdown editor styles. */
 .bs-answer{margin:18px 0 0; font-family:var(--sans);}
 .bs-answer [hidden]{display:none;}
-.bs-join .bs-answer{margin:4px 12px 16px;}
+.bs-join .bs-answer{margin:16px 12px 16px;}
+.bs-post-rule{margin:8px 0 0; border-top:1px solid var(--rule);}
 /* On a phone, replies step in less, so a deep one keeps room for its text. */
 @media (max-width:600px){ .bs-top{--avatar:28px; --branch-indent:24px; --author-gap:6px; padding:0 4px;} }
 @media (pointer:coarse){ .bs-top{--head-size:44px;} }
@@ -323,6 +318,8 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-topic-arrow {margin-inline-start:.45em; color:var(--muted);}
 .bs-matched-replies {list-style:none; padding-inline-start:12px; border-inline-start:2px solid var(--line); margin:8px 0; font-size:14px;}
 .bs-matched-replies a {overflow-wrap:anywhere;}
+.bs-resolve-slot:empty {display:none;}
+.bs-resolved {color:var(--muted); margin-right:6px;}
 .bs-topic-tools a, .bs-topic-nav a {color:var(--link);}
 .bs-import-form > .bs-topic-slot {margin-block-end:20px;}
 .bs-topic-picker {max-width:22rem; font:16px/1.4 var(--sans); color:var(--ink);}
@@ -368,3 +365,7 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-topic-create .bs-topic-save {grid-column:1/-1; justify-self:start;}
 .bs-topic-create[hidden], .bs-topic-nav[hidden] {display:none;}
 .bs-topic-menu [role=alert]:not([hidden]) {margin:8px 0 0; color:var(--ink); font-weight:600;}
+/* An agent's answer (build-session.js partsHtml): where a reply's text is, as big; how it got there folded above it. */
+.bs-node > .bs-line > .bd-reply{margin-inline-start:calc(var(--avatar) + var(--author-gap)); margin-top:2px;}
+.bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
+.bd-reply .bd-steps{margin:2px 0 4px;}

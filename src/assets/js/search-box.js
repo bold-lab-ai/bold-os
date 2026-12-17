@@ -15,12 +15,17 @@ window.BoldSearch = (function(){
     { key: 'projects', label: 'Projects', pages: /^(projects?|project-meetings|projects-register)\.html$/ },
     { key: 'problems', label: 'Problem Bank', pages: /^problems\.html$/ },
     { key: 'benchmarks', label: 'Evaluator releases', pages: /^benchmarks\.html$/ },
-    { key: 'gpu-servers', label: 'GPU servers', pages: /^gpu-servers\.html$/ },
+    { key: 'gpu-servers', label: 'GPU servers', pages: /^gpu-servers?\.html$/ },
     { key: 'people', label: 'People', pages: /^(people|join-requests)\.html$/ },
+    { key: 'partnerships', label: 'Partnerships', pages: /^partnerships\.html$/ },
     { key: 'board', label: 'Internal Review', pages: /^(audit-board|how-to-submit-a-paper)\.html$/ },
     { key: 'conversations', label: 'Conversations', pages: /^conversations\.html$/ },
     { key: 'comments', label: 'Comments', pages: /^comments\.html$/ },
   ];
+  // The lists with the shared pages (collections.js), before Conversations and Comments.
+  SCOPES.splice.apply(SCOPES, [SCOPES.length - 2, 0].concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){
+    return { key: d.key, label: d.title, pages: { test: function(p){ return p === d.page || p === d.itemPage; } } };
+  })));
   function scope(key){ return SCOPES.filter(function(s){ return s.key === key; })[0] || null; }
   // The section the page you're on belongs to, or null.
   function here(){

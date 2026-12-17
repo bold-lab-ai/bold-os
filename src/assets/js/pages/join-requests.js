@@ -80,7 +80,7 @@
     if (!asking || asking.id !== r.id) return line;
     if (!formOpt) return line + '<p class="proj-msg">Loading the form&hellip;</p>';
     var first = esc(String(r.name || '').split(' ')[0] || 'They');
-    return line + '<div class="event-form join-form jr-changes-form" data-id="' + esc(r.id) + '">' +
+    return line + '<div class="event-form join-form jr-changes-form" data-id="' + esc(r.id) + '" data-draft-scope="jr-changes:' + esc(r.id) + '">' +
       '<p class="event-form-hint">Change their answers where you’d like them different. ' + first + ' gets an email listing your changes, with a link to their form holding them, to accept, adjust and send.</p>' +
       BoldJoin.fieldsHtml(Object.assign({}, r, asking.answers), formOpt, { withIdentity: true, noInviter: true }) +
       '<label>A note for ' + first + ' (optional)<textarea class="jr-changes-note no-tags" rows="2" maxlength="1000">' + esc(asking.note) + '</textarea></label>' +
@@ -175,7 +175,7 @@
       '<section class="profile-panel" id="groups">' +
         (ul(rows(gOpen, groupReqHtml)) || '<p class="proj-msg">No requests waiting.</p>') +
         (gDone.length ? '<div class="proj-group"><h3>Decided</h3>' + ul(rows(gDone, groupReqHtml)) + '</div>' : '') + '</section>' +
-      (staff ? '<section class="profile-panel" id="agents"><p class="hero-note">Requests to let an agent act for someone, in their name: join projects, ask for introductions and letters, comment, propose changes and more. <a href="agents.html#activity">What agents did</a>.</p>' +
+      (staff ? '<section class="profile-panel" id="agents"><p class="hero-note">Requests to let an agent act for someone, in their name: join projects, ask for introductions and letters, comment, propose changes and more. <a href="agents.html">What agents did</a>.</p>' +
         (ul(rows(aOpen, actReqHtml)) || '<p class="proj-msg">No requests waiting.</p>') +
         (aDone.length ? '<div class="proj-group"><h3>Decided</h3>' + ul(rows(aDone, actReqHtml)) + '</div>' : '') + '</section>' : '');
     showTab();

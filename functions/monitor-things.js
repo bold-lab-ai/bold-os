@@ -24,10 +24,10 @@
     problem: { label: 'Problems', area: 'problem-bank', docs: ['problemBank'], href: to('problem.html', 'problem') },
     benchmark: { label: 'Verifiers', area: 'problem-bank', docs: ['benchmarks'],
       href: function(id, d){ return d && d.problem_id ? 'problem.html?problem=' + q(d.problem_id) + '#tab=releases&release=' + q(id) : 'problems.html'; } },
-    gpu: { label: 'GPU servers', area: 'gpu-servers', docs: ['gpuServers'], viewsOnly: true, href: function(id){ return 'gpu-servers.html#' + q(id); } },
+    gpu: { label: 'GPU servers', area: 'gpu-servers', docs: ['gpuServers'], viewsOnly: true, href: function(id){ return 'gpu-server.html?id=' + q(id); } },
     handbook: { label: 'BOLDiquette', area: 'boldiquette', docs: ['handbook'], href: function(id, d, part){ return 'boldiquette.html' + (part ? '#' + part : ''); } },
     guide: { label: 'How to', area: 'guides', docs: ['guides'], href: function(id, d, part){
-      return (id === 'get-started-at-bold' ? 'get-started.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
+      return (id === 'get-started-at-bold' ? 'get-started.html' : id === 'bold-llm' ? 'bold-llm.html' : 'guide.html?guide=' + q(id)) + (part ? '#' + part : ''); } },
     change: { label: 'Proposed changes', area: 'guides', docs: ['branches'], href: to('proposal.html', 'b') },
     skill: { label: 'Agent skills', area: 'skills', docs: ['skills'], href: to('skill.html', 'skill') },
     tool: { label: 'Agent tools', area: 'tools', docs: ['agentTools'], href: to('tool.html', 'tool') },
@@ -46,6 +46,10 @@
     page: { label: 'Pages', area: 'site', href: function(id, d, part){ return (/\.html$/.test(id) ? id : 'index.html') + (part ? '#' + part : ''); } }
   };
 
+  // The lists with the shared pages (functions/collections.js): each item counted as any other thing.
+  var lists = (typeof module === 'object' && module.exports ? require('./collections') : (typeof self !== 'undefined' && self.BoldCollections) || { all: [] }).all.filter(function(d){ return d.own; });
+  lists.forEach(function(d){ TYPES[d.key] = { label: d.title, area: d.area, docs: [d.stores[0].store], href: to(d.itemPage, 'id') }; });
+
   // What someone did with a thing, as its list says it ("Ana: copied it").
   var DID = {
     copied: 'copied it', file: 'opened its files', slides: 'opened its slides', notes: 'opened its notes', code: 'opened its code',
@@ -62,10 +66,11 @@
     'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'used.html', '404.html'];
 
   // Pages of one kind of content: the type, and the parameter that says which.
-  var BY_PARAM = { 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
+  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
     'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };
+  lists.forEach(function(d){ BY_PARAM[d.itemPage] = [d.key, 'id']; });
   function param(s, name){
     var m = new RegExp('[?#&]' + name + '=([^&#]+)').exec(s || '');
     try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e){ return ''; }

@@ -286,7 +286,7 @@
       Array.prototype.forEach.call(body.querySelectorAll('.guide-part[id]'), function(sec){ if (!current && seen[sec.id]) current = sec.id; });
       if (!current) return;
       Array.prototype.forEach.call(links, function(a){ a.classList.toggle('is-current', a.getAttribute('href') === '#' + current); });
-    }, { rootMargin: '0px 0px -60% 0px' });
+    }, { rootMargin: '-70px 0px -60% 0px' });
     Array.prototype.forEach.call(body.querySelectorAll('.guide-part[id]'), function(sec){ contentsWatch.observe(sec); });
   }
 
@@ -318,7 +318,7 @@
   function partFormHtml(p){
     p = p || { title: '', body: '' };
     var isAdd = !p.id;
-    return '<div class="event-form guide-form">' +
+    return '<div class="event-form guide-form" data-draft-scope="part:' + esc(p.id || 'new') + '">' +
       '<p class="event-form-head">' + (isAdd && form.newTab ? 'New tab, with its first part' : isAdd ? 'New part' : 'Edit part') + '</p>' +
       (isAdd && form.newTab ? '<label>Tab<input type="text" class="gd-section gd-new-tab" maxlength="60" placeholder="e.g. Cambridge"></label>' :
       hasSections() ? '<label>Section<input type="text" class="gd-section" value="' + esc(p.section || (isAdd ? currentTab() : '') || '') + '" list="gdSections"></label>' +
@@ -387,19 +387,27 @@
   }
 
   function aboutFormHtml(){
-    return '<div class="event-form guide-form">' +
+    return '<div class="event-form guide-form" data-draft-scope="about">' +
       '<label>Title<input type="text" class="gd-title" value="' + esc(doc().title) + '"></label>' +
       '<label>Description<textarea class="gd-description" rows="3">' + esc(doc().description || '') + '</textarea></label>' +
       noteHtml('e.g. Shorter description') + actionsHtml() + '</div>';
   }
 
+  // A new guide's parts, as many as it starts with (later ones are suggested on its page). was: one someone objected to.
+  var was = null;
+  function newPartHtml(p, n){
+    return '<fieldset class="gd-new-part" data-id="' + esc((p && p.id) || G.partId()) + '"><label>Part ' + n + '<input type="text" class="gd-part-title" maxlength="200" placeholder="e.g. Before you start" value="' + esc((p && p.title) || '') + '"></label>' +
+      '<label>Its text<textarea class="gd-body md-field" rows="10" data-preview-class="guide-text">' + esc((p && p.body) || '') + '</textarea></label></fieldset>';
+  }
   function newFormHtml(){
-    return '<div class="event-form guide-form">' +
-      '<label>Title<input type="text" class="gd-title" placeholder="e.g. Write a rebuttal"></label>' +
-      '<label>Name in its link<input type="text" class="gd-slug" spellcheck="false" autocapitalize="off" placeholder="e.g. write-a-rebuttal"></label>' +
+    var d = (was && was.data) || {};
+    return BoldLists.objectionHtml(was) + '<div class="event-form guide-form" data-draft-scope="new-guide">' +
+      '<label>Title<input type="text" class="gd-title" placeholder="e.g. Write a rebuttal" value="' + esc(d.title || '') + '"></label>' +
+      '<label>Name in its link<input type="text" class="gd-slug" spellcheck="false" autocapitalize="off" placeholder="e.g. write-a-rebuttal" value="' + esc(d.slug || '') + '"></label>' +
       '<p class="event-form-hint">guide.html?guide=<em>name</em>: lowercase letters, numbers and hyphens. It can’t be changed later.</p>' +
-      '<label>Description<textarea class="gd-description" rows="3"></textarea></label>' +
-      '<p class="event-form-hint">You add its parts on the guide’s page.</p>' +
+      '<label>Description<textarea class="gd-description" rows="3">' + esc(d.description || '') + '</textarea></label>' +
+      ((d.parts || []).length ? d.parts : [null]).map(function(p, i){ return newPartHtml(p, i + 1); }).join('') +
+      '<button type="button" class="btn-text gd-more-part">+ Another part</button>' + BoldLists.whyHtml() +
       '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">Add guide</button><button type="button" class="ev-cancel">Cancel</button></div></div>';
   }
 
@@ -472,7 +480,7 @@
   }
   function resolveHtml(){
     var r = rebasing, v = r.resolve, n = r.changes.length;
-    return '<div class="event-form gd-resolve"><p class="gd-resolve-head"><strong>Resolving ' + (n > 1 ? 'change ' + (r.i + 1) + ' of ' + n + ', ' : '') + '“' + esc(v.part.title) + '”</strong>: main changed the same lines. ' +
+    return '<div class="event-form gd-resolve" data-draft-scope="resolve:' + esc(String(r.i)) + '"><p class="gd-resolve-head"><strong>Resolving ' + (n > 1 ? 'change ' + (r.i + 1) + ' of ' + n + ', ' : '') + '“' + esc(v.part.title) + '”</strong>: main changed the same lines. ' +
         'Between <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; Main</code> and <code>=======</code> is main’s text, then yours, to <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>. Keep what should stay and remove those lines.</p>' +
       (v.titleWas ? '<p class="event-form-hint">Main’s title for it is now “' + esc(v.titleWas) + '”.</p>' : '') +
       '<label>Title<input type="text" class="gd-r-title" maxlength="200" value="' + esc(v.title) + '"></label>' +
@@ -523,8 +531,8 @@
     if (isNew) {
       document.title = 'New guide | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + EYEBROW_HTML + '<h1>New guide</h1>' +
-        (fullWrite ? '' : '<p class="hero-note">' + G.NOT_PI + '.</p>') + '</div>' + (fullWrite ? '<main>' + newFormHtml() + '</main>' : '');
-      if (fullWrite) bindNew();
+        (proposeOff() ? '<p class="hero-note">' + esc(proposeOff()) + '</p>' : '') + '</div>' + (proposeOff() ? '' : '<main>' + newFormHtml() + '</main>');
+      if (!proposeOff()) bindNew();
       return;
     }
     if (!x) {
@@ -544,6 +552,7 @@
     hero += '</div>';
     var adding = form && form.kind === 'add';
     body.innerHTML = hero + '<main>' +
+      (COLLECTION === 'guides' ? BoldLists.probationHtml('guides', slug, x) : '') +
       (notice ? '<p class="gd-notice">' + esc(notice) + '</p>' : '') +
       legacyHtml() +
       branchHtml() +
@@ -838,7 +847,11 @@
   function bindNew(){
     var el = body.querySelector('.guide-form');
     var title = el.querySelector('.gd-title'), slugIn = el.querySelector('.gd-slug');
-    var touched = false;
+    var touched = !!slugIn.value;
+    el.querySelector('.gd-more-part').addEventListener('click', function(e){
+      e.target.insertAdjacentHTML('beforebegin', newPartHtml(null, el.querySelectorAll('.gd-new-part').length + 1));
+      var fs = el.querySelectorAll('.gd-new-part'); fs[fs.length - 1].querySelector('input').focus();
+    });
     slugIn.addEventListener('input', function(){ touched = true; });
     title.addEventListener('input', function(){ if (!touched) slugIn.value = G.slugify(title.value); });
     el.querySelector('.ev-cancel').addEventListener('click', function(){ location.href = 'guides.html'; });
@@ -846,18 +859,27 @@
       var t = title.value.trim(), s = slugIn.value.trim(), d = el.querySelector('.gd-description').value.trim();
       if (!t) { showError(el, 'Give the guide a title.'); return; }
       if (!G.SLUG.test(s) || s.length > 60) { showError(el, 'The name can only have lowercase letters, numbers and single hyphens.'); return; }
+      var bad = '', ps = [];
+      Array.prototype.forEach.call(el.querySelectorAll('.gd-new-part'), function(f){
+        var pt = f.querySelector('.gd-part-title').value.trim(), pb = f.querySelector('.gd-body').value, p = { id: f.getAttribute('data-id'), title: pt, body: pb };
+        if (!pt && !pb.trim()) return;
+        if (!pt || !pb.trim()) bad = 'Give each part a title and its text.';
+        // A part of one added again keeps its tab.
+        ((was && was.data.parts) || []).forEach(function(o){ if (o.id === p.id && o.section) p.section = o.section; });
+        ps.push(p);
+      });
+      if (bad || !ps.length) { showError(el, bad || 'Write its first part: a title and its text.'); return; }
       var save = el.querySelector('.ev-save');
       save.disabled = true;
       var newRef = db.collection('guides').doc(s);
       newRef.get().then(function(snap){
         if (snap.exists) { showError(el, 'There’s already a guide called ' + s + '.'); save.disabled = false; return; }
-        var now = Date.now();
-        return newRef.set(Object.assign({ slug: s, title: t, description: d, parts: [], createdAt: now, createdBy: me.email }, stamp('Added the guide')))
-          .then(function(){ location.replace('guide.html?guide=' + encodeURIComponent(s)); });
+        return BoldLists.add({ store: 'guides', id: s, one: 'guide', form: el, after: { title: t, description: d, parts: ps } }).then(function(r){ location.replace(r.href); });
       }).catch(function(err){
-        console.error('[BOLD Guides] adding the guide failed', err);
-        showError(el, 'Couldn’t add the guide — try again.');
         save.disabled = false;
+        if (err && err.cancelled) return;
+        console.error('[BOLD Guides] adding the guide failed', err);
+        showError(el, BoldLists.whyNot(err));
       });
     });
   }
@@ -942,12 +964,12 @@
 
   var unsubs = [], signIns = 0;
   // What the viewer may do here (Who can see what) can arrive after the page is drawn.
-  BOLD.onAccess(function(){ if (loaded && !form) render(); });
+  BOLD.onAccess(function(){ if (loaded && !form && !body.querySelector('[data-draft-scope="new-guide"]')) render(); });
   if (isNew) {
     BOLD.onUser(function(user){
       var mine = ++signIns;
       me = user ? { email: user.email || '', name: user.displayName || '' } : null;
-      if (user) G.access(function(ok){ if (mine === signIns) { fullWrite = ok; loaded = true; render(); } });
+      if (user) G.access(function(ok){ if (mine === signIns) BoldLists.removed(db).then(function(r){ was = r; fullWrite = ok; loaded = true; render(); }); });
     });
     return;
   }
@@ -1046,7 +1068,7 @@
   window.addEventListener('hashchange', navigateFromUrl);
   window.addEventListener('popstate', navigateFromUrl);
   BOLD.onUser(function(user){
-    var mine = ++signIns;
+    var asked = ++signIns;   // not `mine`: that's the branch you're on, reset below
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: user.email || '', name: user.displayName || '' } : null;
     loadLegacy(); mine = null;
@@ -1054,7 +1076,7 @@
     if (readPoint) readPoint.start(user);
     if (comments) comments.start(user);
     if (!user) return;
-    G.access(function(ok){ if (mine === signIns) { fullWrite = ok; refresh(); } });
+    G.access(function(ok){ if (asked === signIns) { fullWrite = ok; refresh(); } });
     unsubs.push(ref.onSnapshot(function(snap){
       loaded = true;
       x = snap.exists ? Object.assign({}, snap.data(), { slug: slug }) : null;

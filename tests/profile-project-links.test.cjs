@@ -19,9 +19,11 @@ test('every project title on the profile opens the project page with its board c
     localStorage: { getItem: key => key === 'boldProfile:getMyProjects:' + email ? JSON.stringify({ d: projects }) : null }
   });
 
-  for (const group of ['Owner', 'Author', 'Member', 'Reviewer']) {
-    const title = document.querySelector('#proj' + group + ' .proj-title');
-    assert.equal(title.getAttribute('href'), 'project.html#id=paper%231&board=venue%26year', group);
+  // Yours: each once, however you're on it; what you review, apart.
+  for (const list of ['#projMine', '#projReviewer']) {
+    const links = [...document.querySelectorAll(list + ' .proj-title')].map(a => a.getAttribute('href'));
+    assert.ok(links.includes('project.html#id=paper%231&board=venue%26year'), list);
   }
-  assert.equal(document.querySelector('#projOwner li:last-child a').getAttribute('href'), 'project.html#id=project-2');
+  assert.deepEqual([...document.querySelectorAll('#projMine .proj-title')].map(a => a.getAttribute('href')),
+    ['project.html#id=paper%231&board=venue%26year', 'project.html#id=project-2']);
 });

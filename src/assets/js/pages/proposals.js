@@ -9,7 +9,10 @@
   var esc = BOLD.escapeHtml, db = null;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var list = null, guides = {}, error = '', me = '', tab = 'open', kind = '', mine = false;
-  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']];
+  var KINDS = [['', 'All pages'], ['handbook', 'BOLDiquette'], ['guides', 'How to'], ['skills', 'Agent skills'], ['agentTools', 'Agent tools']]
+    .concat(BoldCollections.all.filter(function(d){ return d.own; }).map(function(d){ return [d.key, d.title]; }));
+  // A page's kind: its collection, or the list it's in.
+  function kindOf(p){ var c = p.split('/')[0], l = BoldCollections.of(c); return l ? l.def.key : c; }
   var STATE = { open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' };
   var live = function(b){ return b.status === 'open' || b.status === 'draft'; };
   try { var saved = JSON.parse(sessionStorage.getItem('boldProposalsView') || 'null'); if (saved) { tab = saved.tab || tab; kind = saved.kind || ''; mine = !!saved.mine; } } catch (e){}
@@ -17,6 +20,8 @@
 
   function pageName(p){
     var c = p.split('/')[0], s = p.slice(c.length + 1);
+    var l = BoldCollections.of(c);
+    if (l && l.def.own) return l.def.title + ' › ' + s;
     return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? (guides[s] || s) : c === 'skills' ? 'Skill ' + s : 'Tool ' + s;
   }
   function ago(t){
@@ -27,7 +32,7 @@
   function isMine(b){ return (b.by && String(b.by.email || '').toLowerCase() === me) || (b.contributors || []).indexOf(me) >= 0; }
   function shown(){
     return (list || []).filter(function(b){
-      return (tab === 'open' ? live(b) : !live(b)) && (!kind || (b.pages || []).some(function(p){ return p.split('/')[0] === kind; })) && (!mine || isMine(b));
+      return (tab === 'open' ? live(b) : !live(b)) && (!kind || (b.pages || []).some(function(p){ return kindOf(p) === kind; })) && (!mine || isMine(b));
     });
   }
   function rowHtml(b){
@@ -37,7 +42,7 @@
       '<a class="prl-title" href="' + esc(BOLD.branchPage(b.id)) + '">' + esc(b.title || 'A proposed change') + '</a>' +
       (b.status !== 'open' ? ' <span class="pr-state pr-' + esc(b.status) + '">' + esc(STATE[b.status] || b.status) + '</span>' : '') +
       (on ? ' <span class="pr-state pr-open">You’re on it</span>' : '') +
-      '<p class="prl-meta">' + (b.num ? '#' + b.num + ' · ' : '') + 'by ' + esc((b.by && (b.by.name || b.by.email)) || 'someone') + ' · ' + when + ' · ' +
+      '<p class="prl-meta">' + (b.num ? '#' + b.num + ' · ' : '') + 'by ' + esc((b.by && (b.by.name || b.by.email)) || 'someone') + BOLD.agents.tagHtml(b) + ' · ' + when + ' · ' +
         esc((b.pages || []).map(pageName).join(', ')) + (people > 1 ? ' · ' + people + ' people' : '') + '</p></div>' +
       (live(b) ? '<div class="prl-act">' + (on ? '<button type="button" class="btn-text prl-main-btn">Back to main</button>'
         : '<button type="button" class="btn-text prl-switch" data-id="' + esc(b.id) + '" title="See the site as it would make it; what you change is added to it">View site</button>') + '</div>' : '') + '</li>';

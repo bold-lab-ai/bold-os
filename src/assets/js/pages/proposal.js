@@ -27,10 +27,20 @@
   function pageName(p){
     var d = pages[p], c = p.split('/')[0], s = p.slice(c.length + 1), q = props[p];
     var t = (d && d.title) || (q && q.after && q.after.title) || s;
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : 'Tool: ' + t;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : BoldCollections.of(c) ? t : 'Tool: ' + t;
   }
-  var isWhole = function(p){ return /^(skills|agentTools)\//.test(p); };
+  var isWhole = function(p){ return !/^(handbook|guides)\//.test(p); };
+  // An item of a list (collections.js), by its fields.
+  function listContent(def, d){
+    var o = {}, put = function(k, v){ o[k] = v === undefined || v === null ? '' : String(v); };
+    d = d || {};
+    put('Title', d.title); put('Description', d.description);
+    def.fields.forEach(function(f){ put(f.label, f.type === 'check' ? (d[f.key] ? 'Yes' : 'No') : d[f.key]); });
+    return o;
+  }
   function wholeContent(p, d){
+    var l = BoldCollections.of(p.split('/')[0]);
+    if (l) return listContent(l.def, d);
     var o = {}, f = /^skills\//.test(p) ? SKILL : TOOL;
     Object.keys(f).forEach(function(k){ var v = (d || {})[k]; o[f[k]] = v === undefined ? (k === 'files' ? [] : k === 'acting' ? 'No' : '') : k === 'acting' ? (v ? 'Yes' : 'No') : v; });
     return o;
@@ -73,12 +83,12 @@
     (q.changes || []).slice(0, x.n).forEach(function(c){ try { cur = P.after(cur, c); } catch (e){} });
     return P.diffHtml(x.c, cur);
   }
-  function label(x){ return isWhole(x.page) ? ({ new: 'New', delete: 'Remove it', skill: 'Change', tool: 'Change' }[x.c.kind] || 'Change') : P.changeLabel(x.c, mainOf(x.page)); }
+  function label(x){ return isWhole(x.page) ? ({ new: 'New', delete: 'Remove it', skill: 'Change', tool: 'Change', item: 'Change' }[x.c.kind] || 'Change') : P.changeLabel(x.c, mainOf(x.page)); }
 
   var DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
   function dayOf(t){ return new Date(t).toLocaleDateString('en-GB', DAY); }
   function timeOf(t){ return new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
-  function who(p){ return esc((p && (p.name || p.email)) || 'Someone'); }
+  function who(p){ return esc((p && (p.name || p.email)) || 'Someone') + BOLD.agents.tagHtml({ by: p }); }
 
   var live = function(){ return !!b && (b.status === 'open' || b.status === 'draft'); };
   function canEdit(){ return !!(me && live() && (BOLD.isFullWrite() || (b.contributors || []).indexOf(me) >= 0)); }
@@ -128,7 +138,7 @@
   function headHtml(){
     var st = b.status, n = (b.pages || []).length, people = (b.contributors || []).length;
     var chip = '<span class="pr-state pr-' + esc(st) + '">' + esc({ open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' }[st] || st) + '</span>';
-    var title = editing ? '<div class="event-form pr-edit"><label>Title<input type="text" class="pr-title-in" maxlength="120" value="' + esc(b.title || '') + '"></label>' +
+    var title = editing ? '<div class="event-form pr-edit" data-draft-scope="proposal"><label>Title<input type="text" class="pr-title-in" maxlength="120" value="' + esc(b.title || '') + '"></label>' +
         '<label>Description<textarea class="pr-desc-in md-field" rows="6" data-preview-class="md-desc">' + esc(b.description || '') + '</textarea></label>' +
         '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save pr-save"' + (busy ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-cancel">Cancel</button></div></div>'
       : '<h1 class="pr-title">' + esc(b.title || 'A proposed change') + (num ? ' <span class="pr-num">#' + num + '</span>' : '') + '</h1>';
@@ -179,7 +189,7 @@
   }
   function conversationHtml(){
     var list = commits(), items = [];
-    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + '</p>' +
+    items.push('<article class="pr-desc"><p class="pr-desc-head"><strong>' + who(b.by) + '</strong> opened it · ' + esc(dayOf(b.at || 0)) + BOLD.agents.byHtml(b) + '</p>' +
       '<div class="pr-desc-body md-desc">' + (b.description ? md(b.description) : '<p class="pr-muted">No description.</p>') + '</div></article>');
     items.push('<ol class="pr-timeline">' + list.map(function(x){
       return '<li><span class="pr-dot" aria-hidden="true"></span><strong>' + who(x.by) + '</strong> committed <a href="#commits" data-tab="commits">' + esc(x.c.note || 'a change') + '</a> to ' + esc(pageName(x.page)) + ' · ' + esc(dayOf(x.at)) + '</li>';

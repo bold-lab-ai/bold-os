@@ -85,9 +85,11 @@ function pageOf(on, guideArea){
     href: collection === 'handbook' ? 'boldiquette.html' : 'guide.html?guide=' + encodeURIComponent(slug) };
 }
 
+const via = require('./agent-via');   // what an agent wrote, with its person's approval, says so
+
 module.exports = function({ db, onCall, HttpsError, signedInEmail, access, FieldValue, SITE_URL, rank, guideArea, projectPageUrl }){
   const nameOf = async (email) => { const p = (await db.collection('people').where('email', '==', email).limit(1).get()).docs[0]; return String((p && p.data().name) || ''); };
-  const by = (c) => ({ name: String((c.by && c.by.name) || (c.by && c.by.email) || 'Someone').slice(0, 200), createdBy: String((c.by && c.by.email) || '').toLowerCase() });
+  const by = (c) => ({ name: String((c.by && c.by.name) || (c.by && c.by.email) || 'Someone').slice(0, 200), createdBy: String((c.by && c.by.email) || '').toLowerCase(), ...(c.byAgent ? { byAgent: c.byAgent } : {}) });
 
   // A board card's comments, all of them, as one conversation.
   async function fromCard(email, c, text){
@@ -113,8 +115,8 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     // descriptionOf) its text, empty if none; what was said before, then `text`, are its replies. Made the first time
     // the card's page is opened (no `text`: `opened`, told to nobody, onConversationCreated), so a card's
     // conversation is a conversation from the start; the lists leave it out until it has a reply (conversations-forum.js).
-    if (text) comments.push({ text, by: { email, name: await nameOf(email) }, at: Date.now() });
-    const first = { text: descriptionOf(card), by: card.by || {}, at: card.at || 0 }, rest = comments;
+    if (text) comments.push({ text, by: { email, name: await nameOf(email) }, at: Date.now(), said: true, ...via.field() });
+    const first = { text: descriptionOf(card), by: card.by || {}, byAgent: card.byAgent, at: card.at || 0 }, rest = comments;
     const cardTitle = String(card.title || 'A card').slice(0, 200);
     const title = cardTitle.length > MAX_TITLE ? cardTitle.slice(0, MAX_TITLE - 3).replace(/\s+\S*$/, '') + '…' : cardTitle;
     const from = { kind: 'card', on: 'card/' + c.pid + '/' + c.card, page: String(ws.title || 'A project').slice(0, 200), part: cardTitle,
@@ -122,9 +124,9 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     const batch = db.batch();
     batch.create(ref, Object.assign({ title, body: String(first.text || ''), at: first.at || Date.now(), source: 'comment', topicId: 'about-bold', from, project: c.pid,
       private: false, readers: [], votes: {}, replies: rest.length, commentReplies: rest.length, lastAt: lastReplyAt(rest), opened: !text,
-      broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() }, by(first)));
+      broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp(), ...via.edited() }, by(first)));
     // In order, each answering the one before (a Slack thread's way: conversations-forum.js parentOf).
-    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, by(r))));
+    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) { if (text) await addTo(ref, email, text); return { id: c.id, title: again.data().title, existed: true }; } throw e; }
     return { id: c.id, title, existed: false, replies: rest.length };
@@ -134,7 +136,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
   async function addTo(ref, email, text){
     const last = (await ref.collection('messages').orderBy('at', 'desc').limit(1).get()).docs[0];
     await ref.collection('messages').add({ parent: last ? last.id : ref.id, body: text, name: await nameOf(email) || email, createdBy: email,
-      at: FieldValue.serverTimestamp(), source: 'site', viaAgent: false, votes: {} });
+      at: FieldValue.serverTimestamp(), source: 'site', viaAgent: false, votes: {}, ...via.field() });
   }
 
   // A proposed change to the BOLDiquette or a guide: its discussion, as a conversation.
@@ -156,16 +158,16 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     const pageTitle = String(doc.title || (c.collection === 'handbook' ? 'BOLDiquette' : c.slug));
     const title = ('Proposed change: ' + pageTitle + (what ? ' › ' + what : '')).slice(0, 200);
     const old = (await docRef.collection('comments').where('proposalId', '==', c.proposal).get()).docs.map((d) => d.data()).sort((a, b) => (a.at || 0) - (b.at || 0));
-    if (text) old.push({ text, by: { email, name: await nameOf(email) }, at: Date.now() });
+    if (text) old.push({ text, by: { email, name: await nameOf(email) }, at: Date.now(), said: true, ...via.field() });
     if (!old.length) throw new HttpsError('invalid-argument', 'Write something first.');
     const from = { kind: 'change', on: 'change/' + c.collection + '/' + c.slug + '/' + c.proposal, page: pageTitle.slice(0, 200), part: String(what).slice(0, 200),
       url: SITE_URL + page.href + '#proposal-' + encodeURIComponent(c.proposal) };
     const batch = db.batch();
     // The post: whoever proposed it, with their note on it; what was said is its replies, in order.
     batch.create(ref, Object.assign({ title, body: String(q.note || 'Proposes a change' + (what ? ' to “' + what + '”' : '') + ' on ' + pageTitle + '.'), at: q.at || Date.now(), source: 'comment', topicId: 'about-bold', from,
-      private: false, readers: [], votes: {}, replies: old.length, commentReplies: old.length, lastAt: lastReplyAt(old), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() },
+      private: false, readers: [], votes: {}, replies: old.length, commentReplies: old.length, lastAt: lastReplyAt(old), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp(), ...via.edited() },
       by({ by: q.by || {} })));
-    old.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, by(r))));
+    old.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) return { id: c.id, title: again.data().title, existed: true }; throw e; }
     return { id: c.id, title, existed: false };
@@ -191,7 +193,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     const from = { kind: 'branch', on: 'branch/' + c.branch, page: 'Proposed change', part: String(b.title || '').slice(0, 200), url: SITE_URL + 'proposal.html?b=' + encodeURIComponent(c.branch) };
     const batch = db.batch();
     batch.create(ref, Object.assign({ title, body: String(b.description || b.title || 'Proposes a change.'), at: b.at || Date.now(), source: 'comment', topicId: 'about-bold', from,
-      private: false, readers: [], votes: {}, replies: text ? 1 : 0, commentReplies: 0, broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() },
+      private: false, readers: [], votes: {}, replies: text ? 1 : 0, commentReplies: 0, broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp(), ...via.edited() },
       by({ by: b.by || {} })));
     if (text) batch.set(ref.collection('messages').doc('cm-0'), Object.assign({ parent: c.id, body: text, at: Date.now(), source: 'site', votes: {} }, by({ by: { email, name: await nameOf(email) } })));
     try { await batch.commit(); }
@@ -211,16 +213,16 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     const cardSnap = await db.collection('boards').doc(c.board).collection('cards').doc(c.card).get();
     if (!cardSnap.exists) throw new HttpsError('not-found', 'That paper isn’t on the board any more.');
     const card = cardSnap.data(), old = discussionOf(card.discussion);
-    if (text) old.push({ text, by: { email, name: await nameOf(email) }, at: Date.now() });
+    if (text) old.push({ text, by: { email, name: await nameOf(email) }, at: Date.now(), said: true, ...via.field() });
     if (!old.length) throw new HttpsError('invalid-argument', 'Write something first.');
     const title = ('Internal Review: ' + String(card.title || 'a paper')).slice(0, 200);
     const from = { kind: 'review', on: 'review/' + c.board + '/' + c.card, page: 'Internal Review', part: String(card.title || '').slice(0, 200),
       url: SITE_URL + 'audit-board.html#board=' + encodeURIComponent(c.board) + '&card=' + encodeURIComponent(c.card) };
     const first = old[0], rest = old.slice(1), batch = db.batch();
-    batch.create(ref, Object.assign({ title, body: first.text, at: first.at || Date.now(), source: 'comment', topicId: 'about-bold', from, private: false, readers: [], votes: {},
-      replies: rest.length, commentReplies: rest.length, lastAt: lastReplyAt(rest), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp() },
+    batch.create(ref, Object.assign({ title, body: first.text, at: first.at || Date.now(), source: 'comment', topicId: 'about-bold', from, private: false, readers: [], votes: {}, said: first.said === true,
+      replies: rest.length, commentReplies: rest.length, lastAt: lastReplyAt(rest), broughtBy: { email, name: await nameOf(email) }, broughtAt: FieldValue.serverTimestamp(), ...via.edited() },
       card.projectId ? { project: String(card.projectId), projectTitle: String(card.title || '').slice(0, 300) } : {}, by(first)));
-    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: r.text, at: r.at || Date.now(), source: 'comment', votes: {} }, by(r))));
+    rest.forEach((r, i) => batch.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: c.id, body: r.text, at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
     try { await batch.commit(); }
     catch (e) { const again = await ref.get(); if (again.exists) return { id: c.id, title: again.data().title, existed: true }; throw e; }
     return { id: c.id, title, existed: false };
@@ -267,9 +269,9 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
       await require('./conversation-topic-writes').withTopic(db, data.topicId, data.newTopic, tx => {
         tx.create(ref, Object.assign({ title, body: bodyOf(root.quote, root.text), at: root.at || Date.now(), source: 'comment', topicId: data.topicId, from,
           private: false, readers: [], votes: {}, replies: replies.length, commentReplies: replies.length, lastAt: lastReplyAt(replies),
-          broughtBy: { email, name }, broughtAt: FieldValue.serverTimestamp() }, by(root)));
+          broughtBy: { email, name }, broughtAt: FieldValue.serverTimestamp(), ...via.edited() }, by(root)));
         // In order, each answering the one before (conversations.js parentOf), as a Slack thread's.
-        replies.forEach((r, i) => tx.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, by(r))));
+        replies.forEach((r, i) => tx.set(ref.collection('messages').doc('cm-' + i), Object.assign({ parent: id, body: String(r.text || ''), at: r.at || Date.now(), source: 'comment', votes: {} }, r.said ? Object.assign({ said: true }, via.field()) : {}, by(r))));
         tx.update(rootSnap.ref, { conversation: id, conversationAt: Date.now(), conversationBy: email });
       });
     } catch (e) { const again = await ref.get(); if (again.exists) return { id, title: again.data().title, existed: true }; throw e; }

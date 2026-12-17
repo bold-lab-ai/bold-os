@@ -1,27 +1,47 @@
 ---
 area: "people"
 title: "Network | BOLD Lab"
-description: "Who has worked, talked and come to BOLD with whom."
+description: "How people and what’s on BOLD.OS are connected."
 sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["join-common.js", "connections.js", "pages/network.js"]
+scripts: ["join-common.js", "connections.js", "content-graph.js", "balance.js", "pages/network.js"]
 permalink: "network.html"
 nav: "network.html"
 ---
 <div class="hero">
   <h1>Network</h1>
-  <p class="hero-note">Everyone on BOLD.OS, who they've interacted with and on what, and who brought whom into BOLD. Click someone to see their connections.</p>
+  <p class="hero-note">How people, projects, conversations and everything else on BOLD.OS are connected, who brought whom into BOLD, and how much each person contributes and uses.</p>
 </div>
 
 <main>
+  <div class="tabs nw-tabs" id="nwTabs" role="tablist" aria-label="Network">
+    <button type="button" class="tab active" role="tab" data-view="graph" aria-selected="true">Graph</button>
+    <button type="button" class="tab" role="tab" data-view="lineage" aria-selected="false" tabindex="-1">Lineage</button>
+    <button type="button" class="tab" role="tab" data-view="balance" aria-selected="false" tabindex="-1">Contributed and used</button>
+  </div>
   <div class="cx-controls" id="nwControls"></div>
   <datalist id="nwPeople"></datalist>
   <p class="proj-msg" id="nwMsg">Loading&hellip;</p>
+  <div id="nwMap" hidden></div>
   <div class="cx-graph" id="nwGraph" hidden></div>
   <div id="nwLegend"></div>
+  <details class="busy-how" id="nwHow" hidden>
+    <summary>How the graph is built</summary>
+    <ul>
+      <li><strong>What’s on it:</strong> what’s open on BOLD.OS and you can see, and the people joined to it. Never private conversations.</li>
+      <li><strong>Where things are:</strong> the lab’s embedding model reads each thing’s title, description and discussion, and turns them into a long list of numbers: its meaning. <a href="https://en.wikipedia.org/wiki/T-distributed_stochastic_neighbor_embedding" target="_blank" rel="noopener">t-SNE</a> then lays them all out in 3D, keeping what’s close in meaning close. 2D is the same seen flat, from the front, so things can look closer than they are.</li>
+      <li><strong>Where people are:</strong> among the things closest in meaning to what they made (counted three times), took part in or used. What they only viewed doesn’t count.</li>
+      <li><strong>Perplexity</strong> (in the filters): about how many neighbours each thing is placed by. Low gives small, tight groups; high, broader themes. 30 to start with.</li>
+      <li><strong>Lines:</strong> who made, took part in, used or viewed what. They don’t move anything.</li>
+      <li><strong>How to read it:</strong> neighbours are usually about similar things, not always. How far apart groups are, how big they are, and which way is up, down or across (x, y and z) mean nothing.</li>
+      <li><strong>When:</strong> every night between 2 and 4. Until then, something new is beside what it’s joined to.</li>
+    </ul>
+  </details>
   <div id="nwPerson"></div>
   <div class="nw-admin" id="nwAdmin" hidden>
     <button type="button" class="btn-text" id="nwRebuild">Rebuild from everything on BOLD.OS</button>
     <span class="proj-meta" id="nwRebuildMsg" role="status"></span>
+    <button type="button" class="btn-text" id="nwSimilar">Place by meaning</button>
+    <span class="proj-meta" id="nwSimilarMsg" role="status"></span>
   </div>
 </main>

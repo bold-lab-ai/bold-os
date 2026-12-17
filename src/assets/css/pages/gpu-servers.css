@@ -267,3 +267,9 @@ main .btn-text.is-danger{color:var(--danger-text);}
   .gpu-form-grid{grid-template-columns:1fr;}
   .proj-views[data-view="grid"] .gpu-list{grid-template-columns:1fr;}
 }
+/* ---------- one server (gpu-server.html): the list's parts without what's about all of them ---------- */
+.is-one .gpu-summary, .is-one .actions, .is-one .filters, .is-one .tabs{display:none;}
+.is-one .gpu-list li{border:none;}
+.is-one .gpu-name{display:none;}
+#gpuOneProbation{max-width:var(--article-max);}
+.gpu-name a{color:inherit;}

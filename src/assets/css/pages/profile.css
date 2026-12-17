@@ -152,11 +152,6 @@ fieldset.md-group:first-child{margin-top:0;}
 .back-link{font-family:var(--sans); font-size:13px; color:var(--muted); text-decoration:none; display:inline-block; margin-bottom:18px;}
 .back-link:hover{color:var(--link);}
 #person .md-group:first-child{margin-top:24px;}
-/* A PI's or admin's pencil beside a detail row (person.js, BOLD.pencilButton); its editor
-   is just that field's input (the profile's form styles) with Save and Cancel. */
-#person .fact .fact-edit{margin-left:8px;}
-#person .ff-form{margin-top:6px;}
-#person .ff-form .jn-dates label{margin-bottom:0;}
 .pp-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;}
 a.btn-box{text-decoration:none; display:inline-block;}
 /* Studies: requests to join the meeting, from the Calendar */
@@ -171,9 +166,7 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .jn-inviter-list li{padding:6px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
 .jn-inviter-list li.active, .jn-inviter-list li[data-id]:hover{background:var(--wash);}
 .jn-inviter-list li.jn-none{color:var(--muted); cursor:default;}
-/* Events (events.html), laid out as People */
 .proj-list .badge{margin-left:6px; vertical-align:2px;}
-.ev-series{margin-top:22px;}
 /* Pilots (join-requests.js): each feature, with its own testers while it's in pilot. */
 .jr-feature{margin:0 0 14px;}
 .jr-feature .jr-testers, .jr-feature > .proj-meta{margin-left:26px;}
@@ -193,10 +186,6 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .jr-pilot .md-group .jr-feature-group{font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:26px 0 8px;}
 /* Room between the testers of every pilot and the first group. */
 .jr-pilot fieldset > .jr-tester-add{margin-bottom:8px;}
-/* Events: the search and Whose events (All, Yours), side by side. */
-.ev-filter{display:flex; gap:10px;}
-.ev-filter input{flex:1 1 auto; min-width:0;}
-.ev-filter select{flex:0 0 auto; font-family:var(--sans); font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 /* Asking for another group (group-request.html, pages/group-request.js): the group's terms
    (its section of Who is BOLD), the tick that accepts them, then Send. */
 .gr-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 14px;}
@@ -308,3 +297,42 @@ a.btn-box{text-decoration:none; display:inline-block;}
 /* Code in the Agents tab's notes: as large as the text around it, not the browser's small monospace. */
 .api-addr{margin:12px 0 6px; font-size:14px; color:var(--ink-soft);}
 .api-addr code, .api-fresh .acct-note code, .api-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}
+
+/* A row edited in place, with a pencil on its right, as on a project's page (Your details, Studies). */
+.fact dd.md-dd{flex:1 1 auto; min-width:0; display:flex; align-items:flex-start; gap:16px;}
+.md-val{flex:1 1 auto; min-width:0;}
+.md-dd .pencil-edit{flex:none; margin-top:2px;}
+.md-none{color:var(--muted);}
+.md-dd .md-editor{flex:1 1 auto; min-width:0; padding:4px 0 12px; border:0; background:none;}
+
+/* Settings › BOLD Agent: the API keys (settings-keys.js). */
+.ak-keys{list-style:none; margin:8px 0 0; padding:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+.ak-key{padding:10px 12px; font-family:var(--sans); font-size:14px;}
+.ak-key + .ak-key{border-top:1px solid var(--rule);}
+.ak-line{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px;}
+.ak-line strong{flex:none; width:64px; color:var(--ink);}
+.ak-state{flex:1; min-width:140px;}
+.ak-do{flex:none; display:inline-flex; gap:12px;}
+.ak-form{margin-top:10px;}
+.ak-state code{overflow-wrap:anywhere;}
+.ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
+#stKeys > div > .event-form, #stEndpoints .event-form{margin-top:16px;}
+.al-add{margin-top:12px;}
+
+/* An agent's page (agent.html): what it may do and its token, then its log, one call a line. */
+.ag-facts{display:grid; grid-template-columns:max-content 1fr; gap:6px 20px; margin:0 0 28px; font-family:var(--sans); font-size:14px;}
+.ag-facts dt{color:var(--muted);}
+.ag-facts dd{margin:0;}
+.ag-facts code, .ag-what code{font-size:12.5px; color:var(--ink-soft);}
+.ag-head{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 8px;}
+.ag-log{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
+.ag-log li{display:flex; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
+.ag-when{flex:0 0 150px; color:var(--muted);}
+.ag-what{min-width:0; overflow-wrap:anywhere;}
+#agentName .type-badge{vertical-align:middle; font-size:12px;}
+@media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
+/* Agents › Activity (agents.html): Everyone's · Yours, and whose agent made each call. */
+.ag-whose{margin:0 0 14px; font-family:var(--sans); font-size:14px; color:var(--muted);}
+.ag-whose a.is-current{color:var(--ink); font-weight:600; text-decoration:none;}
+.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
+.ag-who a{color:inherit;}

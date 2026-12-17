@@ -49,7 +49,7 @@
             (need && need.steps ? BoldOnboarding.listHtml(need, 'your request for ' + BoldJoin.categoryLabel(to)) + '<p class="gr-why">' + (left ? 'Within a week of joining. Each is ticked when BOLD.OS sees it done.' : 'All done already.') + '</p>'
               : '<p class="gr-why">' + (need === null ? 'Couldn’t check it. <button type="button" class="btn-text gr-recheck">Try again</button>' : 'Checking…') + '</p>') +
           '</div></div>' +
-        '<div class="gr-form">' +
+        '<div class="gr-form" data-draft-scope="group-request">' +
           '<label>Why (optional): who you work with, what you do in BOLD<textarea class="gr-note no-tags" rows="2" maxlength="1000">' + esc(note) + '</textarea></label>' +
           '<label class="jn-check"><input type="checkbox" class="gr-accept"' + (accepted ? ' checked' : '') + (t ? '' : ' disabled') + '> I accept these terms</label>' +
           (error ? '<p class="st-error">' + esc(error) + '</p>' : '') +

@@ -77,7 +77,7 @@
     var mine = prefs.on[where][k.id];
     if (typeof mine === 'boolean') return mine;
     if (where === 'slack' && prefs.off.indexOf(k.was || k.id) >= 0) return false;
-    return !!sec.act;
+    return !!(sec.act || k.on);
   }
   function tick(sec, k, where){
     if (where === 'slack' && k.osOnly) return '<td class="nt-tick"></td>';

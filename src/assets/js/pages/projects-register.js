@@ -4,6 +4,7 @@
 
   var el = function(id){ return document.getElementById(id); };
   var form = el('projectForm'), errorBox = el('projectError'), submitBtn = el('submitBtn');
+  el('pfCommitment').innerHTML = BoldCommitmentForm.fields();
   var me, lastProposal;
   var panCreate = BoldPanProjects.mountProposalLinks(el('panCreate'));
   function registry(data){
@@ -15,6 +16,8 @@
     verifier.selectProblem(option ? option.value : '', !!(option && option.dataset.buildsBenchmark === 'true'), !!(option && option.dataset.category === 'open_question'));
   }
   el('pfProblem').addEventListener('change', syncProblem);
+  // What a draft chose (fill, below) before its list had loaded.
+  var wantProblem = '', wantParents = null;
   var problemGeneration = 0, returningFromBank = false;
   async function loadProblems(){
     var generation = ++problemGeneration, select = el('pfProblem'), status = el('pfProblemStatus');
@@ -28,7 +31,7 @@
     try {
       var result = await registry({action:'open_choices'});
       if (generation !== problemGeneration) return false;
-      var previous = select.value;
+      var previous = select.value || wantProblem;
       select.replaceChildren(new Option('Choose an open problem', ''));
       result.items.forEach(function(p){
         var option = new Option(p.title, p.id);
@@ -36,7 +39,7 @@
         if (p.category) option.dataset.category = p.category;
         select.add(option);
       });
-      select.value = previous;
+      select.value = previous; wantProblem = '';
       if (!select.value) select.selectedIndex = 0;
       syncProblem();
       select.disabled = !result.items.length;
@@ -60,13 +63,16 @@
     if (returningFromBank) { returningFromBank = false; loadProblems(); }
   });
   BOLD.onUser(function(user){
-    if (!me || !user || me.uid !== user.uid) { verifier.reset(!!user); lastProposal = null; el('pfProblem').value = ''; }
+    if (!me || !user || me.uid !== user.uid) { verifier.reset(!!user); lastProposal = null; el('pfProblem').value = ''; wantProblem = ''; }
     me = user; loadProblems();
   });
 
   // The board's own abstract field (counter, LaTeX preview) — see card-model.js.
   el('abstractField').innerHTML = abstractTextFieldHtml('', '');
   wireAbstractPreview();
+  // A stepping stone's pitch instead (pitch-field.js), every piece required.
+  el('pitchBoxes').innerHTML = BoldPitchField.html();
+  BoldPitchField.wire(el('pitchBoxes'));
 
   function showError(msg){ errorBox.textContent = msg; errorBox.hidden = false; }
 
@@ -96,13 +102,14 @@
 
   /* ---------- its level and what it's part of (#248: research-map.js, research-picker.js) ---------- */
   var R = window.BoldResearch, map = null, picker = null;
-  var levelNow = function(){ var r = form.querySelector('input[name="pfLevel"]:checked'); return r ? r.value : 'project'; };
+  var levelNow = function(){ var r = document.querySelector('input[name="pfLevel"]:checked'); return r ? r.value : 'project'; };
   var HEADINGS = { project: 'Propose a new project', moonshot: 'Propose a new moonshot', northstar: 'Propose a new northstar', pan: 'Propose a new pan-project' };
   function showLevel(){
     var level = levelNow(), chosen = picker ? picker.read() : {}, researchLevel = level === 'pan' ? 'project' : level;
     form.setAttribute('data-level', level);
     el('prHeading').textContent = HEADINGS[level];
     el('panCreate').hidden = level !== 'pan';
+    if (level === 'pan') panCreate.load();
     document.querySelector('.hero-note').textContent = 'Once it’s approved, its channel, meeting, slides, notes and repository are made.';
     var previousChannel = channelInput.value, kind = level === 'pan' ? 'pan' : 'normal';
     el('channelEntry').innerHTML = channelEntryHtml(previousChannel.replace(/^#?(proj-|pan-)/, ''), kind);
@@ -112,29 +119,62 @@
     el('submitBtn').textContent = 'Propose';
     el('pfPartField').hidden = level === 'northstar';
     el('pfConnectionField').hidden = level === 'northstar';
+    el('pfPartLabel').textContent = level === 'moonshot' ? 'Northstar' : 'Moonshot';
     el('pfPartHint').textContent = level === 'moonshot' ? 'One or more northstars.' : 'One or more moonshots. If it\u2019s exploratory, its open problem is enough.';
     if (map) picker = BoldResearchPicker.mount(el('pfPart'), map, researchLevel, researchLevel === 'project' ? chosen : { parents: [] }, null, { noProblems: true });
   }
-  form.querySelectorAll('input[name="pfLevel"]').forEach(function(r){ r.addEventListener('change', showLevel); });
+  document.querySelectorAll('input[name="pfLevel"]').forEach(function(r){ r.addEventListener('change', showLevel); });
   // #level=moonshot (Projects' + New…) chooses it; #part=<id> ticks what it's part of.
   var want = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1], partOf = (location.hash.match(/[#&]part=([A-Za-z0-9_-]+)/) || [])[1];
-  if (want) form.querySelector('input[name="pfLevel"][value="' + want + '"]').checked = true;
+  if (want) document.querySelector('input[name="pfLevel"][value="' + want + '"]').checked = true;
   showLevel();
   // The + menu's Moonshot or Northstar, from this page: only the address's hash changes.
   window.addEventListener('hashchange', function(){
     var l = (location.hash.match(/[#&]level=(northstar|moonshot|project|pan)/) || [])[1] || 'project';
-    form.querySelector('input[name="pfLevel"][value="' + l + '"]').checked = true;
+    document.querySelector('input[name="pfLevel"][value="' + l + '"]').checked = true;
     showLevel();
   });
   BOLD.onUser(function(u){
     if (!u || map) return;
     BoldResearchPicker.load().then(function(m){
       map = m;
-      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: partOf ? [partOf] : [] }, null, { noProblems: true });
+      picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: wantParents || (partOf ? [partOf] : []) }, null, { noProblems: true });
     }).catch(function(err){ console.error('[BOLD Lab] loading the map failed', err); el('pfPart').innerHTML = '<p class="field-hint">Couldn\u2019t load them: reload the page.</p>'; });
   });
   BOLD.onAccess(moreHint);
   moreHint();
+
+  // For talking it through with Sofya (projects-register-talk.js): the form as a draft (functions/project-interview.js's
+  // shape), filled in from one, and what to do once it's proposed (`proposed`).
+  var api = window.BoldProjectForm = {
+    level: levelNow,
+    setLevel: function(l){
+      var r = document.querySelector('input[name="pfLevel"][value="' + l + '"]');
+      if (r && !r.checked) { r.checked = true; showLevel(); }
+    },
+    read: function(){
+      var level = levelNow(), stone = level === 'project';
+      return { level: level, title: el('pfTitle').value.trim(),
+        pitch: BoldPitch.normalize(stone ? BoldPitchField.read(el('pitchBoxes')) : null), abstract: stone ? '' : el('stageAbstractText').value.trim(),
+        keywords: keywordField.get().slice(), problem_id: stone || level === 'pan' ? el('pfProblem').value || wantProblem : '',
+        parent_ids: level === 'northstar' ? [] : picker ? picker.read().parents : (wantParents || (partOf ? [partOf] : [])).slice(), connection: level === 'northstar' ? '' : el('pfConnection').value.trim() };
+    },
+    fill: function(d){
+      api.setLevel(d.level);
+      var set = function(box, v){ if (box.value.trim() !== (v || '')) { box.value = v || ''; box.dispatchEvent(new Event('input')); } };
+      set(el('pfTitle'), d.title); set(el('pfConnection'), d.connection); set(el('stageAbstractText'), d.abstract);
+      BoldPitch.KEYS.forEach(function(k){ set(el('pitch-' + k), (d.pitch || {})[k]); });
+      keywordField.set(d.keywords);
+      var select = el('pfProblem'), id = d.problem_id || '';
+      if (select.value !== id) {
+        wantProblem = id; select.value = id;
+        if (select.value === id) { wantProblem = ''; syncProblem(); } else select.value = '';
+      }
+      wantParents = (d.parent_ids || []).slice();
+      if (map && levelNow() !== 'northstar') picker = BoldResearchPicker.mount(el('pfPart'), map, levelNow() === 'pan' ? 'project' : levelNow(), { parents: wantParents }, null, { noProblems: true });
+    },
+    partOf: function(){ return partOf ? [partOf] : []; }
+  };
 
   form.addEventListener('submit', function(e){
     e.preventDefault();
@@ -143,13 +183,19 @@
     if (pan && !panCreate.ready()) return showError('Wait for linked projects to load.');
     var submitter = me.uid;
     var title = el('pfTitle').value.trim();
-    var abstractText = el('stageAbstractText').value.trim();
     var level = pan ? 'project' : levelNow(), project = level === 'project';
+    // A stepping stone's pitch, joined as its abstract (project-pitch.js); anything else, its abstract.
+    var pitch = project && !pan ? BoldPitch.normalize(BoldPitchField.read(el('pitchBoxes'))) : null;
+    var abstractText = pitch ? BoldPitch.text(pitch) : el('stageAbstractText').value.trim();
     // Only a stepping stone explores an open problem and has a verifier (#41).
     var problem = project ? el('pfProblem').value : '';
     if (project && (el('pfProblem').disabled || !problem)) { el('pfProblem').focus(); return showError('Choose an open problem for this project.'); }
     if (!title) return showError('Give the project a title.');
-    if (!abstractText) return showError('Add an abstract or pitch.');
+    var commitment = BoldCommitmentForm.read(form);
+    if (commitment.error) return showError(commitment.error);
+    var pitchIssue = pitch && BoldPitch.issue(pitch, true);
+    if (pitchIssue) { var gap = BoldPitch.PIECES.filter(function(x){ return !pitch[x.key] || pitch[x.key].length > BoldPitch.MAX_CHARS; })[0]; if (gap) el('pitch-' + gap.key).focus(); return showError(pitchIssue); }
+    if (!abstractText) return showError('Add an abstract.');
     if (level !== 'northstar' && !picker) return showError('Wait for what it can be part of to load.');
     // A stepping stone explores its open problem (#41) and is part of moonshots; a moonshot of northstars (#248).
     var links = R.normalizeLinks({ level: level, connection: el('pfConnection').value, parents: picker ? picker.read().parents : [], problems: project ? [problem] : [] });
@@ -194,7 +240,7 @@
       : 'Record the reason for deferral and the expected verifier onboarding time (' + plan.expectedOnboarding + ')';
     BOLD.confirmAlways({ title: (now ? 'Register' : 'Propose') + ' \u201c' + title + '\u201d?', go: now ? 'Register' : 'Propose', effects: [{ text: first }].concat(verifierSummary ? [{ text: verifierSummary }] : [], channelEffects.map(function(t){ return linkedIds.length ? {text:later(t)} : {key:'channel',text:later(t)}; }), linkedIds.length ? [{text:later('Include members of the ' + linkedIds.length + (linkedIds.length === 1 ? ' linked project in' : ' linked projects in') + ' the private shared channel and project workspace, including its shared resources; keep membership in sync. They can read the channel’s history')}] : []).concat([
       { key: 'announce', text: later('Announce it in #all-active-projects on Slack') },
-      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingText(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
+      meeting ? { key: 'meeting', text: later('Make its meeting on Google Calendar, ' + meetingTextLondon(meeting) + ', ' + meetVia(meeting) + ' (Google emails you the invitation)') } : null,
       project ? { key: 'docs', text: later('Make its slides and notes on Google Drive') } : null,
       repo && repo.template ? { key: 'repo', text: later('Make its GitHub repository in bold-lab-ai, from the ' + repo.template + ' template') }
         : repo && repo.name ? { key: 'repo', text: later('Link bold-lab-ai/' + repo.name.replace(/^.*\//, '') + ' and give the project\u2019s people with GitHub write access to it') } : null].filter(Boolean)) }).then(function(ok){
@@ -205,14 +251,14 @@
       if (noMeeting) skip.meeting = true;
       if (!repo) skip.repo = true;
       if (!project) skip.docs = true;
-      register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds);
+      register(title, abstractText, pitch, channel, meeting, repo, skip, more, gpuHours, project ? problem : '', plan, links, pan, linkedIds, commitment.value);
     });
   });
 
-  function register(title, abstractText, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds){
+  function register(title, abstractText, pitch, channel, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment){
     submitBtn.disabled = true;
     var keywords = keywordField.get();
-    var key = JSON.stringify([me.uid, title, abstractText, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds]);
+    var key = JSON.stringify([me.uid, title, abstractText, pitch, keywords, channel.name, meeting, repo, skip, more, gpuHours, problem, plan, links, pan, linkedIds, commitment]);
     // Its channel is made (or linked) once it's approved (projectProposal), under this name.
     Promise.resolve(null).then(function(){
       // A project is a card (card-model.js) \u2014 the same one "+ Register paper" makes.
@@ -220,6 +266,7 @@
       var card = makeRegisteredCard({ name: me.displayName, email: me.email }, {
         title: title, abstractText: abstractText, keywords: keywords, slackChannel: ''
       });
+      if (pitch) card.pitch = pitch;
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = linkedIds; }
       if (problem) { card.openProblemId = problem; card.verificationPlan = plan; }
       card.setUpChannel = channel.name && !skip.channel ? '#' + channel.name : '';
@@ -238,10 +285,12 @@
       var id = card.id; delete card.id;
       // Keep the same request after a lost reply. A change to the form starts a new proposal.
       if (!lastProposal || lastProposal.key !== key) lastProposal = {key:key,id:id,card:card};
-      return registry({action:'create_project_proposal', project_id:lastProposal.id, card:lastProposal.card}).then(function(result){ return result.project_id; });
+      return registry({action:'create_project_proposal', project_id:lastProposal.id, card:lastProposal.card, commitment:commitment}).then(function(result){ return result.project_id; });
     }).then(function(id){
       // Drop the projects page's cached list so the new project shows at once.
       try { localStorage.removeItem('boldProjects:getAllProjects:' + me.email.toLowerCase()); } catch (err){}
+      return Promise.resolve(api.proposed && api.proposed()).then(function(){ return id; });
+    }).then(function(id){
       // Approved at once (BOLD-internal, the standard allowance): its own page, being set up; else the proposed ones.
       location.href = internal() && !more ? 'project.html#id=' + encodeURIComponent(id) : 'projects.html#proposed';
     }).catch(async function(err){

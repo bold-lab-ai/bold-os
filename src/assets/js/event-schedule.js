@@ -132,7 +132,7 @@ window.EventSchedule = (function(){
       var hasSessions = (s.sessions || []).length > 0;
       // 'break' is a plain item titled "Break", picked as a kind of its own.
       var kind = s.kind === 'item' && s.title === 'Break' && !s.text ? 'break' : s.kind || 'item';
-      return '<div class="sched-form" data-form="slot">' +
+      return '<div class="sched-form" data-form="slot" data-draft-scope="slot:' + esc(s.id || 'new') + '">' +
         '<p class="sched-form-head">' + (s.id ? 'Edit time slot' : 'New time slot') + '</p>' +
         '<div class="sched-row"><label>Starts<input type="time" class="sf-start" step="300" value="' + esc(s.start || '') + '"></label>' +
         '<label>Ends<input type="time" class="sf-end" step="300" value="' + esc(s.end || '') + '"></label></div>' +

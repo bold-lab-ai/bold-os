@@ -42,6 +42,7 @@
     var name = String(raw.name || '').trim();
     var hostname = String(raw.hostname || '').trim();
     var location = String(raw.location || '').trim();
+    var cluster = String(raw.cluster || '').trim();   // the cluster it's in (list_clusters/{id}), or ''
     var gpuModel = String(raw.gpuModel || '').trim();
     var expectedGpus = Math.round(Number(raw.expectedGpus));
     var vramPerGpuGb = raw.vramPerGpuGb === '' || raw.vramPerGpuGb === null || raw.vramPerGpuGb === undefined
@@ -59,6 +60,7 @@
     if (!validServerId(id)) return { ok: false, error: 'Server ID must use lowercase letters, digits, and hyphens (e.g. bold-h100-01).' };
     if (hostname.length > 160) return { ok: false, error: 'Hostname must be 160 characters or fewer.' };
     if (location.length > 120) return { ok: false, error: 'Location must be 120 characters or fewer.' };
+    if (!/^[a-z0-9-]{0,60}$/.test(cluster)) return { ok: false, error: 'Choose one of the clusters.' };
     if (!gpuModel) return { ok: false, error: 'Specify the GPU model (e.g. H100 80GB).' };
     if (gpuModel.length > 80) return { ok: false, error: 'GPU model must be 80 characters or fewer.' };
     if (!isFinite(expectedGpus) || expectedGpus < 1 || expectedGpus > 64) return { ok: false, error: 'GPU count must be a whole number between 1 and 64.' };
@@ -75,6 +77,7 @@
         name: name,
         hostname: hostname,
         location: location,
+        cluster: cluster,
         gpuModel: gpuModel,
         expectedGpus: expectedGpus,
         vramPerGpuGb: Math.round(vramPerGpuGb * 10) / 10,

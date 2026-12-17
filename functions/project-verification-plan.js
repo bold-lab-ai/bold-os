@@ -1,7 +1,10 @@
 // Write the project and its verified selection together. Firestore rules cannot
 // validate a variable list of releases and their separate source problems.
 const makeRegisteredCard = require('./make-registered-card');
+const commitmentModel = require('./project-commitment');
 const research = require('./research-map');
+const via = require('./agent-via');
+const pitchModel = require('./project-pitch');
 const categories = require('./problem-category');
 const PROBLEM_ID = /^ak-[a-f0-9]{24}$/;
 const RELEASE_ID = /^ak-[a-f0-9]{24}-[a-f0-9]{40}$/;
@@ -51,6 +54,15 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
   if (links.problems.some(p => !PROBLEM_ID.test(p))) throw error('invalid-argument','Choose problems from the Problem Bank.');
   const issue = research.linkIssue(links);
   if (issue) throw error('invalid-argument', issue);
+  // A stepping stone has a pitch (project-pitch.js), every piece written; its abstract is the pieces joined.
+  // A pan-project, moonshot or northstar keeps one abstract.
+  const pitched = stone && card.projectKind !== 'pan';
+  if (pitched) {
+    const bad = pitchModel.issue(card.pitch, true);
+    if (bad) throw error('invalid-argument', bad);
+  } else if (card.pitch !== undefined) throw error('invalid-argument','Only a stepping stone has a pitch.');
+  const pitch = pitched ? pitchModel.normalize(card.pitch) : null;
+  if (pitch) card.abstractText = pitchModel.text(pitch);
   if (typeof card.title !== 'string' || !card.title.trim() || typeof card.abstractText !== 'string' || !card.abstractText.trim())
     throw error('invalid-argument','Give the project a title and an abstract.');
   if (card.submittedBy?.email !== email || (card.projectId !== undefined && card.projectId !== id))
@@ -64,6 +76,7 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
   if (!stone && proposal.more !== false) throw error('invalid-argument','Only a stepping stone asks for more compute.');
   const requested = card.verificationPlan === undefined ? null : verificationPlan(card.verificationPlan, error);
   const fields = {title:card.title.trim(), abstractText:card.abstractText.trim(), keywords:card.keywords || [], slackChannel:card.slackChannel || '', computeEstimate:card.computeEstimate || ''};
+  if (pitch) fields.pitch = pitch;
   const setup = Object.fromEntries(SETUP.filter(k => card[k] !== undefined).map(k => [k,card[k]]));
   if (card.projectKind !== undefined && !['normal','pan'].includes(card.projectKind)) throw error('invalid-argument','Choose a normal project or pan-project.');
   const pan = card.projectKind === 'pan';
@@ -74,8 +87,10 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
   if (pan && setup.setUpChannel && !/^#?pan-[a-z0-9_-]{1,76}$/.test(setup.setUpChannel)) throw error('invalid-argument','Pan-project channels start with pan-.');
 
   const budget = proposal.more === false ? {more:false} : {more:true,gpuHours:proposal.gpuHours};
-  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links,...(pan ? [{projectKind:'pan',linkedProjectIds:panLinks}] : [])]);
+  const commitment = commitmentModel.required(input.commitment, error);
+  const hash = fingerprint([fields,setup,card.openProblemId || '',budget,requested,links,commitment,...(pan ? [{projectKind:'pan',linkedProjectIds:panLinks}] : [])]);
   const project = db.collection('projects').doc(id), receipt = db.collection('projectProposalReceipts').doc(id);
+  const ownCommitment = db.collection('projectWorkspaces/' + id + '/commitments').doc(email);
   const bank = db.collection('problemBank'), releases = db.collection('benchmarks');
   return db.runTransaction(async tx => {
     const [saved,existing] = await Promise.all([tx.get(receipt),tx.get(project)]);
@@ -93,7 +108,8 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
     if (!stone) {
       const now = Date.now(), base = makeRegisteredCard({email,name:name || email},fields,now);
       delete base.id;
-      tx.set(project,{...base,...setup,...linkFields,proposal:{status:'proposed',more:false,at:now,by:email}});
+      tx.set(project,{...base,...setup,...linkFields,proposal:{status:'proposed',more:false,at:now,by:email},...via.field()});
+      tx.set(ownCommitment, commitment);
       tx.set(receipt,{by:email,hash});
       return {project_id:id};
     }
@@ -113,8 +129,10 @@ async function createProposal({db,error,fingerprint,validatePanLinks}, input, em
     })} : plan;
     const now = Date.now(), base = makeRegisteredCard({email,name:name || email},fields,now);
     delete base.id;
+    if (pitch) base.pitch = pitch;
     tx.set(project,{...base,...setup,...linkFields,...(pan ? {projectKind:'pan'} : {}),openProblemId:card.openProblemId, verificationPlan:confirmed,
-      proposal:{status:'proposed',...budget,at:now,by:email}});
+      proposal:{status:'proposed',...budget,at:now,by:email},...via.field()});
+    tx.set(ownCommitment, commitment);
     if (pan) tx.set(db.collection('panProjects').doc(id),{kind:'pan',links:panLinks,explicit:[email],sources:{},version:0,busyUntil:0});
     tx.set(receipt,{by:email,hash});
     return {project_id:id};

@@ -47,7 +47,7 @@
   }
   function formHtml(c){
     var file = c && c.file && c.file.path;
-    return '<div class="event-form sd-form">' +
+    return '<div class="event-form sd-form" data-draft-scope="sd:' + esc(c ? c.id : 'new') + '">' +
       '<p class="event-form-head">' + (c ? 'Edit the card' : 'Add a card') + '</p>' +
       '<label>Title<input type="text" class="sd-title" maxlength="80" value="' + esc(c ? c.title : '') + '"></label>' +
       '<label>Description<textarea class="sd-text no-tags" rows="3" maxlength="300">' + esc(c ? c.text || '' : '') + '</textarea></label>' +

@@ -1,7 +1,7 @@
 // Proposing a project (#226): a compute budget in GPU hours, Proposed until a PI or admin approves it.
 const test = require('node:test');
 const assert = require('node:assert');
-const { normalizeGpuHours, proposalPending, allProjectsFromCards, proposalRoute, proposalHours, asksForMore } = require('../functions/index.js')._internal;
+const { normalizeGpuHours, proposalPending, allProjectsFromCards, proposalRoute, proposalHours, asksForMore, splitRequests, boardRequests } = require('../functions/index.js')._internal;
 
 test('a compute budget is a whole number of GPU hours, more than none', () => {
   assert.strictEqual(normalizeGpuHours(2000), 2000);
@@ -55,4 +55,19 @@ test('standalone past papers stay on the review board, alongside project submiss
     {id:'old-paper',boardId:'v',data},{id:'new-submission',boardId:'v',data:{...data,projectId:'project-x'}}];
   const rows=allProjectsFromCards(venues,cards,[],[],[]);
   assert.deepStrictEqual(rows.submission.map(c=>c.cardId).sort(),['new-submission','old-paper']);
+});
+
+test('a proposed project is never in a PI’s or admin’s To do (they’re notified); its proposer sees it waiting', () => {
+  const item = (kind, by) => ({ kind, column: 'review', since: 1, by: { email: by }, on: [], waiting: 'a PI or admin' });
+  const items = [item('project-proposal', 'ada@x.org'), item('group', 'ada@x.org')];
+  const kinds = (xs) => xs.map((x) => x.kind);
+  assert.deepStrictEqual(kinds(splitRequests(items, 'pi@x.org', true).forYou), ['group']);
+  assert.deepStrictEqual(kinds(splitRequests(items, 'ada@x.org', false).byYou), ['project-proposal', 'group']);
+  assert.deepStrictEqual(kinds(splitRequests(items, 'ada@x.org', true).byYou), ['project-proposal', 'group']);
+});
+
+test('the board leaves out Internal Review, invitations to confirm, proposed projects, letters and joining; notifications keep them', () => {
+  const items = ['review', 'invite', 'project-proposal', 'letter', 'join', 'group', 'venue'].map((kind) => ({ kind, column: 'review', on: [{ email: 'pi@x.org' }] }));
+  assert.deepStrictEqual(boardRequests(items).map((x) => x.kind), ['group', 'venue']);
+  assert.strictEqual(splitRequests(items, 'pi@x.org', true).forYou.length, 7);
 });

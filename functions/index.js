@@ -27,7 +27,12 @@
 // Slack workspace — see scratchpad test scripts referenced in the
 // changelog.
 
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = require('firebase-functions/v2/firestore');
+const plainTriggers = require('firebase-functions/v2/firestore');
+// What an agent's write sets off says it's AI (agent-via.js): every trigger is made by these. BOLD's own agents'
+// triggers are plainTriggers': what Sofya says of an agent's message is Sofya's.
+const agentVia = require('./agent-via');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated,
+  onDocumentUpdated: plainTriggers.onDocumentUpdated, onDocumentWritten: plainTriggers.onDocumentWritten, onDocumentWrittenWithAuthContext: plainTriggers.onDocumentWrittenWithAuthContext });
 const { onRequest, onCall: plainOnCall, HttpsError } = require('firebase-functions/v2/https');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -41,6 +46,8 @@ const accessLib = require('./access');
 const merge = require('./merge');
 const guideAnchors = require('./guide-anchors');
 const research = require('./research-map');
+const pitchModel = require('./project-pitch');
+const localTime = require('./local-time');
 const whiteboard = require('./whiteboard');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const logger = require('firebase-functions/logger');
@@ -78,7 +85,12 @@ function viewingAs(email){
 function viewingTable(){ const v = viewing.getStore(); return (v && v.pages) || null; }
 function onCall(opts, fn){
   if (typeof opts === 'function') { fn = opts; opts = {}; }
-  return plainOnCall(opts, async (request, response) => {
+  return plainOnCall(opts, (request, response) => {
+    // Called by a tool the lab added, running for an agent (sandbox.js).
+    const agent = request.rawRequest && request.rawRequest.headers && request.rawRequest.headers['x-bold-agent'], who = (request.auth && request.auth.token) || {};
+    return agent ? agentVia.run(agentMarkOf(agent, who), () => answer(request, response)) : answer(request, response);
+  });
+  async function answer(request, response){
     const data = request.data;
     if (!data || typeof data !== 'object' || !('viewAs' in data || 'branch' in data)) return fn(request, response);
     const rest = Object.assign({}, data), group = rest.viewAs, branch = rest.branch;
@@ -94,7 +106,12 @@ function onCall(opts, fn){
     }
     if (!store.group && !store.pages) return fn(request, response);
     return viewing.run(store, () => fn(request, response));
-  });
+  }
+}
+// One of BOLD's agents, approved by the caller, or the caller's own.
+function agentMarkOf(id, who){
+  const a = require('./agent-list').agent(String(id));
+  return a ? { agent: a.id, name: a.name, approvedBy: who.name || '', at: Date.now() } : agentVia.own(who);
 }
 // In the emulator, Slack is pretended: every call is written to `slackOutbox` instead.
 require('./slack-outbox')(db);
@@ -143,6 +160,8 @@ const SLACK_BOT_TOKEN = defineSecret('SLACK_BOT_TOKEN');
 // with the "Signing Secret" from the Slack app's Basic Information page,
 // same pattern as SLACK_BOT_TOKEN.
 const SLACK_SIGNING_SECRET = defineSecret('SLACK_SIGNING_SECRET');
+// The lab's Google account (googleToken): up here as `meeting` takes it too.
+const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 
 // Same region as the Firestore database (europe-west2, see firebase.json)
 // — keeps the trigger close to the data it reads/writes. maxInstances is
@@ -765,6 +784,8 @@ function reviewsOutCandidates(boardsWithCards, todayIso){
 // that now has a real package.json.
 
 async function slackFetch(token, method, body){
+  // Sent by an agent's action, approved by its person: the message says so (agent-via.js).
+  if (agentVia.current() && method === 'chat.postMessage') body = Object.assign({}, body, { text: agentVia.marked(body.text) }, Array.isArray(body.blocks) ? { blocks: body.blocks.concat([{ type: 'context', elements: [{ type: 'mrkdwn', text: agentVia.words(agentVia.current()) }] }]) } : {});
   const res = await fetch('https://slack.com/api/' + method, {
     method: 'POST',
     headers: {
@@ -772,7 +793,7 @@ async function slackFetch(token, method, body){
       'Content-Type': 'application/json; charset=utf-8'
     },
     // A tag (@[Name](SlackId), "Tagging people") reads as plain @Name in Slack.
-    body: JSON.stringify(body).replace(TAG, '@$1')
+    body: JSON.stringify(body).replace(ANY_TAG, '@$1')
   });
   const json = await res.json();
   if (!json.ok) logger.warn('Slack API call failed', { method, error: json.error });
@@ -814,11 +835,11 @@ function slackToPlain(text){
 async function noteFor(emails, n){
   try {
     // Only whoever hears of its kind on BOLD.OS (Profile › Settings): neither their Inbox nor their computers otherwise.
-    const all = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
+    const all = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter((e) => e && !require('./agent-list').isAgent(e))));
     const hears = await Promise.all(all.map(async (e) => notifyKinds.wants(await notifyPrefsOf(e), n.feature, 'os')));
     const list = all.filter((e, i) => hears[i]);
     if (!list.length) return;
-    const p = slackToPlain(n.text);
+    const p = slackToPlain(agentVia.marked(n.text));
     const base = { source: n.source || 'slack', feature: n.feature || '', text: p.text, href: n.href || p.href || '', about: n.about || '', at: Date.now(), read: false };
     // A meeting about to start (meetingReminders): its link, offered as Join until it ends.
     if (n.join) { base.join = n.join; base.endsAt = n.endsAt || 0; }
@@ -939,6 +960,7 @@ function deliverText(n){ return '🔔 ' + slackText(n.text) + (n.href ? ' <' + n
 // Everyone in `emails` told: their Inbox, and on Slack a ping, or the message (sendNotificationPings sends both:
 // what calls this has no Slack token). n: noteFor's, its text plain.
 async function deliver(emails, n){
+  n = Object.assign({}, n, { text: agentVia.marked(n.text) });
   const list = Array.from(new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean)));
   if (!list.length) return;
   await noteFor(list, n);
@@ -1002,6 +1024,21 @@ async function emailForSlackId(slackId){
 async function allPeople(){
   const snap = await db.collection('people').get();
   return snap.docs.map(function(d){ return d.data(); });
+}
+
+// ---------- Each person's timezone: their Slack profile's (2026-11-27) ----------
+// people/{slackId}.tz is the timezone Slack has for them (an IANA name, 'America/New_York'; kept by upsertPerson
+// and syncPeopleFromSlack), and the pages show a meeting's time where they are (getMyAccess → BOLD.timeZone,
+// local-time.js). Whoever has none is taken to be in London, where meetings are entered and kept.
+// Pure: Slack user `u`'s timezone, '' if Slack gives none this runtime knows.
+function slackTz(u){
+  const tz = u && typeof u.tz === 'string' ? u.tz : '';
+  return tz && localTime.zone(tz) === tz ? tz : '';
+}
+async function timeZoneFor(email){
+  if (!email) return localTime.LONDON;
+  const snap = await db.collection('people').where('email', '==', String(email).toLowerCase()).limit(1).get();
+  return localTime.zone(snap.empty ? '' : snap.docs[0].data().tz);
 }
 
 // Sorts a query snapshot's docs by updatedAt descending and caps to
@@ -1418,7 +1455,7 @@ async function handleMeetingSubmit(token, payload){
 async function queueMeeting(m, by, channel, channelName, from){
   const person = (await db.collection('people').doc(String(by.slackId)).get()).data() || {};
   return db.collection('oneOffMeetings').add(Object.assign({}, m, {
-    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }));
+    by: { email: by.email, name: person.name || by.email.split('@')[0], slackId: by.slackId }, channel, channelName, from, at: Date.now() }, agentVia.field()));
 }
 async function slackGet(token, method, params){
   const r = await fetch('https://slack.com/api/' + method + '?' + new URLSearchParams(params), { headers: { Authorization: 'Bearer ' + token } });
@@ -1456,9 +1493,12 @@ async function meetingChannel(token, slackId, channel){
 // + Add meeting (Calendar) and the agents' `meetings` tool: /meeting from BOLD.OS. channels: yours;
 // invitees: whom one would invite; add: { channel, title, date, time (London), minutes, every, notes, link },
 // queued as /meeting's (onOneOffMeeting makes the event and Google emails the invitations: the page asks first).
-exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
+// update: { id, title, time, minutes, date or day } and cancel: { id }: one already made, by whoever set it up, PIs
+// and admins (changeMeeting).
+exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'calendar', 'view');
+  if (d.action === 'update' || d.action === 'cancel') return changeMeeting(email, d);
   const slackId = await slackIdForEmail(email);
   if (!slackId) throw new HttpsError('failed-precondition', 'BOLD.OS doesn’t know your Slack account yet.');
   const token = SLACK_BOT_TOKEN.value();
@@ -1474,6 +1514,40 @@ exports.meeting = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
   const ref = await queueMeeting(m, { email, slackId }, c.id, c.name, 'calendar');
   return { id: ref.id, invites: names.length, when: slackMeeting.whenText(m.start, m.minutes, m.every) };
 });
+
+// Google first, then the record: one Google refused stays as it was. Google emails the guests a new time or the
+// cancellation, not a new title (calendarUpdates).
+async function changeMeeting(email, d){
+  const id = String(d.id || '');
+  if (!/^[A-Za-z0-9]{1,40}$/.test(id)) throw new HttpsError('invalid-argument', 'Which meeting?');
+  const ref = db.collection('oneOffMeetings').doc(id), rec = (await ref.get()).data();
+  if (!rec || !rec.eventId) throw new HttpsError('not-found', 'That meeting isn’t there any more.');
+  if (String((rec.by && rec.by.email) || '').toLowerCase() !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only whoever set it up, PIs and admins can change it.');
+  const url = CAL + '/' + encodeURIComponent(rec.eventId), gone = (err) => err.status === 404 || err.status === 410;
+  const failed = (err) => {
+    logger.warn('Changing a meeting failed', { id, error: String(err && err.message || err) });
+    return new HttpsError('unavailable', isCalendarLimit(err) ? 'Google’s limit for the lab’s calendar was reached: try again in a few hours.' : 'Google Calendar couldn’t change it — try again.');
+  };
+  // Without its event it's off everyone's Calendar here too.
+  const off = () => ref.update({ eventId: FieldValue.delete(), cancelledAt: Date.now(), cancelledBy: email, ...agentVia.edited() });
+  if (d.action === 'cancel') {
+    if (slackMeeting.isOver(rec, Date.now())) throw new HttpsError('failed-precondition', 'It’s over.');
+    try { await googleFetch('DELETE', url + '?sendUpdates=all'); } catch (err){ if (!gone(err)) throw failed(err); }
+    await off();
+    return { ok: true };
+  }
+  const c = slackMeeting.changeOf(rec, d, Date.now());
+  if (c.error) throw new HttpsError('invalid-argument', c.error);
+  if (!Object.keys(c.event).length) return { ok: true, emailed: false };
+  let missing = false;
+  try {
+    missing = (await googleFetch('GET', url)).status === 'cancelled';
+    if (!missing) await googleFetch('PATCH', url + '?sendUpdates=' + calendarUpdates(c.event), c.event);
+  } catch (err){ if (!gone(err)) throw failed(err); missing = true; }
+  if (missing) { await off(); throw new HttpsError('failed-precondition', 'It was cancelled in Google Calendar already.'); }
+  await ref.update({ ...c.patch, updatedAt: Date.now(), updatedBy: email, ...agentVia.edited() });
+  return { ok: true, emailed: !!c.event.start };
+}
 
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
@@ -1600,6 +1674,9 @@ const LIVE_FEATURES = {
   'agent-requests': 'Letting an agent act',
   'series-added': 'Added as an organiser of an event series',
   'series-due': 'An event series’ next edition due',
+  'list-added': 'Something new on a list, on probation (to PIs and admins)',
+  'probation-objected': 'Someone objecting to what you added to a list',
+  'probation-kept': 'Someone keeping what you added to a list',
 };
 let pilotsListed = null;
 function listPilots(){
@@ -1778,6 +1855,7 @@ function proposalSummary(q){
   if (q.kind === 'about') return 'a change to the title and description';
   if (q.kind === 'skill') return 'a change to the skill';
   if (q.kind === 'tool') return 'a change to the tool';
+  if (q.kind === 'item') return 'a change to it';
   if (q.kind === 'new') return 'adding it';
   if (q.kind === 'delete') return 'removing it';
   // Who can see what: a row from a page's eye chip, or the part's rows that differ.
@@ -1996,6 +2074,8 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
 // comment, with that page's comment digest (below); in a proposed change, at once,
 // for the tags it adds (onProposalTagged); accepting it tells nobody again.
 const TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+)\)/g;
+// A tag of a person or an AI agent (agent-list.js), read as @Name.
+const ANY_TAG = require('./agent-list').ANY_TAG;
 
 // The Slack ids tagged anywhere in value (a string, or any data holding strings). Pure.
 function taggedIds(value){
@@ -2040,7 +2120,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'consumption', 'consumed'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -2054,6 +2134,8 @@ function tagPlace(path, data){
   if (seg.length > 2) return { title: named(seg[2]), url: SITE_URL };
   if (seg[0] === 'boards') return { title: named(id), url: venueUrl(id) };
   if (seg[0] === 'events') return { title: named(id), url: eventUrl(id, d) };
+  const listed = collectionsLib.of(seg[0]);
+  if (listed && listed.def.own) return { title: named(id), url: SITE_URL + listed.store.open + q };
   if (seg[0] === 'collabWeekSessions') return { title: named(id), url: SITE_URL + 'session.html?session=' + q };
   if (seg[0] === 'collabWeekTalks') return { title: named(id), url: SITE_URL + 'talk.html?talk=' + q };
   if (seg[0] === 'collabWeekProposals') return { title: named('a session proposal'), url: SITE_URL + 'event-collaboration-week.html' };
@@ -2073,7 +2155,7 @@ function tagExcerpt(data, id){
     else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k]));
   };
   walk(data);
-  const t = found.replace(TAG, '@$1').replace(/\s+/g, ' ').trim();
+  const t = found.replace(ANY_TAG, '@$1').replace(/\s+/g, ' ').trim();
   return t.length > 200 ? t.slice(0, 200) + '…' : t;
 }
 
@@ -2152,7 +2234,7 @@ function onCommented(collection){
     if (!c) return;
     const ref = db.collection('commentQueue').doc(collection + '__' + event.params.slug);
     const item = { id: event.params.id, partId: String(c.partId || ''), parent: c.parent || null, proposalId: c.proposalId || null, quote: String(c.quote || '').slice(0, 200),
-      text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text), by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: c.at || Date.now() };
+      text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text), by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: c.at || Date.now() };
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const q = snap.exists ? snap.data() : { collection, slug: event.params.slug, items: [], firstAt: Date.now() };
@@ -2170,7 +2252,7 @@ function onCommentEdited(collection){
     if (!tagged.length) return;
     const ref = db.collection('commentQueue').doc(collection + '__' + event.params.slug);
     const item = { id: event.params.id, partId: String(c.partId || ''), parent: c.parent || null, proposalId: c.proposalId || null, quote: String(c.quote || '').slice(0, 200),
-      text: String(c.text || '').slice(0, 300), tagged, tagsOnly: true, by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: Date.now() };
+      text: String(c.text || '').slice(0, 300), tagged, tagsOnly: true, by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: Date.now() };
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const q = snap.exists ? snap.data() : { collection, slug: event.params.slug, items: [], firstAt: Date.now() };
@@ -2222,7 +2304,7 @@ function commentRecipients(items, staff, threads, tagEmails){
 function commentDigest(items, name, url){
   const n = items.length;
   // A tag (@[Name](SlackId), mentions.js) as plain @Name.
-  const untag = (t) => String(t || '').replace(TAG, '@$1');
+  const untag = (t) => String(t || '').replace(ANY_TAG, '@$1');
   items = items.map((it) => Object.assign({}, it, { text: untag(it.text), quote: untag(it.quote) }));
   // Each comment links to itself (#c=, pages/guide.js opens its thread).
   const at = (it, label) => '<' + url + '#c=' + encodeURIComponent(it.id) + '|' + label.replace(/\|/g, '¦') + '>';
@@ -2289,7 +2371,7 @@ function queueCardTalk(event, item){
   });
 }
 const talkItem = (id, c, extra) => Object.assign({ id, text: String(c.text || '').slice(0, 300), tagged: taggedIds(c.text),
-  by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: String((c.by && c.by.name) || '') }, at: c.at || Date.now() }, extra || {});
+  by: { email: String((c.by && c.by.email) || '').toLowerCase(), name: agentVia.nameOf(String((c.by && c.by.name) || ''), c) }, at: c.at || Date.now() }, extra || {});
 // ---------- Projects' titles and meetings, for whoever doesn't see the projects ----------
 // projectTitles/{pid}: what the Calendar shows of a project to someone with Projects' Edit
 // but not View (BOLD-associates, as the table has it): its title, when it meets and
@@ -2341,7 +2423,7 @@ function cardTalkRecipients(items, people, tagEmails){
 }
 // One person's message about a card's comments; each links to itself (&c=). Pure.
 function cardTalkDigest(items, title, url){
-  const n = items.length, untag = (t) => String(t || '').replace(TAG, '@$1');
+  const n = items.length, untag = (t) => String(t || '').replace(ANY_TAG, '@$1');
   const line = (it) => { const t = untag(it.text); return '• <' + url + '&c=' + encodeURIComponent(it.id) + '|' + slackText(it.by.name || it.by.email).replace(/\|/g, '¦') + (it.taggedYou ? ' tagged you' : '') + '>: ' + slackText(t.length > 140 ? t.slice(0, 140) + '…' : t); };
   return '💬 ' + (n === 1 ? 'A new comment' : n + ' new comments') + ' on the card ' + linkedTitle(slackText(title), url) + '\n' +
     items.slice(0, 5).map(line).join('\n') + (n > 5 ? '\n…and ' + (n - 5) + ' more.' : '');
@@ -2367,6 +2449,8 @@ async function flushCardTalk(q){
 // data: { collection: 'guides' | 'handbook', slug, id, accept: bool } → { status }.
 
 const REVIEWED = ['guides', 'handbook', 'skills', 'agentTools'];
+// The lists of BOLD.OS (Events, How to…: functions/collections.js).
+const collectionsLib = require('./collections');
 
 // Who can see what (functions/access.js): the BOLDiquette's table of who can view, edit
 // and propose on each page, by group, saved in settings/access when a change to it is accepted.
@@ -2405,6 +2489,8 @@ function appliedProposalFields(doc, q, ctx){
   // A skill (skills/{name}): its title, description, instructions and files, as proposed.
   // A new skill or tool: the whole of it, as proposed (decideProposal makes the document).
   if (q.kind === 'new') return Object.assign({}, q.after || {});
+  // An item of a list with the shared pages (functions/collections.js): the whole of it.
+  if (q.kind === 'item') return Object.assign({}, q.after || {});
   // A tool (agentTools/{name}): its title, description, inputs, whether it acts, and code.
   if (q.kind === 'tool') {
     const a = q.after || {}, out = {};
@@ -2496,13 +2582,23 @@ async function proposedTable(path){
   return was && JSON.stringify(accessLib.parseAccessTable(was.body)) === JSON.stringify(pages) ? null : pages;
 }
 
+// An item of a list with the shared pages (list_<key>) changes only here and in functions/list-items.js, so its version and
+// its line in the changelog are written with it: no function of its own to watch it (recordVersions, for the others).
+function listVersionOps(collection, slug, data, kind, ctx){
+  const v = db.collection(collection).doc(slug).collection('versions').doc(), who = (email) => email ? { email, name: (ctx.names || {})[email] || '' } : null;
+  const brief = { at: ctx.now, by: who(ctx.email), note: String(ctx.note || '').slice(0, 300), kind, proposedBy: who(ctx.by), ...agentVia.field() };
+  return [{ op: 'set', ref: v, data: Object.assign({ data }, brief) },
+    { op: 'set', ref: db.collection('changelog').doc(v.id), data: Object.assign({ collection, docId: slug, title: String(data.title || slug) }, brief) }];
+}
 // What accepting proposal q (on collection/slug, its document `snap`) writes, without writing it: [{ op: 'set' |
 // 'update' | 'delete', ref, data }]; throws if it can't be accepted. Shared by decideProposal and decideBranch (a
 // branch's pages, all in one transaction). ctx: { pages: the table in force (an 'access' row), email: who accepts,
 // by: who proposed it, note, now, creating: a new skill or tool }.
 async function acceptedOps(collection, slug, snap, q, ctx){
   const ref = db.collection(collection).doc(slug), ops = [];
-  const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by };
+  const stamp = { changeNote: String(ctx.note || '').slice(0, 300), updatedAt: ctx.now, updatedBy: ctx.email, proposedBy: ctx.by, ...agentVia.edited() };
+  const list = collectionsLib.of(collection), own = !!(list && list.def.own);
+  if (q.kind === 'delete' && own) return [{ op: 'delete', ref }].concat(listVersionOps(collection, slug, snap.data(), 'deleted', ctx));
   if (q.kind === 'delete') {
     // Its history credits whoever accepted it, then it goes.
     return [{ op: 'update', ref, data: stamp }, { op: 'delete', ref }];
@@ -2515,6 +2611,13 @@ async function acceptedOps(collection, slug, snap, q, ctx){
   if (collection === 'agentTools') {
     try { fields = agentApi.checkTool(slug, Object.assign({}, snap.exists ? snap.data() : {}, fields)); }
     catch (err) { throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + err.message); }
+  }
+  if (own) {
+    const r = collectionsLib.check(list.def, fields);
+    if (r.error) throw new HttpsError('failed-precondition', 'It can’t be accepted as it is: ' + r.error);
+    fields = r.value;
+    const up = Object.assign({}, fields, stamp);
+    return [{ op: 'update', ref, data: up }].concat(listVersionOps(collection, slug, Object.assign({}, snap.data(), up), 'edited', ctx));
   }
   // The BOLDiquette's Who can see what: only a table the site can read, proposed by whoever
   // can propose on the BOLDiquette; the site then enforces it (settings/access).
@@ -2562,7 +2665,7 @@ exports.decideProposal = onCall(
         ops.forEach((o) => { if (o.op === 'delete') tx.delete(o.ref); else tx[o.op](o.ref, o.data); });
       }
       const status = data.accept ? 'accepted' : 'declined';
-      tx.update(qRef, { status, decidedBy: email, decidedByName: name, decidedAt: now });
+      tx.update(qRef, { status, decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: now });
       return { status };
     }).then((r) => { access.forget(); return r; });
   }
@@ -2602,7 +2705,7 @@ exports.branchCommit = onCall(async (request) => {
   const id = String(data.on || '');
   if (id && !branchLib.ID.test(id)) throw new HttpsError('invalid-argument', 'No such branch.');
   const bref = id ? db.collection('branches').doc(id) : db.collection('branches').doc();
-  const now = Date.now(), by = { email, name };
+  const now = Date.now(), by = Object.assign({ email, name }, agentVia.current() ? { ai: true } : {});
   let status = data.draft === true ? 'draft' : 'open';
   await db.runTransaction(async (tx) => {
     const prefs = pagesOf.map((p) => db.doc(p + '/proposals/' + bref.id));
@@ -2615,12 +2718,12 @@ exports.branchCommit = onCall(async (request) => {
       const pages = (b.pages || []).concat(pagesOf.filter((p) => (b.pages || []).indexOf(p) < 0));
       if (pages.length > branchLib.MAX_PAGES) throw new HttpsError('failed-precondition', 'A branch changes ' + branchLib.MAX_PAGES + ' pages at most.');
       const contributors = (b.contributors || []).indexOf(email) >= 0 ? b.contributors : (b.contributors || []).concat([email]);
-      tx.update(bref, { pages, contributors, editedAt: now });
+      tx.update(bref, Object.assign({ pages, contributors, editedAt: now }, agentVia.edited()));
     } else {
       if (pagesOf.length > branchLib.MAX_PAGES) throw new HttpsError('failed-precondition', 'A branch changes ' + branchLib.MAX_PAGES + ' pages at most.');
       const title = branchLib.text(data.title || list[0].c.note, branchLib.MAX_TITLE);
       tx.set(bref, Object.assign({ title, description: branchLib.text(data.description, branchLib.MAX_DESCRIPTION), status, by, at: now, contributors: [email], pages: pagesOf, editedAt: now },
-        status === 'draft' ? { openedAsDraft: true } : {}));
+        status === 'draft' ? { openedAsDraft: true } : {}, agentVia.field()));
     }
     const props = ps.map((p) => (p.exists ? p.data() : null));
     props.forEach((p) => { if (p && p.status !== 'open' && p.status !== 'draft') throw new HttpsError('failed-precondition', 'That branch has been decided.'); });
@@ -2628,7 +2731,7 @@ exports.branchCommit = onCall(async (request) => {
       const k = pagesOf.indexOf(x.page);
       try { props[k] = branchLib.withCommit(props[k], x.page, bref.id, x.c, by, now + i, status); } catch (err) { branchErr(err); }
     });
-    props.forEach((p, k) => tx.set(prefs[k], p));
+    props.forEach((p, k) => tx.set(prefs[k], Object.assign(p, ps[k].exists ? agentVia.edited() : agentVia.field())));
   });
   // Its number (#12), as everything on BOLD.OS has one: kept on it too, for its page.
   let num = 0;
@@ -2664,7 +2767,7 @@ exports.branchMeta = onCall(async (request) => {
     if (data.withdraw) {
       if (!branchLib.canWithdraw(b, email, full)) throw new HttpsError('permission-denied', b.status !== 'open' ? 'It has already been decided.' : 'Only whoever opened it, or a PI or admin, can withdraw it.');
       const props = await Promise.all(branchProps(b, id).map((r) => tx.get(r)));
-      const closed = { status: 'withdrawn', decidedBy: email, decidedByName: String(request.auth.token.name || ''), decidedAt: now };
+      const closed = { status: 'withdrawn', decidedBy: email, decidedByName: agentVia.actor(String(request.auth.token.name || '')), decidedAt: now };
       props.forEach((p) => { if (p.exists && branchLib.isOpen(p.data())) tx.update(p.ref, closed); });
       tx.update(bref, closed);
       return { status: 'withdrawn' };
@@ -2744,7 +2847,7 @@ async function decideBranchAs(id, o){
         const [collection, slug] = pages[i].split('/'), creating = q.kind === 'new';
         if (creating ? docs[i].exists : !docs[i].exists) throw new HttpsError('failed-precondition', creating ? '“' + slug + '” exists already: this branch can’t make it.' : '“' + slug + '” has been deleted since.');
         try {
-          (await acceptedOps(collection, slug, docs[i], q, { pages: (acc.data() || {}).pages, email, by, note: b.title, now, creating })).forEach((x) => all.push(x));
+          (await acceptedOps(collection, slug, docs[i], q, { pages: (acc.data() || {}).pages, email, by, note: b.title, now, creating, names: { [by]: (b.by && b.by.name) || '', [email]: o.auto ? (b.by && b.by.name) || '' : o.name } })).forEach((x) => all.push(x));
         } catch (err) {
           const page = (docs[i].exists && docs[i].data().title) || slug;
           throw new HttpsError(err.code || 'failed-precondition', page + ': ' + (err.message || 'it can’t be accepted.'));
@@ -2754,7 +2857,7 @@ async function decideBranchAs(id, o){
     all.forEach((x) => { if (x.op === 'delete') tx.delete(x.ref); else tx[x.op](x.ref, x.data); });
     const status = o.accept ? 'accepted' : 'declined';
     const closed = o.auto ? { status, decidedBy: 'bold-os', decidedByName: 'BOLD.OS, after ' + branchLib.AUTO_DAYS + ' days without a decision', decidedAt: now, autoAccepted: true }
-      : { status, decidedBy: o.email, decidedByName: o.name, decidedAt: now };
+      : { status, decidedBy: o.email, decidedByName: agentVia.actor(o.name), decidedAt: now };
     props.forEach((p) => { if (p.exists && p.data().status === 'open') tx.update(p.ref, closed); });
     tx.update(bref, closed);
     return { status };
@@ -3422,9 +3525,11 @@ async function upsertPerson(u, teamId){
   if (u.deleted || (teamId && u.team_id && u.team_id !== teamId) || slackExternal(u, teamId)) { if ((await ref.get()).exists) { await ref.delete(); logger.info('upsertPerson: removed', { slackId: u.id }); } return; }
   if (!u.profile || !u.profile.email) { logger.warn('upsertPerson: no email (users:read.email?)', { slackId: u.id }); return; }
   // Emails lower case, as everywhere else on BOLD.OS (Slack keeps whatever case was typed).
-  const p = withAccountEmail({ slackId: u.id, email: String(u.profile.email).toLowerCase(), name: u.profile.real_name || u.real_name || u.name || u.profile.email }, await accountEmailFor(u.id));
+  // Their timezone too, when Slack gives it (slackTz): meeting times on the pages follow it.
+  const tz = slackTz(u);
+  const p = withAccountEmail(Object.assign({ slackId: u.id, email: String(u.profile.email).toLowerCase(), name: u.profile.real_name || u.real_name || u.name || u.profile.email }, tz ? { tz } : {}), await accountEmailFor(u.id));
   const was = (await ref.get()).data();
-  if (was && was.name === p.name && was.email === p.email && (was.slackEmail || '') === (typeof p.slackEmail === 'string' ? p.slackEmail : '')) return;
+  if (was && was.name === p.name && was.email === p.email && (was.slackEmail || '') === (typeof p.slackEmail === 'string' ? p.slackEmail : '') && (!tz || was.tz === tz)) return;
   await ref.set(p, { merge: true });
   logger.info('upsertPerson: ' + (was ? 'updated' : 'added'), { slackId: u.id });
   // New on the BOLD Slack: PAN-BOLD's channels (Settings › Slack channels), before any record of theirs.
@@ -3481,11 +3586,13 @@ exports.getMyAccess = onCall(
   async (request) => {
     const email = signedInEmail(request);
     try { await recordSignUp(request.auth.uid, email.toLowerCase()); } catch (err){ logger.warn('Recording a first sign-in failed', { error: String(err && err.message || err) }); }
-    const [fullWrite, group, pages] = await Promise.all([isFullWrite(email.toLowerCase()), access.groupFor(email), access.table()]);
+    const [fullWrite, group, pages, tz] = await Promise.all([isFullWrite(email.toLowerCase()), access.groupFor(email), access.table(),
+      timeZoneFor(email).catch(() => localTime.LONDON)]);
     // Their group and Who can see what, for the pages to show what's theirs (BOLD.can);
     // viewAs: the group a PI or admin is viewing the site as (View as), so the page says so.
+    // tz: their Slack profile's timezone, for meeting times where they are (BOLD.timeZone).
     const as = viewingAs(email);
-    return Object.assign({ fullWrite, group, pages }, as ? { viewAs: as } : {});
+    return Object.assign({ fullWrite, group, pages, tz }, as ? { viewAs: as } : {});
   }
 );
 
@@ -3717,6 +3824,8 @@ function allProjectsFromCards(boards, cards, unassigned, completedIds, startedId
     return {
       title: d.title || 'Untitled',
       abstract: d.abstractText || '',
+      // A stepping stone's pitch (project-pitch.js): its problem is its line on Projects.
+      summary: pitchModel.summary(d.pitch) || '',
       projectKind: d.projectKind || 'normal',
       openProblemId: d.openProblemId || '',
       slackChannel: d.slackChannel || '',
@@ -3762,14 +3871,30 @@ function allProjectsFromCards(boards, cards, unassigned, completedIds, startedId
 // Slack channel name ("#proj-x") → link that opens it in Slack, for the channels the bot
 // can see (public, or private with the bot in them). Best effort: {} if Slack can't be
 // reached, so the Projects list still loads, just without the links.
+// Their names and ids are kept in slackState/channels (server only; { names: JSON of { name: id }, team, at }), so a list
+// never waits for Slack: read from there, and read again from Slack when it's old, or (at most every few minutes) when a
+// channel isn't in it, for at most SLACK_WAIT; slower than that, the kept ones do.
+const SLACK_KEPT = 60 * 60000, SLACK_MISSING = 5 * 60000, SLACK_WAIT = 1500;
 async function slackLinksFor(names){
-  const out = {};
+  const out = {}, ref = db.collection('slackState').doc('channels'), now = Date.now();
   try {
-    const token = SLACK_BOT_TOKEN.value();
-    for (const name of names){
-      const id = await slackChannelId(token, name.replace(/^#/, ''));
-      if (id) out[name] = await slackChannelUrl(token, id);
+    const d = (await ref.get()).data() || {};
+    let kept = { names: new Map(Object.entries(JSON.parse(d.names || '{}'))), team: d.team || '' };
+    const age = now - (d.at || 0), plain = (n) => n.replace(/^#/, '');
+    if (age > SLACK_KEPT || (age > SLACK_MISSING && names.some((n) => !kept.names.has(plain(n))))) {
+      const fresh = (async () => {
+        const token = SLACK_BOT_TOKEN.value(), [auth, list] = await Promise.all([slackAuthInfo(token), listSlackChannels(token, 'public_channel,private_channel')]);
+        if (!auth) throw new Error('Slack didn’t say which workspace it is.');
+        await ref.set({ names: JSON.stringify(Object.fromEntries(list)), team: auth.teamId, at: Date.now() });
+        return { names: list, team: auth.teamId };
+      })();
+      let timer;
+      kept = await Promise.race([fresh, new Promise((ok) => { timer = setTimeout(() => ok(kept), SLACK_WAIT); })])
+        .catch((err) => { logger.warn('Slack channel links: the kept ones used', { error: err && err.message }); return kept; });
+      clearTimeout(timer);
+      fresh.catch(() => {});
     }
+    if (kept.team) names.forEach((n) => { const id = kept.names.get(plain(n)); if (id) out[n] = 'https://app.slack.com/client/' + kept.team + '/' + id; });
   } catch (err) {
     logger.warn('Slack channel links skipped', { error: err && err.message });
   }
@@ -3862,8 +3987,9 @@ async function requireSeesProject(email, pid){
   if (!(await seesProject(email, pid))) throw new HttpsError('permission-denied', 'Only its people see this project: join it from Projects.');
 }
 
+// minInstances: one always running, as a page waits for it (one call in eight started cold, 2-3 s, December 2026).
 exports.getAllProjects = onCall(
-  { secrets: [SLACK_BOT_TOKEN] },
+  { secrets: [SLACK_BOT_TOKEN], minInstances: 1 },
   async (request) => {
     const email = signedInEmail(request).toLowerCase();
     const full = await access.can(email, 'projects', 'view');
@@ -3909,7 +4035,7 @@ exports.getAllProjects = onCall(
       const owner = {};
       groups.ongoing.concat(groups.submission, groups.completed, groups.planned).forEach(function(i){ owner[i.pid] = { name: i.owner || '', email: i.ownerEmail || '' }; });
       const ids = {};
-      for (const e of Array.from(new Set(Object.values(owner).map(function(o){ return o.email; }).filter(Boolean)))) ids[e] = await slackIdForEmail(e);
+      await Promise.all(Array.from(new Set(Object.values(owner).map(function(o){ return o.email; }).filter(Boolean))).map(async function(e){ ids[e] = await slackIdForEmail(e); }));
       items.forEach(function(i){
         if (i.joined) return;
         delete i.ask; delete i.asked;
@@ -4266,7 +4392,6 @@ exports.joinProjectChannel = onCall(
 // Google account, with the scopes calendar.events, meetings.space.settings,
 // drive.file and gmail.send
 // (functions/tools/google-token.js makes it).
-const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 const { FieldValue } = require('firebase-admin/firestore');
 const PROJECT_TZ = 'Europe/London';
 const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -4523,8 +4648,8 @@ exports.onOneOffMeeting = onDocumentCreated({ document: 'oneOffMeetings/{id}', s
     if (!d.link){ const o = await openMeetOnce(ev, ev.id, '', 'meeting ' + event.params.id); ev = o.ev; notOpen = !o.code; }
     const meet = d.link || ev.hangoutLink || '';
     await event.data.ref.set({ doneAt: Date.now(), meetUrl: meet }, { merge: true });
-    await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + (ev.htmlLink ? linkedTitle(slackText(d.title), ev.htmlLink) : '*' + slackText(d.title) + '*') +
-      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account.' +
+    await tell('📅 Invited ' + (emails.length === 1 ? 'you' : emails.length + ' people') + ' to ' + linkedTitle(slackText(d.title), SITE_URL + 'calendar.html?meeting=' + event.params.id) +
+      ', ' + slackMeeting.whenText(d.start, d.minutes, d.every) + (meet ? ' · ' + linkedTitle('join', meet) : '') + '. The invitations come from the lab’s Google account; change or cancel it on the BOLD.OS Calendar.' +
       (notOpen ? ' BOLD.OS couldn’t make its Google Meet open to everyone, so people outside the lab’s account knock first: open its Calendar event and set Meeting access to Open.' : ''));
   } catch (err){
     logger.warn('A meeting from /meeting failed', { id: event.params.id, error: String(err && err.message || err) });
@@ -4730,7 +4855,7 @@ function projectGroupForCards(cards, completed, started){
 // What a page reads: the workspace, as stored.
 function workspaceView(ws){
   const out = {};
-  ['cardId', 'boardId', 'venues', 'title', 'group', 'completedAt', 'startedAt', 'pausedAt', 'slackChannel', 'members', 'joined', 'meeting', 'meetingMoved', 'eventStart', 'eventLink', 'meetUrl',
+  ['cardId', 'boardId', 'venues', 'title', 'group', 'completedAt', 'startedAt', 'pausedAt', 'slackChannel', 'members', 'joined', 'followers', 'meeting', 'meetingMoved', 'eventStart', 'eventLink', 'meetUrl',
     'deckUrl', 'notesUrl', 'ownDeckUrl', 'ownNotesUrl', 'whiteboardUrl', 'ownWhiteboardUrl', 'noDocs', 'skipped', 'slackSkipped', 'error', 'repo', 'repoName', 'repoUrl', 'ownRepoUrl', 'repoError', 'work'].forEach(function(k){ if (ws[k] !== undefined) out[k] = ws[k]; });
   out.setupMissing = setupMissing(ws);
   return out;
@@ -4854,6 +4979,7 @@ async function projectTemplates(){
 async function googleAddressesFor(emails){
   const out = [];
   for (const e of emails){
+    if (require('./agent-list').isAgent(e)) continue;   // an AI agent gets no invitations
     const snap = await db.collection('googleLinks').doc(e).get();
     const d = snap.exists ? snap.data() : {};
     const list = Array.isArray(d.inviteTo) && d.inviteTo.length ? d.inviteTo : [d.google ? String(d.google).toLowerCase() : e];
@@ -5166,8 +5292,9 @@ async function syncWorkspace(id, changes){
     await wsRef.set({ error: err instanceof HttpsError ? err.message : 'Couldn\u2019t set up the project.', syncing: FieldValue.delete(), again: FieldValue.delete(), updatedAt: Date.now() }, { merge: true });
     return (await wsRef.get()).data();
   }
-  if ((await wsRef.get()).data().again) return syncWorkspace(id);
-  return (await wsRef.get()).data();
+  const latest = (await wsRef.get()).data();
+  if (latest.again || JSON.stringify(latest.joined || []) !== JSON.stringify(ws.joined || [])) return syncWorkspace(id);
+  return latest;
 }
 
 // A new project is set up at once (a card submitted to another venue from its
@@ -5184,7 +5311,11 @@ function onProjectCard(document){
     const wsRef = db.collection('projectWorkspaces').doc(pid);
     if (!after){
       const snap = await wsRef.get();
-      if (!snap.exists) return;
+      if (!snap.exists) {
+        // A pending proposal can already have a commitment before it has a workspace.
+        if (!(await projectCards(pid)).length) await db.recursiveDelete(wsRef.collection('commitments'));
+        return;
+      }
       if ((await projectCards(pid)).length) { await syncWorkspace(pid); return; }
       const ws = snap.data();
       if (ws.eventId){
@@ -5248,7 +5379,7 @@ const ACTIVE_PROJECTS_CHANNEL = 'all-active-projects';
 // The announcement: pure, so it's testable on its own.
 function projectAnnouncement(card, url){
   const who = slackText((card.submittedBy && (card.submittedBy.name || card.submittedBy.email)) || 'Someone');
-  const abstract = String(card.abstractText || '').trim().replace(/\s+/g, ' ');
+  const abstract = String(pitchModel.summary(card.pitch) || card.abstractText || '').trim().replace(/\s+/g, ' ');
   const level = research.levelOf(card), kind = level === 'project' ? '' : ' (a new ' + research.NAMES[level].toLowerCase() + ')';
   const lines = ['🆕 ' + linkedTitle(slackText(card.title || 'Untitled project'), url) + kind + ' — registered by ' + who];
   if (abstract) lines.push('> ' + slackText(abstract.length > 400 ? abstract.slice(0, 400).replace(/\s+\S*$/, '') + '…' : abstract));
@@ -5275,7 +5406,7 @@ exports.onProjectRegistered = onDocumentCreated(
     await announceProject(card, event.params.cardId).catch(function(err){ logger.warn('Announcing a new project failed', { error: String(err.message) }); });
   }
 );
-// A project proposed (#226): approved at once, or PIs and admins hear (their Inbox, To do) and decide it with
+// A project proposed (#226): approved at once, or PIs and admins hear (their Inbox; never To do) and decide it with
 // projectProposal; asking for more compute, by its `dueAt` (approveDueProposals approves it after that).
 async function routeProposal(card, cardId){
   await proposalThread(cardId, card);
@@ -5301,7 +5432,7 @@ async function tellProposal(card, cardId){
 // and tells them.
 async function approveProposal(id, card, by, why){
   const ref = db.collection('projects').doc(id), prop = card.proposal || {}, note = by ? String(by.note || '') : '';
-  const decided = Object.assign({}, prop, { status: 'approved', decidedBy: by ? by.email : 'auto', decidedByName: by ? by.name : 'BOLD.OS', decidedAt: Date.now(), note });
+  const decided = Object.assign({}, prop, { status: 'approved', decidedBy: by ? by.email : 'auto', decidedByName: by ? agentVia.actor(by.name) : 'BOLD.OS', decidedAt: Date.now(), note });
   const fresh = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref), p = s.exists && s.data().proposal;
     if (!p || p.status !== 'proposed') return false;
@@ -5400,7 +5531,7 @@ function normalizeGpuHours(v){
 async function proposalThread(id, card){
   const pid = 'cm-proposal-' + id, ref = db.collection('conversations').doc(pid);
   if ((await ref.get()).exists) return pid;
-  const prop = card.proposal || {}, by = card.submittedBy || {}, abstract = String(card.abstractText || '').trim();
+  const prop = card.proposal || {}, by = card.submittedBy || {}, abstract = pitchModel.has(card.pitch) ? pitchModel.markdown(card.pitch) : String(card.abstractText || '').trim();
   const post = { title: ('Proposal: ' + String(card.title || 'a project')).slice(0, 200),
     body: '**' + String(card.title || 'A project') + '**, asking for ' + proposalHours(prop) + '.' + (abstract ? '\n\n' + abstract : ''),
     name: String(by.name || by.email || 'Someone').slice(0, 200), createdBy: String(by.email || '').toLowerCase(), at: prop.at || card.createdAt || Date.now(),
@@ -5453,7 +5584,7 @@ exports.projectProposal = onCall(
       if (!(await approveProposal(id, card, { email, name, note }))) throw new HttpsError('failed-precondition', 'It\u2019s already been decided.');
       return { ok: true };
     }
-    const decided = Object.assign({}, prop, { status: 'declined', decidedBy: email, decidedByName: name, decidedAt: Date.now(), note });
+    const decided = Object.assign({}, prop, { status: 'declined', decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: Date.now(), note });
     await ref.update({ proposal: decided, updatedAt: Date.now() });
     await proposalNote(id, card, '**Declined**' + (note ? ': ' + note : '.'), email, name)
       .catch((err) => logger.warn('Writing to a proposal’s conversation failed', { error: String(err.message) }));
@@ -5513,7 +5644,11 @@ exports.onVenueCardWritten = onProjectCard('boards/{boardId}/cards/{cardId}');
 // made for the page's origin so Drive lets it in. { project, file } → { url }: once it's
 // there, anyone with the link can view it, and its link goes in the slides field.
 const PRESENTATION_MAX = 300 * 1024 * 1024;
-const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'http://localhost:8137', 'http://127.0.0.1:8137'];
+const UPLOAD_ORIGINS = [new URL(SITE_URL).origin, 'https://os.bold-lab.ai', 'http://localhost:8137', 'http://127.0.0.1:8137'];
+function uploadOriginHeader(request){
+  const origin = request.rawRequest?.headers?.origin;
+  return UPLOAD_ORIGINS.includes(origin) ? { Origin: origin } : {};
+}
 exports.presentationFile = onCall(
   { secrets: [GOOGLE_OAUTH] },
   async (request) => {
@@ -5548,10 +5683,8 @@ exports.presentationFile = onCall(
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(String(data.type || '')) ? String(data.type) : 'application/octet-stream';
     if (!name) throw new HttpsError('invalid-argument', 'The file has no name.');
     if (!size || size > PRESENTATION_MAX) throw new HttpsError('invalid-argument', 'Files up to 300 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name: (title ? title + ' — ' : '') + name, parents: [await projectFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -5627,10 +5760,8 @@ exports.markdownImage = onCall(
     const type = String(data.type || '');
     if (IMAGE_TYPES.indexOf(type) < 0) throw new HttpsError('invalid-argument', 'Only PNG, JPEG, GIF, WebP or SVG images.');
     if (!size || size > IMAGE_MAX) throw new HttpsError('invalid-argument', 'Images up to 10 MB.');
-    const origin = String((request.rawRequest && request.rawRequest.headers.origin) || '');
     const headers = { 'Authorization': 'Bearer ' + await googleToken(), 'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size) };
-    if (UPLOAD_ORIGINS.indexOf(origin) >= 0) headers.Origin = origin;
+      'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(size), ...uploadOriginHeader(request) };
     const meta = { name, mimeType: type, parents: [await imagesFolderId()], appProperties: { boldFor: owner } };
     const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers, body: JSON.stringify(meta) });
     const url = res.headers.get('location');
@@ -5642,6 +5773,20 @@ exports.markdownImage = onCall(
   }
 );
 
+const commitmentModel = require('./project-commitment');
+function requiredCommitment(value){
+  return commitmentModel.required(value, (code, message) => new HttpsError(code, message));
+}
+// Save membership and the person's own answer together, also on retries.
+async function writeProjectMembership(wsRef, email, patch, commitment){
+  const batch = db.batch();
+  batch.set(wsRef, Object.assign({}, patch, agentVia.edited()), {merge: true});
+  const own = wsRef.collection('commitments').doc(email);
+  if (commitment) batch.set(own, commitment);
+  else batch.delete(own);
+  await batch.commit();
+}
+
 exports.projectWorkspace = onCall(
   { secrets: [GOOGLE_OAUTH, SLACK_BOT_TOKEN, GITHUB_APP], timeoutSeconds: 540 },
   async (request) => {
@@ -5650,7 +5795,7 @@ exports.projectWorkspace = onCall(
     // they're one of the people of (invited to it: projectInvite), checked below.
     const lists = await access.can(email, 'projects', 'list');
     const data = request.data || {};
-    if (!lists && ['templates', 'mine', 'venues', 'join'].indexOf(data.action) >= 0) await access.requireAccess(email, 'projects', 'list');
+    if (!lists && ['templates', 'mine', 'venues', 'join', 'follow'].indexOf(data.action) >= 0) await access.requireAccess(email, 'projects', 'list');
     // Joining straight away is for BOLD-internal and above; BOLD-associate asks, PAN-BOLD talks to its lead.
     if (data.action === 'join' && !(await joinsStraightAway(email))) throw new HttpsError('permission-denied', 'Ask to join it: its lead accepts. (Joining straight away is for BOLD-internal and above.)');
     if (data.action === 'templates') return { templates: await projectTemplates() };
@@ -5695,11 +5840,27 @@ exports.projectWorkspace = onCall(
     if (!cardSnap.exists) throw new HttpsError('not-found', 'That project isn’t there any more.');
     const card = cardSnap.data();
     // Proposed (#226): nothing is set up, joined or changed until a PI or admin approves it (projectProposal).
-    if (proposalPending(card)) throw new HttpsError('failed-precondition', card.proposal.status === 'declined' ? 'It was declined: change it and send it again first.' : 'It\u2019s waiting for a PI or admin to approve it.');
+    if (data.action !== 'setCommitment' && proposalPending(card)) throw new HttpsError('failed-precondition', card.proposal.status === 'declined' ? 'It was declined: change it and send it again first.' : 'It\u2019s waiting for a PI or admin to approve it.');
     const pid = projectIdOf(card, id);
     const wsRef = db.collection('projectWorkspaces').doc(pid);
     // Edit without View: joining, and then everything its people do.
     if (data.action !== 'join') await requireSeesProject(email, pid);
+
+    if (data.action === 'setCommitment') {
+      const value = requiredCommitment(data.commitment);
+      await db.runTransaction(async tx => {
+        const [workspace, project] = await Promise.all([tx.get(wsRef), tx.get(cardSnap.ref)]);
+        if (!project.exists || projectIdOf(project.data(), id) !== pid)
+          throw new HttpsError('not-found', 'Reload the project and try again.');
+        const members = workspace.data()?.members || projectMembers(project.data(), []);
+        // Someone else's, for whoever edits the project (the Team tab's pencils).
+        const whose = data.email ? lowerEmail(data.email) : email;
+        if (whose !== email && !(await canEditCard(email, project.data()))) throw new HttpsError('permission-denied', 'Only the project\u2019s submitter, authors, PIs and admins can change someone else\u2019s role.');
+        if (!members.map(lowerEmail).includes(whose)) throw new HttpsError('permission-denied', whose === email ? 'Only project members can set their own commitment.' : 'They\u2019re not on this project.');
+        tx.set(wsRef.collection('commitments').doc(whose), value);
+      });
+      return {ok: true};
+    }
 
     if (data.action === 'setUp' || data.action === 'meeting' || data.action === 'repo'){
       if (!(await canEditCard(email, card))) throw new HttpsError('permission-denied', 'Only the project’s submitter, authors, PIs and admins can do this.');
@@ -5814,9 +5975,10 @@ exports.projectWorkspace = onCall(
       }
       const noSlack = joining && data.slack === false && !!card.slackChannel;
       for (const c of authorCards) await c.ref.update(Object.assign(withoutAuthor(c.data, email), { updatedAt: Date.now() }));
-      await wsRef.set({ joined: joining
+      const commitment = joining ? requiredCommitment(data.commitment) : null;
+      await writeProjectMembership(wsRef, email, Object.assign({ joined: joining
         ? FieldValue.arrayUnion(email)
-        : FieldValue.arrayRemove(email), slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }, { merge: true });
+        : FieldValue.arrayRemove(email) }, joining ? { followers: FieldValue.arrayRemove(email) } : {}, { slackSkipped: noSlack ? FieldValue.arrayUnion(email) : FieldValue.arrayRemove(email) }), commitment);
       let out;
       try { out = workspaceView(await syncWorkspace(pid)); }
       catch (err){
@@ -5829,6 +5991,29 @@ exports.projectWorkspace = onCall(
       if (joining && card.slackChannel && data.slack !== false){
         const n = normalizeProjectChannel(card.slackChannel);
         try { out.slack = await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, n.name); }
+        catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
+      }
+      return out;
+    }
+    // Following it (2026-12-11): for whoever isn't on it, without joining (no meeting, slides, notes or hours a
+    // week): listed as a follower under People, told of its new conversations (slack-thread.js), and invited to
+    // its Slack channel unless they choose not to be (data.slack === false). Joining it ends following it;
+    // unfollowing leaves the Slack channel to them.
+    if (data.action === 'follow' || data.action === 'unfollow'){
+      if (data.action === 'unfollow'){
+        await wsRef.set({ followers: FieldValue.arrayRemove(email) }, { merge: true });
+        return { followers: ((await wsRef.get()).data() || {}).followers || [] };
+      }
+      // Only a project already set up: the first write here would make a workspace with nothing else in it.
+      const nowSnap = await wsRef.get(), now = nowSnap.data() || {};
+      if (!nowSnap.exists) throw new HttpsError('failed-precondition', 'It isn’t set up yet, so it can’t be followed.');
+      if ((now.members || projectMembers(card, now.joined)).map(lowerEmail).indexOf(email) >= 0)
+        throw new HttpsError('already-exists', 'You’re on it already: you hear of it as one of its people.');
+      await wsRef.set({ followers: FieldValue.arrayUnion(email) }, { merge: true });
+      const out = { followers: ((await wsRef.get()).data() || {}).followers || [] };
+      // Its Slack channel only for whoever could join it straight away: the rest ask its lead. Never a pan-project's, which is private.
+      if (card.slackChannel && data.slack !== false && card.projectKind !== 'pan' && await joinsStraightAway(email)){
+        try { out.slack = await inviteToProjectChannel(SLACK_BOT_TOKEN.value(), email, normalizeProjectChannel(card.slackChannel).name); }
         catch (err){ out.slack = { error: err.message || 'Couldn’t add you to the Slack channel.' }; }
       }
       return out;
@@ -5951,14 +6136,19 @@ exports.projectWorkspace = onCall(
 // - With `content` on (BOLD OS's board): everything on BOLD.OS waiting on someone,
 //   each only for those who'd see it on its own page:
 //   - proposed changes to the BOLDiquette, guides, skills and tools (content);
-//   - requests (type request): to join BOLD, to change group, recommendation letters,
-//     introductions, joining a supervision meeting, letting an agent act, new venues.
+//   - requests (type request): to change group, introductions, joining a supervision
+//     meeting, letting an agent act, new venues (not those in OFF_BOARD).
 // People are named as on BOLD.OS: a GitHub login becomes the name of whoever linked it.
 // A card linking a pull request, an issue or a proposal shows as one (the page joins them).
 const WORK_DAYS = 30;   // Done: the last 30 days (older cards are archived on the page)
 const WORK_COLUMNS = ['todo', 'doing', 'review', 'done'];
 const workCache = new Map();   // pid → { at, items, errors } (the caller-independent part: GitHub)
 const PIS_ADMINS = 'a PI or admin';
+// Requests that aren't on the board (2026-12-13), only in their people's notifications (myRequests): papers in Internal
+// Review, confirming who you invited, proposed projects, recommendation letters and joining BOLD.
+const OFF_BOARD = ['review', 'invite', 'project-proposal', 'letter', 'join'];
+// Pure: the requests a board shows (requestWork).
+function boardRequests(items){ return items.filter(function(x){ return OFF_BOARD.indexOf(x.kind) < 0; }); }
 
 // Pure: an issue's or pull request's numbers it closes ("Closes #12", "fixes #3").
 function closesIssues(body){
@@ -6023,7 +6213,7 @@ async function githubWork(repo, who){
 let workNamesCache = null;
 async function workNames(){
   if (workNamesCache && workNamesCache.at > Date.now() - 60000) return workNamesCache;
-  const [members, people] = await Promise.all([db.collection('members').get(), db.collection('people').get()]);
+  const [members, people] = await Promise.all([db.collection('members').select('name').get(), db.collection('people').select('name', 'email').get()]);
   const names = {}, ids = {};
   people.docs.forEach(function(d){ const p = d.data(), e = String(p.email || '').toLowerCase(); if (!e) return; ids[e] = d.id; if (p.name) names[e] = p.name; });
   members.docs.forEach(function(d){ const m = d.data(); if (m.name) names[d.id.toLowerCase()] = m.name; });
@@ -6052,25 +6242,31 @@ function proposalPlace(collection, slug, doc){
 
 // The site's proposed changes the caller can see (level 'view', the default) or propose on ('edit':
 // the Version pill's), open, or decided in the last 30 days.
-async function contentWork(email, person, level){
+async function contentWork(email, person, level, openOnly){
+  return [].concat.apply([], await Promise.all([proposalWork(email, person, level, openOnly), branchWork(email, person, level, openOnly)]));
+}
+// Those from before branches (2026-11-11), each on its page.
+async function proposalWork(email, person, level, openOnly){
   const after = Date.now() - WORK_DAYS * 86400000;
-  // All of them, filtered here: a few hundred at most, and no collection-group index needed.
-  const docs = (await db.collectionGroup('proposals').get()).docs.filter(function(d){
+  // All of them, filtered here: a few hundred at most, and no collection-group index needed. First only what says which
+  // are wanted, then those in full, with their pages.
+  const wanted = (await db.collectionGroup('proposals').select('branch', 'status', 'decidedAt').get()).docs.filter(function(d){
     const q = d.data();
-    // A branch's pages are listed as the branch, below.
-    return !q.branch && (q.status === 'open' || (q.decidedAt || 0) >= after);
+    // A branch's pages are listed as the branch (branchWork).
+    return !q.branch && (q.status === 'open' || (!openOnly && (q.decidedAt || 0) >= after));
   });
+  if (!wanted.length) return [];
+  const docs = (await db.getAll.apply(db, wanted.map(function(d){ return d.ref; }))).filter(function(d){ return d.exists; });
   const titles = {}, mayView = {};
   const items = [];
+  const parents = {};
+  docs.forEach(function(d){ const p = d.ref.parent.parent; if (p && !p.parent.parent) parents[p.path] = p; });
+  await Promise.all(Object.values(parents).map(async function(p){ const s = await p.get(); titles[p.path] = s.exists ? s.data() : null; }));
   for (const d of docs){
     const parent = d.ref.parent.parent;
     if (!parent || parent.parent.parent) continue;   // only {collection}/{slug}/proposals
     const collection = parent.parent.id, slug = parent.id;
     if (['handbook', 'guides', 'skills', 'agentTools'].indexOf(collection) < 0) continue;
-    if (!(parent.path in titles)){
-      const s = await parent.get();
-      titles[parent.path] = s.exists ? s.data() : null;
-    }
     const place = proposalPlace(collection, slug, titles[parent.path] || (d.data().after || null));
     if (!place) continue;
     if (!(place.page in mayView)) mayView[place.page] = await access.can(email, place.page, level === 'edit' ? 'edit' : 'view');
@@ -6085,8 +6281,12 @@ async function contentWork(email, person, level){
     else Object.assign(item, { column: 'done', state: q.status, since: q.decidedAt || 0, on: q.decidedBy ? [person(q.decidedBy, q.decidedByName)] : [] });
     items.push(item);
   }
-  // Branches (functions/branches.js): one each, seen by whoever can see every page it changes.
-  // Not drafts (Save draft): nobody's asked to look at them yet, nor one withdrawn as a draft.
+  return items;
+}
+// Branches (functions/branches.js): one each, seen by whoever can see every page it changes.
+// Not drafts (Save draft): nobody's asked to look at them yet, nor one withdrawn as a draft.
+async function branchWork(email, person, level, openOnly){
+  const after = openOnly ? Infinity : Date.now() - WORK_DAYS * 86400000, mayView = {}, items = [];
   const branches = (await db.collection('branches').get()).docs.filter((d) => { const b = d.data(); return b.status !== 'draft' && !(b.openedAsDraft && !b.readyAt) && (b.status === 'open' || (b.decidedAt || 0) >= after); });
   for (const d of branches){
     const b = d.data(), pages = b.pages || [];
@@ -6332,7 +6532,8 @@ function workPerson(known){
 
 // Pure: what waits on someone (requestWork, contentWork) → what waits on `email` (forYou:
 // they're on it, or it's for a PI or admin and they're one, but not one they asked) and what
-// they asked that waits on someone else (byYou). Done ones are left out; oldest first.
+// they asked that waits on someone else (byYou). Done ones are left out; oldest first. A proposed project isn't
+// for a PI's or admin's To do (2026-12-12): they're notified (tellProposal); its proposer still sees it waiting.
 function splitRequests(items, email, full){
   email = String(email || '').toLowerCase();
   const forYou = [], byYou = [];
@@ -6340,7 +6541,7 @@ function splitRequests(items, email, full){
     if (x.column === 'done') return;
     const mine = !!email && String((x.by && x.by.email) || '').toLowerCase() === email;
     const on = (x.on || []).some(function(p){ return String(p.email || '').toLowerCase() === email; });
-    if (on || (full && !mine && x.waiting === PIS_ADMINS)) forYou.push(x);
+    if (on || (full && !mine && x.waiting === PIS_ADMINS && x.kind !== 'project-proposal')) forYou.push(x);
     else if (mine) byYou.push(x);
   });
   const oldest = function(a, b){ return (a.since || 0) - (b.since || 0); };
@@ -6359,7 +6560,7 @@ exports.branches = onCall(
   async (request) => {
     const email = callerEmail(request);
     // Branches of the site only (functions/branches.js): every proposal is one since 2026-11-11.
-    const open = (await contentWork(email, workPerson(await workNames()), 'view')).filter((x) => x.state === 'open' && /^branches\//.test(x.ref));
+    const open = (await branchWork(email, workPerson(await workNames()), 'view', true)).filter((x) => x.state === 'open' && /^branches\//.test(x.ref));
     const nums = await numbersOf(open.map((x) => x.ref));
     const out = [];
     for (const x of open){
@@ -6381,9 +6582,12 @@ exports.myRequests = onCall(
   async (request) => {
     const email = callerEmail(request);
     await access.requireAccess(email, 'profile', 'view');   // Who can see what
-    const person = workPerson(await workNames()), full = await isFullWrite(email);
-    const [content, requests] = await Promise.all([contentWork(email, person), requestWork(email, full, person)]);
+    const [names, full] = await Promise.all([workNames(), isFullWrite(email)]), person = workPerson(names);
+    // count: only how many wait on them, for the bell on every page.
+    const count = !!(request.data || {}).count;
+    const [content, requests] = await Promise.all([contentWork(email, person, undefined, count), requestWork(email, full, person)]);
     const split = splitRequests(content.concat(requests), email, full);
+    if (count) return { forYou: split.forYou.length };
     const all = split.forYou.concat(split.byYou);
     const nums = await numbersOf(all.map(function(x){ return x.numKey || x.ref; }));
     const name = function(p){ return { name: (p && p.name) || '' }; };
@@ -6443,7 +6647,7 @@ exports.projectWork = onCall(
           return [];
         })
       ]);
-      items = items.concat(content, requests);
+      items = items.concat(content, boardRequests(requests));
     }
     // Each person on an item tagged with what they do there.
     items = items.map(function(x){ const role = workRole(x); return Object.assign({}, x, { role, on: (x.on || []).map(function(p){ return Object.assign({ role }, p); }) }); });
@@ -7297,7 +7501,7 @@ async function syncPeopleFromSlack(token){
   const ours = u => !team || ((!u.team_id || u.team_id === team) && !slackExternal(u, team));
   const people = members
     .filter(u => !u.deleted && ours(u) && !u.is_bot && u.id !== 'USLACKBOT' && u.profile && u.profile.email)
-    .map(u => ({ slackId: u.id, email: String(u.profile.email).toLowerCase(), name: u.profile.real_name || u.real_name || u.name || u.profile.email }));
+    .map(u => Object.assign({ slackId: u.id, email: String(u.profile.email).toLowerCase(), name: u.profile.real_name || u.real_name || u.name || u.profile.email }, slackTz(u) ? { tz: slackTz(u) } : {}));
   if (!people.length) {
     logger.error('syncPeople: Slack returned nobody with an email — is users:read.email granted? Nothing written.', { members: members.length });
     throw new Error('Slack returned nobody with an email (is users:read.email granted?)');
@@ -7305,7 +7509,11 @@ async function syncPeopleFromSlack(token){
   const accounts = await allAccountEmails();
   for (let i = 0; i < people.length; i++) people[i] = withAccountEmail(people[i], accounts[people[i].slackId]);
   const gone = members.filter(u => u.deleted || !ours(u)).map(u => u.id);
-  const existing = await db.collection('people').get();
+  const agentList = require('./agent-list');
+  await agentList.ensure(db);
+  // BOLD's AI agents are on the roster and not on Slack: never taken off it here.
+  const roster = await db.collection('people').get(), existing = { docs: roster.docs.filter(d => !d.data().agent) };
+  existing.size = existing.docs.length;
   const current = {};
   existing.docs.forEach(d => { current[d.id] = d.data(); });
 
@@ -7313,7 +7521,7 @@ async function syncPeopleFromSlack(token){
   people.forEach(p => {
     const was = current[p.slackId];
     const slackEmail = typeof p.slackEmail === 'string' ? p.slackEmail : '';
-    if (!was || was.name !== p.name || was.email !== p.email || (was.slackEmail || '') !== slackEmail) writes.push({ id: p.slackId, data: p, added: !was });
+    if (!was || was.name !== p.name || was.email !== p.email || (was.slackEmail || '') !== slackEmail || (p.tz && was.tz !== p.tz)) writes.push({ id: p.slackId, data: p, added: !was });
   });
   // On the roster but not on Slack's list at all (someone from elsewhere, out of every shared channel):
   // gone too, unless Slack's list looks short (then nobody is removed this way, and it's logged).
@@ -7671,7 +7879,8 @@ exports.skillPackage = onRequest(
 // { at, by, note, kind, proposedBy, collection, docId, title }; clients only read it.
 
 const TRACKED = ['skills', 'guides', 'handbook', 'agentTools', 'groupRotaSlots'];
-const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId'];
+// probation: a guide's, kept or run out, isn't an edit of it.
+const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation', 'byAgent', 'agentEdit'];
 
 function stableJson(v){
   if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -7714,13 +7923,14 @@ function recordVersions(collection){
       // A guide's change someone proposed and a PI/admin accepted: who proposed it.
       proposedBy: after && after.proposedBy ? await personFor(after.proposedBy) : null,
       authType: event.authType || '',
+      ...agentVia.field(),
     };
     const added = await event.data.after.ref.collection('versions').add(version);
     // The site's changelog (changelog.html) lists it too, in brief: a version
     // holds the whole document, too much to load dozens of at once.
     const entry = {
       at: version.at, by: version.by, note: version.note, kind, proposedBy: version.proposedBy,
-      collection, docId: event.params.id, title: String(src.title || src.name || event.params.id),
+      collection, docId: event.params.id, title: String(src.title || src.name || event.params.id), ...agentVia.field(),
     };
     if (collection === 'groupRotaSlots') {
       // The changelog is read more widely than the rota: nothing from a hidden series
@@ -7758,7 +7968,7 @@ Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' &
 // can't be sent yet (no Google account or invite link) waits and is retried
 // hourly (retryWelcomeEmails), or from the page.
 
-const JOIN_ROLES = ['PhD student', 'Master student', 'Postdoc', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
+const JOIN_ROLES = ['PhD student', 'Master student', 'Postdoc', 'Fellow', 'Visitor', 'Collaborator', 'Adjunct', 'PI', 'Alumni', 'Staff', 'Other'];
 const JOIN_NO_END = ['PI', 'Adjunct', 'Alumni', 'Collaborator'];
 // BOLD's research pillars, as the Google Form had them; settings/joinForm replaces them.
 const JOIN_PILLARS = [
@@ -7801,7 +8011,7 @@ function normalizeJoinRequest(d, roles, pillars){
   if (!out.name) return { error: 'Give your full name.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) return { error: 'Give a valid email address.' };
   if (!out.institution) return { error: 'Give your home institution.' };
-  if ((roles || JOIN_ROLES).indexOf(out.role) === -1) return { error: 'Choose your role at BOLD.' };
+  if ((roles || JOIN_ROLES).indexOf(out.role) === -1) return { error: 'Choose how you’re related to BOLD.' };
   if (!out.contact) return { error: 'Say who your BOLD point of contact is.' };
   if (!out.interests) return { error: 'Give your main research interests.' };
   const chosen = Array.isArray(d.pillars) ? d.pillars.map(String) : [];
@@ -7912,7 +8122,13 @@ exports.requestToJoin = onCall(
     const recent = await db.collection('joinRequests').where('at', '>', Date.now() - 3600000).count().get();
     if (recent.data().count >= 30) throw new HttpsError('resource-exhausted', 'Too many requests right now: try again in an hour.');
     // Asked through an invitation to a project (projectInvite): they're put on it once approved.
-    if (validSlug(String(d.invite || ''))) r.projectInvite = String(d.invite);
+    if (d.invite) {
+      if (!validSlug(String(d.invite))) throw new HttpsError('invalid-argument', 'Invalid project invitation.');
+      const inv = (await db.collection('projectInvites').doc(String(d.invite)).get()).data();
+      if (!inv || inv.status !== 'open' || inv.email !== r.email) throw new HttpsError('failed-precondition', 'Use the open project invitation for this email address.');
+      r.projectInvite = String(d.invite);
+      r.projectCommitment = requiredCommitment(d.commitment);
+    }
     await db.collection('joinRequests').add(Object.assign(r, { status: 'open', at: Date.now() }));
     return { ok: true };
   }
@@ -7943,9 +8159,10 @@ function inviteRefusal(inv, action, who){
 function inviteUrl(inv, id){ return projectPageUrl(inv.cardId, inv.board) + '&invite=' + encodeURIComponent(id); }
 // Joins email to the project pid (its workspace's `joined`) and, if it has a channel and they're
 // on Slack, invites them to it. → { slack } (or {}).
-async function joinProjectAs(email, pid, card, slackToo){
+async function joinProjectAs(email, pid, card, slackToo, commitment){
   if (card && proposalPending(card)) throw new HttpsError('failed-precondition','Wait until the project proposal is approved before joining.');
-  await db.collection('projectWorkspaces').doc(pid).set({ joined: FieldValue.arrayUnion(email) }, { merge: true });
+  await writeProjectMembership(db.collection('projectWorkspaces').doc(pid), email,
+    { joined: FieldValue.arrayUnion(email), followers: FieldValue.arrayRemove(email) }, requiredCommitment(commitment));
   await syncWorkspace(pid);
   if (!slackToo || !card || !card.slackChannel) return {};
   try {
@@ -8000,7 +8217,7 @@ exports.projectInvite = onCall(
       const dup = await col.where('pid', '==', pid).where('email', '==', email).get();
       if (dup.docs.some((x) => x.data().status === 'asked' || x.data().status === 'open')) throw new HttpsError('already-exists', 'You’ve already asked, or been invited.');
       const lead = String((card.submittedBy || {}).email || '').toLowerCase();
-      const ref = await col.add({ pid, cardId: id, board: board || null, title: String(card.title || 'a project'), email, name, by: email, byName: name, status: 'asked', at: Date.now() });
+      const ref = await col.add({ pid, cardId: id, board: board || null, title: String(card.title || 'a project'), email, name, by: email, byName: name, commitment: requiredCommitment(d.commitment), status: 'asked', at: Date.now() });
       if (lead) await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', emails: [lead], headline: '📌 ' + slackText(name) + ' asks to join ' + linkedTitle(String(card.title || 'your project'), projectPageUrl(id, board)) + ': accept or decline, under People on its page.' });
       return { id: ref.id, status: 'asked' };
     }
@@ -8053,7 +8270,13 @@ exports.projectInvite = onCall(
       if (!inv || inv.status !== 'asked') throw new HttpsError('failed-precondition', inv ? 'It’s already been ' + inv.status + '.' : 'That request isn’t there.');
       const snap = await readProjectCard(inv.cardId, inv.board);
       if (!snap.exists || !(await canEditCard(email, snap.data()))) throw new HttpsError('permission-denied', 'Only the project’s owner, authors, PIs and admins accept a request to join it.');
-      const out = await joinProjectAs(inv.email, inv.pid, snap.data(), true);
+      // Older requests predate commitments. Let the requester finish their own answer.
+      if (!inv.commitment) {
+        await ref.update({status: 'open', by: email, byName: name, askedAt: inv.at});
+        await sendEvent(SLACK_BOT_TOKEN.value(), {key: 'project-invites', emails: [inv.email], headline: '📌 ' + slackText(name) + ' approved your request. Choose your role and hours to join ' + linkedTitle(inv.title, inviteUrl(inv, iid)) + '.'});
+        return {status: 'open'};
+      }
+      const out = await joinProjectAs(inv.email, inv.pid, snap.data(), true, inv.commitment);
       await ref.update({ status: 'accepted', decidedAt: Date.now(), decidedBy: email });
       await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', kind: 'ask-answered', emails: [inv.email], headline: '📌 ' + slackText(name) + ' accepted your request to join ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ': you’re on it.' });
       return Object.assign({ status: 'accepted' }, out);
@@ -8067,7 +8290,7 @@ exports.projectInvite = onCall(
     if (why) throw new HttpsError('failed-precondition', why);
     if (d.action === 'accept') {
       const snap = await readProjectCard(inv.cardId, inv.board);
-      const out = await joinProjectAs(email, inv.pid, snap.exists ? snap.data() : null, true);
+      const out = await joinProjectAs(email, inv.pid, snap.exists ? snap.data() : null, true, d.commitment);
       await ref.update({ status: 'accepted', decidedAt: Date.now() });
       await sendEvent(SLACK_BOT_TOKEN.value(), { key: 'project-invites', kind: 'ask-answered', emails: [inv.by], headline: '📌 ' + slackText(name) + ' joined ' + linkedTitle(inv.title, projectPageUrl(inv.cardId, inv.board)) + ', as you invited them.' });
       return Object.assign({ status: 'accepted' }, out);
@@ -8090,7 +8313,7 @@ async function joinInviterEmails(){
   const out = new Set();
   if (level !== 'none') {
     const need = require('./access').rank(level);
-    (await db.collection('members').get()).docs.forEach((m) => { if (require('./access').rank(groupOf(m.data())) >= need) out.add(m.id.toLowerCase()); });
+    (await db.collection('members').get()).docs.forEach((m) => { if (!m.data().agent && require('./access').rank(groupOf(m.data())) >= need) out.add(m.id.toLowerCase()); });   // not an AI agent: it couldn't decide
     (await rolesEmails('pis')).concat(await rolesEmails('admins')).forEach((e) => out.add(String(e).toLowerCase()));
   }
   inviterCache = out; inviterAt = Date.now();
@@ -8249,7 +8472,7 @@ exports.decideJoinRequest = onCall(
       const status = d.accept ? 'approved' : 'declined';
       // Their inviter approving it confirms they invited them.
       const confirmed = inviter && d.accept ? { invitedBy: Object.assign({}, q.invitedBy, { status: 'confirmed', at: Date.now() }) } : {};
-      tx.update(ref, Object.assign({ status, decidedBy: email, decidedByName: name, decidedAt: Date.now() }, confirmed));
+      tx.update(ref, Object.assign({ status, decidedBy: email, decidedByName: agentVia.actor(name), decidedAt: Date.now() }, confirmed));
       Object.assign(q, confirmed);
       if (d.accept) {
         // Their record in BOLD.OS: what they told us. They keep it up to date on their profile.
@@ -8269,14 +8492,17 @@ exports.decideJoinRequest = onCall(
       for (const x of g.docs) await x.ref.update({ status: 'withdrawn', decidedAt: Date.now(), why: 'joining declined' });
       return { status: r.status };
     }
-    // Invited to a project (projectInvite): on it now, as they asked to join through it.
-    const invs = await db.collection('projectInvites').where('email', '==', String(r.email || '').toLowerCase()).where('status', '==', 'open').get();
-    const extra = r.projectInvite && !invs.docs.some((x) => x.id === r.projectInvite) ? [await db.collection('projectInvites').doc(r.projectInvite).get()] : [];
-    for (const x of invs.docs.concat(extra.filter((y) => y.exists && y.data().status === 'open'))) {
-      try {
-        await joinProjectAs(String(r.email).toLowerCase(), x.data().pid, null, false);
-        await x.ref.update({ status: 'accepted', decidedAt: Date.now(), via: 'join' });
-      } catch (err){ logger.error('decideJoinRequest: joining the invited project failed', { invite: x.id, error: String(err) }); }
+    // Each project needs its own answer. Other invitations can still be accepted on Projects.
+    if (r.projectInvite && r.projectCommitment) {
+      const invite = db.collection('projectInvites').doc(r.projectInvite);
+      const inv = (await invite.get()).data();
+      const email = String(r.email).toLowerCase();
+      if (inv && inv.status === 'open' && inv.email === email) {
+        try {
+          await joinProjectAs(email, inv.pid, null, false, r.projectCommitment);
+          await invite.update({status: 'accepted', decidedAt: Date.now(), via: 'join'});
+        } catch (err){ logger.error('decideJoinRequest: joining the invited project failed', {invite: invite.id, error: String(err)}); }
+      }
     }
     return { status: r.status, welcome: await sendWelcome(d.id) };
   }
@@ -8562,7 +8788,7 @@ exports.onMemberGroup = onDocumentWritten(
   async function(event){
     const before = event.data.before.exists ? event.data.before.data() : null;
     const after = event.data.after.exists ? event.data.after.data() : null;
-    if (!after) return;
+    if (!after || after.agent) return;   // an AI agent has no Slack, and no first week
     const g = groupOf(after);
     // A group up (or their first, PAN-BOLD): its first week starts. Else, their details saved: look again.
     const email = String(event.params.email).toLowerCase(), up = !before || (GROUP_RANK[g] || 0) > (GROUP_RANK[groupOf(before)] || 0);
@@ -8673,7 +8899,7 @@ exports.testAccount = onCall(
       if (to === email) throw new HttpsError('invalid-argument', 'That’s you: give your second account’s address.');
       if (await realFullWrite(to)) throw new HttpsError('failed-precondition', 'That’s a PI’s or admin’s account.');
       const p = await db.collection('people').where('email', '==', to).limit(1).get();
-      if (p.empty) throw new HttpsError('failed-precondition', 'No one in the BOLD Slack has that address: join the Slack with it first.');
+      if (p.empty || p.docs[0].data().agent) throw new HttpsError('failed-precondition', 'No one in the BOLD Slack has that address: join the Slack with it first.');
       if ((await col.doc(to).get()).exists) throw new HttpsError('already-exists', 'It’s someone else’s test account.');
       await col.doc(to).set({ owner: email, at: Date.now() });
       await db.collection('members').doc(to).set({ test: true, testOf: email, name: p.docs[0].data().name || to, email: to }, { merge: true });
@@ -8804,7 +9030,7 @@ exports.onboarding = onCall(
     // On someone else's project (BOLD-associate's step): not one they submitted.
     wss.docs.forEach((x) => (x.data().members || []).forEach((e) => { e = String(e).toLowerCase(); if (submitter[x.id] !== e && submitter[String(x.data().cardId || '')] !== e) onProject[e] = true; }));
     const facts = seriesFacts(series.docs);
-    const people = await Promise.all(members.docs.filter((x) => !x.data().test).map(async (x) => {
+    const people = await Promise.all(members.docs.filter((x) => !x.data().test && !x.data().agent).map(async (x) => {
       const e = x.id.toLowerCase(), group = await access.groupFor(e);
       return Object.assign({ email: e, name: x.data().name || e, group }, onboardingSteps(group, { email: e, member: x.data(), marks: mark[e] || {}, read: !!read[e],
         inProject: !!onProject[e], owns: !!owns[e], series: facts }));
@@ -9370,7 +9596,7 @@ exports.letterRequest = onCall(
         requesterEmail: email, requesterName: myName, writerEmail, writerName: writer.name,
         drafterEmail: dr.drafter ? dr.drafter.email : '', drafterName: dr.drafter ? dr.drafter.name : '', draftAt: null,
         acknowledgedAt: null, open: true, at: now, updatedAt: now,
-      }));
+      }, agentVia.field()));
       const tag = await numberTag(ref.path), title = linkedTitle(slackText(n.request.purpose), letterUrl(ref.id));
       await tell(writerEmail, '✉️ ' + tag + slackText(myName) + ' asked you for a recommendation letter: ' +
         title + '. Deadlines: ' + letterDeadlines(n.request.recipients) + '.\n' +
@@ -9591,7 +9817,7 @@ exports.introRequest = onCall(
       const now = Date.now();
       const ref = await db.collection('introRequests').add({
         offerId, org: String(o.org || ''), area: String(o.area || ''), requesterEmail: email, requesterName: myName,
-        offererEmail, offererName: String((o.by && o.by.name) || offererEmail), why, status: 'asked', reply: '', at: now, updatedAt: now,
+        offererEmail, offererName: String((o.by && o.by.name) || offererEmail), why, status: 'asked', reply: '', at: now, updatedAt: now, ...agentVia.field(),
       });
       await tell(offererEmail, '🤝 ' + await numberTag(ref.path) + slackText(myName) + ' asked you for an introduction at ' + linkedTitle(slackText(o.org), introUrl(ref.id)) +
         ': “' + slackText(why.length > 300 ? why.slice(0, 300) + '…' : why) + '”');
@@ -9903,6 +10129,10 @@ async function syncInteractions(path, data){
 // Who consumed what (functions/monitor.js): its trigger, and what a document's interactions say of it (never the private ones).
 const monitor = require('./monitor')({ db, logger, onDocumentWritten, personFor, SITE_URL });
 exports.onConsumption = monitor.onConsumption;
+// What each person contributed and used, in numbers (Network › Contributed and used) and one by one (Network › Graph); functions/balance.js.
+const balance = require('./balance')({ db, onCall, HttpsError, signedInEmail, access });
+exports.contentBalance = balance.contentBalance;
+exports.contentGraph = balance.contentGraph;
 async function syncUses(path, data){
   if (interactionsCol(path) !== 'interactions') return;
   const recs = await interactionRecords(path, data, {});
@@ -10144,18 +10374,34 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
   slackText, linkedTitle, joinPageUrl, skillMd, onSchedule,
   callables: () => ({ panProjects: exports.panProjects, meeting: exports.meeting, benchmarkRegistry: exports.benchmarkRegistry, projectWorkspace: exports.projectWorkspace, projectWork: exports.projectWork, projectChannel: exports.projectChannel, introRequest: exports.introRequest, studyRequest: exports.studyRequest,
     letterRequest: exports.letterRequest, decideProposal: exports.decideProposal, branchCommit: exports.branchCommit, branchMeta: exports.branchMeta, decideBranch: exports.decideBranch, groupRequest: exports.groupRequest, setMyInviter: exports.setMyInviter,
-    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
+    confirmJoinInvite: exports.confirmJoinInvite, decideJoinRequest: exports.decideJoinRequest, joinChanges: exports.joinChanges, myRequests: exports.myRequests, eventSeries: exports.eventSeries, listItems: exports.listItems, profilePhoto: exports.profilePhoto, commentConversation: exports.commentConversation,
     moveMeeting: exports.moveMeeting,
     ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps').map(k => [k, exports[k]])) }) });
 exports.apiTokens = agentApi.apiTokens;
 exports.boldApi = agentApi.boldApi;
+exports.agentAction = agentApi.agentAction;   // what Sofya asks to do, approved or not (functions/agent-actions.js)
 // Subscribing to the Calendar: one private .ics link a person (calendar.html; served by boldApi).
 exports.calendarFeed = agentApi.calendarFeed;
 // Recurring lab meetings (series.html, Events): functions/series.js.
 const labSeries = require('./series')({ db, onCall, onDocumentWritten, HttpsError, logger, callerEmail, isFullWrite, access, rolesEmails,
   googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
   normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL, GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto,
-  onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }) });
+  onSchedule, tellPeople: (emails, text, key) => sendEvent(SLACK_BOT_TOKEN.value(), { key, emails, headline: text }),
+  onReleased: (store, id) => startProbation(store, id) });
+// Adding to the lists, on probation (functions/list-items.js).
+const listItemsLib = require('./list-items')({ db, HttpsError, onCall, logger, access, signedInEmail, isFullWrite, rolesEmails, deliver, series: () => labSeries, FieldValue, SITE_URL, secrets: [SLACK_BOT_TOKEN, GOOGLE_OAUTH] });
+exports.listItems = listItemsLib.listItems;
+// An event or a series released: its days on probation start, once.
+async function startProbation(store, id){
+  const ref = db.collection(store).doc(id);
+  const x = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), p = s.exists && listItemsLib.release(s.data(), Date.now());
+    if (!p) return null;
+    tx.update(ref, { probation: p });
+    return Object.assign({}, s.data(), { probation: p });
+  });
+  if (x) await listItemsLib.tellStarted(store, id, x);
+}
 exports.eventSeries = labSeries.eventSeries;
 exports.onMemberGroupChanged = labSeries.onMemberGroupChanged;
 exports.seriesNudges = labSeries.seriesNudges;
@@ -10215,25 +10461,68 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key, set with firebase functions:secrets:set.
+// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten, logger, ANTHROPIC_API_KEY, SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
+// The lab's API keys for Sofya, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
+// under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
+const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
+const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
+const claudeKey = () => apiKeys.keyFor('claude', () => ANTHROPIC_API_KEY.value());
+exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the API keys.');
+  const out = await apiKeys.run(request.data, email);
+  await agentTags.syncReady(out.keys);   // which agents have a key
+  return out;
+});
+exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
+// Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
+const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
+const sofyaEndpoint = () => endpoints.endpoint('completions');
+exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
+  const email = callerEmail(request);
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
+  return endpoints.run(request.data, email);
+});
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, ANTHROPIC_API_KEY, BOLD_LLM_KEY,
-  letterInputs: agentApi.letterInputs, chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool });
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint,
+  letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
+// What everything is about, as vectors, for where it goes on Network › Graph (functions/embeddings.js).
+const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
+exports.embedNightly = embeddings.embedNightly;
+exports.embedNow = embeddings.embedNow;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
-// Build sessions: a card on BOLD.OS's board built by an AI agent, in a chat on its page (functions/build.js, docs/BUILD.md).
-const build = require('./build')({ db, onCall, onRequest, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  keys: { sofya: () => BOLD_LLM_KEY.value(), claude: () => ANTHROPIC_API_KEY.value() }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY], projectPageUrl, nameOf: nameForEmail });
+// An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaEndpoint,
+  secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
+exports.onAgentTagged = agentTags.onAgentTagged;
+exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
+exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
+exports.rateAnswer = agentTags.rateAnswer;
+
+// A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
+  readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
+exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
+exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
+exports.onSofyaWatchProject = sofyaWatch.onSofyaWatchProject;
+exports.onSofyaWatchComment = sofyaWatch.onSofyaWatchComment;
+exports.sofyaWatchPast = sofyaWatch.sofyaWatchPast;
+exports.judgePast = sofyaWatch.judgePast;
+
+// Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
+const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
+  sofyaEndpoint, keys: { claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
+exports.onBuildTalk = build.onBuildTalk;
 
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Sofya, thinking off. What it may link to is read as the person, through the
@@ -10258,8 +10547,17 @@ exports.problemTrial = onCall(async (request) => {
   return out;
 });
 const problemInterview = require('./problem-interview');
-const sofyaForProblems = require('./sofya')({ key: () => BOLD_LLM_KEY.value() });
-exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120 }, async (request) => {
+const sofyaForProblems = require('./sofya')({ endpoint: sofyaEndpoint });
+// Sofya's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
+// it before (each turn's `actions`); `what`: what they're making, which the page saves.
+async function guidedKit(request, turns, what){
+  const email = callerEmail(request), name = request.auth.token.name || '', A = agentApi.agentActions;
+  const kit = await A.kit({ email, name, prefix: 'guided', label: '' }, { place: 'guided' });
+  const asked = [].concat.apply([], (Array.isArray(turns) ? turns : []).map((t) => (t && Array.isArray(t.actions) ? t.actions : [])));
+  return Object.assign(kit, { more: '\n\n' + require('./agent-actions').guidance(name) +
+    '\n- Don’t save ' + what + ' with a tool: the page does, once they’ve checked it. Whatever you looked up, your last answer is always the JSON above.' + await A.outcomes(asked, email) });
+}
+exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request);
   await access.requireAccess(email, 'problem-bank', 'change');
   const [family, dir] = await Promise.all([problemBank.run({ data: { action: 'family' } }, email), problemBank.run({ data: { action: 'projects' } }, email)]);
@@ -10273,7 +10571,8 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
   const meSnap = await db.collection('people').where('email', '==', email).limit(1).get();
   const me = meSnap.empty ? null : { id: meSnap.docs[0].id, name: meSnap.docs[0].data().name || '' };
   try {
-    return Object.assign({ me }, await problemInterview.interview((request.data || {}).turns, lab, sofyaForProblems.complete, require('./sofya').said, require('./sofya').jsonOf, (request.data || {}).draft));
+    const kit = await guidedKit(request, (request.data || {}).turns, 'the problem');
+    return Object.assign({ me }, await problemInterview.interview((request.data || {}).turns, lab, sofyaForProblems.complete, require('./sofya').said, require('./sofya').jsonOf, (request.data || {}).draft, kit), { actions: kit.asked });
   } catch (err) {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
     logger.warn('Problem interview failed', { error: String(err.message).slice(0, 300) });
@@ -10281,12 +10580,37 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY], timeoutSeconds: 120
   }
 });
 
-exports._internal = { projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
+// Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
+// northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
+const projectInterview = require('./project-interview');
+exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+  const email = callerEmail(request), d = request.data || {};
+  await access.requireAccess(email, 'projects', 'edit');
+  const sofya = require('./sofya');
+  const kit = await guidedKit(request, d.turns, d.project ? 'the pitch' : 'the project');
+  const turn = (go) => go().then((x) => Object.assign(x, { actions: kit.asked })).catch((err) => {
+    if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
+    logger.warn('Project interview failed', { error: String(err.message).slice(0, 300) });
+    throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
+  });
+  // A project already there: its pitch only, from the title and abstract its page sends.
+  if (d.project) return turn(() => projectInterview.writePitch(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
+  const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), db.collection('problemBank').get()]);
+  const lab = {
+    objectives: projectsSnap.docs.filter((x) => research.levelOf(x.data()) !== 'project' && (x.data().proposal || {}).status !== 'declined')
+      .map((x) => ({ id: x.id, title: String(x.data().title || 'Untitled'), kind: research.levelOf(x.data()) })),
+    problems: problemsSnap.docs.filter((x) => !x.data().archived && x.data().title).map((x) => ({ id: x.id, title: String(x.data().title) })),
+    keywords: keywordCounts(cardsSnap.docs.concat(projectsSnap.docs).map((x) => x.data())).slice(0, 80).map((k) => k.name)
+  };
+  return turn(() => projectInterview.interview(d.turns, d.level, lab, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
+});
+
+exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,
   slackImagesOf, slackToPlain, pingText, deliverText, bugReportOf, bugNotes, bugTitle,
   channelsToJoin, setupMissing, setupMissingText, workspaceStarted, normalizeRepo, setupNudgeText, projectHealth,
   trialAction, trialTexts, stepsLeft, addedTo, eligibleSteps, eligibleText, onOthers,
-  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit,
-  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
+  projectTitlesOnly, markJoined, projectTitleDoc, githubLoginsFor, mergedEdit, uploadOriginHeader,
+  projectGroupForCard, allProjectsFromCards, closesIssues, githubWorkItem, requestColumn, proposalPlace, workRole, splitRequests, boardRequests, numberKey, repoNameOf, normalizeRepo, normalizeProjectChannel, keywordCounts,
   flattenMessages, newMessages, cardEventsToNotify, homeRefreshTargetsForReviewers,
   newlyAddedAuthorEmails, reviewsOutCandidates, todayIsoLondon, venueUrl, cardUrl, linkedTitle,
   reviewStateEmoji, verifySlackSignatureRaw, nearestChannel, pilotSlack, appliedProposal, proposalSummary, proposalOutcome, proposalClosed, projectAnnouncement, commentQueueDue, commentRecipients, commentDigest, pilotStateOf, sendEvent, cardTalkRecipients, cardTalkDigest, cardDoneText, canAssignReviewer, parseAssignAction,

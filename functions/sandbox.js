@@ -54,7 +54,8 @@ const cleanPath = (p) => {
 };
 
 // The `bold` a tool gets: BOLD.OS, as the person calling it.
-function boldFor(idToken, acting, doFetch){
+// `mark`: whose agent it's for (agent-via.js), on what it writes and calls.
+function boldFor(idToken, acting, doFetch, mark){
   let calls = 0;
   const go = async (url, init) => {
     if (++calls > LIMITS.calls) throw new Error('Too many calls to BOLD.OS in one run (' + LIMITS.calls + ').');
@@ -95,6 +96,7 @@ function boldFor(idToken, acting, doFetch){
     // create (auto id, or id), set (replace), update (these fields), delete.
     bold.write = async (op, path, data, id) => {
       const p = cleanPath(path);
+      if (data && mark) data = Object.assign({}, data, via.run(mark, () => via.on(p, op, data)));
       if (op === 'create') return docOf(await go(FIRESTORE + '/' + p + (id ? '?documentId=' + encodeURIComponent(id) : ''), { method: 'POST', body: JSON.stringify({ fields: toValue(data || {}).mapValue.fields }) }))._id;
       if (op === 'set') { await go(FIRESTORE + '/' + p, { method: 'PATCH', body: JSON.stringify({ fields: toValue(data || {}).mapValue.fields }) }); return true; }
       if (op === 'update') {
@@ -108,9 +110,9 @@ function boldFor(idToken, acting, doFetch){
     // One of the site's callables (as its pages call them) → its result.
     bold.call = async (name, data) => {
       if (!/^[A-Za-z]{2,60}$/.test(String(name || ''))) throw new Error('No callable ' + name + '.');
-      // Not deciding proposals (a tool must never accept changes, a tool's above all), tokens or linked accounts.
-      if (/^(decideProposal|apiTokens|boldApi|mcpSandbox|linkGithub|linkGoogle)$/.test(name)) throw new Error('A tool can’t call ' + name + '.');
-      return (await go(CALLABLES + name, { method: 'POST', body: JSON.stringify({ data: data || {} }) })).result;
+      // Not deciding proposals (a tool must never accept changes, a tool's above all), tokens, API keys or linked accounts.
+      if (/^(decideProposal|apiTokens|apiKeys|modelEndpoints|boldApi|mcpSandbox|linkGithub|linkGoogle)$/.test(name)) throw new Error('A tool can’t call ' + name + '.');
+      return (await go(CALLABLES + name, { method: 'POST', headers: mark ? { 'X-BOLD-Agent': String(mark.agent) } : {}, body: JSON.stringify({ data: data || {} }) })).result;
     };
   }
   return Object.freeze(bold);
@@ -121,6 +123,7 @@ function boldFor(idToken, acting, doFetch){
 // and has no environment. `bold` there only sends each call here, where it's made with
 // the caller's sign-in (which never enters the worker).
 const { Worker } = require('worker_threads');
+const via = require('./agent-via');
 const WORKER = `
 const { parentPort, workerData } = require('worker_threads');
 const vm = require('vm');
@@ -144,9 +147,9 @@ if (fn) Promise.resolve().then(() => fn(box.input, box.bold)).then(
 `;
 
 // Runs one tool's code → { result } or { error }. `doFetch` reaches BOLD.OS (tests pass their own).
-async function runTool({ code, input, idToken, acting }, doFetch){
+async function runTool({ code, input, idToken, acting, mark }, doFetch){
   if (typeof code !== 'string' || !code.trim()) return { error: 'No code.' };
-  const bold = boldFor(idToken, !!acting, doFetch);
+  const bold = boldFor(idToken, !!acting, doFetch, mark);
   return new Promise((resolve) => {
     let finished = false;
     const worker = new Worker(WORKER, { eval: true, env: {}, workerData: { code, input: JSON.parse(JSON.stringify(input || {})), acting: !!acting },

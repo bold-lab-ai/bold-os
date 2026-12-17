@@ -1,7 +1,9 @@
 // People (people.html): BOLD's members (members/{email}, each edited on its owner's
-// profile), in two tabs: By role (PIs, adjuncts, postdocs and students first, then the
-// join form's other roles, BoldJoin.ROLES; Alumni last) and By group (#by-group: Who is BOLD's
+// profile), in two tabs: By role (PIs, adjuncts, Fellows, postdocs and students first,
+// then settings/joinForm's other roles; Alumni last) and By group (#by-group: Who is BOLD's
 // groups, BOLD-exec first, BoldJoin.CATEGORIES); searchable by name, institution or interest;
+// BOLD's AI agents among them (role: Agent), and a third, Personal agents (#agents: the agents people have, "Ada's agent",
+// one for each token on their profile, functions/api.js apiTokens 'agents', each opening its page, agent.html);
 // as a list or a grid of cards (List | Grid, as on Projects; kept in this browser, boldPeopleView).
 (function(){
   var esc = BOLD.escapeHtml;
@@ -9,7 +11,7 @@
   if (!root || !BOLD.getAuth() || !window.BoldJoin) return;
   var db;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
-  var members = null, unsub = null, staff = false, me = null, picking = '', slackIds = {};
+  var members = null, unsub = null, staff = false, me = null, picking = '', slackIds = {}, roles = BoldJoin.ROLES;
   // PIs and admins: each person's onboarding (Get started) as a bar (BoldHealth.steps), { email: html }.
   var onboarding = {};
 
@@ -21,7 +23,8 @@
   }
 
   function personHtml(m){
-    var meta = [m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).map(esc).join(' · ');
+    // What's under the name; an AI agent's says first that it's one, then whose.
+    var under = [m.agent ? 'AI agent' : '', m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · '), meta = esc(under);
     var l = links(m.links);
     var cat = BoldJoin.groupOf(m);
     var badge = function(c, attrs){ return '<span class="type-badge pp-' + c + '"' + (attrs || '') + '>' + esc(BoldJoin.categoryLabel(c)) + '</span>'; };
@@ -35,11 +38,35 @@
     var name = sid ? '<a class="proj-title" href="person.html?id=' + encodeURIComponent(sid) + '">' + esc(m.name || m.email) + '</a>' : '<span class="proj-title">' + esc(m.name || m.email) + '</span>';
     var photo = '<span class="member-photo" data-id="' + esc(sid || '') + '" data-name="' + esc(m.name || m.email) + '">' + esc(BOLD.photo.initials(m.name || m.email)) + '</span>';
     // pp-head: the name line; pp-meta, pp-interests, pp-links: the lines under it (the grid's cards show the first two).
-    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + tag + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
-      (meta ? '<span class="proj-meta pp-meta" title="' + esc([m.institution, m.basedIn, m.contact ? 'with ' + m.contact : ''].filter(Boolean).join(' · ')) + '">' + meta + '</span>' : '') +
+    return '<li><div class="pp-person-row">' + photo + '<div><span class="pp-head">' + name + (m.pronouns ? ' <span class="acct-handle">' + esc(m.pronouns) + '</span>' : '') + ' ' + (m.agent ? '<span class="mention-ai">AI</span> ' : '') + tag + (m.agent && BOLD.agents && BOLD.agents.get(m.agent) && !BOLD.agents.get(m.agent).ready ? ' <span class="badge">Not set up</span>' : '') + (m.test ? ' <span class="badge">Your test account</span>' : '') + '</span>' +
+      (meta ? '<span class="proj-meta pp-meta" title="' + esc(under) + '">' + meta + '</span>' : '') +
       (m.interests ? '<span class="proj-meta pp-interests" title="' + esc(m.interests) + '">' + esc(m.interests) + '</span>' : '') +
       (l ? '<span class="proj-meta pp-links">' + l + '</span>' : '') +
-      (staff && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
+      (staff && !m.agent && onboarding[String(m.email || '').toLowerCase()] ? '<span class="proj-health pp-onboarding">' + onboarding[String(m.email || '').toLowerCase()] + '</span>' : '') + '</div></div></li>';
+  }
+
+  // The agents people have: whose, then what it's called. One nobody owns goes by its own name.
+  var theirs = null, theirsError = false, asking = false;
+  function loadTheirs(){
+    if (theirs || asking) return;
+    asking = true; theirsError = false;
+    firebase.app().functions('europe-west2').httpsCallable('apiTokens')({ action: 'agents' }).then(function(r){ theirs = r.data.agents; }, function(err){
+      console.error('[BOLD People] loading the agents failed', err); theirsError = true;
+    }).then(function(){ asking = false; render(); });
+  }
+  function theirHtml(a){
+    var name = a.owner ? esc(a.owner) + '’s agent' : esc(a.name), photo = a.owner || a.name;
+    return '<li><div class="pp-person-row"><span class="member-photo" data-id="' + esc(a.ownerId) + '" data-name="' + esc(photo) + '">' + esc(BOLD.photo.initials(photo)) + '</span><div><span class="pp-head">' +
+      '<a class="proj-title" href="agent.html?id=' + encodeURIComponent(a.id) + '">' + name + '</a> <span class="type-badge">AI</span></span>' +
+      '<span class="proj-meta pp-meta">' + (a.owner ? esc(a.name) + ' · ' : '') + (a.acts ? 'Reads and acts' : 'Reads') + '</span></div></div></li>';
+  }
+  function drawTheirs(q){
+    if (!theirs && !theirsError) { loadTheirs(); root.innerHTML = '<p class="proj-msg">Loading&hellip;</p>'; return; }
+    if (theirsError) { root.innerHTML = '<p class="proj-msg">Couldn’t load the agents. Try reloading the page.</p>'; return; }
+    var list = theirs.filter(function(a){ return !q || (a.owner + ' ' + a.name).toLowerCase().indexOf(q) !== -1; });
+    root.innerHTML = list.length ? '<div class="proj-group"><h3>Personal agents<span class="proj-count">' + list.length + '</span></h3><ul class="proj-list">' + list.map(theirHtml).join('') + '</ul></div>'
+      : '<p class="proj-msg">' + (theirs.length ? 'None match.' : 'Nobody has connected an agent yet. Connect yours on <a href="profile.html#agents">your profile</a>.') + '</p>';
+    BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
 
   function loadOnboarding(){
@@ -58,6 +85,7 @@
   function render(){
     if (!members) return;
     var q = search.value.trim().toLowerCase();
+    if (view() === 'agents') { drawTheirs(q); return; }
     var shown = members.filter(visible).filter(function(m){
       return !q || [m.name, m.institution, m.interests, m.basedIn, m.role, BoldJoin.categoryLabel(BoldJoin.groupOf(m))].join(' ').toLowerCase().indexOf(q) !== -1;
     });
@@ -73,21 +101,19 @@
       BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
       return;
     }
-    var first = ['PI', 'Adjunct', 'Postdoc', 'PhD student', 'Master student'];
-    var order = first.concat(BoldJoin.ROLES.filter(function(r){ return first.indexOf(r) === -1 && r !== 'Other' && r !== 'Alumni'; }), ['Other', 'Alumni']);
+    var order = BoldJoin.roleOrder(roles);
     var roleOf = function(m){ return order.indexOf(m.role) === -1 ? 'Other' : m.role; };
     root.innerHTML = order.map(function(r){
-      var label = r === 'PI' ? 'PIs' : r === 'Staff' || r === 'Other' || r === 'Alumni' ? r : r + 's';
-      return section(label, shown.filter(function(m){ return roleOf(m) === r; }));
+      return section(BoldJoin.roleHeading(r), shown.filter(function(m){ return roleOf(m) === r; }));
     }).join('');
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
 
   // The tab: By role (people.html, #by-role) or By group (#by-group).
-  function view(){ return location.hash === '#by-group' ? 'group' : 'role'; }
+  function view(){ return location.hash === '#by-group' ? 'group' : location.hash === '#agents' ? 'agents' : 'role'; }
   function drawTabs(){
     Array.prototype.forEach.call(document.querySelectorAll('#ppTabs .guide-tab'), function(a){
-      var on = a.getAttribute('href') === (view() === 'group' ? '#by-group' : '#by-role');
+      var on = a.getAttribute('href') === { group: '#by-group', agents: '#agents', role: '#by-role' }[view()];
       a.classList.toggle('is-current', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -96,6 +122,7 @@
   drawTabs();
 
   search.addEventListener('input', render);
+  if (BOLD.agents) BOLD.agents.onChange(render);
 
   // List or Grid: only how the cards are laid out (people.css's #people[data-view="grid"]).
   var VIEW_KEY = 'boldPeopleView';
@@ -138,6 +165,7 @@
     members = null;
     if (!user) return;
     me = user.email; staff = false;
+    BoldJoin.options(db, function(o){ roles = o.roles; render(); });
     // Each person's page is person.html?id=<their Slack id> (the people roster).
     db.collection('people').get().then(function(ps){
       ps.docs.forEach(function(d){ var e = String(d.data().email || '').toLowerCase(); if (e) slackIds[e] = d.id; });

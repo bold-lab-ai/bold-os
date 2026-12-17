@@ -52,7 +52,18 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     'ml-cycle': LEVEL('everyone', 'internal'), search: LEVEL('everyone', 'internal'), changelog: LEVEL('everyone', 'internal'),
     experimental: LEVEL('everyone', 'associate'), conversations: LEVEL('everyone', 'associate'),
     'gpu-servers': LEVEL('everyone', 'exec'),
+    partnerships: LEVEL('everyone', 'internal'),
   } });
+  // Demo partnerships (partnerships.html), one for each kind of acknowledgment.
+  const PARTNER = (o) => Object.assign({ status: 'active', contributionType: 'funding', owner: '', contact: '', url: '', since: '2026', notes: '', ack: null, createdAt: 1, updatedBy: 'pi@example.com', updatedAt: 1 }, o);
+  set('partnerships/demo-council', PARTNER({ name: 'Demo Research Council', contribution: 'The lab’s core grant.', ack: { scope: 'lab', grantId: 'DEMO1234', template: 'This work was supported by the Demo Research Council [grant number DEMO1234].' } }));
+  set('partnerships/demo-cluster', PARTNER({ name: 'Demo Cluster', contributionType: 'compute', contribution: 'GPU hours.', ack: { scope: 'project', grantId: '', template: 'We used the Demo Cluster.', latex: 'We used the Demo Cluster~\\cite{demo}.', bibtex: '@misc{demo, title={Demo Cluster}}' } }));
+  set('partnerships/demo-fellowship', PARTNER({ name: 'Demo Fellowship', contribution: 'A personal fellowship.', ack: { scope: 'person', grantId: 'DF/1', template: '{names} {acknowledges} funding from a Demo Fellowship (grant DF/1).' } }));
+  set('partnerships/demo-institute', PARTNER({ name: 'Demo Institute', status: 'discussion', contributionType: 'research', contribution: 'A joint project.' }));
+  // Demo clusters (clusters.html): one we run, with the servers below, and one we don't.
+  const CLUSTER = (o) => Object.assign({ description: '', provider: '', gpus: '', contact: '', access: '', rules: '', docs: '', createdAt: 1, createdBy: 'pi@example.com', updatedAt: 1, updatedBy: 'pi@example.com' }, o);
+  set('list_clusters/demo-cluster', CLUSTER({ id: 'demo-cluster', title: 'Demo cluster', description: 'Our own machines.', managed: 'us', contact: 'Pat PI', access: 'Ask for an account.', rules: 'Leave room for others.' }));
+  set('list_clusters/demo-national', CLUSTER({ id: 'demo-national', title: 'Demo national facility', description: 'A shared national cluster.', managed: 'partner', provider: 'Demo University', gpus: '10 nodes of 4 GPUs', docs: 'https://example.com/docs' }));
   // Demo GPU servers (gpu-servers.html): available, overloaded, offline (stale), and GPU fault.
   const nowMs = Date.now();
   const makeGpus = (n, model, vramMb, specs) => Array.from({ length: n }, (_, i) => Object.assign(
@@ -60,7 +71,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     specs[i] || {}
   ));
   set('gpuServers/bold-h100-01', {
-    name: 'BOLD H100 Node 01', hostname: 'h100-01.bold.internal', location: 'UCL Cluster',
+    name: 'BOLD H100 Node 01', hostname: 'h100-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Primary training node. Slurm partition `h100`.',
     telemetry: {
@@ -75,7 +86,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-h100-02', {
-    name: 'BOLD H100 Node 02', hostname: 'h100-02.bold.internal', location: 'UCL Cluster',
+    name: 'BOLD H100 Node 02', hostname: 'h100-02.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA H100 80GB', expectedGpus: 8, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Dedicated to large-scale pretraining runs.',
     telemetry: {
@@ -86,7 +97,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-a100-01', {
-    name: 'BOLD A100 Node 01', hostname: 'a100-01.bold.internal', location: 'Isambard',
+    name: 'BOLD A100 Node 01', hostname: 'a100-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA A100 80GB', expectedGpus: 4, vramPerGpuGb: 80, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Check IPMI if heartbeat stops for more than 10 minutes.',
     telemetry: {
@@ -97,7 +108,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
     createdAt: nowMs, updatedAt: nowMs, updatedBy: 'pi@example.com',
   });
   set('gpuServers/bold-l40s-01', {
-    name: 'BOLD L40S Eval Node', hostname: 'l40s-01.bold.internal', location: 'London Rack',
+    name: 'BOLD L40S Eval Node', hostname: 'l40s-01.bold.internal', location: 'London', cluster: 'demo-cluster',
     gpuModel: 'NVIDIA L40S 48GB', expectedGpus: 4, vramPerGpuGb: 48, staleMinutes: 10, overloadPct: 90,
     maintenance: false, maintenanceNote: '', notes: 'Evaluation and inference server.',
     telemetry: {
@@ -135,6 +146,8 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
       at: Date.now() - day, keyHash: require('crypto').createHash('sha256').update(DEMO_JOIN_KEY).digest('hex'), emailed: true, error: '' } });
   // A test account (Linked accounts) of Pat's: on no graph (#227).
   set('people/UTESTTA', { name: 'Pat PI (test)', email: 'pat.test@example.com', slackId: 'UTESTTA' });
+  const agents = require('../functions/agent-list');
+  agents.AGENTS.forEach((x) => { const r = agents.recordsOf(x, nowMs); set('people/' + agents.personId(x.id), r.person); set('members/' + r.member.email, r.member); });
   set('members/pat.test@example.com', { name: 'Pat PI (test)', email: 'pat.test@example.com', test: true, testOf: 'pi@example.com', category: 'pan', categoryBy: 'pi@example.com', categoryAt: t0,
     invitedBy: { email: 'pi@example.com', name: 'Pat PI', status: 'confirmed' } });
   require('../functions/conversation-topics').starters.forEach(({ id, name, icon }) => set('conversationTopics/' + id, { name, icon }));
@@ -176,6 +189,26 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('projectWorkspaces/diverging-runs', { members: ['internal@example.com', 'associate@example.com'], joined: ['associate@example.com'], startedAt: Date.now() });
   set('projects/world-models', card('World models', 'pi@example.com', 'Pat PI'));
   set('projectWorkspaces/world-models', { members: ['pi@example.com'], joined: [], startedAt: Date.now() });
+  // Unprompted Replies (functions/sofya-watch.js): made-up, as Sofya doesn't run here.
+  const hour = 3600000, SITE = 'https://bold-lab-ai.github.io/bold-os/';
+  const talk = (id, title, body, name, email, hours) => set('conversations/' + id, { topicId: 'about-bold', title, body, name, createdBy: email, at: Date.now() - hours * hour, lastAt: Date.now() - hours * hour, source: 'site', viaAgent: false, votes: {}, replies: 0, private: false });
+  talk('seed-gpu', 'Where do I ask for GPU time?', 'I’d like to run a small sweep next week, about 40 GPU hours. Who do I ask, or is there a form?', 'Nell New', 'new@example.com', 6);
+  talk('seed-deadline', 'Reading group this week', 'Reminder: the reading group is on Friday at 15:00. Ari is presenting.', 'Ari Associate', 'associate@example.com', 9);
+  talk('seed-papers', 'Favourite paper this month?', 'Mine is the one on open-ended learning. What did everyone else enjoy?', 'Ines Internal', 'internal@example.com', 20);
+  const watch = (id, r) => set('sofyaWatch/' + id, Object.assign({ kind: 'message', mid: '', project: '', marks: {}, judgedAt: Date.now(), evidence: [], answer: '', reason: '' }, r));
+  watch('m-seed-gpu-post', { pid: 'seed-gpu', title: 'Where do I ask for GPU time?', name: 'Nell New', by: 'new@example.com', excerpt: 'I’d like to run a small sweep next week, about 40 GPU hours. Who do I ask, or is there a form?', at: Date.now() - 6 * hour, state: 'spoke',
+    reason: 'question', why: 'A direct question nobody had answered, and a page answers it.', evidence: [SITE + 'gpu-servers.html'],
+    answer: 'You can ask for GPU time with your project: open it and set its GPU hours. The [GPU servers page](' + SITE + 'gpu-servers.html) shows which are free now.' });
+  watch('m-seed-deadline-post', { marks: { 'seed-ines': { should: 'yes', rating: 'up', name: 'Ines Internal', at: Date.now() }, 'seed-ari': { should: 'no', rating: 'down', name: 'Ari Associate', at: Date.now() }, 'seed-nell': { should: 'yes', rating: '', name: 'Nell New', at: Date.now() } }, pid: 'seed-deadline', title: 'Reading group this week', name: 'Ari Associate', by: 'associate@example.com', excerpt: 'Reminder: the reading group is on Friday at 15:00. Ari is presenting.', at: Date.now() - 9 * hour, state: 'spoke',
+    reason: 'mistake', why: 'It says Friday, and the calendar says Thursday.', evidence: [SITE + 'series.html?series=reading-group'],
+    answer: 'The [reading group](' + SITE + 'series.html?series=reading-group) is on Thursdays at 15:00. Has this week’s moved?' });
+  watch('j-world-models', { kind: 'project', pid: '', project: 'world-models', title: 'World models', name: 'Pat PI', by: 'pi@example.com', excerpt: 'A made-up project for the test copy.', at: Date.now() - 12 * hour, state: 'spoke',
+    reason: 'overlap', why: 'Both projects study the same training failures, and share nobody.', evidence: [SITE + 'project.html#id=diverging-runs'],
+    answer: 'This looks close to [Diverging runs](' + SITE + 'project.html#id=diverging-runs), led by Ines Internal. Worth a word with them before you start?' });
+  watch('m-seed-papers-post', { pid: 'seed-papers', title: 'Favourite paper this month?', name: 'Ines Internal', by: 'internal@example.com', excerpt: 'Mine is the one on open-ended learning. What did everyone else enjoy?', at: Date.now() - 20 * hour, state: 'quiet',
+    why: 'It asks people for their taste: no page answers that.' });
+  watch('m-seed-chat-m3', { pid: 'seed-chat', mid: 'm3', title: 'Should we pool compute for the Q1 runs?', name: 'Ines Internal', by: 'internal@example.com', excerpt: 'Deadlines first, then whoever booked earliest.', at: Date.now() - 270 * 60000, state: 'quiet',
+    why: 'People are working it out between them.' });
   await b.commit();
   console.log('Seeded the demo project: 5 accounts, Who is BOLD (' + (process.env.BOLDIQUETTE_PARTS ? 'the real one, from your file' : 'a stand-in') + '), 5 series, 2 events, 2 projects, 2 requests to join (Pat decides them).');
   console.log('Sam’s link to the changes Pat proposed: http://localhost:8150/join.html?changes=seedsam&key=' + DEMO_JOIN_KEY);

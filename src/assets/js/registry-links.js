@@ -14,8 +14,10 @@
     }
     return result+escape(text.slice(start));
   }
-  // Defaults used until an administrator saves the service addresses in Settings › Problem Bank.
+  // Defaults used until an administrator saves the service addresses in Settings › Apps.
   var defaults = Object.freeze({
+    arenaUrl: 'https://v2.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/bold/arenas',
+    llmUrl: 'https://chat.bold-lab.ai/',
     autokaggleUrl: 'https://ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/',
     autokaggleLiteUrl: 'https://lite.ecc962fa-2f4c-4a3f-96c4-179af273fb7a.k8s.civo.com/lite'
   });
@@ -34,9 +36,31 @@
     var snap = await firebase.firestore(BOLD.getApp()).collection('settings').doc('problemBank').get();
     var saved = snap.exists ? snap.data() : {};
     return {
+      arenaUrl: saved.arenaUrl || defaults.arenaUrl,
+      llmUrl: saved.llmUrl || defaults.llmUrl,
       autokaggleUrl: saved.autokaggleUrl || defaults.autokaggleUrl,
       autokaggleLiteUrl: saved.autokaggleLiteUrl || defaults.autokaggleLiteUrl
     };
   }
-  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls};
+  // The apps built in, always in Apps: only their addresses change (settings/problemBank, Settings › Apps), as the
+  // Problem Bank's links use them. bank: only for whoever sees the Problem Bank.
+  var builtIn = [
+    { key: 'arenaUrl', title: 'Open Intelligence Arenas', text: 'Live benchmarks, open scientific specs, and their standings.', bank: true },
+    { key: 'llmUrl', title: 'BOLD LLM', text: 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.' },
+    { key: 'autokaggleUrl', title: 'AutoKaggle', bank: true },
+    { key: 'autokaggleLiteUrl', title: 'AutoKaggle Lite', bank: true },
+  ];
+  // Those this person sees, at their addresses (loadServiceUrls), for the sidebar's Apps.
+  function researchApps(urls){
+    var b = urls || defaults, bank = BOLD.can('problem-bank', 'view');
+    return builtIn.filter(function(x){ return bank || !x.bank; }).map(function(x){
+      return { title: x.title, url: serviceUrl(b[x.key]), text: x.text || '' };
+    }).filter(function(x){ return x.url; });
+  }
+  // Where the Arenas import a problem's draft (problem-new.html), beside the address in Settings.
+  function arenaDraftsUrl(urls){
+    var u = serviceUrl((urls || defaults).arenaUrl);
+    return u ? new URL('my-drafts', u).href : '';
+  }
+  root.BOLDRegistryLinks={formatText:formatText, defaults:defaults, serviceUrl:serviceUrl, loadServiceUrls:loadServiceUrls, builtIn:builtIn, researchApps:researchApps, arenaDraftsUrl:arenaDraftsUrl};
 })(window);

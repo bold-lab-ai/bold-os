@@ -38,7 +38,8 @@ module.exports = function series(deps){
   const { db, onCall, onDocumentWritten, HttpsError, logger, callerEmail, isFullWrite, access, rolesEmails,
     googleFetch, syncMoves, CAL, calendarUpdates, isCalendarLimit, CALENDAR_LIMIT_MSG, eventConference, eventTimes, conferenceChange, openMeetOnce, meetingRecurrence, sameMeetingTimes, seriesStart,
     normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL,
-    GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople } = deps;
+    GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople, onReleased } = deps;
+  const via = require('./agent-via');
   const { rank, VISIBILITY, VIS_RANK, VISIBILITY_NAMES } = require('./access');
   const INVITE_GROUPS = ['everyone', 'associate', 'internal', 'staff', 'exec'];
   const seriesUrl = (id) => SITE_URL + 'series.html?series=' + encodeURIComponent(id);
@@ -140,7 +141,7 @@ module.exports = function series(deps){
     const s = (await ref.get()).data();
     if (!s) return null;
     // One that uses an invite of its own (`ownInvite`: the group meetings, 2026-11-19): BOLD.OS
-    // never makes, changes or sends a Google Calendar invite for it; `meeting.link` is that invite's.
+    // never makes, changes or sends a Google Calendar invite for it; `meeting.link` is that invite's, and saving it without one has BOLD.OS make its own.
     if (s.ownInvite) return s;
     // Without an invite there's no Calendar series, unless it just lost its invite.
     if (s.kind === 'editions' && !s.eventId) return s;
@@ -158,18 +159,26 @@ module.exports = function series(deps){
         return kept.concat(addrs.filter((m) => !kept.some((a) => lower(a.email) === m)).map((m) => ({ email: m })));
       };
       if (want && !s.eventId) {
+        // With dates moved or cancelled already, its guests are added once Google has those: they're invited to what's on.
+        const moved = Object.keys(s.meetingMoved || {}).length > 0 && !s.pausedAt;
         let ev = await googleFetch('POST', CAL + '?conferenceDataVersion=1&sendUpdates=all', Object.assign({
           // Every guest can change it (2026-11-11), as a project's meeting; not when a whole group is invited, whose
           // guests don't see each other (changing it would show them).
-          summary, description, attendees: attendees([]), guestsCanModify: s.invite.mode !== 'group', guestsCanSeeOtherGuests: s.invite.mode !== 'group',
+          summary, description, attendees: moved ? [] : attendees([]), guestsCanModify: s.invite.mode !== 'group', guestsCanSeeOtherGuests: s.invite.mode !== 'group',
         }, eventConference(s.meeting, 'bold-series-' + crypto.randomBytes(6).toString('hex')), eventTimes(s.meeting, s.pausedAt)));
         Object.assign(patch, { eventId: ev.id, eventLink: ev.htmlLink, meetUrl: s.meeting.link || ev.hangoutLink || '', eventMeeting: s.meeting,
-          eventPausedAt: s.pausedAt || FieldValue.delete(), eventStart: seriesStart(ev), guests });
+          eventPausedAt: s.pausedAt || FieldValue.delete(), eventStart: seriesStart(ev) }, moved ? {} : { guests });
         if (!s.meeting.link){
           const o = await openMeetOnce(ev, ev.id, '', 'series ' + id);
           ev = o.ev;
           patch.meetUrl = ev.hangoutLink || patch.meetUrl;
           if (o.code) patch.meetOpenCode = o.code;
+        }
+        if (moved) {
+          const moves = await syncMoves(ev.id, s.meeting, s.meetingMoved, {});
+          if (moves) patch.eventMoved = moves;
+          await googleFetch('PATCH', CAL + '/' + ev.id + '?sendUpdates=all', { attendees: attendees(ev.attendees) });
+          patch.guests = guests;
         }
       } else if (!want && s.eventId) {
         await googleFetch('DELETE', CAL + '/' + s.eventId + '?sendUpdates=all').catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
@@ -209,8 +218,36 @@ module.exports = function series(deps){
       if (isCalendarLimit(err)) { patch.error = CALENDAR_LIMIT_MSG; patch.calendarLimitAt = Date.now(); }
       else patch.error = err instanceof HttpsError ? err.message : 'Couldn’t set up the meeting in Google Calendar.';
     }
-    await ref.set(patch, { merge: true });
+    await ref.update(patch);
     return (await ref.get()).data();
+  }
+
+  // A new series as given, checked (list-items.js). by: who adds it, always an organiser. → its fields; throws.
+  async function newSeries(after, by){
+    const n = normalizeSeries(after, by);
+    if (n.error) throw new HttpsError('invalid-argument', n.error);
+    if (n.requiredFor && !(await isFullWrite(by))) throw new HttpsError('permission-denied', 'Only PIs and admins make one required.');
+    return n;
+  }
+  // Its organisers release it, so the ones who didn't add it hear they're one.
+  async function tellOrganisers(id, by, who){
+    const s = (await db.collection('eventSeries').doc(id).get()).data();
+    const others = ((s && s.organisers) || []).filter((e) => e !== by);
+    if (!others.length) return;
+    await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + ' added ' + linkedTitle(slackText(s.title), seriesUrl(id)) + ', with you as an organiser' + '. It stays hidden' +
+      (s.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
+  }
+
+  // Deletes a series, its Google Calendar event first: cancelled, as hiding it does.
+  async function removeSeries(id){
+    const ref = db.collection('eventSeries').doc(id);
+    await ref.set({ hidden: true }, { merge: true });
+    const after = await syncSeries(id);
+    if (after && after.eventId) throw new HttpsError('unavailable', 'Couldn’t cancel it in Google Calendar: try again.');
+    // Its editions stay, as events of their own.
+    const eds = await db.collection('events').where('series', '==', id).get();
+    await Promise.all(eds.docs.map((e) => e.ref.update({ series: FieldValue.delete() })));
+    await ref.delete();
   }
 
   // What the page gets: the series, without anyone's addresses but the caller's own place in it.
@@ -237,23 +274,8 @@ module.exports = function series(deps){
     const d = request.data || {};
     await access.requireAccess(email, 'events', d.action === 'join' || d.action === 'leave' ? 'view' : 'edit');
     const full = await isFullWrite(email);
-    if (d.action === 'save' && !d.id) {
-      const n = normalizeSeries(d, email);
-      if (n.error) throw new HttpsError('invalid-argument', n.error);
-      if (n.requiredFor && !full) throw new HttpsError('permission-denied', 'Only PIs and admins make one required.');
-      const stem = n.title.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'meeting';
-      const id = stem + '-' + crypto.randomBytes(3).toString('hex');
-      const now = Date.now();
-      await db.collection('eventSeries').doc(id).set(Object.assign({ id, hidden: true, joined: [], createdBy: email, createdAt: now, updatedAt: now, updatedBy: email }, n));
-      // Its organisers release it: the others hear they're one (whoever added it knows).
-      const others = (n.organisers || []).filter((e) => e !== email);
-      if (others.length) {
-        const who = ((await db.collection('people').where('email', '==', email).limit(1).get()).docs[0] || { data: () => ({}) }).data().name || email.split('@')[0];
-        await Promise.resolve(tellPeople(others, '🔔 ' + slackText(who) + ' added ' + linkedTitle(n.title, seriesUrl(id)) + ', with you as an organiser. It stays hidden' +
-          (n.kind === 'editions' ? '' : ', and nobody is invited,') + ' until one of you releases it from its page.', 'series-added')).catch((err) => logger.warn('Telling the organisers failed', { error: String(err.message) }));
-      }
-      return { series: view((await db.collection('eventSeries').doc(id).get()).data(), email, full) };
-    }
+    // A new one is added as everything on a list is (functions/list-items.js): hidden, on probation once it's released.
+    if (d.action === 'save' && !d.id) throw new HttpsError('failed-precondition', 'The page has changed since you opened it: copy what you wrote, reload it, and add it again.');
     const id = String(d.id || '');
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new HttpsError('invalid-argument', 'No such recurring event.');
     const ref = db.collection('eventSeries').doc(id);
@@ -262,19 +284,23 @@ module.exports = function series(deps){
     const organiser = !!s && (s.organisers || []).indexOf(email) >= 0;
     if (!s || ((s.hidden || !(await access.seesIt(email, s))) && !full && !organiser)) throw new HttpsError('not-found', 'No such recurring event.');
     const change = organiser || full;
-    const stamp = { updatedAt: Date.now(), updatedBy: email };
+    const stamp = { updatedAt: Date.now(), updatedBy: email, ...via.edited() };
     switch (d.action) {
       case 'save': {
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins change it.');
         const n = normalizeSeries(d, null);
         if (n.error) throw new HttpsError('invalid-argument', n.error);
-        if (s.page === 'group-meetings.html' && (n.kind !== 'editions' || n.cadence.unit !== 'week' || n.cadence.every !== 1 || n.inviteGroup !== 'none')) throw new HttpsError('invalid-argument', 'Keep the rota weekly and without invitations.');
+        if (s.page === 'group-meetings.html' && (n.kind !== 'meeting' || n.meeting.every !== 1)) throw new HttpsError('invalid-argument', 'Keep the group meeting weekly, at a set day and time.');
         if (!n.organisers.length) throw new HttpsError('invalid-argument', 'Keep at least one organiser.');
         if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
         // What the other kind had goes (the invite's Calendar series is cancelled by syncSeries).
         const drop = n.kind === 'meeting' ? { cadence: FieldValue.delete(), proposals: FieldValue.delete() }
           : { meeting: FieldValue.delete(), invite: FieldValue.delete(), pausedAt: FieldValue.delete(), pausedBy: FieldValue.delete() };
-        await ref.set(Object.assign(drop, n, stamp), { merge: true });
+        // One with an invite of its own keeps it while it has that invite's link; without one, BOLD.OS makes the invite
+        // (syncSeries), with a new Google Meet.
+        if (s.ownInvite) Object.assign(drop, n.kind === 'meeting' && n.meeting.link ? { meetUrl: n.meeting.link } : { ownInvite: FieldValue.delete(), meetUrl: FieldValue.delete() });
+        // update, not a merge: what the form leaves out of the meeting (its link, its end) goes.
+        await ref.update(Object.assign(drop, n, stamp));
         // Its editions are seen by whoever sees it.
         if ((s.visibleTo || 'internal') !== n.visibleTo) {
           const eds = await db.collection('events').where('series', '==', id).get();
@@ -285,6 +311,7 @@ module.exports = function series(deps){
       case 'release': case 'hide':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins release and hide it.');
         await ref.set(Object.assign({ hidden: d.action === 'hide' }, stamp), { merge: true });
+        if (d.action === 'release' && onReleased) await onReleased('eventSeries', id).catch((err) => logger.warn('Starting its probation failed', { id, error: String(err && err.message || err) }));
         break;
       case 'nextEdition': {
         if (s.kind !== 'editions') throw new HttpsError('invalid-argument', 'One with a Google Calendar invite takes its dates from the invite.');
@@ -323,12 +350,7 @@ module.exports = function series(deps){
       case 'delete':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins delete it.');
         if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'The rota series has meeting editions and assignments. Hide it instead.');
-        await ref.set({ hidden: true }, { merge: true });
-        { const after = await syncSeries(id); if (after && after.eventId) throw new HttpsError('unavailable', 'Couldn’t cancel it in Google Calendar: try again.'); }
-        // Its editions stay, as events of their own.
-        { const eds = await db.collection('events').where('series', '==', id).get();
-          await Promise.all(eds.docs.map((e) => e.ref.update({ series: FieldValue.delete() }))); }
-        await ref.delete();
+        await removeSeries(id);
         return { ok: true };
       default:
         throw new HttpsError('invalid-argument', 'Unknown action.');
@@ -388,6 +410,8 @@ module.exports = function series(deps){
   const onOccurrenceWritten = onDocumentWritten({ document: 'events/{slug}', secrets: [GOOGLE_OAUTH] }, async (event) => {
     const before = event.data.before.exists ? event.data.before.data() : null;
     const after = event.data.after.exists ? event.data.after.data() : null;
+    // Released for the first time: its days on probation start (list-items.js).
+    if (after && after.hidden === false && after.probation && !after.probation.until && onReleased) await onReleased('events', event.params.slug);
     const pick = (x) => x ? JSON.stringify([x.hidden, x.inviteGroup, x.title, x.place, x.description, x.startDate, x.endDate]) : '';
     if (pick(before) === pick(after)) return;
     if (!((before && before.inviteGroup) || (after && after.inviteGroup))) return;
@@ -431,5 +455,5 @@ module.exports = function series(deps){
     }
   });
 
-  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
+  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
 };

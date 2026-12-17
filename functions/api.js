@@ -21,7 +21,10 @@
 // (prefix), tool, args, at, expireAt } (expireAt: for a Firestore TTL policy, 90 days).
 const crypto = require('crypto');
 const keycloak = require('./keycloak');
+// The lists with the shared pages (functions/collections.js).
+const OWN_LISTS = require('./collections').all.filter((d) => d.own);
 const verifierHandoff = require('./verifier-handoff');
+const pitchModel = require('./project-pitch');
 const { isPastPaper } = require('./past-paper');
 const { seesEvent, rank: groupRank } = require('./access');
 // Search ranking, shared with the site: copied here at deploy (firebase.json's predeploy),
@@ -34,6 +37,17 @@ const rank = (function(){
   return ctx.module.exports;
 })();
 
+// Pure: the agents people have, from their tokens (apiTokens) and the roster (people): whose each is, what it's called,
+// whether it acts or only reads, and when it last did. No email, and nothing of the token. One whose owner has left isn't listed.
+function agentRows(tokens, people){
+  const by = {};
+  people.forEach((p) => { if (p.email) by[String(p.email).toLowerCase()] = p; });
+  return tokens.filter((t) => !t.revoked && (!t.email || by[String(t.email).toLowerCase()])).map((t) => {
+    const p = t.email ? by[String(t.email).toLowerCase()] : null;
+    return { name: String(t.label || 'An agent'), id: String(t.id || ''), owner: p ? String(p.name || '') : '', ownerId: p ? String(p.slackId || p._id || '') : '', acts: !!t.write, lastUsedAt: t.lastUsedAt || 0 };
+  }).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
+}
+const agentVia = require('./agent-via');
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
@@ -56,6 +70,8 @@ module.exports = function(deps){
   //       { action: 'actRequests' }       PIs and admins → { requests }
   //       { action: 'decideAct', id, accept }   PIs and admins
   //       { action: 'activity', all }     → { tokens, log }: yours (all: everyone's, at Agents' View level)
+  //       { action: 'agent', id }         → { agent, log }: one agent's page (agent.html), its token and what it did;
+  //                                       its owner, or whoever can view Agents
   const apiTokens = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) => {
     const email = callerEmail(request);
     const d = request.data || {};
@@ -121,7 +137,7 @@ module.exports = function(deps){
         return x;
       });
       await Promise.resolve(tellPerson(x.email, accept
-        ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agents.html') + '.'
+        ? '🤖 Your agent can now act for you (token “' + slackText(x.label) + '”), in your name. ' + linkedTitle('See what it does', SITE_URL + 'agent.html?id=' + ref.id) + '.'
         : '🤖 Your request to let your agent act for you (token “' + slackText(x.label) + '”) was declined. It still reads. Ask a PI if you’d like to know more.', 'agent-requests', 'ask-answered')).catch((err) => logger.warn('Telling them failed', { error: String(err.message) }));
       return { ok: true };
     }
@@ -136,9 +152,30 @@ module.exports = function(deps){
       else await ref.delete();
       return { ok: true };
     }
+    // People › Personal agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
+    if (d.action === 'agents') {
+      await access.requireAccess(email, 'people', 'view');
+      const [tokens, people] = await Promise.all([db.collection('apiTokens').get(), lab.people()]);
+      return { agents: agentRows(tokens.docs.map((t) => Object.assign({ id: t.id }, t.data())), people) };
+    }
+    if (d.action === 'agent') {
+      const t = await tokenRef(d.id).get();
+      const mineToo = t.exists && t.data().email === email;
+      if (!mineToo && !(await access.can(email, 'agents', 'view'))) throw new HttpsError('permission-denied', 'Only its owner, and whoever can see Agents, see an agent.');
+      if (!t.exists) throw new HttpsError('not-found', 'No such agent: it may have been revoked.');
+      const x = t.data();
+      const [logs, people, name, full] = await Promise.all([db.collection('apiLog').where('email', '==', x.email).get(), lab.people(), nameOf(), isFullWrite(email)]);
+      const owner = people.filter((p) => String(p.email || '').toLowerCase() === String(x.email || '').toLowerCase())[0];
+      return {
+        agent: Object.assign(view(t), { owner: name(x.email), ownerId: owner ? String(owner.slackId || owner._id || '') : '', mine: mineToo, manage: mineToo || full }),
+        log: logs.docs.map((l) => l.data()).filter((l) => l.token === x.prefix).sort((a, b) => b.at - a.at).slice(0, LOG_SHOWN)
+          .map((l) => ({ at: l.at, tool: l.tool, args: l.args === '{}' ? '' : l.args })),
+      };
+    }
     if (d.action === 'activity') {
-      // agents.html: your tokens and what they did; with `all`, everyone's (whoever can view Agents:
-      // everyone signed in once the table is Page | Edit, 2026-11-05).
+      // agents.html (Agents › Activity): what your agents did; with `all`, every agent's (whoever can view Agents:
+      // everyone signed in once the table is Page | Edit, 2026-11-05). Each call names its token, `id` opening its page (agent.html).
+      // Keyed by owner and prefix: every Sofya token's prefix is 'sofya'.
       const all = d.all === true;
       if (all) await access.requireAccess(email, 'agents', 'view');
       const [tokenDocs, logDocs] = await Promise.all([
@@ -146,13 +183,14 @@ module.exports = function(deps){
         (all ? db.collection('apiLog').orderBy('at', 'desc').limit(LOG_SHOWN) : db.collection('apiLog').where('email', '==', email)).get().then((x) => x.docs),
       ]);
       const name = await nameOf();
-      const labels = {};
-      tokenDocs.forEach((t) => { labels[t.data().prefix] = t.data().label; });
+      const tokenOf = {};
+      tokenDocs.forEach((t) => { tokenOf[String(t.data().email).toLowerCase() + '|' + t.data().prefix] = { id: t.id, label: t.data().label }; });
       return {
         all,
         tokens: tokenDocs.map((t) => Object.assign(view(t), { owner: name(t.data().email), mine: t.data().email === email })).sort((a, b) => (b.lastUsedAt || b.createdAt) - (a.lastUsedAt || a.createdAt)),
         log: logDocs.map((x) => x.data()).sort((a, b) => b.at - a.at).slice(0, LOG_SHOWN)
-          .map((x) => ({ at: x.at, who: name(x.email), token: labels[x.token] || x.token + '… (revoked)', tool: x.tool, args: x.args === '{}' ? '' : x.args })),
+          .map((x) => { const t = tokenOf[String(x.email).toLowerCase() + '|' + x.token];
+            return { at: x.at, who: name(x.email), mine: x.email === email, token: t ? t.label : x.token + '… (revoked)', id: t ? t.id : '', tool: x.tool, args: x.args === '{}' ? '' : x.args }; }),
       };
     }
     throw new HttpsError('invalid-argument', 'Unknown action.');
@@ -281,7 +319,7 @@ module.exports = function(deps){
   };
 
   const url = (href) => SITE_URL + href;
-  const plain = (t) => String(t || '').replace(/@\[([^\]]+)\]\(U[A-Z0-9]+\)/g, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const plain = (t) => String(t || '').replace(require('./agent-list').ANY_TAG, '@$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[`*_>#]+/g, ' ').replace(/\s+/g, ' ').trim();
   const fold = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
   const words = (q) => fold(q).split(/\s+/).filter(Boolean);
@@ -422,7 +460,7 @@ module.exports = function(deps){
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
   const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
-  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'board', 'conversations', 'comments'];
+  const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
       name: 'search',
@@ -448,7 +486,7 @@ module.exports = function(deps){
     },
     {
       name: 'get_project',
-      description: 'One project in full: abstract, authors, members, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
+      description: 'One project in full: abstract (a stepping stone’s pitch, its parts joined; pitch: the parts), authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
       inputSchema: { type: 'object', properties: {
         id: { type: 'string', description: 'The project id (its card id).' },
       }, required: ['id'] },
@@ -503,6 +541,15 @@ module.exports = function(deps){
       } },
       run: listGpuServers,
     },
+    {
+      name: 'list_partnerships',
+      description: 'The lab’s partnerships (Partnerships page): active, in discussion, and inactive partnerships, with what each contributes and who leads it.',
+      inputSchema: { type: 'object', properties: {
+        status: { type: 'string', enum: ['active', 'discussion', 'inactive'], description: 'Filter by traffic-light status.' },
+        query: { type: 'string', description: 'Words in the partner name, contribution, lead, or notes.' },
+      } },
+      run: listPartnerships,
+    },
     { name: 'list_conversation_topics', description: 'Topics available when posting in Conversations, with their id, name and icon.',
       inputSchema: { type: 'object', properties: {} }, run: async () => {
         const snap = await db.collection('conversationTopics').orderBy('name').get();
@@ -518,7 +565,7 @@ module.exports = function(deps){
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
   const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page, permission = 'view'){
@@ -575,6 +622,7 @@ module.exports = function(deps){
     const rows = M.filterServers(evaluated, { tab, query: a.query || '' }).map((e) => ({
       id: e.id,
       name: e.name,
+      cluster: e.server.cluster || '',
       location: e.server.location || '',
       gpu_model: e.gpuModel,
       status: e.status,
@@ -591,9 +639,37 @@ module.exports = function(deps){
       max_temp_c: e.online ? e.maxTempC : 0,
       reported_at: e.reportedAt || null,
       notes: e.server.notes || '',
-      url: url('gpu-servers.html#' + encodeURIComponent(e.id)),
+      url: url('gpu-server.html?id=' + encodeURIComponent(e.id)),
     }));
     return { total: rows.length, servers: rows };
+  }
+
+  // The page's own model (functions/partnerships-model.js, shared with partnerships.html and project.html).
+  const partnershipsOf = async () => (await db.collection('partnerships').get()).docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+  async function listPartnerships(who, a){
+    const M = require('./partnerships-model');
+    const rows = M.filterPartnerships(await partnershipsOf(), { tab: M.STATUS_META[a.status] ? a.status : 'all', query: a.query || '' })
+      .map((p) => ({ id: p.id, name: p.name || '', status: M.normalizeStatus(p.status), contribution_type: p.contributionType || '',
+        contribution: p.contribution || '', owner: p.owner || '', contact: p.contact || '', since: p.since || '', link: p.url || '', notes: p.notes || '',
+        ack: p.ack || null, url: url('partnerships.html#' + encodeURIComponent(p.id)) }));
+    return { total: rows.length, partnerships: rows };
+  }
+  // A project's acknowledgments, as its page writes them (project.html). { unavailable } when its person may not
+  // see the Partnerships page, or they couldn't be read: never an empty text that looks like an answer.
+  async function acknowledgmentsOf(who, card, name){
+    if (!await access.can(who.email, 'partnerships', 'view')) return { unavailable: 'You can’t see the Partnerships page.' };
+    try {
+      const authors = (card.authors && card.authors.length ? card.authors : card.submittedBy ? [card.submittedBy] : [])
+        .map((x) => ({ email: x.email || '', name: x.name || name(x.email) }));
+      const [partnerships, people] = await Promise.all([partnershipsOf(), lab.members()]);
+      const membersByEmail = {};
+      people.forEach((m) => { membersByEmail[String(m.email || m._id || '').toLowerCase()] = m; });
+      const c = require('./partnerships-model').compileProjectAcks({ authors, membersByEmail, projectSources: card.fundingSources || [], partnerships });
+      return { text: c.text, latex: c.latex, bibtex: c.bibtex, project_sources: c.projectSources, authors_without_funding: c.authorsWithoutFunding };
+    } catch (e){
+      logger.error('acknowledgments failed', e);
+      return { unavailable: 'The funding sources couldn’t be read: try again.' };
+    }
   }
 
   async function search(who, a){
@@ -619,6 +695,11 @@ module.exports = function(deps){
         if (area === 'guides' || await access.can(who.email, area, 'view')) parts([g], 'guides', guideHref, 'p-', area === 'guides' ? 'How to' : 'Service desk');
       }
     }));
+    // The lists with the shared pages (functions/collections.js), each a scope.
+    OWN_LISTS.forEach((d) => { if (want(d.key)) jobs.push((async () => {
+      if (!(await access.can(who.email, d.area, 'view'))) return;
+      docs(await db.collection(d.stores[0].store).get()).forEach((x) => item(d.key, x.title || x._id, d.title, d.search.filter((k) => k !== 'title').map((k) => x[k]).filter(Boolean).join(' '), d.stores[0].open + encodeURIComponent(x._id)));
+    })()); });
     if (want('skills')) jobs.push(lab.skills().then((l) => l.forEach((x) => item('skills', x.title || x.name || x._id, 'Skill', [x.name, x.description, x.body].join(' '), 'skill.html?skill=' + encodeURIComponent(x._id)))));
     if (want('events')) jobs.push(Promise.all([lab.eventsFor(who.email), lab.sessions(), lab.talks()]).then(([evs, ss, ts]) => {
       const talk = (x) => [x.abstract, x.speaker, x.affiliation, x.description, x.summary].filter(Boolean).join(' ');
@@ -662,8 +743,13 @@ module.exports = function(deps){
       s.docs.forEach((d) => {
         const x = d.data();
         item('gpu-servers', x.name || d.id, ['GPU server', x.gpuModel ? x.gpuModel + ' × ' + (x.expectedGpus || '?') : '', x.location].filter(Boolean).join(' · '),
-          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-servers.html#' + encodeURIComponent(d.id));
+          [d.id, x.hostname, x.location, x.gpuModel, x.notes].filter(Boolean).join(' '), 'gpu-server.html?id=' + encodeURIComponent(d.id));
       });
+    }));
+    if (want('partnerships') && await access.can(who.email, 'partnerships', 'view')) jobs.push(partnershipsOf().then((list) => {
+      const M = require('./partnerships-model');
+      list.forEach((x) => item('partnerships', x.name || x.id, ['Partnership', M.statusInfo(x.status).label, M.contributionTypeLabel(x.contributionType)].filter(Boolean).join(' · '),
+        [x.contribution, x.owner, x.contact, x.notes].filter(Boolean).join(' '), 'partnerships.html#' + encodeURIComponent(x.id)));
     }));
     const approved = async () => {
       const boards = {};
@@ -748,6 +834,8 @@ module.exports = function(deps){
     const pid = hit.data.projectId || hit.id;
     const mine = all.filter((c) => (c.data.projectId || c.id) === pid).sort((x, y) => (x.data.createdAt || 0) - (y.data.createdAt || 0));
     const card = mine[mine.length - 1].data, w = workspaces.find((x) => x._id === pid) || {};
+    const commitments = new Map((await db.collection('projectWorkspaces').doc(pid).collection('commitments').get()).docs.map(d => [d.id, d.data()]));
+    const members = w.members || [...new Set([card.submittedBy?.email, ...(card.authorEmails || [])].filter(Boolean).map(e => e.toLowerCase()))];
     const presentations = (await db.collection('projectWorkspaces').doc(pid).collection('presentations').get()).docs.map((d) => d.data())
       .map((t) => ({ title: t.title, type: t.type, date: t.date || '', presenter: t.presenter && (t.presenter.name || name(t.presenter.email)), slides: t.slidesUrl || '', recording: t.recordingUrl || '' }));
     // Its work board's own cards (the Board tab); its issues, pull requests and proposals come with the work tool's list.
@@ -761,23 +849,25 @@ module.exports = function(deps){
           links: (c.links || []).map((l) => l.url), made_by: c.by && (c.by.name || name(c.by.email)) };
       }),
     } : null;
+    const acknowledgments = await acknowledgmentsOf(who, card, name);
     return {
       id: pid, title: card.title || 'Untitled', url: url(projectHref(mine[mine.length - 1].id, mine[mine.length - 1].boardId)),
       group: projectGroupForCards(mine, !!w.completedAt, workspaceStarted(w)),
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
-      abstract: card.abstractText || '', keywords: card.keywords || [],
+      abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
       project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
         .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i),
       registered_by: card.submittedBy ? card.submittedBy.name || name(card.submittedBy.email) : '',
       authors: (card.authors || []).map((x) => ({ name: x.name || name(x.email), profile: profile(x.email) })),
-      members: (w.members || []).map((e) => ({ name: name(e), profile: profile(e) })),
+      members: members.map(e => ({name: name(e), profile: profile(e), commitment: commitments.get(e.toLowerCase()) || null})),
       slack_channel: card.slackChannel || '',
       meeting: w.meeting ? meetingText(w.meeting) + (w.pausedAt ? ' (paused)' : '') : '', meet_url: w.meetUrl || '',
       slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', whiteboard: w.ownWhiteboardUrl || w.whiteboardUrl || '', repository: w.repoUrl || '',
       links: { overleaf: card.overleafLink || '', arxiv: card.arxivLink || '', pitch: card.pitchLink || '', submission: card.submissionLink || '', camera_ready: card.cameraReadyLink || '' },
+      acknowledgments,
       presentations, work,
     };
   }
@@ -924,7 +1014,43 @@ module.exports = function(deps){
     return { projects, people, you: me ? { interests: [me.interests || '', (me.pillars || []).join(', ')].filter(Boolean).join('; '), role: me.role || '',
       projects: titlesOf[who.email] || [] } : undefined };
   }
-  // The reading tools Talking to BOLD may use, as the person (each checks its page, as for their agent).
+  // Every tool someone has here, BOLD.OS's and the lab's (the pages they may see; the acting ones if who.write).
+  async function toolsAs(who){
+    const pages = Array.from(new Set(Object.values(TOOL_PAGE))), views = {};
+    await Promise.all(pages.map(async (pg) => { views[pg] = await access.can(who.email, pg, 'view'); }));
+    return toolsFor(who).filter((t) => !TOOL_PAGE[t.name] || views[TOOL_PAGE[t.name]]).concat(views.tools ? await added.toolList(who) : []);
+  }
+  // Names for the ids an action is given, so whoever approves it reads what it's on (agent-actions.js).
+  async function describe(a){
+    const out = {}, put = (k, v) => { if (v) out[k] = String(v); };
+    for (const k of ['project_id', 'id']) if (a[k]) put(k, await cardOf(a[k]).then((c) => c.data.title, () => ''));
+    if (a.card_id && a.project_id) put('card_id', ((await db.doc('projectWorkspaces/' + String(a.project_id) + '/work/' + String(a.card_id)).get()).data() || {}).title);
+    const change = a.proposal_id || a.branch;
+    if (change) put(a.proposal_id ? 'proposal_id' : 'branch', ((await db.collection('branches').doc(String(change)).get()).data() || {}).title);
+    if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);
+    return out;
+  }
+  // Sofya's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
+  const agentActions = require('./agent-actions')({ db, logger, agentName: (id) => (require('./agent-list').agent(id) || { name: id }).name, api: { list: toolsAs, named: toolNamed, describe, log } });
+  // One, for its person only ({ id }), and their decision on it ({ id, yes }) → the action as it is now. Read here rather
+  // than by a rule: agentActions is closed to every page.
+  const agentAction = onCall({ secrets: deps.secrets, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
+    const email = callerEmail(request), d = request.data || {};
+    try {
+      if (typeof d.yes === 'boolean') await agentActions.decide({ email, name: request.auth.token.name || '' }, d.id, d.yes);
+      return await agentActions.read(email, d.id);
+    }
+    catch (err){ if (err.status) throw new HttpsError(err.status === 404 ? 'not-found' : 'failed-precondition', err.message); throw err; }
+  });
+
+  // BOLD.OS's own reading tools, each with the page it reads, for Sofya unasked (sofya-watch.js), who has no person.
+  const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
+  async function runReading(who, name, args){
+    if (!readingTools().some((t) => t.name === name)) throw httpError(404, 'No such tool.');
+    return (await toolNamed(who, name)).run(who, args || {});
+  }
+
+  // The reading tools the outside models get where they're tagged (agent-tags.js).
   const CHAT_TOOLS = ['search', 'list_projects', 'get_project', 'find_people', 'get_person', 'calendar', 'my_items', 'read_page', 'list_skills', 'get_skill'];
   function chatTools(){
     return TOOLS.filter((t) => CHAT_TOOLS.indexOf(t.name) >= 0).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
@@ -988,6 +1114,8 @@ module.exports = function(deps){
     const part = b && (b.parts || []).find((x) => /^agentiquette$/i.test(String(x.title || '').trim()));
     return part ? part.body : '';
   }
+  // A tool, run for someone's own agent: what it does is marked as AI (agent-via.js).
+  const asAgent = (who, tool, args) => (tool.write ? agentVia.run(agentVia.own(who), () => tool.run(who, args || {})) : tool.run(who, args || {}));
   async function mcp(who, msg){
     const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
     const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id === undefined ? null : msg.id, error: { code, message } });
@@ -1006,19 +1134,21 @@ module.exports = function(deps){
       }
       case 'ping': return reply({});
       case 'tools/list': {
-        const views = {};
-        await Promise.all(Object.values(TOOL_PAGE).filter((v, i, a) => a.indexOf(v) === i).map(async (pg) => { views[pg] = await access.can(who.email, pg, 'view'); }));
-        views.tools = views.tools || await access.can(who.email, 'tools', 'view');
-        return reply({ tools: toolsFor(who).filter((t) => !TOOL_PAGE[t.name] || views[TOOL_PAGE[t.name]]).concat(views.tools ? await added.toolList(who) : []).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
+        // Sofya's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
+        return reply({ tools: (await toolsAs(who.prefix === 'sofya' ? Object.assign({}, who, { write: true }) : who)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.write && !t.setup, destructiveHint: !!t.destructive || (!!t.added && !!t.write), idempotentHint: !t.write && !t.setup, openWorldHint: !!t.write } })) });
       }
       case 'tools/call': {
         const tool = await toolNamed(who, p.name);
         if (!tool) return fail(-32602, 'Unknown tool: ' + p.name);
-        if (tool.write && !who.write) return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
+        if (who.prefix === 'sofya' && require('./agent-actions').acts(tool, p.arguments)) {
+          const k = await agentActions.kit(who, { place: 'chat' }), said = await k.run(p.name, p.arguments || {});
+          return reply({ content: [{ type: 'text', text: k.asked.length ? 'Not done: it waits for their approval. Give them this link, where they see exactly what it would do and approve it or not: ' + url('agent-action.html#id=' + k.asked[0]) : said }], isError: !k.asked.length });
+        }
+        if (tool.write && !who.write && who.prefix !== 'sofya') return reply({ content: [{ type: 'text', text: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' }], isError: true });
         log(who, tool.name, p.arguments);
         try {
-          const out = await tool.run(who, p.arguments || {});
+          const out = await asAgent(who, tool, p.arguments);
           used(who, tool, p.arguments);
           return reply({ content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] });
         } catch (err) {
@@ -1102,7 +1232,11 @@ module.exports = function(deps){
     // Reads are GETs with query parameters; acting is a POST with a JSON body.
     const post = tool.write || tool.setup;
     if (req.method !== (post ? 'POST' : 'GET')) return res.status(405).set('Allow', post ? 'POST' : 'GET').json({ error: (post ? 'POST' : 'GET') + ' /v1/' + tool.name + '.' });
-    if (tool.write && !who.write) return res.status(403).json({ error: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' });
+    if (who.prefix === 'sofya' && require('./agent-actions').acts(tool, req.body)) {
+      const k = await agentActions.kit(who, { place: 'chat' }), said = await k.run(tool.name, req.body || {});
+      return k.asked.length ? res.json({ waiting: true, approve: url('agent-action.html#id=' + k.asked[0]) }) : res.status(400).json({ error: said });
+    }
+    if (tool.write && !who.write && who.prefix !== 'sofya') return res.status(403).json({ error: 'This token can only read. To let it act, ask on your BOLD.OS profile (its Agents tab): a PI or admin approves.' });
     let args = {};
     if (post) args = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     else Object.keys(req.query).forEach((k) => {
@@ -1110,12 +1244,13 @@ module.exports = function(deps){
       args[k] = type === 'boolean' ? v === 'true' || v === '1' : type === 'integer' ? Number(v) : v;
     });
     log(who, tool.name, args);
-    try { const out = await tool.run(who, args); used(who, tool, args); res.json(out); }
+    try { const out = await asAgent(who, tool, args); used(who, tool, args); res.json(out); }
     catch (err) {
       if (!err.status) logger.error('boldApi tool failed', { tool: tool.name, error: String(err.stack || err) });
       res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong.' });
     }
   });
 
-  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
+  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
 };
+module.exports.agentRows = agentRows;

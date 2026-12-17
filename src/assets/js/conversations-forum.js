@@ -13,22 +13,24 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
   var PINNED = '<span class="bs-pin-label">' + PIN + 'Pinned</span>';
   var CHEVRON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8 4 8 8-8 8"/></svg>';
-  // Shared comment composer. Keep its DOM node so live updates preserve the draft.
+  // Shared comment composer. Keep its DOM node so live updates preserve the draft. o.always: open from the start, no
+  // button or Close (a conversation shown where it's about: a card's, a proposal's).
   function replyBox(o){
     var esc = BOLD.escapeHtml, label = o.label || 'Reply';
     var el = document.createElement('section');
     el.className = 'ha-box bs-answer';
     el.innerHTML = '<button type="button" class="btn-box bs-comment-button" aria-expanded="false">' + esc(label) + '</button>' +
-      '<div class="ha-fold" hidden><form class="ha-form" novalidate><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="Your comment" aria-label="' + esc(label) + '"></textarea>' +
+      '<div class="ha-fold" hidden><form class="ha-form" novalidate data-draft-scope="comment"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="2" maxlength="10000" placeholder="' + esc(o.placeholder || 'Your comment') + '" aria-label="' + esc(label) + '"></textarea>' +
       '<div class="ha-actions"><span class="bs-answer-to"></span><button type="button" class="btn-text ha-close">Close</button><button type="submit" class="btn-box is-primary">' + esc(o.button || 'Reply') + '</button></div></form></div>';
     var line = el.querySelector('.bs-comment-button'), form = el.querySelector('form'), box = form.querySelector('textarea'), go = form.querySelector('button[type=submit]');
     function open(yes){
+      if (o.always && !yes) { form.parentNode.hidden = false; return; }
       el.classList.toggle('is-open', yes);
       line.hidden = yes;
       form.parentNode.hidden = !yes;
@@ -40,6 +42,10 @@ window.BoldConversations = (function(){
       }
     }
     line.addEventListener('click', function(){ open(true); });
+    if (o.always) {
+      el.classList.add('is-open', 'is-always'); line.hidden = true; form.parentNode.hidden = false;
+      el.querySelector('.ha-close').hidden = true;
+    }
     el.querySelector('.ha-close').addEventListener('click', function(){ open(false); line.focus(); });
     el.addEventListener('keydown', function(e){
       if (e.key === 'Escape' && !box.value.trim()) { open(false); line.focus(); }
@@ -79,7 +85,7 @@ window.BoldConversations = (function(){
         '<div class="bs-sort" role="group" aria-label="Conversation controls">' +
           (peek ? '' : '<input type="search" class="bs-find" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" spellcheck="false">' +
             // Filters: its icon opens them (the number: how many are set).
-            '<button type="button" class="bs-filterbtn" aria-expanded="false" aria-label="Filters" title="Filters"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z"/></svg><span class="bs-filter-n" hidden></span></button>') +
+            BOLD.filterButton(false, 0)) +
           '<button type="button" class="bs-sortbtn" data-sort="top" aria-pressed="true">Top</button>' +
           '<button type="button" class="bs-sortbtn" data-sort="new" aria-pressed="false">New</button>' +
           '<button type="button" class="btn bs-import">Import from Slack</button>' +
@@ -91,8 +97,8 @@ window.BoldConversations = (function(){
           '<select class="bs-filter" data-f="project" aria-label="Project"></select>' +
           '<select class="bs-filter" data-f="vis" aria-label="Who can read it"></select>' +
           '<button type="button" class="btn-text bs-filter-clear" hidden>Clear</button></div>') +
-        '<form class="event-form bs-import-form bs-write-form" hidden>' +
-          '<label>Title<input type="text" maxlength="200" required></label><div class="bs-topic-slot"></div>' +
+        '<form class="event-form bs-import-form bs-write-form" hidden data-draft-scope="new-post">' +
+          '<label>Title<input type="text" class="bs-w-title" maxlength="200" required></label><div class="bs-topic-slot"></div>' +
           '<label>Text (optional)<textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="6" maxlength="10000"></textarea></label>' +
           // Who can read it (newWho): open, only you, or you and the people chosen (the picker, pickHtml).
           '<fieldset class="bs-new-who"><legend>Who can read it</legend>' +
@@ -111,7 +117,7 @@ window.BoldConversations = (function(){
       '<section class="bs-agent" aria-label="Reason with your agent" hidden>' +
         '<div class="bs-agent-head"><h2>Reason with your agent</h2><button type="button" class="bs-close" aria-label="Close" title="Close">&times;</button></div>' +
         '<p class="bs-about" hidden></p><ol class="bs-log" aria-live="polite"></ol>' +
-        '<form class="bs-compose"><textarea rows="2" maxlength="4000" placeholder="What are you thinking about?" aria-label="Your message"></textarea>' +
+        '<form class="bs-compose" data-draft-scope="agent"><textarea rows="2" maxlength="4000" placeholder="What are you thinking about?" aria-label="Your message"></textarea>' +
           '<button type="submit" class="btn btn-primary">Send</button></form></section></div>';
   }
   function create(opts){
@@ -179,10 +185,12 @@ window.BoldConversations = (function(){
     function fillFilters(){
       if (!posts || !filtersEl) return;
       var uniq = function(a){ var seen = {}; return a.filter(function(v){ if (!v || seen[v]) return false; seen[v] = 1; return true; }).sort(function(a, b){ return String(a).localeCompare(String(b)); }); };
+      // BOLD's AI agents from the start, as their replies (like everyone's) are read only once the filters open.
+      var agents = BOLD.agents ? BOLD.agents.all().filter(function(a){ return a.ready; }).map(function(a){ return a.name; }) : [];
       var projects = {}; posts.forEach(function(x){ if (x.project) projects[x.project] = x.projectTitle || x.project; });
       var choices = {
         author: [['', 'Started by anyone']].concat(uniq(posts.map(function(x){ return x.name; })).map(function(n){ return [n, 'Started by ' + n]; })),
-        with: [['', 'With anyone']].concat(uniq([].concat.apply([], posts.map(people))).map(function(n){ return [n, 'With ' + n]; })),
+        with: [['', 'With anyone']].concat(uniq([].concat.apply(agents, posts.map(people))).map(function(n){ return [n, 'With ' + n]; })),
         project: [['', 'Any project'], ['-', 'No project']].concat(Object.keys(projects).sort(function(a, b){ return projects[a].localeCompare(projects[b]); }).map(function(k){ return [k, projects[k]]; })),
         vis: [['', 'Open or private'], ['open', 'Open'], ['private', 'Private']]
       };
@@ -218,6 +226,7 @@ window.BoldConversations = (function(){
         render(); drawPicks();
       }, function(){});
     }
+    if (window.BOLD.agents) BOLD.agents.onChange(function(){ if (posts) render(); });
     var readersOpen = {};   // { pid: true }: its Who can read it unfolded, kept across redraws
     var who = null;   // Change, open: { pid, private } (its people: picks.who)
     var starterOf = function(p){ return String(p.createdBy || (p.broughtBy || {}).email || '').toLowerCase(); };
@@ -417,7 +426,13 @@ window.BoldConversations = (function(){
     var postOf = function(id){ return (posts || []).filter(function(p){ return p.id === id; })[0]; };
     var msgOf = function(pid, id){ return pid === id ? postOf(pid) : (pid === openId ? messageById.get(id) : null); };
 
+    function ratingHtml(m){
+      var pid = openId, p = pid && postOf(pid);
+      return p && m.id !== pid && BOLD.agents ? BOLD.agents.rateHtml(m, 'conversations/' + pid + '/messages/' + m.id, p.source === 'bold-llm' ? false : undefined) : '';
+    }
     function vote(m, inline){
+      // Sofya's answers are rated under them instead (ratingHtml).
+      if (ratingHtml(m)) return '';
       var v = (m.votes || {})[me.uid] || 0;
       var disabled = canPost ? '' : ' disabled', why = canPost ? '' : esc(BOLD.cannotReason('conversations', 'edit'));
       return '<div role="group" aria-label="Votes" class="bs-vote' + (inline ? ' bs-vote-inline' : '') + (v > 0 ? ' is-up' : v < 0 ? ' is-down' : '') + '">' +
@@ -430,12 +445,14 @@ window.BoldConversations = (function(){
     // foot of its post (origin), not here.
     // The author: their profile (person.html), found by their email, or, for a Slack reply, by their name.
     function by(m, avatar){
+      // One of BOLD's AI agents (agents.js).
+      var ag = BOLD.agents && BOLD.agents.writer(m);
       var id = idByEmail[String(m.createdBy || '').toLowerCase()] || (!m.createdBy && m.source === 'slack' && idOf[m.name]) || '';
-      var n = esc(m.name || 'someone') + (m.viaAgent ? '’s agent' : '');
-      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(m.name || 'Someone') + '"></span>' + n;
-      return (id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + ' · ' + ago(m.at) +
+      var n = ag ? esc(ag.name) : esc(m.name || 'someone') + (m.viaAgent ? '’s agent <span class="mention-ai">AI</span>' : '');
+      if (avatar) n = '<span class="bs-avatar member-photo" aria-hidden="true" data-id="' + esc(id) + '" data-name="' + esc(ag ? ag.name : m.name || 'Someone') + '"></span>' + n;
+      return (ag ? '<a class="bs-author" href="' + BOLD.agents.href(ag.id) + '">' + n + '</a> <span class="mention-ai">AI</span>' : id ? '<a class="bs-author" href="person.html?id=' + encodeURIComponent(id) + '">' + n + '</a>' : '<span class="bs-author">' + n + '</span>') + (BOLD.agents ? BOLD.agents.nameHtml(m) : '') + ' · ' + ago(m.at) +
         // Changed after it was written (Edit): said, with when on hover.
-        (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '');
+        (m.editedAt ? ' <span class="bs-edited" title="Edited ' + esc(ago(m.editedAt)) + '">(edited)</span>' : '') + (BOLD.agents ? BOLD.agents.byHtml(m) : '');
     }
     // Edit: your own, written on the site (not one brought in from Slack or a comment thread).
     var editable = function(m){ return mine(m) && m.source === 'site'; };
@@ -488,11 +505,11 @@ window.BoldConversations = (function(){
     // kept across redraws and Cmd+Enter saves it).
     function editForm(m, pid){
       var raw = pid === m.id ? (postOf(pid) || {}).body || '' : m.body || '';
-      return '<form class="bs-replyform bs-editform" data-edit="1" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" aria-label="Edit your message">' + esc(raw) + '</textarea>' +
+      return '<form class="bs-replyform bs-editform" data-edit="1" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '" data-draft-scope="edit:' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" aria-label="Edit your message">' + esc(raw) + '</textarea>' +
         '<div class="event-form-actions"><button type="submit" class="ev-save">Save</button><button type="button" class="bs-editcancel">Cancel</button></div></form>';
     }
     function replyForm(m, pid){
-      return (replying === m.id ? '<form class="bs-replyform" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" placeholder="Your reply" aria-label="Your reply"></textarea>' +
+      return (replying === m.id ? '<form class="bs-replyform" data-pid="' + esc(pid) + '" data-id="' + esc(m.id) + '" data-draft-scope="reply:' + esc(m.id) + '"><textarea class="md-field" data-md-breaks="true" data-preview-class="bs-text md-desc" rows="5" maxlength="10000" placeholder="Your reply" aria-label="Your reply"></textarea>' +
           '<div class="event-form-actions"><button type="submit" class="ev-save">Reply</button><button type="button" class="bs-replycancel">Cancel</button></div></form>' : '');
     }
     // For the monitor (monitor.js): the conversation, or a reply in it, as viewed; never a private one.
@@ -502,6 +519,7 @@ window.BoldConversations = (function(){
       return ' data-monitor="conversation:' + esc(pid) + (m.id === pid ? '' : '#msg=' + esc(m.id)) + '"';
     }
     // A message: who wrote it, its vote and buttons, its text, and its reply box when open.
+    // An AI agent's reply on a card being built (functions/build.js): its text and steps (build-session.js), where it's loaded.
     function msgHtml(m, pid, branches){
       var reply = m.id !== pid, folded = reply && Array.isArray(folds[m.id]), summary = '';
       var toggle = reply ? '<button type="button" class="bs-open" data-fold data-id="' + esc(m.id) + '" aria-expanded="' + !folded +
@@ -517,7 +535,7 @@ window.BoldConversations = (function(){
       var row = '<' + tag + ' class="bs-line' + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
         '<div class="bs-line-head"><p class="bs-by">' + by(m, reply) + '</p>' + toggle + summary +
         (folded ? '' : '<div class="bs-right">' + vote(m, true) + acts(m, pid) + '</div>') + '</div>' +
-        (folded ? '' : (editing === m.id ? editForm(m, pid) : md(m.body)) + replyForm(m, pid)) + '</' + tag + '>';
+        (folded ? '' : (editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body)) + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + ratingHtml(m) + replyForm(m, pid)) + '</' + tag + '>';
       return reply ? '<li class="bs-node">' + row + (branches || '') + '</li>' : row;
     }
     function subtreeHtml(m, pid, depth){
@@ -724,7 +742,7 @@ window.BoldConversations = (function(){
     function drawAnswer(p){
       var slot = threadEl.querySelector('.bs-join');
       if (!canPost || !slot) return;
-      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', send: function(body){
+      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
         var q2 = postOf(answerPid); if (!q2) return Promise.reject(new Error('No such conversation'));
         return newReply(q2.id, q2.id, body, false).then(function(ref){ show(q2.id, ref.id); }, function(err){ oops('Replying')(err); throw err; });
       } });
@@ -740,12 +758,42 @@ window.BoldConversations = (function(){
       var label = !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : 'All conversations';
       return '<a class="back-link" href="' + esc(listHref()) + '">&larr; ' + esc(label) + '</a>';
     }
+    // Its topic and Pin: not on a thread shown where it's about (a card's, a proposal's), which has no topic page around it.
+    // Made from a comment on the BOLDiquette or a guide (comments.js): resolved, or opened again, from here too. It's the
+    // comment that's resolved, so its page and this agree: by whoever wrote it, a PI or an admin (firestore.rules).
+    var asked = { on: '', stop: null, comment: null };
+    function watchComment(p){
+      var f = (p && !opts.thread && !opts.peek && p.source === 'comment' && p.from) || {};
+      var on = f.kind === 'comment' && f.on && f.commentId ? f.on + '/comments/' + f.commentId : '';
+      if (on === asked.on) return;
+      if (asked.stop) asked.stop();
+      var mine = asked = { on: on, stop: null, comment: null };
+      if (!on) return;
+      mine.ref = firebase.firestore(BOLD.getApp()).collection(f.on.split('/')[0]).doc(f.on.split('/')[1]).collection('comments').doc(f.commentId);
+      mine.stop = mine.ref.onSnapshot(function(d){
+        if (asked !== mine) return;
+        mine.comment = d.exists ? d.data() : null;
+        var slot = threadEl.querySelector('.bs-resolve-slot'), post = postOf(openId);
+        if (slot && post) slot.innerHTML = resolveHtml(post);
+      }, function(err){ console.error('[BOLD Lab] loading the comment it was made from failed', err); });
+    }
+    function resolveHtml(p){
+      var c = asked.comment;
+      if (!c) return '';
+      var slug = p.from.on.split('/')[1], area = /^handbook\//.test(p.from.on) ? 'boldiquette' : (BOLD.GUIDE_AREAS || {})[slug] || 'guides';
+      var mine = String((c.by && c.by.email) || '').toLowerCase() === me.email;
+      var why = !BOLD.can(area, 'edit') ? BOLD.cannotReason(area, 'edit') : mine || full ? '' : 'Only whoever wrote the comment, PIs and admins can';
+      return (c.resolved ? '<span class="bs-resolved">Resolved by ' + esc(c.resolvedByName || c.resolvedBy || 'someone') + '</span> ' : '') +
+        '<button type="button" class="btn-text bs-resolve"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + (c.resolved ? 'Show the comment on its page again' : 'Close the comment on its page; it stays in the history') + '"') + '>' +
+        (c.resolved ? 'Reopen' : 'Resolve') + '</button>';
+    }
     function topicControls(p){
+      watchComment(p);
       var t = groupOf(p);
       var why = t === unassigned ? 'Only a conversation in a topic can be pinned' : canPost ? '' : BOLD.cannotReason('conversations', 'edit');
       return '<div class="bs-topic-tools"><a class="bs-open-topic" href="conversations.html' + topicHref(t.id) + '">' + esc(t.icon + ' ' + t.name) + '</a>' +
         '<button type="button" class="btn-text bs-pin" aria-pressed="' + !!p.pinned + '"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' +
-        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button></div>';
+        (p.pinned ? PIN + 'Unpin' : 'Pin to topic') + '</button><span class="bs-resolve-slot">' + resolveHtml(p) + '</span></div>';
     }
     function matchingReplies(p, query){
       var rank = window.BoldSearchRank;
@@ -830,20 +878,30 @@ window.BoldConversations = (function(){
         var keep = threadEl.querySelector('.bs-replyform') || parkedForm;
         parkedForm = null;
         // The post, under its title: its first message, with where it came from. With no text of its own (a card
-        // with no description), only where it came from: Add a comment is right under the title.
+        // with no description), only where it came from.
         var first = Object.assign({}, p, { body: p.body && p.body.trim() !== p.title ? p.body : '' });
         var head = first.body ? '<ol class="bs-run bs-post-run">' + (function(h){ var i = h.lastIndexOf('</li>'); return h.slice(0, i) + origin(p) + h.slice(i); })(msgHtml(first, p.id)) + '</ol>' : origin(p);
         var top = kids(p.id);
+        threadEl.classList.toggle('is-review', (p.from || {}).kind === 'review');   // which agents can be tagged (mentions.js)
         threadEl.innerHTML = (opts.thread ? '' : backLink()) +
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).
-          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + topicControls(p) + head + '<div class="bs-join"></div>' +
-          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '');
+          // With nothing of the post's own to show (a card with no description), a hairline where its foot would be.
+          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + (head || '<div class="bs-post-rule"></div>') +
+          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '') +
+          // Add a comment: after the last reply, where a conversation goes on.
+          '<div class="bs-join"></div>';
         BOLD.photo.mountMany(threadEl.querySelectorAll('.bs-avatar'));
         clampLong();
         drawTree(p);
         if (linkedMsg) { setTimeout(function(){ showLinked(p.id); }, 0); }
         drawAnswer(p);
+        placeAbove();
+        // opts.toEnd (a card's): opened, it shows its latest, once, unless a link points at a message of it.
+        if (opts.toEnd && !endShown && top.length && !linkedMsg) {
+          endShown = true;
+          setTimeout(function(){ var j = threadEl.querySelector('.bs-join'); if (j && j.isConnected) j.scrollIntoView({ block: 'end' }); }, 0);
+        }
         var fresh = threadEl.querySelector('.bs-replyform');
         if (keep && fresh && keep.getAttribute('data-id') === fresh.getAttribute('data-id') && keep.getAttribute('data-edit') === fresh.getAttribute('data-edit')) fresh.replaceWith(keep);
         else if (!fresh && keep && keep.getAttribute('data-pid') === p.id &&
@@ -950,6 +1008,7 @@ window.BoldConversations = (function(){
     function watchThread(id){
       if (stopMsgs) { stopMsgs(); stopMsgs = null; }
       openId = id;
+      if (!id) watchComment(null);
       childrenByParent.clear(); messageById.clear(); parkedForm = null;
       loadFolds();
       if (!id) return;
@@ -983,6 +1042,15 @@ window.BoldConversations = (function(){
         tx.set(post, o);
         return post;
       });
+    }
+    // The first reply to a message of Sofya's, with no agent tagged, is answered by Sofya (functions/agent-tags.js
+    // repliesTo): asked first. → whether to post it.
+    function askSofya(pid, parent, body){
+      var m = msgOf(pid, parent), theirs = m && m.id !== pid && !m.createdBy && (m.source === 'bold-llm' || (m.source === 'agent' && m.agent === 'sofya'));
+      var first = !kids(parent).some(function(k){ return k.source === 'site' && k.createdBy && !k.viaAgent; });
+      if (!theirs || !first || !BOLD.agents || /\]\(agent:[a-z]+\)/.test(body)) return Promise.resolve(true);
+      var name = BOLD.agents.name('sofya');
+      return BOLD.confirmAction({ title: 'Reply to ' + name + '?', go: 'Reply', effects: ['Let ' + name + ' read this thread, and what you can see on BOLD.OS; its requests are logged for training', 'Post its answer here, for everyone who reads the thread'] });
     }
     // A reply answers `parent`, shown nested under it (`branch: true`; also read by older clients).
     function newReply(pid, parent, body, viaAgent){
@@ -1167,6 +1235,13 @@ window.BoldConversations = (function(){
         if (post && canPost) col().doc(openId).update({ pinned: !post.pinned }).catch(oops('Updating pin'));
         return;
       }
+      if (b.classList.contains('bs-resolve')) {
+        if (!asked.comment) return;
+        b.disabled = true;
+        asked.ref.update({ resolved: !asked.comment.resolved, resolvedBy: firebase.auth().currentUser.email, resolvedByName: me.name, resolvedAt: Date.now() })
+          .catch(function(err){ b.disabled = false; oops('Resolving')(err); });
+        return;
+      }
       // Copy (its text, as written) and Copy link, from its ⋯ menu: the menu's button says it's done.
       if (b.classList.contains('bs-link') || b.classList.contains('bs-copy')) {
         var cm = id === pid ? postOf(pid) : msgOf(pid, id);
@@ -1180,7 +1255,7 @@ window.BoldConversations = (function(){
       if (b.classList.contains('bs-more')) {
         unfolded[id] = !unfolded[id]; render();
         // Folding it again: back to the message, not left far below it.
-        if (!unfolded[id]) { var mel = document.getElementById('m-' + id); if (mel && mel.getBoundingClientRect().top < 0) mel.scrollIntoView({ block: 'start' }); }
+        if (!unfolded[id]) { var mel = document.getElementById('m-' + id); if (mel && mel.getBoundingClientRect().top < 70) mel.scrollIntoView({ block: 'start' }); }
         return;
       }
       if (b.classList.contains('bs-up')) {
@@ -1258,8 +1333,11 @@ window.BoldConversations = (function(){
         eref.update({ body: body, editedAt: FV().serverTimestamp() }).then(function(){ editing = ''; render(); }, function(err){ go.disabled = false; oops('Saving')(err); });
         return;
       }
-      newReply(f.getAttribute('data-pid'), f.getAttribute('data-id'), body, false)
-        .then(function(ref){ replying = ''; show(f.getAttribute('data-pid'), ref.id); }, function(err){ go.disabled = false; oops('Replying')(err); });
+      var rpid = f.getAttribute('data-pid'), rid = f.getAttribute('data-id');
+      askSofya(rpid, rid, body).then(function(ok){
+        if (!ok) { go.disabled = false; return; }
+        return newReply(rpid, rid, body, false).then(function(ref){ replying = ''; show(rpid, ref.id); }, function(err){ go.disabled = false; oops('Replying')(err); });
+      });
     });
 
     // The search box: the list redraws below it as you type (the box itself is left alone, spaces and all).
@@ -1341,6 +1419,7 @@ window.BoldConversations = (function(){
       var version = ++accessVersion;
       unwatch.splice(0).forEach(function(stop){ stop(); });
       if (stopMsgs) { stopMsgs(); stopMsgs = null; }
+      watchComment(null);
       openId = ''; posts = null; messages = {}; topics = []; topicsReady = false; syncReplySearch(); topicNav.hidden = true;
       threadEl.replaceChildren(); postsEl.replaceChildren(); drawTree(null);
       postPicker.update(topics); slackPicker.update(topics);
@@ -1389,7 +1468,13 @@ window.BoldConversations = (function(){
     });
     render();
     // away(): it's been taken off the page (a project's other tab): its tree goes with it.
-    return { el: root, away: function(){ if (treeEl) treeEl.hidden = true; } };
+    // opts.above(): an element of the page's, kept just above the comment box (a card's agent at work, build-session.js).
+    var endShown = false;
+    function placeAbove(){
+      var a = opts.above && opts.above(), slot = threadEl && threadEl.querySelector('.bs-join');
+      if (a && slot && a.nextSibling !== slot) slot.parentNode.insertBefore(a, slot);
+    }
+    return { el: root, placeAbove: placeAbove, away: function(){ if (treeEl) treeEl.hidden = true; } };
   }
   return { create: create, replyBox: replyBox, eye: EYE };
 })();

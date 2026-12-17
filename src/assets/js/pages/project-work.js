@@ -9,6 +9,7 @@
 // column of the card's and theirs; a pull request that closes an issue ("Closes #5")
 // takes it in. project.js mounts it (ProjectWork.start, then attach on each render);
 // its DOM is kept between renders, so an open editor survives the page redrawing.
+// What it showed last time is kept in this browser (BOLD.kept) and shown at once, while it asks again.
 // Each card, and each GitHub issue or pull request, has its own page in the tab
 // (#…&tab=work&card=<id>, &item=<owner/repo#n>): a description (Markdown) and images
 // (Storage, work/<pid>/<card>/…; storage.rules), then its conversation (talk.js; a
@@ -32,7 +33,8 @@ var ProjectWork = (function(){
   var root = document.createElement('div');
   root.className = 'wk';
   var cards = [], cardsLoaded = false, unsub = null;
-  var remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
+  var cardsOld = false, cardsSure = false; // cardsOld: they're last time's (BOLD.kept); cardsSure: the server has answered
+  var remote = { items: [], errors: [], at: 0, loading: false, loaded: false }; // old: last time's, until projectWork answers
   var who = '';            // the person filter: an email or a GitHub login ('' all)
   var type = '';           // the type filter: code, content, request ('' all)
   var query = '';          // the search box's text
@@ -66,7 +68,12 @@ var ProjectWork = (function(){
   }
   // A link to a page of BOLD.OS (the server's are whole addresses on the live site) stays on
   // the site the board is on: the live one, a preview or localhost.
-  function href(u){ return String(u || '').replace(/^https:\/\/bold-lab-ai\.github\.io\/bold-os\//, ''); }
+  function href(u){
+    var path = String(u || '').replace(/^https:\/\/(?:bold-lab-ai\.github\.io\/bold-os|os\.bold-lab\.ai)\//, './');
+    // Previews are siblings. A link from pr-12 to pr-34 must leave pr-12 first.
+    if (/^\.\/pr-\d+\//.test(path) && /\/pr-\d+\//.test(location.pathname)) return '../' + path.slice(2);
+    return path;
+  }
   // A card moved to Done tells whoever raised it on Slack (onWorkCardDone), unless it's you:
   // asked first, with the message a box to untick (then doneQuiet: true on the card).
   // → Promise of the fields to save with the move ({} or { doneQuiet }), or null to stay put.
@@ -134,14 +141,22 @@ var ProjectWork = (function(){
     if (pid === c.pid) return;
     pid = c.pid;
     if (unsub) unsub();
-    cards = []; cardsLoaded = false; remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
-    unsub = cardsRef().onSnapshot(function(snap){
+    cards = []; cardsLoaded = cardsOld = cardsSure = false; remote = { items: [], errors: [], at: 0, loading: false, loaded: false };
+    showKept();
+    unsub = cardsRef().onSnapshot({ includeMetadataChanges: true }, function(snap){
+      // The browser's copy may hold only some of them: what's on show stays until the server answers.
+      if (snap.metadata.fromCache && !cardsSure && snap.size < cards.length) return;
+      var sure = cardsSure || !snap.metadata.fromCache;
+      var same = cardsLoaded && !cardsOld && sure === cardsSure && !snap.docChanges().length;
       cards = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
-      cardsLoaded = true;
+      cardsLoaded = true; cardsOld = false; cardsSure = sure;
+      if (same) return;
       draw();
+      keep();
     }, function(err){
       console.error('[BOLD Lab] loading the work board failed', err);
-      cardsLoaded = true; msg = 'The board’s cards couldn’t load — reload to try again.';
+      if (err && err.code === 'permission-denied') { cards = []; BOLD.kept.drop(); }
+      cardsLoaded = cardsSure = true; cardsOld = false; msg = 'The board’s cards couldn’t load — reload to try again.';
       draw();
     });
     fetchRemote(false);
@@ -150,7 +165,33 @@ var ProjectWork = (function(){
       draw();
     }).catch(function(err){ console.error('[BOLD Lab] loading the roster failed', err); });
   }
-  function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); }
+  // Last time's board, until the latest is here: whichever of its two parts hasn't come yet.
+  function showKept(){
+    var p = pid;
+    BOLD.kept.get('work:' + p).then(function(k){
+      if (!k || pid !== p) return;
+      var v = k.value;
+      if (!cardsSure && v.cards.length > cards.length) { cards = v.cards; cardsLoaded = cardsOld = true; }
+      if (!remote.at) Object.assign(remote, { items: v.items, repos: v.repos, cardNumbers: v.cardNumbers, at: v.at, loaded: true, old: true });
+      draw();
+    });
+  }
+  // Kept once both parts are the server's, a moment after the last change.
+  var keepTimer = null;
+  function keep(){
+    clearTimeout(keepTimer);
+    var p = pid;
+    keepTimer = setTimeout(function(){
+      if (pid !== p || !p || !cardsSure || !remote.at || remote.old) return;
+      BOLD.kept.set('work:' + p, { cards: cards, items: remote.items, repos: remote.repos, cardNumbers: remote.cardNumbers, at: remote.at });
+    }, 300);
+  }
+  // When what's from GitHub and the site is from: the time, and the day if it isn't today's.
+  function updatedText(at){
+    var d = new Date(at), time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return 'Updated ' + (d.toDateString() === new Date().toDateString() ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ') + time;
+  }
+  function stop(){ if (unsub) unsub(); unsub = null; pid = ''; view = null; endTalk(); backLink(); }
   function endTalk(){ if (talk) talk.stop(); talk = null; if (build) build.stop(); build = null; }
   // Only BOLD.OS's own board's cards can be built (functions/build.js).
   function canBuild(){ var w = ctx.ws() || {}; return ((w.work && w.work.repos) || []).concat(w.repoName || []).indexOf('bold-os') >= 0; }
@@ -178,12 +219,17 @@ var ProjectWork = (function(){
   function fetchRemote(fresh){
     if (remote.loading || !pid) return;
     remote.loading = true; draw();
-    call()({ project: pid, fresh: !!fresh }).then(function(r){
+    var p = pid;
+    call()({ project: p, fresh: !!fresh }).then(function(r){
+      if (pid !== p) return;
       var d = r.data || {};
       remote = { items: d.items || [], errors: d.errors || [], at: d.at || Date.now(), repos: d.repos || [], cardNumbers: d.cardNumbers || {}, loading: false, loaded: true };
       draw();
+      keep();
     }).catch(function(err){
       console.error('[BOLD Lab] projectWork failed', err);
+      if (pid !== p) return;
+      if (/permission-denied|unauthenticated/.test(err && err.code)) { BOLD.kept.drop(); remote.items = []; remote.at = 0; }
       remote.loading = false; remote.loaded = true;
       remote.errors = [(err && err.message) || 'GitHub and the proposals couldn’t load — try again.'];
       draw();
@@ -208,14 +254,17 @@ var ProjectWork = (function(){
       linked.forEach(function(x){ taken[x.ref] = true; (x.closesItems || []).forEach(function(i){ taken[i.ref] = true; }); });
       var column = c.column, since = c.movedAt || c.at || 0;
       linked.forEach(function(x){ if (ORDER[x.column] > ORDER[column]) { column = x.column; since = x.since || since; } });
-      var on = (c.assignees || []).map(function(a){ return { name: a.name, email: String(a.email || '').toLowerCase(), role: 'Working on it' }; });
-      linked.forEach(function(x){ on = on.concat(x.on || []); });
+      var on = (c.assignees || []).map(function(a){ return { name: a.name, email: String(a.email || '').toLowerCase(), role: 'Assignee' }; });
+      // Who's on what it links: whoever is writing a draft pull request is an Assignee too; bots aren't (an agent's
+      // pull request is opened by BOLD.OS's GitHub App: the agent shows in Assignee itself).
+      linked.forEach(function(x){ on = on.concat((x.on || []).filter(function(p){ return !/\[bot\]$/i.test(String(p.login || p.name || '')); })
+        .map(function(p){ return p.role === 'Working on it' ? Object.assign({}, p, { role: 'Assignee' }) : p; })); });
       // Its type: chosen, or from what it links (a pull request or issue: code; a proposal: content).
       var t = c.kind || (linked.some(function(x){ return x.type === 'code'; }) || (c.links || []).some(function(l){ return l.type === 'pr' || l.type === 'issue'; }) ? 'code'
         : (c.links || []).some(function(l){ return l.type === 'proposal'; }) || linked.some(function(x){ return x.type === 'content'; }) ? 'content' : 'other');
       var waiting = on.length ? '' : linked.map(function(x){ return x.waiting; }).filter(Boolean)[0] || '';
       return { key: 'card:' + c.id, card: c, source: 'card', num: (remote.cardNumbers || {})[c.id], type: t, title: c.title, notes: c.notes, column: column, since: since, milestone: milestoneOf(c.milestone) ? c.milestone : '', labels: labelsOf(c),
-        by: c.by ? { name: c.by.name, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
+        by: c.by ? { name: c.by.name, ai: c.byAgent, email: String(c.by.email || '').toLowerCase() } : null, on: dedupe(on), waiting: waiting, linked: linked, auto: column !== c.column };
     });
     remote.items.forEach(function(x){
       if (taken[x.ref]) return;
@@ -231,7 +280,7 @@ var ProjectWork = (function(){
 
   function days(t){ return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : 0; }
   // Its reference, small: PR #23, Issue #5, the request's kind; nothing for a card.
-  var REQUEST_KINDS = { join: 'Joining', invite: 'Invitation', group: 'Group', letter: 'Letter', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', review: 'Internal Review', event: 'Event', hackathon: 'Hackathon' };
+  var REQUEST_KINDS = { group: 'Group', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', event: 'Event', hackathon: 'Hackathon' };
   // Its reference, small: BOLD.OS's own number (#123, one sequence for all of BOLD.OS,
   // projectWork) and what it is; a GitHub item by its repository and GitHub's number (bold-os#23).
   function refLabel(x){
@@ -255,10 +304,10 @@ var ProjectWork = (function(){
   }
   function tag(t){ return '<span class="wk-tag">' + esc(t) + '</span>'; }
   // Who it's from, then who's responsible, each after a tag saying what they do:
-  // From, Reviewer, Decides, Writes it, Working on it…; or what it waits for.
+  // From, Reviewer, Decides, Writes it, Assignee…; or what it waits for.
   function whoHtml(x){
     var lines = [];
-    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by));
+    if (x.by && (x.by.name || x.by.login || x.by.email)) lines.push(tag('From') + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }));
     var roles = [], by = {};
     (x.on || []).forEach(function(p){
       var r = p.role || x.role || 'On it';
@@ -304,7 +353,7 @@ var ProjectWork = (function(){
     (c && c.assigneeEmails || []).forEach(function(e){ if (people.indexOf(e) < 0) people.push(e); });
     var cur = c && c.assigneeEmails && c.assigneeEmails[0] || '';
     var options = remote.items.filter(function(x){ return x.column !== 'done' || x.kind === 'pr'; });
-    return '<form class="wk-editor" novalidate>' +
+    return '<form class="wk-editor" novalidate data-draft-scope="card-edit:' + esc(c ? c.id : 'new') + '">' +
       '<label>Title<input type="text" class="wk-f-title" maxlength="200" value="' + esc(c ? c.title : '') + '" required></label>' +
       '<label>Description<textarea class="wk-f-notes md-field" maxlength="' + MAX_NOTES + '" rows="3">' + esc(c ? c.notes || '' : '') + '</textarea></label>' +
       (c ? '<label>Column<select class="wk-f-col">' + COLUMNS.filter(function(k){ return k[0] !== 'review' || c.column === 'review'; }).map(function(k){
@@ -351,7 +400,7 @@ var ProjectWork = (function(){
         (edit ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' +
         '<span class="field-hint">Besides ' + esc((ctx.ws() && ctx.ws().slackChannel) || 'the project’s own channel') + ', separated by commas.</span></label>' +
       '<label class="wk-check"><input type="checkbox" class="wk-s-content"' + (w.content ? ' checked' : '') +
-        (ctx.fullWrite() ? '' : ' disabled title="Only PIs and admins can change this"') + '> Show everything on BOLD.OS waiting on someone: proposed changes and requests (each only to whoever can see it)</label>' +
+        (ctx.fullWrite() ? '' : ' disabled title="Only PIs and admins can change this"') + '> Show proposed changes and requests waiting on someone on BOLD.OS (each only to whoever can see it)</label>' +
       '<div class="field-error wk-f-error" hidden></div>' +
       '<div class="stage-fields-actions"><button class="btn" type="submit"' + (edit || ctx.fullWrite() ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>Save</button>' +
         '<button class="btn" type="button" data-wk="cancel">Cancel</button>' +
@@ -359,11 +408,23 @@ var ProjectWork = (function(){
       '</form>';
   }
 
+  // The page's own back link (project.html #detailBack): from a card or an item, back to the project's board, by its
+  // name; from the board, as project.js has it (back to Projects).
+  var pageBack = null;
+  function backLink(){
+    var a = document.getElementById('detailBack');
+    if (!a) return;
+    if (!pageBack || (a.dataset.wkBoard !== '1' && a.getAttribute('href') !== pageBack.href)) pageBack = { href: a.getAttribute('href'), html: a.innerHTML };
+    if (view && !view.milestones) {
+      a.href = hrefOf(null); a.textContent = '← Back to ' + ((ctx.ws() || {}).title || 'the board'); a.dataset.wkBoard = '1';
+    } else if (a.dataset.wkBoard === '1') { a.setAttribute('href', pageBack.href); a.innerHTML = pageBack.html; delete a.dataset.wkBoard; }
+  }
   function draw(){
     if (!ctx) return;
     // A card's page sits in the tab as the Overview does; only the board itself is wide.
     root.classList.toggle('wk-paged', !!view);
     if (!view || !view.card) endTalk();
+    backLink();
     if (view && view.milestones) { drawMilestones(); return; }
     if (view) { drawPage(); return; }
     // An open editor stays as it is; the rest redraws around it.
@@ -588,7 +649,7 @@ var ProjectWork = (function(){
       filters: [{ key: 'type', label: 'Type', value: type, options: typeOptions }, { key: 'who', label: 'Person', value: who, options: personOptions }]
         .concat(milestones().length ? [{ key: 'milestone', label: 'Milestone', value: milestone, options: milestoneOptions }] : [])
         .concat(boardLabels().length ? [{ key: 'label', label: 'Label', value: label, options: labelOptions }] : []),
-      extra: '<span class="wk-tools"><span class="detail-muted">' + (remote.loading ? 'Updating\u2026' : remote.at ? 'Updated ' + new Date(remote.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '') + '</span>' +
+      extra: '<span class="wk-tools"><span class="detail-muted">' + (remote.loading ? 'Updating\u2026' : remote.at ? updatedText(remote.at) : '') + '</span>' +
         '<button class="btn-text" type="button" data-wk="refresh"' + (remote.loading ? ' disabled' : '') + '>Refresh</button>' +
         '<a class="btn-text wk-open" href="' + esc(hrefOf({ milestones: true })) + '">Milestones</a>' +
         '<button class="btn-text" type="button" data-wk="settings">Board settings</button></span>' });
@@ -753,7 +814,7 @@ var ProjectWork = (function(){
       if (now2 && now2.images) data.images = now2.images;
       if (c) job = confirmDone(c, col).then(function(done){
         if (!done) throw { cancelled: true };
-        return cardsRef().doc(c.id).set(Object.assign({}, data, done, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
+        return cardsRef().doc(c.id).set(Object.assign({}, data, done, c.byAgent ? { byAgent: c.byAgent } : {}, { column: col, by: c.by, at: c.at, movedAt: col !== c.column ? now : c.movedAt || c.at }));
       });
       else {
         var column = handColumn(form.querySelector('.wk-f-column').value);
@@ -795,7 +856,7 @@ var ProjectWork = (function(){
     var keepEditor = root.querySelector('.wk-editor');
     if (keepEditor) keepEditor.remove();
     var back = '<a class="detail-back wk-back" href="' + esc(hrefOf(null)) + '">&larr; Back to the board</a>';
-    var loading = view.card ? !cardsLoaded || (remote.loading && !remote.loaded) : !remote.loaded;
+    var loading = view.card ? !cardsSure : !remote.loaded || (remote.old && remote.loading);
     if (!x) {
       root.innerHTML = '<div class="wk-page">' + back + '<p class="detail-muted">' + (loading ? 'Loading…'
         : view.card ? 'This card isn’t on the board any more.' : 'This isn’t on the board (closed, or not in its repositories).' +
@@ -816,7 +877,8 @@ var ProjectWork = (function(){
     var ok = c ? canChange(c) : canAdd();
     var why = !canAdd() ? BOLD.cannotReason('projects', 'edit') : NO_EDIT;
     var off = ok ? '' : ' disabled title="' + esc(why) + '"';
-    var row = function(label, value){ return '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>'; };
+    // Each of what it is: a part of the side column (bold.css .side-box), under its small title.
+    var row = function(label, value){ return '<section class="side-box"><h3 class="side-box-title">' + esc(label) + '</h3><div class="wk-side-value">' + value + '</div></section>'; };
     var rows = '';
     // In the badge row (2026-11-07): its column, its milestone (picked there, saved at once; none planned: a
     // link to plan them), its labels (× to take one off, + Label to add: a small box), and who made it.
@@ -837,52 +899,102 @@ var ProjectWork = (function(){
           '<datalist id="wkLabels">' + boardLabels().filter(function(l){ return mine.indexOf(l) < 0; }).map(function(l){ return '<option value="' + esc(l) + '">'; }).join('') + '</datalist></form>'
         : mine.length < MAX_LABELS && ok ? '<button type="button" class="wk-label wk-label-open" title="Add a label" aria-label="Add a label">+</button>' : '');
     }
-    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + '</span>';
+    if (x.by && (x.by.name || x.by.login || x.by.email)) meta += '<span class="wk-by">by ' + name(x.by) + BOLD.agents.tagHtml({ byAgent: x.by.ai }) + '</span>' + (c ? BOLD.agents.editHtml(c, c.updatedAt) : '');
     var roles = [], byRole = {};
     (x.on || []).forEach(function(p){ var r = p.role || x.role || 'On it'; if (!byRole[r]) { byRole[r] = []; roles.push(r); } byRole[r].push(p); });
-    roles.forEach(function(r){ rows += row(r, byRole[r].map(name).join(', ')); });
+    // A card's Assignee: its people, and an agent: one of BOLD's, where the board's cards can be built (assigning one
+    // starts it), or the reader's own, on their computer (local-agent.js), on any board.
+    var agentRow = !!c, builds = !!(c && canBuild());
+    roles.forEach(function(r){ if (!(agentRow && r === 'Assignee')) rows += row(r, byRole[r].map(name).join(', ')); });
+    if (agentRow) {
+      var on = build && build.id === c.id ? build.info().model : '', people = (byRole.Assignee || []).map(name);
+      var can = BOLD.can('projects', 'edit') && (builds || ok);
+      rows += row('Assignee', (people.length ? people.join(', ') : on ? '' : '<span class="detail-muted">Nobody</span>') +
+        ' <span class="wk-agent"><select class="wk-agent-pick" aria-label="Assign to an agent"' + (can ? '' : ' disabled title="' + esc(why) + '"') + '>' +
+        '<option value=""' + (on ? ' disabled' : '') + '>' + (on ? 'An agent' : 'No agent') + '</option>' +
+        (builds ? BoldBuild.MODELS : []).map(function(m){ return '<option value="' + m.id + '"' + (m.id === on ? ' selected' : '') + (m.off ? ' disabled' : '') + '>' + esc(m.name) + (m.off ? ' (not set up yet)' : '') + '</option>'; }).join('') +
+        '<option value="local"' + (ok ? '' : ' disabled') + '>Your local agent…</option>' +
+        '</select>' + (on ? '' : '<span class="detail-muted wk-agent-hint">Assign to an agent</span>') + '</span>' +
+        // How much it thinks: used to plan and write; looking around the code never takes more than Low.
+        (builds && window.BoldEffort ? '<div class="wk-effort" title="Used to plan and write; looking around the code never takes more than Low">' +
+          BoldEffort.html({ value: build && build.id === c.id ? build.info().effort : 'low', aria: 'How much the agent thinks before each step' }) + '</div>' : ''));
+    }
     if (!roles.length && x.waiting && x.column !== 'done') rows += row('Waiting for', x.waiting === 'a reviewer' ? 'Nobody yet' : esc(x.waiting.charAt(0).toUpperCase() + x.waiting.slice(1)));
     if (x.source === 'github' && x.url) rows += row('On GitHub', ext(x.url, esc(refLabel(x))));
+    // Its agent (build-session.js), with its pull request and preview: rows of their own, not among what's linked.
+    var agent = c && canBuild() && build && build.id === c.id ? build.info() : null;
+    if (agent && agent.pr) links = links.filter(function(l, i){ return ((c.links || [])[i] || {}).url !== agent.pr.url; });
+    if (agent && agent.pr) {
+      var st = prState(agent.pr.number);
+      var canReady = BOLD.can('projects', 'edit'), readyWhy = !canReady ? BOLD.cannotReason('projects', 'edit') : agent.busy ? 'Once it has finished' : '';
+      rows += row('Pull request', ext(agent.pr.url, '#' + Number(agent.pr.number)) + (st ? ' <span class="detail-muted">· ' + esc(st) + '</span>' : agent.ready ? '' : ' <span class="detail-muted">· draft</span>') +
+        // Ready for review: its draft, marked so on GitHub (build-session.js markReady, which asks first).
+        (agent.open ? '<p class="wk-ready-line">' + (agent.ready ? '<span class="detail-muted">Ready for review ✓</span>'
+          : '<button type="button" class="btn-box wk-ready"' + (readyWhy ? ' disabled title="' + esc(readyWhy) + '"' : '') + '>Ready for review</button>') + '</p>' : ''));
+      rows += row('Preview', ext('./pr-' + Number(agent.pr.number) + '/', 'pr-' + Number(agent.pr.number)) +
+        ' <span class="detail-muted">· a few minutes after each change, longer if it needs a copy of the data</span>');
+    }
     if (links.length) rows += row('Linked', '<ul class="wk-linked">' + links.join('') + '</ul>');
     // Its column, a badge too: how long it's been there in its title.
     var colBadge = col ? '<span class="badge wk-badge-col"' + (x.since && x.column !== 'done' ? ' title="' + esc('In ' + col[1] + ' for ' + (n === 1 ? '1 day' : n + ' days')) + '"' : '') + '>' + esc(col[1]) + '</span>' : '';
     var badges = '<span class="badge wk-badge-' + t[0] + '">' + t[1] + '</span>' + (x.num ? '<span class="badge">#' + x.num + '</span>' : '') + colBadge + meta;
-    var html = '<div class="wk-page">' + back +
+    // The card alone (wk-card-page): the project's own head is hidden (project.css); the page's back link names it.
+    // Its title, then its conversation, in the main column (and its editor, when open, and its agent's
+    // box), and beside it what it is: its badges and labels, then each of its rows (the home page's side column: bold.css
+    // .side-cols).
+    var html = '<div class="wk-page wk-card-page">' +
+      '<div class="side-cols"><div class="wk-main">' +
       '<div class="detail-head"><h2 class="wk-page-title">' + esc(x.title) +
-        (c ? '<button class="btn-text detail-inline-edit wk-edit" type="button"' + off + '>Edit</button>' : '') + '</h2>' +
-        '<div class="detail-badges">' + badges + '</div>' + (labelRow ? '<div class="wk-labels-row">' + labelRow + '</div>' : '') + '</div>' +
-      (c ? '<div class="wk-page-edit"></div>' : '') +
-      (rows ? '<dl class="detail-grid">' + rows + '</dl>' : '');
+        (c ? ' ' + BOLD.titleEditButton('', ok ? '' : why, 'wk-edit') : '') + '</h2></div>' +
+      (c ? '<div class="wk-page-edit"></div>' : '');
     // A card's description, and its images, are its conversation's first message (talk.js, 2026-11-07): no fields of
     // their own; images go in its messages. A GitHub item has none until it's described (that makes it a card).
     if (!c) html += '<div class="detail-abstract"><div class="detail-abstract-label">Description</div>' +
       '<p class="detail-muted wk-none">No description yet. Describing it makes it a card on the board, linked to it.</p>' +
       '<button class="btn-text wk-adopt" type="button"' + off + '>Add a description</button></div>';
-    if (c && canBuild()) html += '<div class="wk-build-slot"></div>';
+    // Its agent at work shows in the conversation, as a reply on its way (build-session.js; talk.js above).
     if (c) html += '<div class="wk-talk-slot"></div>';
-    var typing = build && build.el.contains(document.activeElement) ? document.activeElement : null;
-    root.innerHTML = html + (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>';
+    html += (msg ? '<p class="wk-error">' + esc(msg) + '</p>' : '') + '</div>' +
+      '<aside class="side-col wk-side" aria-label="About this card"><section class="side-box"><div class="detail-badges">' + badges + '</div>' +
+      (labelRow ? '<div class="wk-labels-row">' + labelRow + '</div>' : '') + '</section>' + rows + '</aside></div>';
+    root.innerHTML = html + '</div>';
 
     var talkSlot = el('.wk-talk-slot');
     if (talkSlot) {
       if (!talk || talk.id !== c.id) {
         endTalk();
         var cid = c.id;
-        talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; } });
+        talk = BoldCardTalk.create(cardsRef().doc(cid), { me: ctx.me, fullWrite: ctx.fullWrite, card: function(){ return cards.filter(function(k){ return k.id === cid; })[0]; },
+          above: function(){ return build && build.id === cid ? build.el : null; },
+          placeholder: canBuild() ? 'Write to everyone on this card, and its agent once one is assigned: it reads every message. Agents do best with a solution, not only the problem: say what to change, and how.' : '' });
         talk.id = cid;
       }
       talkSlot.replaceWith(talk.el);
     }
-    var buildSlot = el('.wk-build-slot');
-    if (buildSlot) {
-      if (!build || build.id !== c.id) {
-        if (build) build.stop();
-        build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState });
-      }
-      buildSlot.replaceWith(build.el);
-      build.draw();
-      if (typing) typing.focus({ preventScroll: true });
+    // Its agent (build-session.js), after the conversation (which ends the last card's): the conversation keeps its reply on its way above its comment box.
+    if (c && canBuild() && (!build || build.id !== c.id)) {
+      if (build) build.stop();
+      build = BoldBuild.create({ ref: cardsRef().doc(c.id), project: pid, card: c.id, prState: prState, changed: function(){ if (!editing) draw(); } });
     }
+    if (build && c && build.id === c.id) { build.draw(); if (talk && talk.placeAbove) talk.placeAbove(); }
+    var effortPick = el('.wk-effort .effort-select');
+    if (effortPick) {
+      effortPick.disabled = !BOLD.can('projects', 'edit');
+      effortPick.addEventListener('change', function(){ if (build) build.setEffort(effortPick.value).then(function(r){ if (typeof r === 'string') msg = r; draw(); }); });
+    }
+    var readyBtn = el('.wk-ready');
+    if (readyBtn) readyBtn.addEventListener('click', function(){
+      readyBtn.disabled = true;
+      build.markReady().then(function(r){ if (typeof r === 'string') msg = r; draw(); });
+    });
+    // Assigning an agent starts it (build-session.js assign, which asks first); cancelled, the row goes back.
+    var agentPick = el('.wk-agent-pick');
+    if (agentPick) agentPick.addEventListener('change', function(){
+      var v = agentPick.value;
+      if (v === 'local') { agentPick.value = build ? build.info().model : ''; delegate(c, x); return; }
+      if (!v || !build) return;
+      build.assign(v).then(function(r){ if (typeof r === 'string') msg = r; draw(); });
+    });
     var editSlot = el('.wk-page-edit');
     if (editSlot && editing === c.id) {
       var form = keepEditor;
@@ -925,6 +1037,22 @@ var ProjectWork = (function(){
     var adopt = el('.wk-adopt');
     if (adopt) adopt.addEventListener('click', function(){ adoptItem(x, adopt); });
   }
+  // To the reader's own agent (local-agent.js): the card is theirs and, from To do, in progress; their agent opens on
+  // it. Nothing says an agent is on it: only its person knows whether it started, and what it does here says it's AI.
+  function delegate(c, x){
+    var mine = me(), others = (c.assignees || []).filter(function(a){ return String(a.email || '').toLowerCase() !== mine; });
+    var start = c.column === 'todo', by = c.by || {}, tells = start && by.email && String(by.email).toLowerCase() !== mine;
+    var repo = BoldLocalAgent.repoOf(ctx.ws(), c);
+    BoldLocalAgent.ask({ title: 'Assign to your local agent?', repo: repo,
+      prompt: BoldLocalAgent.cardPrompt({ title: c.title, num: x.num, url: location.href.split('#')[0] + hrefOf({ card: c.id }), repo: repo }),
+      effects: ['Put you on the card' + (others.length ? ', in place of ' + others.map(function(a){ return a.name || a.email; }).join(', ') : '')]
+        .concat(start ? ['Move it to In progress' + (tells ? ', and tell ' + (by.name || by.email) + ', who raised it, in their Inbox' : '')] : []),
+      go: function(){
+        // Read now, not as it opened: until the sign-in is confirmed the page knows only their email.
+        var m = ctx.me(), person = personByEmail(mine), user = BOLD.getAuth().currentUser;
+        return cardChange(c, Object.assign({ assignees: [{ email: mine, name: (person && person.name) || m.displayName || (user && user.displayName) || mine }], assigneeEmails: [mine] }, start ? { column: 'doing', movedAt: Date.now() } : {}));
+      } });
+  }
   function cardChange(c, data){
     var m = ctx.me();
     return cardsRef().doc(c.id).update(Object.assign(data, { updatedAt: Date.now(), updatedBy: m.email }));
@@ -962,6 +1090,7 @@ var ProjectWork = (function(){
     var m = ctx.me(), now = Date.now();
     var data = {};
     ['title', 'notes', 'assignees', 'assigneeEmails', 'links', 'by', 'at'].forEach(function(k){ data[k] = c[k]; });
+    if (c.byAgent) data.byAgent = c.byAgent;
     if (c.images) data.images = c.images;
     if (c.milestone) data.milestone = c.milestone;
     data.kind = c.kind || '';
