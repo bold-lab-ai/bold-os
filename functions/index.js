@@ -4196,7 +4196,7 @@ async function slackAuthInfo(token){
     // the name it shows in Slack now (BOLD OS), its profile's.
     let me = null;
     if (auth.user_id) try {
-      me = await slackFetch(token, 'users.info', { user: auth.user_id });
+      me = await slackGet(token, 'users.info', { user: auth.user_id });   // not slackFetch: it takes no JSON body
     } catch (e){ me = null; }
     const p = (me && me.ok && me.user && me.user.profile) || {};
     slackAuthCache = { teamId: auth.team_id, bot: p.display_name || p.real_name || auth.user, url: auth.url || '' };
@@ -4335,7 +4335,7 @@ async function isRegisteredProjectChannel(name){
 
 // Invites `email` to the project channel `name` (normalized, without '#').
 // → { status: 'joined' | 'already', url }; throws an HttpsError a page can show.
-async function inviteToProjectChannel(token, email, name, knownChannelId){
+async function inviteToProjectChannel(token, email, name, knownChannelId, call = slackFetch){
   // Everyone the roster has with this email: one Slack doesn't know (user_not_found: an
   // account from another workspace, before the sync drops it) gives way to the next.
   const ids = (await db.collection('people').where('email', '==', String(email || '').toLowerCase()).get()).docs.map((d) => d.data().slackId).filter(Boolean);
@@ -4348,11 +4348,11 @@ async function inviteToProjectChannel(token, email, name, knownChannelId){
   }
   let res;
   for (const slackId of ids){
-    res = await slackFetch(token, 'conversations.invite', { channel: channelId, users: slackId });
+    res = await call(token, 'conversations.invite', { channel: channelId, users: slackId });
     if (!res.ok && res.error === 'not_in_channel'){
       // A public channel the bot isn't in yet: join it (channels:join), then retry once.
-      await slackFetch(token, 'conversations.join', { channel: channelId });
-      res = await slackFetch(token, 'conversations.invite', { channel: channelId, users: slackId });
+      await call(token, 'conversations.join', { channel: channelId });
+      res = await call(token, 'conversations.invite', { channel: channelId, users: slackId });
     }
     if (res.ok || res.error !== 'user_not_found') break;
   }
@@ -8731,12 +8731,16 @@ function allGroupChannels(set){
 
 // Invites each of `emails` to group channel `name`; → the first error, or ''. One about a
 // person says who, and why, and that the rest were added (the loop goes on past them).
+// Whoever is in it already isn't invited again, and a call Slack is too busy for waits
+// (slackPatient): inviting everyone each time ran into Slack's limit (ratelimited).
 async function inviteToGroupChannel(token, emails, name){
-  let error = '';
+  let error = '', id = null;
+  try { id = await slackChannelId(token, name); } catch (err){ return err.message; }
+  const there = new Set((id && await groupChannelMemberIds(token, id)) || []);
   for (const e of emails){
     const uid = await slackIdForEmail(e);
-    if (!uid) continue;   // not on Slack (yet)
-    try { await inviteToProjectChannel(token, e, name); }
+    if (!uid || there.has(uid)) continue;   // not on Slack (yet), or in it
+    try { await inviteToProjectChannel(token, e, name, id, slackPatient); }
     catch (err){
       logger.warn('Adding someone to a group channel failed', { channel: name, slackId: uid, error: String(err.message) });
       const why = slackPersonProblem(err.slackCode);
@@ -8827,6 +8831,9 @@ exports.onGroupChannels = onDocumentWritten(
   async function(event){
     const after = event.data.after.exists ? event.data.after.data() : null;
     if (!after) return;
+    // Only the errors changed (written below, or by onMemberGroup), not a save: nothing to do.
+    const was = event.data.before.exists ? event.data.before.data() : null;
+    if (was && was.updatedAt === after.updatedAt && JSON.stringify([was.channels, was.roleChannels]) === JSON.stringify([after.channels, after.roleChannels])) return;
     const doneRef = db.collection('settings').doc('groupsInvited');
     const done = (await doneRef.get()).data() || {};
     const before = done.version === GROUP_RANKING_VERSION ? (done.channels || {}) : {};
@@ -8841,26 +8848,34 @@ exports.onGroupChannels = onDocumentWritten(
     // PAN-BOLD's channels: everyone on the roster too (on the Slack, no record yet: PAN-BOLD, groupOf).
     const roster = changed.indexOf('pan') >= 0 ? (await db.collection('people').get()).docs.map(function(d){ return String(d.data().email || '').toLowerCase(); }).filter(Boolean) : [];
     const errors = Object.assign({}, after.channelErrors || {}), roleErrors = Object.assign({}, after.roleChannelErrors || {});
-    const fill = async function(emails, names){
-      let err = '';
-      for (const name of names) err = (await inviteToGroupChannel(SLACK_BOT_TOKEN.value(), emails, name)) || err;
-      return err;
+    // Each channel that failed, by group (or role): what's wrong with every one is shown.
+    const failed = {}, failedRoles = {};
+    const fill = async function(emails, names, bad){
+      const errs = [];
+      for (const name of names){
+        const err = await inviteToGroupChannel(SLACK_BOT_TOKEN.value(), emails, name);
+        if (!err) continue;
+        bad.push(name);
+        if (errs.indexOf(err) < 0) errs.push(err);
+      }
+      return errs.join(' ');
     };
     for (const g of changed){
       const emails = members.filter(function(m){ return channelGroupsFor(groupOf(m)).indexOf(g) >= 0; }).map(function(m){ return m.email; });
       if (g === 'pan') roster.forEach(function(e){ if (emails.indexOf(e) < 0) emails.push(e); });
-      const err = await fill(emails, freshIn(channels[g], before[g]));
+      const err = await fill(emails, freshIn(channels[g], before[g]), failed[g] = []);
       if (err) errors[g] = err; else delete errors[g];
     }
     for (const r of changedRoles){
-      const err = await fill(members.filter(function(m){ return m.role === r; }).map(function(m){ return m.email; }), freshIn(roleChannels[r], beforeRoles[r]));
+      const err = await fill(members.filter(function(m){ return m.role === r; }).map(function(m){ return m.email; }), freshIn(roleChannels[r], beforeRoles[r]), failedRoles[r] = []);
       if (err) roleErrors[r] = err; else delete roleErrors[r];
     }
     Object.keys(roleErrors).forEach(function(r){ if (!groupChannelNames(roleChannels[r]).length) delete roleErrors[r]; });
-    // A channel that failed isn't done: saving the settings again retries it.
+    // A channel that failed isn't done: saving the settings again retries it, and only it.
     const invited = {}, invitedRoles = {};
-    CHANNEL_GROUPS.forEach(function(g){ if (groupChannelNames(channels[g]).length && !errors[g]) invited[g] = groupChannelNames(channels[g]).join(', '); });
-    Object.keys(roleChannels).forEach(function(r){ if (groupChannelNames(roleChannels[r]).length && !roleErrors[r]) invitedRoles[r] = groupChannelNames(roleChannels[r]).join(', '); });
+    const filled = function(now, bad){ return groupChannelNames(now).filter(function(n){ return (bad || []).indexOf(n) < 0; }).join(', '); };
+    CHANNEL_GROUPS.forEach(function(g){ const ok = filled(channels[g], failed[g]); if (ok) invited[g] = ok; });
+    Object.keys(roleChannels).forEach(function(r){ const ok = filled(roleChannels[r], failedRoles[r]); if (ok) invitedRoles[r] = ok; });
     await doneRef.set({ channels: invited, roles: invitedRoles, version: GROUP_RANKING_VERSION, at: Date.now() });
     // Replaced whole (a merge would keep errors that are fixed).
     await event.data.after.ref.update({ channelErrors: errors, roleChannelErrors: roleErrors });
