@@ -6,21 +6,21 @@
 // joined BOLD (or if they already used BOLD.OS), tied to their Slack ID, with their BOLD.OS (Firebase) account, which
 // carries both logins. So every BOLD.OS account still has its Slack identity, which is what firestore.rules checks.
 //
-// settings/signIn { mode, approval } (public: the sign-in button reads it signed out; written only here). approval is who
-// lets someone join, whichever way they sign in: 'inviter' (whoever invited them, the default) or 'staff' (they confirm it,
-// then a PI or admin approves: joinStep). ownLogin { account }: people may add a password or passkey to their BOLD.OS native login, on
-// that page of Keycloak's (their profile links to it); unset, they can't yet. setup { until }: everyone without a password is
-// asked to choose one (native.html), and from `until` (ms) it can't be put off. mode is how people sign in:
-//   'slack'    Slack alone, and nothing here runs (the default)
-//   'both'     accounts are made and kept; Sign in with Slack, and BOLD.OS native login beside it
-//   'keycloak' BOLD.OS native login, and Slack beside it as a fallback
+// settings/signIn (public: the sign-in page reads it signed out; written only here):
+//   methods { native, slack, google, github }: the ways to sign in, ticked. Nobody signs up with one: people ask to join, and
+//     once they're in, any of these opens the one account they have. Google and GitHub open it once linked on their profile.
+//   mode: 'both' while BOLD.OS keeps everyone's Keycloak accounts (for BOLD.OS native, and the chat, the wiki and the other
+//     apps), and then only who has joined gets a BOLD.OS account; 'slack' while it doesn't, and nothing here runs.
+//   ownLogin { account }: with native, the page of Keycloak's for their password and passkeys. setup { until }: everyone without a
+//     password is asked to choose one (native.html), and from `until` (ms) it can't be put off.
+//   approval: who lets someone join: 'inviter' (whoever invited them, the default) or 'staff' (then a PI or admin too: joinStep).
 // apiKeys/keycloak (no client reads it): { url, clientId, enc, last4, by, at }, the service account BOLD.OS uses there
 //   (realm role manage-users only), its secret encrypted as the API keys are (api-keys.js).
 // logins/{slackId} (no client reads it): { email, keycloakId, uid, group, at, off?, error?, native? }, what was done for each;
 //   native { password, passkey, at }: what they've set up, as last seen.
 const { seal, open, master } = require('./api-keys')._internal;
 
-const MODES = ['slack', 'both', 'keycloak'], APPROVALS = ['inviter', 'staff'];
+const MODES = ['slack', 'both', 'keycloak'], METHODS = ['native', 'slack', 'google', 'github'], APPROVALS = ['inviter', 'staff'];
 const PROVIDER = 'oidc.keycloak', SLACK = 'oidc.slack';
 // BOLD.OS's groups → Keycloak's. Only these are ever changed there: the apps' own (wiki-users…) are left alone.
 const GROUP_NAMES = { exec: 'bold-exec', staff: 'bold-staff', internal: 'bold-internal', associate: 'bold-associate', pan: 'pan-bold' };
@@ -38,6 +38,13 @@ function joinStep(q, who, accept, twoStep){
   if (who.full && (!inv || inviter || q.vouched)) return { decide: true };
   if (inviter) return !accept ? { decide: true } : q.vouched ? { refuse: 'You’ve confirmed them: a PI or admin decides now.', code: 'failed-precondition' } : { vouch: true };
   return { refuse: who.full ? (q.invitedBy.name || inv) + ', who invited them, confirms them first.' : 'Only whoever invited them confirms this.', code: who.full ? 'failed-precondition' : 'permission-denied' };
+}
+
+// Pure: the ways to sign in, from settings/signIn (before they were ticked one by one: Slack, and native with mode). Mirrored in bold.js.
+function methodsOf(d){
+  d = d || {};
+  const native = !!d.ownLogin && MODES.indexOf(d.mode) > 0, m = d.methods || { slack: true };
+  return { native, slack: !!m.slack, google: !!m.google, github: !!m.github };
 }
 
 // Pure: who should have an account. person: their roster entry; member: their record; account: they have a BOLD.OS account.
@@ -272,13 +279,14 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
     const wanted = on.filter((p) => wantsLogin(p, rec[p.email], bySlack[p.slackId]));
     return { on, rec, got, bySlack, wanted };
   }
+  const linked = (all, provider) => Object.values(all.bySlack).filter((u) => u.providerData.some((p) => p.providerId === provider)).length;
   const isMade = (x) => !!x && !!x.keycloakId && !x.off && !x.error;
   async function status(){
     const [m, staff, own, c, all] = await Promise.all([mode(), staffApprove(), settings.get().then((s) => s.data() || {}), conn.get(), everyone()]);
     const k = c.data(), emails = new Set(all.on.map((p) => p.email));
     const names = {}; all.on.forEach((p) => { names[p.slackId] = p.name; });
     return {
-      mode: m, ownLogin: !!own.ownLogin, until: (own.setup && own.setup.until) || 0, native: all.wanted.filter((p) => ((all.got[p.slackId] || {}).native || {}).password).length, approval: staff ? 'staff' : 'inviter', ready: !!master(secret()), url: k ? k.url : '', clientId: k ? k.clientId : '', last4: k ? k.last4 : '', by: k ? k.by : '', at: k ? k.at : 0,
+      mode: m === 'slack' ? 'slack' : 'both', methods: methodsOf(own), google: linked(all, 'google.com'), github: linked(all, 'github.com'), until: (own.setup && own.setup.until) || 0, native: all.wanted.filter((p) => ((all.got[p.slackId] || {}).native || {}).password).length, approval: staff ? 'staff' : 'inviter', ready: !!master(secret()), url: k ? k.url : '', clientId: k ? k.clientId : '', last4: k ? k.last4 : '', by: k ? k.by : '', at: k ? k.at : 0,
       wanted: all.wanted.length, made: all.wanted.filter((p) => isMade(all.got[p.slackId])).length, noRecord: all.wanted.filter((p) => !all.rec[p.email]).length,
       errors: Object.keys(all.got).filter((id) => all.got[id].error).map((id) => ({ slackId: id, name: names[id] || all.got[id].email || id, error: all.got[id].error })),
       // Joined BOLD, but nobody on the Slack has their email: not there yet, or there with another one.
@@ -303,22 +311,25 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       try { await keycloak({ realm: r, clientId, secret: s, fetch: fetcher }).test(); }
       catch (err){ throw bad(/Keycloak|realm/.test(String(err && err.message)) ? err.message : 'Couldn’t reach it.'); }
       await conn.set({ url: realmUrl(r), clientId, enc: seal(m, s, 'keycloak'), last4: s.slice(-4), by, at: now() });
-    } else if (d.action === 'mode'){
-      if (MODES.indexOf(d.mode) < 0) throw bad('Slack, both or the BOLD.OS native login?');
-      if (d.mode !== 'slack') await (await client()).test().catch((err) => { throw not('Keycloak doesn’t answer BOLD.OS: ' + err.message); });
-      if (d.mode === 'keycloak'){
-        const s = await status();
-        if (s.made < s.wanted) throw not('Not everyone has a BOLD.OS native login yet (' + (s.wanted - s.made) + ' to go): make them first.');
+    } else if (d.action === 'manage'){
+      if (d.on) await (await client()).test().catch((err) => { throw not('Keycloak doesn’t answer BOLD.OS: ' + err.message); });
+      else if (methodsOf((await settings.get()).data()).native) throw not('People sign in with BOLD.OS native: untick it first.');
+      await settings.set({ mode: d.on ? 'both' : 'slack', updatedBy: by, updatedAt: now() }, { merge: true });
+    } else if (d.action === 'method'){
+      if (METHODS.indexOf(d.method) < 0) throw bad('Native, Slack, Google or GitHub?');
+      const was = (await settings.get()).data() || {}, next = Object.assign(methodsOf(was), { [d.method]: !!d.on }), k = (await conn.get()).data(), set = {};
+      // Google and GitHub only open accounts that linked them: one of these two has to stay.
+      if (!next.native && !next.slack) throw not('Keep BOLD.OS native or Slack: not everyone has linked Google or GitHub.');
+      if (d.method === 'native'){
+        if (d.on && (!k || await mode() === 'slack')) throw not('Keep everyone’s accounts on Keycloak first (under Keycloak).');
+        set.ownLogin = d.on ? { account: k.url + '/account/account-security/signing-in' } : null;
+        if (!d.on) set.setup = null;
       }
-      await settings.set({ mode: d.mode, updatedBy: by, updatedAt: now() }, { merge: true });
-    } else if (d.action === 'ownLogin'){
-      const k = (await conn.get()).data();
-      if (d.on && (!k || await mode() === 'slack')) throw not('Switch the BOLD.OS native login on first.');
-      await settings.set({ ownLogin: d.on ? { account: k.url + '/account/account-security/signing-in' } : null, setup: d.on ? ((await settings.get()).data() || {}).setup || null : null, updatedBy: by, updatedAt: now() }, { merge: true });
+      await settings.set(Object.assign(set, { methods: next, updatedBy: by, updatedAt: now() }), { merge: true });
     } else if (d.action === 'setup'){
       // Everyone's asked to set it up, and can put it off until d.until; 0: nobody's asked.
       const until = Number(d.until) || 0;
-      if (until && !((await settings.get()).data() || {}).ownLogin) throw not('Let people sign in with their email first.');
+      if (until && !((await settings.get()).data() || {}).ownLogin) throw not('Tick Native first.');
       if (until && (until < now() || until > now() + 90 * 86400000)) throw bad('Choose a day in the next three months.');
       await settings.set({ setup: until ? { until } : null, updatedBy: by, updatedAt: now() }, { merge: true });
     } else if (d.action === 'approval'){
@@ -326,7 +337,7 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       await settings.set({ approval: d.approval, updatedBy: by, updatedAt: now() }, { merge: true });
     } else if (d.action === 'make'){
       // A batch at a time: the page asks again until none is left (failed: those that just didn't work, not tried again now).
-      if (await mode() === 'slack') throw not('Switch it on first.');
+      if (await mode() === 'slack') throw not('Keep everyone’s accounts on Keycloak first.');
       const all = await everyone(), skip = Array.isArray(d.failed) ? d.failed.map(String) : [];
       const todo = all.wanted.filter((p) => !isMade(all.got[p.slackId]) && skip.indexOf(p.slackId) < 0), now20 = todo.slice(0, BATCH), K = await client(), failed = [];
       for (let i = 0; i < now20.length; i += 4) await Promise.all(now20.slice(i, i + 4).map(async (p) => { if (await reconcile(p.slackId, { K }) === 'error') failed.push(p.slackId); }));
@@ -334,7 +345,7 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       return { left: todo.length - now20.length, tried: now20.length, failed };
     } else if (d.action === 'match'){
       // Someone who joined the Slack with another email than the one they asked to join BOLD with.
-      if (await mode() === 'slack') throw not('Switch it on first.');
+      if (await mode() === 'slack') throw not('Keep everyone’s accounts on Keycloak first.');
       const email = lower(d.email), slackId = String(d.slackId || '');
       if (!/^U[A-Z0-9]{2,20}$/.test(slackId)) throw bad('Choose who they are on Slack.');
       const [m, p, old] = [(await db.collection('members').doc(email).get()).data(), (await db.collection('people').doc(slackId).get()).data(), await accountBySlack(slackId)];
@@ -345,10 +356,10 @@ module.exports = function({ db, auth, secret, HttpsError, logger, groupOf, slack
       // As for anyone whose account's email isn't their Slack one (withAccountEmail, index.js). Their accounts follow (onPerson).
       await db.collection('people').doc(slackId).set({ email, slackEmail: lower(p.email) }, { merge: true });
     } else if (d.action !== 'status') throw bad('Unknown action.');
-    if (d.action !== 'status') logger.info('logins: ' + d.action, { by, mode: d.mode, approval: d.approval, on: d.on });
+    if (d.action !== 'status') logger.info('logins: ' + d.action, { by, method: d.method, approval: d.approval, on: d.on });
     return status();
   }
   return { mode, staffApprove, run, reconcile, onMember, onPerson, retry, maySignUp, signOut, native };
 };
 module.exports.joinStep = joinStep;
-module.exports._internal = { joinStep, personName, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };
+module.exports._internal = { joinStep, methodsOf, personName, wantsLogin, realmOf, keycloak, GROUP_NAMES, MODES };

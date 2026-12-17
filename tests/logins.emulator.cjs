@@ -39,14 +39,13 @@ const kcUser = async (slackId) => { const u = (await kc('GET', '/users?idpAlias=
   await refused(run(conn), /manage-users/, 'a client without manage-users isn’t saved, and it says why');
   await kc('POST', `/users/${sa.id}/role-mappings/clients/${rm.id}`, [(await kc('GET', `/clients/${rm.id}/roles/manage-users`)).j]);
   ok((await run(conn)).last4 === 'only', 'with it, it’s connected');
-  await run({ action: 'mode', mode: 'both' });
-  await refused(run({ action: 'mode', mode: 'keycloak' }), /3 to go/, 'it can’t be the main login before everyone has one');
+  await run({ action: 'manage', on: true });
   ok((await run({ action: 'make' })).failed.length === 0, 'everyone’s made');
   const s = await run({ action: 'status' });
   ok(s.made === 3 && s.wanted === 3 && s.noRecord === 1, 'members, and who already used BOLD.OS; not a stranger on the Slack'); ok(!(await kcUser('USTR')), 'who has none');
   const pat = await kcUser('UPI'); ok(pat.groups.includes('bold-exec') && pat.email === PI, 'in their group on Keycloak, which BOLD.OS made');
   const fb = await auth.getUser('fb-pi'); ok(fb.providerData.length === 2 && fb.providerData.some((p) => p.providerId === 'oidc.keycloak' && p.uid === pat.id), 'linked to the account they had');
-  await run({ action: 'mode', mode: 'keycloak' }); ok((await db.doc('settings/signIn').get()).data().mode === 'keycloak', 'then it can be the main one');
+  ok((await run({ action: 'method', method: 'native', on: true })).methods.native, 'and can sign in with BOLD.OS native');
 
   // Joining.
   await run({ action: 'approval', approval: 'staff' });

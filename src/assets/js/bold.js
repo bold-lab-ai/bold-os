@@ -686,19 +686,30 @@
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
   // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
-  // With Slack, or the BOLD.OS native login (the lab's Keycloak) once Settings › Sign-in says so (settings/signIn: 'slack', 'both'
-  // or 'keycloak'; functions/logins.js). `other`: the one that isn't the main button. Either opens the same account.
-  var signInMode = 'slack';
-  try { signInMode = localStorage.getItem('boldSignIn') || 'slack'; } catch (e){}
-  function signInWays(){
-    var slack = ['oidc.slack', 'Sign in with Slack'], bold = ['oidc.keycloak', 'Sign in with BOLD.OS native'];
-    return signInMode === 'keycloak' ? [bold, slack] : signInMode === 'both' ? [slack, bold] : [slack];
-  }
-  // The main way's name on every sign-in button, and the other one's below it (gate.njk, the home page).
+  // The ways ticked in Settings › Sign-in (settings/signIn, functions/logins.js methodsOf): Slack, BOLD.OS native (the lab's Keycloak),
+  // and Google and GitHub for whoever linked theirs. Each opens the same account. The first is the main button; native is, once
+  // everyone's needed to have a password. Remembered in this browser, so the page is drawn right at once.
+  var WAYS = { slack: ['oidc.slack', 'Slack'], native: ['oidc.keycloak', 'BOLD.OS native'], google: ['google.com', 'Google'], github: ['github.com', 'GitHub'] };
+  var signInDoc = {};
+  try { signInDoc = JSON.parse(localStorage.getItem('boldSignIn')) || {}; } catch (e){}
+  // Pure: settings/signIn → the ways, in order: [{ id, name }].
+  BOLD.signInWays = function(d, now){
+    d = d || {};
+    var m = d.methods || { slack: true }, native = !!d.ownLogin && ['both', 'keycloak'].indexOf(d.mode) >= 0, until = (d.setup && d.setup.until) || 0;
+    var on = { native: native, slack: !!m.slack, google: !!m.google, github: !!m.github };
+    var order = until && now >= until ? ['native', 'slack', 'google', 'github'] : ['slack', 'native', 'google', 'github'];
+    var out = order.filter(function(k){ return on[k]; }).map(function(k){ return { id: WAYS[k][0], name: WAYS[k][1] }; });
+    return out.length ? out : [{ id: WAYS.slack[0], name: WAYS.slack[1] }];
+  };
+  function signInWays(){ return BOLD.signInWays(signInDoc, Date.now()); }
+  // The main way's name on every sign-in button, and the others below it (gate.njk, the home page).
   function nameSignIn(){
     var ways = signInWays();
-    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD\.OS native)$/.test(b.textContent.trim())) b.textContent = ways[0][1]; });
-    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(b){ b.hidden = !ways[1]; b.textContent = ways[1] ? ways[1][1] : ''; });
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD\.OS native|Google|GitHub)$/.test(b.textContent.trim())) b.textContent = 'Sign in with ' + ways[0].name; });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(box){
+      box.hidden = ways.length < 2;
+      box.innerHTML = esc(box.getAttribute('data-lead') || 'or with') + ' ' + ways.slice(1).map(function(w){ return '<button type="button" class="btn-text" data-way="' + w.id + '">' + w.name + '</button>'; }).join(' ');
+    });
   }
   var signInAsked = false;
   function loadSignIn(){
@@ -706,12 +717,12 @@
     if (signInAsked || !BOLD.getApp() || !firebase.firestore) return;
     signInAsked = true;
     firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
-      var m = (s.exists && s.data().mode) || 'slack';
-      signInMode = ['both', 'keycloak'].indexOf(m) >= 0 ? m : 'slack';
-      try { localStorage.setItem('boldSignIn', signInMode); } catch (e){}
+      var d = (s.exists && s.data()) || {};
+      signInDoc = { mode: d.mode, methods: d.methods, ownLogin: d.ownLogin, setup: d.setup };
+      try { localStorage.setItem('boldSignIn', JSON.stringify(signInDoc)); } catch (e){}
       nameSignIn();
       // Forgotten passwords (the gate, the home page): through Slack, to choose a new one.
-      var account = signInMode === 'slack' ? '' : ((s.data().ownLogin || {}).account || '');
+      var account = signInWays().some(function(w){ return w.id === 'oidc.keycloak'; }) ? d.ownLogin.account || '' : '';
       if (/^https:\/\//.test(account)) Array.prototype.forEach.call(document.querySelectorAll('.gate-forgot'), function(a){ a.href = BOLD.nativeStepUrl(account.replace(/\/account\/.*$/, ''), 'UPDATE_PASSWORD'); a.hidden = false; });
     }).catch(function(err){ console.warn('[BOLD Lab] reading how to sign in failed', err && err.code); });
   }
@@ -719,17 +730,18 @@
   // Pure: why a sign-in was refused, for the gate.
   BOLD.signInProblem = function(err){
     var said = String((err && err.message) || '');
+    if (/isn’t linked/.test(said) || (err && /account-exists-with-different-credential$/.test(err.code || ''))) return 'That account isn’t linked to anyone in BOLD. Sign in another way, then link it on your profile.';
     return /join BOLD first/.test(said) ? 'You haven’t joined BOLD yet: ask to join below.'
       : /another organisation/.test(said) ? 'This Slack account belongs to another organisation.' : 'Couldn’t sign you in — try again.';
   };
-  BOLD.signIn = function(onError, other){
+  // way: one of them, by its id; without it, the main one.
+  BOLD.signIn = function(onError, way){
     var a = BOLD.getAuth();
     if (!a) return;
-    var ways = signInWays(), id = (other === true && ways[1] ? ways[1] : ways[0])[0];
-    var provider = new firebase.auth.OAuthProvider(id);
-    provider.addScope('openid');
-    provider.addScope('profile');
-    provider.addScope('email');
+    var id = signInWays().some(function(w){ return w.id === way; }) ? way : signInWays()[0].id;
+    var provider = id === 'google.com' ? new firebase.auth.GoogleAuthProvider() : id === 'github.com' ? new firebase.auth.GithubAuthProvider() : new firebase.auth.OAuthProvider(id);
+    if (id === 'google.com') provider.setCustomParameters({ prompt: 'select_account' });
+    if (/^oidc/.test(id)) ['openid', 'profile', 'email'].forEach(function(x){ provider.addScope(x); });
     // BOLD's workspace (site.js slackTeam): Slack then signs a returning person straight in,
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
     if (id === 'oidc.slack' && window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
@@ -812,7 +824,7 @@
       // Painted at once from this browser's copy (also before sign-in resolves), else after one call.
       if (BOLD.photo) BOLD.photo.mountOwn(region.querySelector('.mast-avatar'), name).catch(function(){});
     } else {
-      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">' + signInWays()[0][1] + '</button>';
+      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">Sign in with ' + signInWays()[0].name + '</button>';
       region.querySelector('#mastSignInBtn').addEventListener('click', BOLD.signIn);
     }
   }
@@ -1923,7 +1935,7 @@
   document.addEventListener('DOMContentLoaded', function(){
     var gateBtn = document.getElementById('gateSignInBtn');
     if (gateBtn) gateBtn.addEventListener('click', function(){ BOLD.signIn(); });
-    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(b){ b.addEventListener('click', function(){ BOLD.signIn(null, true); }); });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(box){ box.addEventListener('click', function(e){ var b = e.target.closest('[data-way]'); if (b) BOLD.signIn(null, b.getAttribute('data-way')); }); });
     var gateErrors = document.querySelectorAll('.gate-error');
     if (gateErrors.length && BOLD.getAuth() && BOLD.redirectResult) BOLD.redirectResult.catch(function(err){
       Array.prototype.forEach.call(gateErrors, function(p){ p.textContent = BOLD.signInProblem(err); p.hidden = false; });

@@ -3,16 +3,17 @@
 // which Settings keeps through its redraws, as the API keys (settings-keys.js).
 window.BoldSignIn = (function(){
   var esc = BOLD.escapeHtml;
-  var MODES = [
-    ['slack', 'Slack', 'As it’s always been: anyone on the BOLD Slack can sign in.'],
-    ['both', 'Slack, and BOLD.OS native to try', 'Slack stays the main button. New accounts are only for people who’ve joined BOLD.'],
-    ['keycloak', 'BOLD.OS native', 'The main button, the same one as for the chat and the wiki. Slack stays below it, in case.'],
+  var METHODS = [
+    ['native', 'Native', function(d){ return 'Their email and a password, and a passkey if they add one. Keycloak must be set up for it first (<a href="https://github.com/bold-lab-ai/bold-os/blob/main/docs/KEYCLOAK.md#signing-in-without-slack" target="_blank" rel="noopener">how</a>).'; }],
+    ['slack', 'Slack', function(){ return 'Their account on the BOLD Slack.'; }],
+    ['google', 'Google', function(d){ return linked(d.google); }],
+    ['github', 'GitHub', function(d){ return linked(d.github); }],
   ];
+  function linked(n){ return 'Once linked on their profile: ' + many(n || 0, 'person has', 'people have') + '.'; }
   var APPROVALS = [
     ['inviter', 'Whoever invited them', 'Their yes is enough.'],
     ['staff', 'Whoever invited them, then a PI or admin', 'Their inviter confirms they know them, and a PI or admin approves.'],
   ];
-  function nameOfMode(m){ return MODES.filter(function(x){ return x[0] === m; })[0][1]; }
   function many(n, one, some){ return n + ' ' + (n === 1 ? one : some); }
   function day(ms){ return new Date(ms || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
 
@@ -29,13 +30,12 @@ window.BoldSignIn = (function(){
         '<label>Client ID<input type="text" class="si-client no-tags" maxlength="100" autocomplete="off" spellcheck="false" placeholder="bold-os-sync" value="' + esc(data.clientId) + '"></label>' +
         '<label>Client secret<input type="password" class="si-secret" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + (data.last4 ? 'Leave empty to keep ••••' + esc(data.last4) : '') + '"></label>' +
         '<div class="event-form-actions"><button type="button" class="ev-save si-save"' + off + '>Test and save</button><button type="button" class="si-cancel"' + off + '>Cancel</button></div></div>' : '') +
-      '</li></ul></fieldset>';
-    var mode = '<fieldset class="md-group"><legend>Sign in with</legend>' + MODES.map(function(m){
-      return '<label class="si-mode"><input type="radio" name="si-mode" value="' + m[0] + '"' + (m[0] === data.mode ? ' checked' : '') + (st.busy || (m[0] !== 'slack' && !data.url) ? ' disabled' : '') + '> <span><strong>' + m[1] + '</strong><br><span class="proj-meta">' + m[2] + '</span></span></label>';
-    }).join('') +
-      '<label class="si-mode"><input type="checkbox" class="si-own"' + (data.ownLogin ? ' checked' : '') + (st.busy || (!on && !data.ownLogin) ? ' disabled' : '') + '> <span><strong>People can sign in with their email and a password</strong><br><span class="proj-meta">They set it in their profile’s settings, and can add a passkey. Keycloak must be set up for it first (<a href="https://github.com/bold-lab-ai/bold-os/blob/main/docs/KEYCLOAK.md#signing-in-without-slack" target="_blank" rel="noopener">how</a>).</span></span></label>' +
-      (!data.ownLogin ? '' : data.until ? '<p class="si-setup">Everyone’s asked to set it up; needed from <strong>' + esc(day(data.until)) + '</strong>. ' + data.native + ' of ' + data.wanted + ' have a password. <button type="button" class="btn-text si-unask"' + off + '>Stop asking</button></p>'
-        : '<p class="si-setup"><label>Ask everyone to set it up, needed from<input type="date" class="si-until" value="' + new Date((data.now || Date.now()) + 14 * 86400000).toISOString().slice(0, 10) + '"' + off + '></label> <button type="button" class="btn-text si-ask"' + off + '>Ask everyone</button></p>') + '</fieldset>';
+      '</li></ul><label class="si-mode"><input type="checkbox" class="si-manage"' + (on ? ' checked' : '') + (st.busy || (!data.url && !on) ? ' disabled' : '') + '> <span><strong>Keep everyone’s accounts there</strong><br><span class="proj-meta">For Native, the chat, the wiki and the other apps: made as people join, in their group, and turned off as they leave.</span></span></label></fieldset>';
+    var m = data.methods, mode = '<fieldset class="md-group"><legend>Sign in with</legend><p class="proj-meta">Nobody signs up with these: people ask to join, and once they’re accepted, any of them opens their account.</p>' + METHODS.map(function(x){
+      return '<label class="si-mode"><input type="checkbox" name="si-method" value="' + x[0] + '"' + (m[x[0]] ? ' checked' : '') + off + '> <span><strong>' + x[1] + '</strong><br><span class="proj-meta">' + x[2](data) + '</span></span></label>' + (x[0] !== 'native' || !m.native ? '' :
+        data.until ? '<p class="si-setup">Everyone’s asked to choose a password; needed from <strong>' + esc(day(data.until)) + '</strong>. ' + data.native + ' of ' + data.wanted + ' have. <button type="button" class="btn-text si-unask"' + off + '>Stop asking</button></p>'
+        : '<p class="si-setup"><label>Ask everyone to choose a password, needed from<input type="date" class="si-until" value="' + new Date((data.now || Date.now()) + 14 * 86400000).toISOString().slice(0, 10) + '"' + off + '></label> <button type="button" class="btn-text si-ask"' + off + '>Ask everyone</button></p>');
+    }).join('') + '</fieldset>';
     var approval = '<fieldset class="md-group"><legend>Who approves someone joining BOLD</legend>' + APPROVALS.map(function(a){
       return '<label class="si-mode"><input type="radio" name="si-approval" value="' + a[0] + '"' + (a[0] === data.approval ? ' checked' : '') + off + '> <span><strong>' + a[1] + '</strong><br><span class="proj-meta">' + a[2] + '</span></span></label>';
     }).join('') + '</fieldset>';
@@ -76,21 +76,23 @@ window.BoldSignIn = (function(){
         if (st.open && d.action === 'connect') { $('.si-url').value = d.url; $('.si-client').value = d.clientId; $('.si-secret').value = d.secret; }
       });
     }
-    function setMode(m){
-      var effects = { slack: ['Show only Sign in with Slack', 'Stop making and updating BOLD.OS native logins: those there are stay as they are', 'Let anyone on the BOLD Slack sign in to BOLD.OS again'],
-        both: ['Show the BOLD.OS native login beside Sign in with Slack', 'Make a BOLD.OS native login for whoever joins, follow their group, and turn it off when they leave', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'],
-        keycloak: ['Make the BOLD.OS native login everyone’s main way to sign in to BOLD.OS', 'Keep Sign in with Slack below it'] }[m];
-      BOLD.confirmAlways({ title: 'Sign in with: ' + nameOfMode(m) + '?', go: 'Change it', effects: effects }).then(function(ok){ if (ok) send({ action: 'mode', mode: m }, 'Changed.'); else show(); });
+    function setMethod(m, yes){
+      var name = METHODS.filter(function(x){ return x[0] === m; })[0][1], label = m === 'native' ? 'BOLD.OS native' : name, none = data.wanted - data.native;
+      var effects = { native: yes ? ['Show BOLD.OS native on the sign-in page', 'Show Signing in in everyone’s profile settings, to choose a password and add a passkey'] : ['Take BOLD.OS native off the sign-in page and people’s profile settings', 'Passwords and passkeys already there are kept'],
+        slack: yes ? ['Show Slack on the sign-in page'] : ['Take Slack off the sign-in page', 'Whoever has no password (' + none + ') chooses one with “Forgot your password?”, or uses Google or GitHub if they linked them'],
+        google: yes ? ['Show Google on the sign-in page', 'Let whoever linked their Google account sign in with it'] : ['Take Google off the sign-in page'],
+        github: yes ? ['Show GitHub on the sign-in page', 'Let whoever linked their GitHub account sign in with it'] : ['Take GitHub off the sign-in page'] }[m];
+      BOLD.confirmAlways({ title: (yes ? 'Let people sign in with ' : 'Stop offering ') + label + '?', go: yes ? 'Let them' : 'Stop', effects: effects }).then(function(ok){ if (ok) send({ action: 'method', method: m, on: yes }, 'Changed.'); else show(); });
     }
-    function setOwn(yes){
-      BOLD.confirmAlways({ title: yes ? 'Let people sign in without Slack?' : 'Stop offering a passkey or password?', go: yes ? 'Let them' : 'Stop', effects: yes ?
-        ['Show Signing in in everyone’s profile settings, to add a password and a passkey', 'From then on, whoever adds one can use it with Sign in with BOLD.OS native, with their email'] :
-        ['Take Signing in off people’s profile settings', 'Passkeys and passwords already added keep working: turn them off on Keycloak'] }).then(function(ok){ if (ok) send({ action: 'ownLogin', on: yes }, 'Changed.'); else show(); });
+    function setManage(yes){
+      BOLD.confirmAlways({ title: yes ? 'Keep everyone’s accounts on Keycloak?' : 'Stop keeping the accounts on Keycloak?', go: yes ? 'Keep them' : 'Stop', effects: yes ?
+        ['Make an account there for whoever joins, follow their group, and turn it off when they leave: for BOLD.OS native, the chat, the wiki and the other apps', 'Let only people who’ve joined BOLD make a BOLD.OS account. Whoever has one keeps it'] :
+        ['Stop making and updating accounts there: those there stay as they are', 'Let anyone on the BOLD Slack make a BOLD.OS account again'] }).then(function(ok){ if (ok) send({ action: 'manage', on: yes }, 'Changed.'); else show(); });
     }
     function ask(){
       var v = $('.si-until').value, until = v ? new Date(v + 'T09:00').getTime() : 0;
       if (!until) { $('.si-until').focus(); return; }
-      BOLD.confirmAlways({ title: 'Ask everyone to set up BOLD.OS native?', go: 'Ask everyone', effects: ['Show ' + many(data.wanted, 'person', 'people') + ' a page to choose a password, and add a passkey if they like, the next time they open BOLD.OS', 'Let them put it off a day at a time until ' + day(until) + '; from then on they need a password to go on', 'Nobody is signed out or messaged'], warn: 'Try it yourself first, from your profile: Settings › Signing in.' }).then(function(ok){ if (ok) send({ action: 'setup', until: until }, 'Asked: they’ll see it when they next open BOLD.OS.'); });
+      BOLD.confirmAlways({ title: 'Ask everyone to choose a password?', go: 'Ask everyone', effects: ['Show ' + many(data.wanted, 'person', 'people') + ' a page to choose a password, and add a passkey if they like, the next time they open BOLD.OS', 'Let them put it off a day at a time until ' + day(until) + '; from then on they need a password to go on', 'Nobody is signed out or messaged'], warn: 'Try it yourself first, from your profile: Settings › Signing in.' }).then(function(ok){ if (ok) send({ action: 'setup', until: until }, 'Asked: they’ll see it when they next open BOLD.OS.'); });
     }
     function setApproval(a){
       var effects = { inviter: ['Let whoever invited someone approve their request to join, alone', 'Requests already confirmed go back to their inviter to approve'],
@@ -119,8 +121,8 @@ window.BoldSignIn = (function(){
         .then(function(ok){ if (ok) send({ action: 'match', email: m.email, slackId: slackId }, 'Linked: their login is being made.'); else show(); });
     }
     el.addEventListener('change', function(e){
-      if (e.target.name === 'si-mode') setMode(e.target.value);
-      else if (e.target.classList.contains('si-own')) setOwn(e.target.checked);
+      if (e.target.name === 'si-method') setMethod(e.target.value, e.target.checked);
+      else if (e.target.classList.contains('si-manage')) setManage(e.target.checked);
       else if (e.target.name === 'si-approval') setApproval(e.target.value);
       else if (e.target.classList.contains('si-who') && e.target.value) match(e.target.value);
     });

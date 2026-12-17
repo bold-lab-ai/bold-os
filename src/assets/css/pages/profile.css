@@ -332,6 +332,7 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .nt-step h2{margin:0 0 4px; font-size:20px; font-weight:500;}
 .nt-step.is-done h2{color:var(--muted);}
 .nt-tick{color:var(--success-text);}
+.ak-keys + .si-mode{margin-top:12px;}
 .si-list{margin:0; padding-left:18px;}
 .si-list li{margin:0 0 6px;}
 .si-pick{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;}

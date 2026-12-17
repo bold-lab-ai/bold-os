@@ -19,7 +19,7 @@ How it works: "BOLD's single login" in [REFERENCE.md](REFERENCE.md). Do the step
 
 ## 4. Trying it
 
-1. Settings › Sign-in: *Slack, and BOLD.OS native to try*. Then *Create … BOLD.OS native logins*, for everyone's account.
+1. Settings › Sign-in › Keycloak: *Keep everyone's accounts there*. Then *Create … BOLD.OS native logins*, for everyone's account.
 2. A few people sign in with the BOLD.OS native login, on a computer and a phone. Check that it's the same account (their projects, votes and private conversations), and that someone who hasn't joined is refused.
 
 Who approves someone joining BOLD is its own setting on the same page, whichever way people sign in.
@@ -32,10 +32,6 @@ Only once everyone's account is made: until then it would keep new people out of
 2. *Identity providers* › slack › *First login flow*: `bold-approved-only`. A provider added later (Google, GitHub) takes the same one: then it only works for accounts already linked to it.
 
 Accounts that were on Keycloak before stay. Look through *Users* for any that shouldn't be there.
-
-## 6. The main login
-
-Settings › Sign-in: *BOLD.OS native*. Slack stays below it.
 
 ## Signing in without Slack
 
@@ -69,7 +65,7 @@ Forgotten passwords: the sign-in page's *Forgot your BOLD.OS native password?* g
 ### On BOLD.OS
 
 1. Deploy `signIn` and `nativeLogin`, then the site.
-2. Settings › Sign-in › *People can sign in with their email and a password*. Everyone's profile settings then have *Signing in*, to add or change a password and a passkey.
+2. Settings › Sign-in › Sign in with: tick *Native*. Everyone's profile settings then have *Signing in*, to add or change a password and a passkey.
 3. A few people open `native.html`: choose a password, add a passkey, sign out, and sign in with each. On a computer and a phone.
 4. The same page, *Ask everyone*, with the day it's needed from. Whoever has no password is taken to `native.html` as they next open BOLD.OS, and can put it off a day at a time until then. Nobody is signed out or messaged. If Keycloak can't be reached, nobody is sent or kept there.
 
@@ -81,6 +77,6 @@ Clear the *Browser flow* override on `bold-os`, and untick it on BOLD.OS. Slack 
 
 ## Going back
 
-Settings › Sign-in: *Slack*. At once: everyone signs in with Slack, to the same accounts. On Keycloak, set slack's *First login flow* back to *first broker login*, or new people can't reach the chat and the wiki.
+Settings › Sign-in: untick *Native*, with *Slack* ticked. At once: everyone signs in with Slack, to the same accounts. To stop keeping the accounts on Keycloak too, untick *Keep everyone's accounts there*, and set slack's *First login flow* back to *first broker login*, or new people can't reach the chat and the wiki.
 
-Retiring Slack sign-in is separate, and isn't built: turn `oidc.slack` off in Firebase rather than deleting it, after checking that sign-ins with Keycloak still carry the Slack identity (`firebase.identities`), since the rules check it.
+Unticking a way takes its button off the sign-in page. To refuse it altogether, turn its provider off in Firebase. Before turning `oidc.slack` off there, check that sign-ins with Keycloak still carry the Slack identity (`firebase.identities`), since the rules check it; don't delete it.

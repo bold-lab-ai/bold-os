@@ -165,12 +165,34 @@ test('the secret: tested, encrypted, never sent back, and never sent to another 
   await assert.rejects(l.api.run({ action: 'connect', url: 'https://evil.example/realms/bold', clientId: 'bold-os-sync', secret: '' }, 'p'), /Paste the client’s secret/);
 });
 
-test('the BOLD.OS native login can’t be the main one while someone has none', async () => {
-  const l = lab({ people: { UA: { email: 'a@x.org', name: 'A' } }, members: { 'a@x.org': {} } });
+test('the ways to sign in are ticked one by one, and one that everyone has stays', async () => {
+  const l = lab({ people: { UA: { email: 'a@x.org', name: 'A' } }, members: { 'a@x.org': {} }, accounts: [Object.assign(slackAccount('fb', 'UA', 'a@x.org'), {})] });
+  l.accounts[0].providerData.push({ providerId: 'github.com', uid: '42' });
   await l.connect();
-  await assert.rejects(l.api.run({ action: 'mode', mode: 'keycloak' }, 'p'), /Not everyone has a BOLD.OS native login yet \(1 to go\)/);
-  assert.deepStrictEqual(await l.api.run({ action: 'make' }, 'p'), { left: 0, tried: 1, failed: [] });
-  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).mode, 'keycloak');
+  const tick = (method, on) => l.api.run({ action: 'method', method, on }, 'p');
+  assert.deepStrictEqual((await l.api.run({ action: 'status' }, 'p')).methods, { native: false, slack: true, google: false, github: false }, 'Slack alone, until ticked');
+  const g = await tick('github', true); assert.ok(g.methods.github); assert.deepStrictEqual([g.google, g.github], [0, 1], 'who linked theirs');
+  await assert.rejects(tick('slack', false), /Keep BOLD.OS native or Slack/, 'GitHub alone would lock people out');
+  await tick('native', true); assert.deepStrictEqual((await tick('slack', false)).methods, { native: true, slack: false, google: false, github: true });
+  await assert.rejects(tick('native', false), /Keep BOLD.OS native or Slack/);
+  await assert.rejects(tick('myspace', true));
+  await assert.rejects(l.api.run({ action: 'manage', on: false }, 'p'), /untick it first/, 'native needs the accounts');
+});
+
+test('the sign-in page offers what’s ticked, Slack first until everyone needs a password', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/assets/js/bold.js'), 'utf8'), i = src.indexOf('  var WAYS = {'), j = src.indexOf('  function signInWays(){', i);
+  const BOLD = {}; new Function('BOLD', 'localStorage', src.slice(i, j))(BOLD, { getItem: () => null });
+  const names = (d, now) => BOLD.signInWays(d, now || 1000).map((w) => w.name), own = { account: 'https://k' };
+  assert.deepStrictEqual(names(undefined), ['Slack']);
+  assert.deepStrictEqual(names({ mode: 'both', ownLogin: own }), ['Slack', 'BOLD.OS native'], 'as it was before the ticks');
+  const all = { mode: 'both', ownLogin: own, methods: { native: true, slack: true, google: true, github: true }, setup: { until: 5000 } };
+  assert.deepStrictEqual(names(all), ['Slack', 'BOLD.OS native', 'Google', 'GitHub']);
+  assert.deepStrictEqual(names(all, 5000), ['BOLD.OS native', 'Slack', 'Google', 'GitHub']);
+  assert.deepStrictEqual(names({ methods: { slack: true, native: true } }), ['Slack'], 'native only with its accounts');
+  assert.deepStrictEqual(names({ methods: {} }), ['Slack'], 'never nothing');
+  for (const d of [undefined, all, { mode: 'both', ownLogin: own }, { methods: { google: true, slack: true } }]) {
+    const m = L._internal.methodsOf(d), said = names(d).length; assert.strictEqual(Object.values(m).filter(Boolean).length, said, 'the server and the page agree');
+  }
 });
 
 test('who approves and how people sign in are set apart: changing one leaves the other', async () => {
@@ -179,20 +201,21 @@ test('who approves and how people sign in are set apart: changing one leaves the
   assert.strictEqual((await l.api.run({ action: 'approval', approval: 'staff' }, 'p')).mode, 'slack');
   assert.strictEqual(await l.api.staffApprove(), true);
   await l.connect();
-  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'both' }, 'p')).approval, 'staff');
+  assert.strictEqual((await l.api.run({ action: 'manage', on: true }, 'p')).approval, 'staff');
   assert.deepStrictEqual([(await l.api.run({ action: 'approval', approval: 'inviter' }, 'p')).approval, await l.api.mode()], ['inviter', 'both']);
   await assert.rejects(l.api.run({ action: 'approval', approval: 'nobody' }, 'p'));
 });
 
-test('a passkey or password of their own: off until switched on, and only with the BOLD.OS native login', async () => {
+test('a password of their own: off until ticked, and only while their accounts are kept on Keycloak', async () => {
   const l = lab({ mode: 'slack' });
   await l.connect();
-  await assert.rejects(l.api.run({ action: 'ownLogin', on: true }, 'p'), /Switch the BOLD.OS native login on first/);
-  await l.api.run({ action: 'mode', mode: 'both' }, 'p');
-  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: true }, 'p')).ownLogin, true);
+  const native = (on) => l.api.run({ action: 'method', method: 'native', on }, 'p');
+  await assert.rejects(native(true), /Keep everyone’s accounts on Keycloak first/);
+  await l.api.run({ action: 'manage', on: true }, 'p');
+  assert.strictEqual((await native(true)).methods.native, true);
   assert.strictEqual(l.docs.settings.signIn.ownLogin.account, 'https://kc.example/realms/bold/account/account-security/signing-in');
-  assert.strictEqual((await l.api.run({ action: 'mode', mode: 'keycloak' }, 'p')).ownLogin, true);
-  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: false }, 'p')).ownLogin, false);
+  assert.strictEqual((await native(false)).methods.native, false);
+  assert.strictEqual((await l.api.run({ action: 'manage', on: false }, 'p')).mode, 'slack');
 });
 
 test('setting it up: who is asked, until when, and what they have', async () => {
@@ -200,8 +223,8 @@ test('setting it up: who is asked, until when, and what they have', async () => 
   await l.connect(); await l.api.reconcile('UADA');
   const token = { firebase: { identities: { 'oidc.slack': ['UADA'], 'oidc.keycloak': ['k0'] } } };
   assert.deepStrictEqual(await l.api.native(token), { open: false }, 'not switched on');
-  await assert.rejects(l.api.run({ action: 'setup', until: Date.now() + 1e9 }, 'p'), /with their email first/);
-  await l.api.run({ action: 'ownLogin', on: true }, 'p');
+  await assert.rejects(l.api.run({ action: 'setup', until: Date.now() + 1e9 }, 'p'), /Tick Native first/);
+  await l.api.run({ action: 'method', method: 'native', on: true }, 'p');
   await assert.rejects(l.api.run({ action: 'setup', until: Date.now() - 1e9 }, 'p'), /next three months/);
   const until = Date.now() + 1e9; assert.strictEqual((await l.api.run({ action: 'setup', until }, 'p')).until, until);
   assert.deepStrictEqual(await l.api.native(token), { open: true, realm: 'https://kc.example/realms/bold', until, required: false, password: false, passkey: false });
@@ -213,7 +236,7 @@ test('setting it up: who is asked, until when, and what they have', async () => 
   await l.api.reconcile('UADA');
   assert.strictEqual((await l.api.run({ action: 'status' }, 'p')).native, 1, 'counted, and kept when their account is brought in line');
   assert.deepStrictEqual(await l.api.native({ firebase: { identities: { 'oidc.slack': ['U9'] } } }), { open: false }, 'no such login');
-  assert.strictEqual((await l.api.run({ action: 'ownLogin', on: false }, 'p')).until, 0, 'switching it off stops asking');
+  assert.strictEqual((await l.api.run({ action: 'method', method: 'native', on: false }, 'p')).until, 0, 'switching it off stops asking');
 });
 
 test('someone on the Slack under another email: matched by a PI or admin, unless either is someone else’s', async () => {
@@ -242,9 +265,9 @@ test('signing out ends the Keycloak session they signed in with, and only one of
 test('the page: what’s open to change follows how it is', () => {
   global.window = {}; global.BOLD = { escapeHtml: (s) => String(s).replace(/</g, '&lt;') };
   new Function('window', 'BOLD', fs.readFileSync(path.join(__dirname, '../src/assets/js/settings-signin.js'), 'utf8'))(global.window, global.BOLD);
-  const html = global.window.BoldSignIn.html, base = { mode: 'slack', approval: 'staff', url: '', clientId: '', last4: '', wanted: 3, made: 1, noRecord: 0, errors: [], unmatched: [], strangers: [] };
+  const html = global.window.BoldSignIn.html, base = { mode: 'slack', methods: { native: false, slack: true, google: false, github: false }, google: 2, github: 1, native: 0, approval: 'staff', url: '', clientId: '', last4: '', wanted: 3, made: 1, noRecord: 0, errors: [], unmatched: [], strangers: [] };
   const off = html(base, {}, String);
-  assert.match(off, /value="keycloak" disabled/); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
+  assert.match(off, /class="si-manage" disabled/); assert.match(off, /value="slack" checked>/); assert.match(off, /value="github">/); assert.match(off, /1 person has/); assert.ok(!/si-ask/.test(off)); assert.match(off, /value="staff" checked>/); assert.ok(!/si-make/.test(off));
   const on = html(Object.assign({}, base, { mode: 'both', url: 'https://k/realms/b', clientId: 'c', last4: 'abcd', errors: [{ name: '<b>', error: 'x' }] }), {}, String);
   assert.match(on, /1 of 3 people have a BOLD.OS native login/); assert.match(on, /Create 2 BOLD.OS native logins/); assert.ok(!/<b>/.test(on));
 });

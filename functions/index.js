@@ -208,7 +208,7 @@ exports.onlySlackSignUps = beforeUserCreated({ secrets: [SLACK_BOT_TOKEN] }, asy
     (event.credential && event.credential.providerId) || '';
   if (provider !== SIGN_IN_PROVIDER) {
     logger.warn('onlySlackSignUps: refused a sign-up', { provider });
-    throw new IdentityHttpsError('permission-denied', 'BOLD.OS is for the BOLD Slack: sign in with Slack.');
+    throw new IdentityHttpsError('permission-denied', 'This account isn’t linked to a BOLD.OS account.');
   }
   const slack = ((event.data && event.data.providerData) || []).filter((p) => p.providerId === SIGN_IN_PROVIDER)[0];
   const id = slack && slack.uid;
