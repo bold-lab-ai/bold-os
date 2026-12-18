@@ -733,8 +733,8 @@ service cloud.firestore {
       function shortText(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
       function validBaseline(d) {
         return d.keys().hasOnly(['title', 'url', 'authors', 'year', 'note', 'by', 'at', 'byAgent', 'agentEdit']) &&
-          d.title is string && d.title.size() > 0 && d.title.size() <= 300 &&
-          shortText(d, 'url', 2000) && (d.get('url', '') == '' || d.url.matches('^https://.+')) &&
+          // A paper's link, all a new one has (the page adds it by pasting it); a title and the rest, optional.
+          d.url is string && d.url.size() <= 2000 && d.url.matches('^https://.+') && shortText(d, 'title', 300) &&
           shortText(d, 'authors', 300) && shortText(d, 'note', 2000) &&
           (d.get('year', '') == '' || (d.year is string && d.year.matches('[0-9]{4}'))) && d.at is number && byMe(d);
       }

@@ -21,8 +21,7 @@
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
   // What a baseline and an experiment have (firestore.rules validBaseline, validExperiment): key, label, max length, kind.
   var FIELDS = {
-    baselines: [['title', 'Title', 300, 'text', true], ['url', 'Link (arXiv, DOI or the paper)', 2000, 'url'], ['authors', 'Authors', 300, 'text'], ['year', 'Year', 4, 'text'],
-      ['note', 'Why it\u2019s a baseline', 2000, 'area']],
+    baselines: [['url', 'Link to the paper', 2000, 'url', true]],
     experiments: [['title', 'Name', 200, 'text', true], ['kind', 'Kind', 20, 'kind'], ['question', 'The question it answers', 2000, 'area'], ['setup', 'Setup: data, model, budget, what varies', 4000, 'area']]
   };
 
@@ -98,24 +97,40 @@
     var may = o.canEdit || (x.by && x.by.email && String(x.by.email).toLowerCase() === String(o.me || '').toLowerCase());
     return '<button type="button" class="btn-text lp-remove" data-remove="' + kind + ':' + esc(x.id) + '"' + (may ? '' : ' disabled title="Only whoever added it, its people, PIs and admins remove it"') + '>Remove</button>';
   }
-  function cite(b){ return [b.authors, b.year].filter(Boolean).map(esc).join(', '); }
-
-  // 2 Baselines: the papers it's compared with.
+  
+  // 2 Baselines: the papers it's compared with, each only its link, shown as a reference ([1] arXiv:1806.07857), and a
+  // box at the list's end to add one by pasting its link.
+  function refLabel(b){
+    if (b.title) return b.title;   // one from before, with its title
+    var u = String(b.url || ''), m;
+    if ((m = /arxiv\.org\/(?:abs|pdf|html)\/([^?#\s]+?)(?:\.pdf|v\d+)?(?:[?#].*)?$/i.exec(u))) return 'arXiv:' + m[1];
+    if ((m = /doi\.org\/(10\.[^?#\s]+)/i.exec(u))) return 'doi:' + decodeURIComponent(m[1]);
+    if ((m = /openreview\.net\/(?:forum|pdf)\?id=([^&#\s]+)/i.exec(u))) return 'OpenReview ' + m[1];
+    try { var x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname !== '/' ? x.pathname.replace(/\/$/, '') : ''); } catch (e){ return u; }
+  }
+  function refAt(b){ try { return new URL(b.url).hostname.replace(/^www\./, ''); } catch (e){ return ''; } }
+  function addRefHtml(o){
+    if (!o.canAdd) return '';
+    return '<li class="lp-ref-add"><span class="lp-ref-n">+</span><form class="lp-form lp-add-form" data-form="baselines" novalidate>' +
+      '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(draft.url || '') + '">' +
+      '<button type="submit" class="btn-box"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button></form>' +
+      (formError && adding === 'baselines' ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
+  }
   function baselinesHtml(o){
     var list = lists.baselines;
-    var body = list === null ? '<p class="lp-note">Loading\u2026</p>' : !list.length ? '<p class="lp-empty">No baselines yet: add the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.</p>' :
+    if (list === null) return '<p class="lp-note">Loading\u2026</p>';
+    return (list.length ? '' : '<p class="lp-empty">No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.</p>') +
       '<ol class="lp-refs">' + list.map(function(b, i){
-        var t = b.url ? '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.title) + '</a>' : esc(b.title);
-        return '<li><span class="lp-ref-n">[' + (i + 1) + ']</span><div class="lp-ref"><span class="lp-ref-title">' + t + '</span>' + (cite(b) ? '<span class="lp-ref-cite">' + cite(b) + '</span>' : '') +
-          (b.note ? '<p class="lp-ref-note">' + esc(b.note) + '</p>' : '') + '</div>' + removeButton('baselines', b, o) + '</li>';
-      }).join('') + '</ol>';
-    return body + formHtml('baselines', 'Add a baseline');
+        var at = refAt(b);
+        return '<li><span class="lp-ref-n">[' + (i + 1) + ']</span><div class="lp-ref"><a class="lp-ref-title" href="' + esc(b.url || '#') + '" target="_blank" rel="noopener">' + esc(refLabel(b)) + '</a>' +
+          (b.title && at ? '<span class="lp-ref-cite">' + esc(at) + '</span>' : '') + '</div>' + removeButton('baselines', b, o) + '</li>';
+      }).join('') + addRefHtml(o) + '</ol>';
   }
 
   // A results table: a row a baseline, each its score, the verifier version, when, what made it, and Reproduce.
   function resultsHtml(){
     var rows = (lists.baselines || []).map(function(b, i){
-      return '<tr><td><span class="lp-ref-n">[' + (i + 1) + ']</span> ' + esc(b.title) + '</td><td class="is-num">\u2014</td><td></td><td></td>' +
+      return '<tr><td><span class="lp-ref-n">[' + (i + 1) + ']</span> ' + esc(refLabel(b)) + '</td><td class="is-num">\u2014</td><td></td><td></td>' +
         '<td><button type="button" class="btn-text"' + SOON + '>Reproduce</button></td></tr>';
     }).join('');
     return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th scope="col">Baseline</th><th scope="col" class="is-num">Score</th>' +
@@ -186,7 +201,7 @@
     return '<article class="lp">' + mastHtml(card) +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
         : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
-      part(2, 'baselines', 'Baselines', baselinesHtml(o), addButton('baselines', 'Add baseline', o)) +
+      part(2, 'baselines', 'Baselines', baselinesHtml(o)) +
       part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids)) +
       part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o), addButton('experiments', 'Add experiment', o)) +
       '</article>';
@@ -198,28 +213,29 @@
       adding = b.getAttribute('data-add'); draft = {}; formError = ''; redraw();
       var f = panel.querySelector('.lp-form input, .lp-form textarea'); if (f) f.focus();
     }); });
-    var form = panel.querySelector('.lp-form');
-    if (form) {
-      form.addEventListener('input', function(e){ if (e.target.name) draft[e.target.name] = e.target.value; });
+    panel.querySelectorAll('.lp-form').forEach(function(form){
+      form.addEventListener('input', function(e){ if (e.target.name) { if (adding !== form.getAttribute('data-form')) { adding = form.getAttribute('data-form'); } draft[e.target.name] = e.target.value; } });
       form.addEventListener('change', function(e){ if (e.target.name) draft[e.target.name] = e.target.value; });
-      form.querySelector('[data-cancel]').addEventListener('click', function(){ adding = ''; draft = {}; formError = ''; redraw(); });
+      var cancel = form.querySelector('[data-cancel]');
+      if (cancel) cancel.addEventListener('click', function(){ adding = ''; draft = {}; formError = ''; redraw(); });
       form.addEventListener('submit', function(e){
         e.preventDefault();
-        var kind = form.getAttribute('data-form'), rec = { by: { email: String(o.me || '').toLowerCase(), name: o.myName || '' }, at: Date.now() };
+        var kind = form.getAttribute('data-form'); adding = kind; draft.url = kind === 'baselines' ? form.querySelector('input[name=url]').value : draft.url;
+        var rec = { by: { email: String(o.me || '').toLowerCase(), name: o.myName || '' }, at: Date.now() };
         FIELDS[kind].forEach(function(f){ rec[f[0]] = String(draft[f[0]] || (f[3] === 'kind' ? 'scaling' : '')).trim().slice(0, f[2]); });
-        if (!rec.title) { formError = 'Give it a ' + (kind === 'experiments' ? 'name' : 'title') + '.'; redraw(); return; }
-        if (rec.url && !/^https:\/\/\S+$/.test(rec.url)) { formError = 'The link must start with https://'; redraw(); return; }
-        if (rec.year && !/^\d{4}$/.test(rec.year)) { formError = 'The year is four digits.'; redraw(); return; }
+        if (kind === 'experiments' && !rec.title) { formError = 'Give it a name.'; redraw(); return; }
+        if (kind === 'baselines' && !/^https:\/\/\S+$/.test(rec.url)) { formError = rec.url ? 'The link must start with https://' : 'Paste the paper\u2019s link.'; redraw(); return; }
+        if (kind === 'baselines' && (lists.baselines || []).some(function(b){ return b.url === rec.url; })) { formError = 'It\u2019s already a baseline.'; redraw(); return; }
         saving = true; formError = ''; redraw();
         o.db.collection('projectWorkspaces').doc(o.pid).collection(kind).add(rec).then(function(){ adding = ''; draft = {}; }, function(err){
           console.error('[BOLD Lab] adding to ' + kind + ' failed', err); formError = 'It wasn\u2019t saved: ' + ((err && err.message) || 'try again') + '.';
         }).then(function(){ saving = false; redraw(); });
       });
-    }
+    });
     panel.querySelectorAll('[data-remove]').forEach(function(b){ b.addEventListener('click', function(){
       var kv = b.getAttribute('data-remove').split(':'), x = (lists[kv[0]] || []).filter(function(y){ return y.id === kv[1]; })[0];
       if (!x) return;
-      BOLD.confirmAction({ title: 'Remove \u201c' + x.title + '\u201d?', go: 'Remove', effects: [] }).then(function(ok){
+      BOLD.confirmAction({ title: 'Remove \u201c' + (kv[0] === 'baselines' ? refLabel(x) : x.title) + '\u201d?', go: 'Remove', effects: [] }).then(function(ok){
         if (!ok) return;
         o.db.collection('projectWorkspaces').doc(o.pid).collection(kv[0]).doc(kv[1]).delete().catch(function(err){ console.error('[BOLD Lab] removing failed', err); });
       });
