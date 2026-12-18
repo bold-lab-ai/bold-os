@@ -80,3 +80,6 @@ section.block:first-of-type{margin-top:12px;}
 .prompt-gaps dt code{font-size:12.5px;}
 .prompt-gaps dd{margin:0;}
 @media (max-width:560px){ .prompt-gaps{grid-template-columns:minmax(0, 1fr); gap:2px;} .prompt-gaps dd{margin-bottom:8px;} }
+
+/* A box to copy under its sentence (bold-llm.html). */
+.block .md-desc + .copy-box{margin-top:10px;}

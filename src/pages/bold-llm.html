@@ -2,8 +2,7 @@
 area: "agents"
 title: "Jude’s API | BOLD Lab"
 description: "What Jude, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools."
-css: "profile"
-styles: ["bold-llm"]
+css: "skill"
 scripts: ["pages/bold-llm.js"]
 permalink: "bold-llm.html"
 nav: "bold-llm.html"
@@ -15,17 +14,23 @@ nav: "bold-llm.html"
 </div>
 
 <main>
-  <section class="llm-panel md-desc" id="sofya">
-    <h2>About</h2>
-    <p>Jude is BOLD’s self-hosted LLM. It runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change. Until December 2026 it was called Sofya, after the mathematician <a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya Kovalevskaya</a>; the lab voted for Jude.</p>
-    <p><strong>The easiest way to use Jude is on BOLD.OS: <a href="jude.html">Chat</a>,</strong> with your past conversations, or the box under your letter on the <a href="index.html">home page</a>. No API key or setup needed. Or tag @Jude in a conversation.</p>
-    <p><strong>All requests are logged for training.</strong></p>
+  <section class="block" id="about"><div class="block-head"><h2>About</h2></div>
+    <div class="md-desc">
+      <p>Jude runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change. <strong>All requests are logged for training.</strong></p>
+      <p>Until December 2026 it was called Sofya, after the mathematician <a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya Kovalevskaya</a>; the lab voted for Jude.</p>
+    </div>
+  </section>
 
-    <h2>How to use Jude</h2>
-    <h4>On BOLD.OS</h4>
-    <p>Open <a href="jude.html">Chat</a>, or write in the box under your letter on the <a href="index.html">home page</a>. Nothing to set up.</p>
-    <h4>cURL</h4>
-    <p>For cURL and OpenCode, first create an API key at <a href="https://llm.bold-lab.ai/">https://llm.bold-lab.ai/</a>. Then call the OpenAI-compatible chat completions endpoint:</p>
+  <section class="block" id="without-a-key"><div class="block-head"><h2>Without a key</h2></div>
+    <div class="md-desc"><p>On BOLD.OS: open <a href="jude.html">Chat</a>, write in the box under your letter on the <a href="index.html">home page</a>, or tag @Jude in a conversation. Or use its own site, <a href="https://chat.bold-lab.ai">chat.bold-lab.ai</a>.</p></div>
+  </section>
+
+  <section class="block" id="key"><div class="block-head"><h2>API key</h2></div>
+    <div class="md-desc"><p>For everything below, create one at <a href="https://llm.bold-lab.ai/">llm.bold-lab.ai</a>.</p></div>
+  </section>
+
+  <section class="block" id="curl"><div class="block-head"><h2>cURL</h2></div>
+    <div class="md-desc"><p>Call the OpenAI-compatible chat completions endpoint:</p></div>
 <pre data-copy>curl -sS https://llm.bold-lab.ai/v1/chat/completions \
   -H "Authorization: Bearer &lt;api key&gt;" \
   -H "Content-Type: application/json" \
@@ -33,8 +38,10 @@ nav: "bold-llm.html"
     "model": "Qwen/Qwen3.8-27B-FP8",
     "messages": [{"role": "user", "content": "Who are you?"}]
   }'</pre>
-    <h4>OpenCode</h4>
-    <p>Add this provider to <code>opencode.json</code>:</p>
+  </section>
+
+  <section class="block" id="opencode"><div class="block-head"><h2>OpenCode</h2></div>
+    <div class="md-desc"><p>Add this provider to <code>opencode.json</code>:</p></div>
 <pre data-copy>{
   "$schema": "https://opencode.ai/config.json",
   "provider": {
@@ -56,7 +63,5 @@ nav: "bold-llm.html"
   },
   "model": "boldlab/qwen3.8-27b-fp8"
 }</pre>
-    <h4>Chat</h4>
-    <p>For a chat interface, go to <a href="https://chat.bold-lab.ai">https://chat.bold-lab.ai</a>.</p>
   </section>
 </main>

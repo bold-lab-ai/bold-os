@@ -81,13 +81,14 @@ export default {
       { label: 'Projects', href: 'projects.html', area: 'projects', areaWhat: 'titles' },
       // Northstars, moonshots and stepping stones, and how they connect (#248).
       { label: 'Internal review', href: 'audit-board.html', area: 'ml-cycle' },
+      // Who the lab works with (under People until 2026-12-18).
+      { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
     ] },
     // What the lab computes on: its clusters, a list. Their servers (gpu-servers.html) are reached from them.
     { label: 'Compute', links: [], list: 'clusters', separatorAfter: true },
     { label: 'People', href: 'people.html', area: 'people', links: [
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
-      { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
     // Jude, BOLD's own AI (under Agents until 2026-12-18).
