@@ -370,12 +370,13 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
 .bd-reply .bd-steps{margin:2px 0 4px;}
 
-/* rows (BoldConversations.create rows: a project's tab, for now): as GitHub's discussions and Stack Overflow's questions,
+/* rows (BoldConversations.create rows: Conversations' page and a project's tab): as GitHub's discussions and Stack Overflow's questions,
    a rule between them, no box: on the left the score and the replies (outlined once there are some), then the
    title, its first line, and who started it, when, its topic and its latest reply. */
 .bs-rows:not([hidden]){display:block;}
 .bs-rows li.bs-row{display:grid; grid-template-columns:64px minmax(0, 1fr); gap:16px; padding:12px 0; background:none; border:0; border-top:1px solid var(--line); cursor:pointer;}
 .bs-rows li.bs-row:first-child{border-top:0;}
+.bs-rows li.proj-msg{padding:6px 0; border:0; background:none;}   /* loading, or none yet: plain text */
 .bs-row-stats{display:flex; flex-direction:column; align-items:flex-end; gap:5px; padding-top:2px; font-family:var(--sans); font-size:11.5px; color:var(--muted); white-space:nowrap;}
 .bs-row-stats b{font-weight:600; color:var(--ink-soft);}
 .bs-row-replies{padding:1px 5px; border:1px solid transparent; border-radius:var(--radius);}

@@ -13,7 +13,7 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), rows? (true: the list as Jude's page's Your chats; a project's tab, for now), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), rows? (true: the list as rows, as GitHub's discussions: Conversations' page and a project's tab), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
@@ -127,7 +127,6 @@ window.BoldConversations = (function(){
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
-    if (opts.rows) root.querySelector('.bs-posts').classList.add('left-list', 'bs-rows');
     var q = function(sel){ return root.querySelector(sel); };
     var postsEl = q('.bs-posts'), threadEl = q('.bs-thread'), sortEl = q('.bs-sort'), filtersEl = q('.bs-filters');
     var log = q('.bs-log'), form = q('.bs-compose'), text = q('.bs-compose textarea'), aboutEl = q('.bs-about');
@@ -925,6 +924,7 @@ window.BoldConversations = (function(){
         var focusedVote = focused && postsEl.contains(focused) && focused.closest('.bs-up');
         var groups = new Map(topics.map(function(t){ return [t, []]; }));
         list.forEach(function(p){ var t = groupOf(p); if (!groups.has(t)) groups.set(t, []); groups.get(t).push(p); });
+        postsEl.classList.remove('left-list', 'bs-rows');   // the topics' overview keeps its own cards
         postsEl.innerHTML = Array.from(groups, function(entry){ return topicPreview(entry[0], entry[1]); }).join('') ||
           '<li class="proj-msg">No topics yet. Start a conversation to create one.</li>';
         if (focusedVote) {
@@ -956,6 +956,7 @@ window.BoldConversations = (function(){
         if (entries.some(function(e){ return !e.ready; })) status = 'Searching replies…';
         else if (entries.some(function(e){ return e.failed; })) status = 'Some replies couldn’t be searched.';
       }
+      postsEl.classList.toggle('bs-rows', !!opts.rows); postsEl.classList.toggle('left-list', !!opts.rows);
       postsEl.innerHTML = list.length ? list.map(function(q){
         // A peek (the home page): each opens on Conversations' own page.
         var at = opts.peek ? 'conversations.html#post=' + encodeURIComponent(q.id) : postHash(q.id);
@@ -972,7 +973,8 @@ window.BoldConversations = (function(){
               '<p class="bs-row-meta"><span class="bs-row-topic">' + esc(groupOf(q).icon + ' ' + groupOf(q).name) + '</span>' +
                 '<span>' + esc(by0 ? by0.name : q.name || 'Someone') + ' started it ' + esc(ago(q.at)) + '</span>' +
                 (n && q.lastAt ? '<span>last reply ' + esc(ago(q.lastAt)) + '</span>' : '') + (q.private ? '<span class="bs-private">Private</span>' : '') +
-              '</p></div></li>';
+                (topicPage && hasListFlag('read', q.id) ? '<span class="bs-read"><span aria-hidden="true">\u2713 </span>Read</span>' : '') +
+              '</p>' + matchingReplies(q, query) + '</div></li>';
         }
         var preview = q.body && q.body.trim() && q.body.trim() !== q.title ? md(q.body) : '';
         // A project's list as Conversations' own (its All view): each with its topic, its preview folded or not.
@@ -998,6 +1000,7 @@ window.BoldConversations = (function(){
     if (opts.rows) postsEl.addEventListener('click', function(e){
       var row = e.target.closest('.bs-row');
       if (!row || e.target.closest('a, button') || (window.getSelection && String(window.getSelection()))) return;
+      if (topicPage) rememberPlace(row);
       show(row.id.slice(2));
     });
     postsEl.addEventListener('click', function(e){
@@ -1012,7 +1015,7 @@ window.BoldConversations = (function(){
         button.setAttribute('aria-expanded', String(!preview.hidden));
         button.title = previewLabel(preview.hidden, row.querySelector('.bs-title').textContent);
         button.setAttribute('aria-label', button.title);
-      } else if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.target.closest('.bs-title a, .bs-acts a, .bs-matched-replies a')) {
+      } else if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.target.closest('.bs-title a, .bs-row-title, .bs-acts a, .bs-matched-replies a')) {
         rememberPlace(row);
       }
     });
