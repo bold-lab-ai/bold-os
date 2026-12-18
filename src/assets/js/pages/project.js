@@ -480,7 +480,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var proposed = card.proposal && card.proposal.status !== 'approved';
       return withSide(oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()));
     },
-    research: function(){ return withSide(ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); })); },
+    research: function(){ return withSide(ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); }, { authors: team().map(function(p){ return p.name; }) })); },
     activity: function(){
       if (!wsKey) return '<p class="detail-muted">Loading\u2026</p>';
       needTalks();

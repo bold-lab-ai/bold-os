@@ -569,22 +569,69 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks .abstract-render{font-family:var(--serif);}
 .pj-acks .ack-note:first-child{margin-top:0;}
 
-/* Research tab (pages/project-research.js): laid out as the Overview's pitch (.pj-pitch-piece), each part's title in the
-   margin; the text in the reading face; under it its tools, each a button and what it does in a line. */
-.pr{margin-top:26px;}
-.pr .pr-part{margin-bottom:38px;}
-.pr-text{margin:0; font-size:16.5px; line-height:1.6; color:var(--ink);}
-.pr-text.detail-muted{color:var(--muted);}
-.pr-problem + .pr-problem{margin-top:18px;}
-.pr-problem-title{display:inline-block; margin:0 0 4px; font-size:19px; font-weight:500; line-height:1.35; color:var(--ink); text-decoration:none;}
-.pr-problem-title:hover{color:var(--link); text-decoration:underline; text-underline-offset:3px;}
-.pr-verifier{margin:8px 0 0; font-family:var(--sans); font-size:13px; color:var(--ink-soft);}
-.pr-k{margin-right:6px; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.pr-tools{list-style:none; margin:14px 0 0; padding:0; display:flex; flex-direction:column; gap:8px;}
-.pr-tools li{display:flex; align-items:baseline; gap:12px;}
-.pr-tools .btn-box{flex:none; min-width:150px; font-size:12.5px; padding:5px 12px; text-align:left;}
-.pr-tool-what{font-family:var(--sans); font-size:12.5px; line-height:1.45; color:var(--muted);}
-@media (max-width:640px){ .pr-tools li{flex-direction:column; gap:4px;} }
+/* Research tab (pages/project-research.js): the project as a living paper. A paper's masthead and a strip with where
+   the work stands; numbered parts, the number in the margin, each part's tools on its heading's right; the problem as a
+   definition with its verifier's card; the results as a table each row of which reruns. Colours are the site's roles. */
+.lp{margin-top:28px; max-width:var(--content-max);}
+.lp-k{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.lp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+/* the masthead */
+.lp-mast{padding-bottom:22px; margin-bottom:34px; border-bottom:1px solid var(--line);}
+.lp-kicker{display:flex; align-items:center; gap:14px; font-family:var(--sans); font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.lp-kicker span:first-child{color:var(--accent); font-weight:600;}
+.lp-kicker span + span::before{content:'\00b7'; margin-right:14px;}
+.lp-repro{margin-left:auto; font-size:12px; letter-spacing:0; text-transform:none; padding:5px 12px;}
+.lp-authors{margin:12px 0 0; font-family:var(--sans); font-size:13.5px; color:var(--ink-soft);}
+.lp-abstract{margin:16px 0 0; max-width:38em; font-family:var(--serif); font-size:19px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
+.lp-strip{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); margin-top:22px; border:1px solid var(--line); background:var(--surface);}
+.lp-cell{display:flex; flex-direction:column; gap:2px; padding:10px 14px; border-left:1px solid var(--line); border-top:3px solid transparent;}
+.lp-cell:first-child{border-left:0;}
+.lp-cell.is-ok{border-top-color:var(--success-line);}
+.lp-cell.is-part{border-top-color:var(--warn-line);}
+.lp-cell.is-none{border-top-color:var(--line);}
+.lp-v{font-family:var(--serif); font-size:19px; line-height:1.3; color:var(--ink);}
+.lp-sub{font-family:var(--sans); font-size:11.5px; color:var(--muted);}
+/* the parts */
+.lp-part{position:relative; margin:0 0 44px;}
+.lp-head{display:flex; align-items:baseline; gap:12px; padding-bottom:8px; border-bottom:1px solid var(--line);}
+.lp-n{position:absolute; right:calc(100% + 18px); font-family:var(--serif); font-size:22px; line-height:1.2; color:var(--muted); font-variant-numeric:oldstyle-nums;}
+.lp-h{margin:0; font-family:var(--serif); font-size:24px; font-weight:500; line-height:1.2; color:var(--ink);}
+.lp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto;}
+.lp-tool{display:inline-flex; align-items:center; gap:7px; padding:5px 12px; font-family:var(--sans); font-size:12.5px; font-weight:600; color:var(--ink);
+  background:var(--surface); border:1px solid var(--line); border-radius:999px; cursor:pointer;}
+.lp-tool:hover:not(:disabled){border-color:var(--accent); color:var(--link);}
+.lp-tool:disabled{cursor:default; color:var(--muted);}
+.lp-tool-run{font-size:8px; color:var(--accent);}
+.lp-tool:disabled .lp-tool-run{color:var(--muted);}
+.lp-notes{list-style:none; margin:8px 0 16px; padding:0; font-family:var(--sans); font-size:12px; line-height:1.5; color:var(--muted);}
+.lp-notes b{font-weight:600; color:var(--ink-soft);}
+.lp-empty, .lp-note{margin:0; font-family:var(--serif); font-size:16px; line-height:1.6; color:var(--muted);}
+/* 1 Problem: a definition, as a paper sets one, with its verifier's card */
+.lp-def{padding:14px 18px 16px; border-left:3px solid var(--accent); background:color-mix(in srgb, var(--accent) 5%, transparent);}
+.lp-def + .lp-def{margin-top:14px;}
+.lp-def-label{display:block; margin-bottom:4px; font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--accent);}
+.lp-def-title{font-family:var(--serif); font-size:20px; font-weight:600; line-height:1.3; color:var(--ink); text-decoration:none;}
+.lp-def-title:hover{color:var(--link); text-decoration:underline; text-underline-offset:3px;}
+.lp-def-text{margin:6px 0 0; font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink);}
+.lp-verifier{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); font-family:var(--sans); font-size:13px;}
+.lp-verifier-name{font-weight:600;}
+.lp-tag{padding:1px 7px; font-size:11.5px; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; background:var(--paper);}
+.lp-tag.is-ok{color:var(--success-text); border-color:var(--success-line); background:var(--success-bg);}
+/* 3 Experiments: the results */
+.lp-table-wrap{overflow-x:auto;}
+.lp-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:13px;}
+.lp-table caption{text-align:left; padding:0 0 6px; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.lp-table th{padding:7px 10px; text-align:left; font-weight:600; color:var(--ink-soft); border-top:2px solid var(--ink); border-bottom:1px solid var(--ink);}
+.lp-table th.is-num{text-align:right;}
+.lp-table td{padding:9px 10px; border-bottom:1px solid var(--line);}
+.lp-table tr.is-empty td{padding:22px 10px; font-family:var(--serif); font-size:15.5px; line-height:1.55; color:var(--muted); border-bottom:2px solid var(--ink);}
+@media (max-width:1100px){ .lp-n{position:static; margin-right:2px;} }
+@media (max-width:700px){
+  .lp-strip{grid-template-columns:repeat(2, minmax(0, 1fr));}
+  .lp-cell:nth-child(3){border-left:0;}
+  .lp-cell:nth-child(n+3){border-top-width:3px; box-shadow:inset 0 1px 0 var(--line);}
+  .lp-head{flex-wrap:wrap;}
+}
 
 /* Activity tab (pages/project-activity.js). */
 .pa{max-width:var(--content-max);}
