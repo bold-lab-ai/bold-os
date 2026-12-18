@@ -373,16 +373,7 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 /* Chat (BoldConversations.create chat: a project's tab, for now; then every conversation): a thread drawn as Jude's chats
    are, with their own classes (bold.css .ha-log, .ha-msg, .ha-who, .ha-text, .ha-you, .ha-bold; conversations-forum.js
    chatHtml). Here only what a conversation adds: when, what a reply answers, and its votes and actions. */
-.bs-chat .bs-posts{gap:0;}
-.bs-chat .bs-post{padding:14px 0; background:none; border:0; border-top:1px solid var(--line);}
-.bs-chat .bs-post:first-child{border-top:0;}
 .bs-chat .bs-post{cursor:pointer;}
-.bs-chat .bs-post:hover .bs-title a{color:var(--link);}
-.bs-chat .bs-post.is-mine{border-color:var(--line);}
-.bs-chat .bs-post .bs-title{font-family:var(--serif); font-size:19px; font-weight:500; line-height:1.3;}
-.bs-chat .bs-post .bs-text{font-family:var(--serif); font-size:15px; color:var(--ink-soft);}
-.bs-chat .bs-post .bs-vote{order:2; margin-left:auto; opacity:.55;}
-.bs-chat .bs-post:is(:hover,:focus-within) .bs-vote{opacity:1;}
 .bs-chat .bs-thread-title{font-family:var(--serif); font-size:24px; font-weight:500;}
 .bs-chat-log{margin:18px 0 22px;}
 .bs-chat-msg{scroll-margin-top:calc(var(--mast-h, 56px) + 16px);}
@@ -402,4 +393,3 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-chat-acts .bs-acts .btn-text{font-size:12px;}
 .bs-chat-msg.is-about{box-shadow:inset 3px 0 0 var(--ink); padding-left:12px;}
 .bs-chat-msg .bs-replyform{margin-top:10px;}
-.bs-chat .bs-sortbtn, .bs-chat .bs-find{background:transparent;}
