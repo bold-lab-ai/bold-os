@@ -5,6 +5,8 @@
 // settings/pageOwners.owners is { <key>: [{ slackId, name }] }, a key being a page's, a set of pages' (set:<area>, the
 // rows of Who can do what) or the whole site's (site). A page without owners of its own has its set's, and a set
 // without any the site's, if there are: none are set by default, and a page is nobody's until it's claimed or given.
+// A project and a problem are their submitter's by default (page-owner-jobs.js defaults), and whoever owns one only gets
+// the questions about it: nobody reviews changes to them here.
 // Whoever owns a page, all of them alike, is asked to review every proposed change to it, and every pull request that
 // changes its files, and gets the questions asked about it.
 (function(root, make){
@@ -34,8 +36,10 @@
 
   // Pages that show one thing, which one being in the address.
   var ONE = /^(project|problem|event|series|session|talk|guide|skill|prompt|tool|person|agent|gpu-server|service-desk-card|experiment|proposal)\.html$/;
-  // Those whose thing is a document changed by proposals, so a page of its own here (the monitor's types: monitor-things.js).
-  var STORES = { guide: 'guides', skill: 'skills', tool: 'agentTools', handbook: 'handbook' };
+  // Those whose thing has owners of its own here (the monitor's types: monitor-things.js).
+  var STORES = { guide: 'guides', skill: 'skills', tool: 'agentTools', handbook: 'handbook', project: 'projects', problem: 'problemBank' };
+  // Pure: whether a key is a project's or a problem's, its submitter's by default.
+  function isThing(key){ return /^(projects|problemBank)\/[A-Za-z0-9_-]{1,100}$/.test(String(key || '')); }
   // Pure: the page at an address → { key, area }, or null where one thing is shown that has people of its own.
   // thing: what the monitor says it is ({ type, id }, or null).
   function pageAt(pathname, thing, area){
@@ -59,5 +63,5 @@
     });
     return out;
   }
-  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, ONE: ONE, pageAt: pageAt, own: own, names: names, chain: chain, ownersOf: ownersOf, pagesOfFiles: pagesOfFiles };
+  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, ONE: ONE, isThing: isThing, pageAt: pageAt, own: own, names: names, chain: chain, ownersOf: ownersOf, pagesOfFiles: pagesOfFiles };
 });

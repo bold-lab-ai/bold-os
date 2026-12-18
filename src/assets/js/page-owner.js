@@ -1,14 +1,28 @@
 // Who owns the page you're on, in the line at its top right (monitor.js): Owned by Ana and Bo, and Claim ownership for
 // whoever isn't one of them (page-owners.js: functions/page-owners.js says whose a page is). The names open a box for a
 // question about the page: to Jude, or to all its owners on Slack. Not on a page that
-// shows one thing with people of its own (a project, a problem, an event, someone's profile): whoever owns that kind
-// of page isn't whose thing it is. All of them are on owners.html.
+// shows another thing with people of its own (an event, someone's profile): whoever owns that kind of page isn't whose
+// thing it is. A project and a problem are their submitter's, unless someone was set. All of them are on owners.html.
 (function(){
   var O = window.BoldOwners, T = window.BoldThings, esc = BOLD.escapeHtml, owners = null, stop = null, panel = null, asking = false, me = '', changed = function(){};
   if (!O || !T) return;
   function here(){
     var sh = document.getElementById('shell');
-    return O.pageAt(location.pathname, T.parse(T.pageThing(location.pathname, location.search, location.hash)), (sh && sh.getAttribute('data-area')) || '');
+    var t = BOLD.monitor ? BOLD.monitor.thing() : T.pageThing(location.pathname, location.search, location.hash);
+    return O.pageAt(location.pathname, T.parse(t), (sh && sh.getAttribute('data-area')) || '');
+  }
+  // Who owns it: a project or a problem nobody was set on is its submitter's (the submitters function), undefined until known.
+  var submitters = {};
+  function ownedBy(at){
+    if (!O.isThing(at.key) || O.own(owners, at.key).length) return O.ownersOf(owners, at.key, at.area);
+    if (!(at.key in submitters)) {
+      submitters[at.key] = undefined;
+      firebase.app().functions('europe-west2').httpsCallable('submitters')({ key: at.key }).then(function(r){ submitters[at.key] = r.data.owners; changed(); },
+        function(err){ console.warn('[BOLD Page owner] who submitted it isn’t known', err && err.code); });
+    }
+    if (!submitters[at.key]) return undefined;
+    var by = {}; by[at.key] = submitters[at.key];
+    return O.ownersOf(Object.assign({}, owners, by), at.key, at.area);
   }
   function word(id, inner, tip){ return '<span class="mn-word">' + inner.replace('>', ' aria-describedby="' + id + '">') + '<span class="mn-tip" role="tooltip" id="' + id + '">' + esc(tip) + '</span></span>'; }
   // Why they can't claim it, as the server has it (branches.js cannotDecide): an owner reviews the changes to it.
@@ -24,12 +38,15 @@
   function words(){
     var at = owners && here();
     if (!at) return [];
-    var o = O.ownersOf(owners, at.key, at.area), own = o && o.key === at.key, n = o ? o.owners.length : 0, out = [];
+    var o = ownedBy(at), thing = O.isThing(at.key);
+    if (o === undefined) return [];
+    var own = o && o.key === at.key, n = o ? o.owners.length : 0, out = [];
     var text = !o ? 'No owner' : 'Owned by ' + (n < 3 ? O.names(o.owners.map(nameOf)) : nameOf(o.owners[0]) + ' and ' + (n - 1) + ' others');
     var from = !o || own ? '' : ' It has no owner of its own, so it’s with whoever owns ' + (o.key === O.SITE ? 'BOLD.OS.' : 'the ' + BOLD.areaName(at.area) + ' pages.');
     out.push(word('mnTipOwner', '<button type="button" class="mn-open mn-owner" aria-haspopup="dialog" aria-expanded="' + !!panel + '">' + esc(text) + '</button>',
-      o ? 'Responsible for this page, and asked to review every change to it. Click to ask about it.' + from : 'Nobody is responsible for this page yet. Click to ask about it.'));
-    if (!(o && o.owners.some(isMe))) {
+      o ? (thing ? 'Whoever submitted it, unless someone else was given it. Click to ask about it.' : 'Responsible for this page, and asked to review every change to it. Click to ask about it.') + from : 'Nobody is responsible for this page yet. Click to ask about it.'));
+    // A project or a problem is claimed only while nobody owns it: whoever does adds others.
+    if (!(o && (o.owners.some(isMe) || (thing && own)))) {
       var off = cannot(at.key);
       out.push(word('mnTipClaim', '<button type="button" class="mn-open mn-claim" aria-label="Claim ownership"' + (off ? ' aria-disabled="true"' : '') + '>Claim<span class="mn-long"> ownership</span></button>',
         off || (own ? 'Own this page too, and review every change to it.' : 'Become responsible for this page, and review every change to it.')));
@@ -40,7 +57,7 @@
   // A question about the page: asked to Jude, or sent to all its owners on Slack (the pageQuestion function).
   function close(){ if (!panel) return; panel.remove(); panel = null; changed(); }
   function openPanel(box){
-    var at = here(), o = at && O.ownersOf(owners, at.key, at.area);
+    var at = here(), o = at && ownedBy(at);
     if (!at) return;
     var all = o ? o.owners : [], others = all.filter(function(p){ return !isMe(p); }), off = BOLD.can('conversations', 'view') ? '' : BOLD.cannotReason('conversations', 'view');
     var links = all.map(function(p){ return isMe(p) ? (all.length > 1 ? 'you' : 'You') : '<a href="person.html?id=' + encodeURIComponent(p.slackId) + '">' + esc(nameOf(p)) + '</a>'; });
@@ -80,11 +97,11 @@
     });
   }
   function claim(){
-    var at = here(), o = at && O.ownersOf(owners, at.key, at.area);
+    var at = here(), o = at && ownedBy(at);
     if (!at || cannot(at.key)) return;
     var title = titleHere(at);
-    BOLD.confirmAction({ title: 'Become ' + (o && o.key === at.key ? 'an' : 'the') + ' owner of “' + title + '”?', go: 'Claim ownership', effects: ['Ask you to review the proposed changes to it that are open, and every one from now on',
-      'Ask you to review each new pull request that changes it, on GitHub'].concat(o ? ['Notify ' + O.names(o.owners.map(nameOf)) + (o.key === at.key ? (o.owners.length > 1 ? ', who already own it' : ', who already owns it') : ', who had it until now')] : []) }).then(function(ok){
+    BOLD.confirmAction({ title: 'Become ' + (o && o.key === at.key ? 'an' : 'the') + ' owner of “' + title + '”?', go: 'Claim ownership', effects: (O.isThing(at.key) ? ['Send you the questions people ask about it'] : ['Ask you to review the proposed changes to it that are open, and every one from now on',
+      'Ask you to review each new pull request that changes it, on GitHub']).concat(o ? ['Notify ' + O.names(o.owners.map(nameOf)) + (o.key === at.key ? (o.owners.length > 1 ? ', who already own it' : ', who already owns it') : ', who had it until now')] : []) }).then(function(ok){
       if (!ok) return;
       firebase.app().functions('europe-west2').httpsCallable('pageOwner')({ key: at.key, area: at.area, claim: true, title: '“' + title + '”' }).catch(function(err){
         return BOLD.confirmAction({ always: true, title: 'You couldn’t claim it', warn: (err && err.message) || 'Try again.', go: 'OK', no: 'Close' });
@@ -101,7 +118,7 @@
   BOLD.pageOwner = { words: words, onChange: function(fn){ changed = fn; } };
   BOLD.onUser(function(user){
     if (stop) { stop(); stop = null; }
-    owners = null; me = '';
+    owners = null; me = ''; submitters = {};
     if (!user || !firebase.firestore) { changed(); return; }
     (user.providerData || []).forEach(function(p){ if (p && p.providerId === 'oidc.slack') me = p.uid; });
     stop = firebase.firestore(BOLD.getApp()).collection('settings').doc('pageOwners').onSnapshot(function(s){ owners = (s.exists && s.data().owners) || {}; changed(); },

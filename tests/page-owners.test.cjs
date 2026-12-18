@@ -42,8 +42,8 @@ function fake(docs, o = {}){
     runTransaction: (f) => f({ get: (r) => r.get(), set: (r, d, m) => r.set(d, m), update: (r, d) => r.update(d) }) };
   const sent = [], calls = [];
   const groups = { 'pi@x': 'exec', 'ann@x': 'internal', 'bob@x': 'internal', 'pan@x': 'pan' };
-  const j = Jobs({ db, accessLib, branchLib: B, org: 'org', siteUrl: 'https://x/', isFullWrite: async (e) => e === 'pi@x', access: { groupFor: async (e) => groups[e] || 'pan' },
-    logger: { warn: (m, x) => { if (!o.warns) throw new Error(m + ' ' + x.error); o.warns.push(x); } }, deliver: async (to, n) => { sent.push({ to, ...n }); },
+  const j = Jobs({ db, accessLib, branchLib: B, org: 'org', siteUrl: 'https://x/', isFullWrite: async (e) => e === 'pi@x', access: { groupFor: async (e) => groups[e] || 'pan', can: async (e) => e !== 'pan@x' },
+    logger: { warn: (m, x) => { if (!o.warns) throw new Error(m + ' ' + x.error); o.warns.push(x); } }, projectCards: async (pid) => (o.cards || {})[pid] || [], projectIdOf: (d, id) => d.projectId || id, isPastPaper: () => false, deliver: async (to, n) => { sent.push({ to, ...n }); },
     githubApp: async (method, path, body) => { calls.push({ method, path, body }); return o.github(method, path, body); },
     fetchImpl: async () => ({ ok: true, json: async () => ({ pages: FILES }) }) });
   return { j, docs, sent, calls };
@@ -131,8 +131,32 @@ test('the page at an address: a document’s own, a page of the site’s, or non
   assert.equal(at('boldiquette.html#access'), 'handbook/boldiquette');
   assert.equal(at('get-started.html'), 'guides/get-started-at-bold');
   assert.equal(at('cluster.html?id=big'), 'list_clusters/big');
+  assert.equal(at('project.html#id=p1&board=b'), 'projects/p1');
+  assert.equal(at('problem.html?problem=ak-1'), 'problemBank/ak-1');
   assert.equal(at('./'), 'page:index.html');
   assert.equal(at('people'), 'page:people.html');
   assert.equal(at('settings.html'), 'page:settings.html');
-  for (const u of ['project.html#id=p', 'person.html?id=U1', 'problem.html?problem=x', 'event.html?event=x', 'skill.html?new']) assert.equal(at(u), null, u);
+  for (const u of ['person.html?id=U1', 'event.html?event=x', 'skill.html?new']) assert.equal(at(u), null, u);
+});
+
+test('a project or a problem is its submitter’s, until someone is set; they add others, and nobody claims it from them', async () => {
+  const cards = { p1: [{ data: { submittedBy: { email: 'Pan@x' } } }, { data: { submittedBy: { email: 'bob@x' } } }], p2: [{ data: { submittedBy: { email: 'left@x' } } }] };
+  const f = fake({ ...PEOPLE, 'problemBank/ak-1': { createdBy: 'ann@x', owner_id: 'UBOB' }, 'problemBank/ak-2': { createdBy: 'left@x', owner_id: 'UBOB' }, 'projectWorkspaces/p1': { members: ['pan@x'] } }, { cards });
+  const of = async (key) => (await f.j.ownersOf(await f.j.withDefault((await f.j.read()).owners, key), [{ key, area: 'a' }])).map((x) => x.name).join();
+  assert.equal(await of('projects/p1'), 'Pan', 'the first card’s, whatever their group');
+  assert.equal(await of('problemBank/ak-1'), 'Ann');
+  assert.equal(await of('problemBank/ak-2'), 'Bob', 'who defines it, once whoever added it has left');
+  assert.equal(await of('projects/p2'), '');
+  const set = (key, ids, by, o) => f.j.set(key, ids, by, { full: false, ...o });
+  await assert.rejects(set('projects/p1', [], 'ann@x', { claim: true }), /Pan owns it/);
+  await assert.rejects(set('projects/p1', ['UANN'], 'ann@x'), /Only its own owners/);
+  await assert.rejects(set('projects/nope', ['UANN'], 'ann@x', { full: true }), /isn’t there/);
+  const r = await set('projects/p1', ['UPAN', 'UANN'], 'pan@x');
+  assert.deepEqual(r.added.map((p) => p.name), ['Ann']);
+  assert.equal(await of('projects/p1'), 'Pan,Ann');
+  await set('projects/p1', [], 'ann@x');
+  assert.equal(await of('projects/p1'), 'Pan', 'back to whoever submitted it');
+  await set('projects/p2', [], 'ann@x', { claim: true });
+  assert.equal(await of('projects/p2'), 'Ann');
+  assert.deepEqual([await f.j.sees('pan@x', 'projects/p1'), await f.j.sees('pan@x', 'projects/p2'), await f.j.sees('pan@x', 'problemBank/ak-1'), await f.j.sees('pan@x', 'page:people.html')], [true, false, false, true]);
 });

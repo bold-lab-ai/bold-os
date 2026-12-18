@@ -8,7 +8,7 @@ const O = require('./page-owners');
 const REPO = 'bold-os', WAIT = 8000;
 const PAGE = /^page:[a-z0-9-]{1,80}\.html$/, SLACK_ID = /^U[A-Z0-9]{2,20}$/, MAX = 10;
 
-module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org, siteUrl, deliver, fetchImpl }){
+module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org, siteUrl, deliver, projectCards, projectIdOf, isPastPaper, fetchImpl }){
   const ref = db.collection('settings').doc('pageOwners');
   async function read(){ const s = await ref.get(), d = (s.exists && s.data()) || {}; return { owners: d.owners || {}, at: d.updatedAt || 0 }; }
 
@@ -20,6 +20,50 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
   async function personAt(email){
     const s = await db.collection('people').where('email', '==', email).limit(1).get(), p = s.empty ? null : s.docs[0].data();
     return p ? { email, name: String(p.name || ''), slackId: String(p.slackId || s.docs[0].id) } : null;
+  }
+  // Who submitted a project or a problem, as its owners: [{ slackId, name }] (nobody once they've left BOLD).
+  async function submitterOf(key){
+    const [kind, id] = key.split('/');
+    let person = null;
+    if (kind === 'projects') {
+      const card = (await projectCards(id))[0], email = String((card && card.data.submittedBy && card.data.submittedBy.email) || '').toLowerCase();
+      person = email ? await personAt(email) : null;
+    } else {
+      const s = await db.collection('problemBank').doc(id).get(), d = (s.exists && s.data()) || {};
+      person = (d.createdBy && await personAt(String(d.createdBy).toLowerCase())) || (d.owner_id && await personOf(d.owner_id)) || null;
+    }
+    return person ? [{ slackId: person.slackId, name: person.name }] : [];
+  }
+  // The owners set, and `key`'s submitter where it's a project or a problem nobody was set on.
+  async function withDefault(owners, key){ return O.isThing(key) && !O.own(owners, key).length ? Object.assign({}, owners, { [key]: await submitterOf(key) }) : owners; }
+  // A project or a problem is shown to whoever sees it: Projects' View or being on it; the Problem Bank's.
+  async function sees(email, key){
+    const [kind, id] = String(key).split('/');
+    if (kind === 'problemBank') return access.can(email, 'problem-bank', 'view');
+    if (kind !== 'projects' || await access.can(email, 'projects', 'view')) return true;
+    const ws = await db.collection('projectWorkspaces').doc(id).get();
+    return ws.exists && (ws.data().members || []).map((e) => String(e).toLowerCase()).indexOf(email) >= 0;
+  }
+  // Every project and problem `email` sees, with who submitted it: [{ key, area, title, href, submitter: [{ slackId, name }] }].
+  async function things(email){
+    const [projects, problems] = await Promise.all([access.can(email, 'projects', 'view'), access.can(email, 'problem-bank', 'view')]);
+    const none = { docs: [] }, get = (on, q) => (on ? q.get() : Promise.resolve(none));
+    const [people, own, cards, bank] = await Promise.all([db.collection('people').get(), get(projects, db.collection('projects')), get(projects, db.collectionGroup('cards')), get(problems, db.collection('problemBank'))]);
+    const byEmail = {}, byId = {}, out = [], seen = {};
+    people.docs.forEach((d) => { const p = d.data(), x = { slackId: String(p.slackId || d.id), name: String(p.name || '') }; byId[x.slackId] = x; const e = String(p.email || '').toLowerCase(); if (e && !byEmail[e]) byEmail[e] = x; });
+    const who = (x) => (x ? [x] : []);
+    // A project's cards (its own, and those on venues' boards), oldest first: the first says who submitted it.
+    own.docs.concat(cards.docs).map((d) => ({ id: d.id, board: d.ref.parent.parent ? d.ref.parent.parent.id : '', d: d.data() })).filter((c) => !isPastPaper(c.d))
+      .sort((a, b) => (a.d.createdAt || 0) - (b.d.createdAt || 0)).forEach((c) => {
+        const pid = projectIdOf(c.d, c.id);
+        if (seen[pid]) return;
+        seen[pid] = true;
+        out.push({ key: 'projects/' + pid, area: 'projects', title: c.d.title || 'Untitled', href: 'project.html#id=' + encodeURIComponent(pid) + (c.board ? '&board=' + encodeURIComponent(c.board) : ''),
+          submitter: who(byEmail[String((c.d.submittedBy && c.d.submittedBy.email) || '').toLowerCase()]) });
+      });
+    bank.docs.forEach((s) => { const d = s.data(); if (!d.archived) out.push({ key: 'problemBank/' + s.id, area: 'problem-bank', title: d.title || 'Untitled', href: 'problem.html?problem=' + encodeURIComponent(s.id),
+      submitter: who(byEmail[String(d.createdBy || '').toLowerCase()] || byId[d.owner_id]) }); });
+    return out;
   }
   // Why `email` can't review a change to `pages` by `contributors` ('' if they can).
   async function cannotReview(email, pages, contributors){
@@ -72,6 +116,7 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       if (!accessLib.PAGES.some((p) => p[0] === area)) return null;
       return area === 'boldiquette' ? ['handbook/boldiquette'] : [];
     }
+    if (O.isThing(key)) return (await (key.startsWith('projects/') ? projectCards(key.slice(9)).then((c) => c.length) : db.doc(key).get().then((s) => s.exists))) ? [] : null;
     if (PAGE.test(key)) return O.fileKey(key.slice(5)) === key ? [] : null;
     const [collection, slug] = key.split('/'), page = branchLib.pageKey(collection, slug);
     return page === key && (await db.doc(page).get()).exists ? [page] : null;
@@ -87,9 +132,10 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     const ids = (slackIds || []).map(String).filter((x, i, all) => all.indexOf(x) === i);
     if (ids.length > MAX) throw no('invalid-argument', 'A page has ' + MAX + ' owners at most.');
     const r = await db.runTransaction(async (tx) => {
-      const s = await tx.get(ref), owners = Object.assign({}, (s.exists && s.data().owners) || {}), was = O.own(owners, key);
-      const had = await ownersOf(owners, [{ key, area }]), mine = (await Promise.all(was.map((o) => personOf(o.slackId)))).filter(Boolean);
+      const s = await tx.get(ref), owners = Object.assign({}, (s.exists && s.data().owners) || {}), now = await withDefault(owners, key), was = O.own(now, key);
+      const had = await ownersOf(now, [{ key, area }]), mine = (await Promise.all(was.map((o) => personOf(o.slackId)))).filter(Boolean);
       if (!claim && !full && !mine.some((p) => p.email === by)) throw no('permission-denied', 'Only its own owners, PIs and admins can change who owns it.');
+      if (claim && O.isThing(key) && mine.some((p) => p.email !== by)) throw no('failed-precondition', O.names(mine.map((p) => p.name)) + (mine.length > 1 ? ' own' : ' owns') + ' it: ask to be added.');
       const me = claim ? await personAt(by) : null;
       if (claim && !me) throw no('failed-precondition', 'You aren’t on People yet: ask a PI or admin.');
       const next = claim ? mine.filter((p) => p.email !== by).concat([me]) : [], added = [];
@@ -100,7 +146,8 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       }
       for (const who of next){
         if (mine.some((p) => p.email === who.email)) continue;
-        const why = await cannotReview(who.email, pages, []);
+        // Nobody reviews changes to a project or a problem: anyone in BOLD can own one they're given.
+        const why = O.isThing(key) && !claim ? '' : await cannotReview(who.email, pages, []);
         if (why) throw no(claim ? 'permission-denied' : 'failed-precondition', (claim ? 'You can’t own it, as you' : (who.name || 'They') + ' can’t own it, as they') + ' couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
         added.push(who);
       }
@@ -108,6 +155,7 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       tx.set(ref, { owners, updatedAt: Date.now(), updatedBy: by });
       return { added, had, owners };
     });
+    if (O.isThing(key)) return r;
     // What's open already is asked about too.
     for (const d of (await db.collection('branches').where('status', 'in', ['open', 'draft']).get()).docs)
       await sync(d.id, r.owners).catch((err) => logger.warn('page owners: an open change’s owners couldn’t be set', { id: d.id, error: String((err && err.message) || err) }));
@@ -162,5 +210,5 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       } catch (err) { logger.warn('page owners: a pull request’s owners couldn’t be asked', { number: p.number, error: String((err && err.message) || err) }); }
     }
   }
-  return { read, ownersOf, personAt, forBranch, sync, set, pulls };
+  return { read, withDefault, submitterOf, sees, things, ownersOf, personAt, forBranch, sync, set, pulls };
 };

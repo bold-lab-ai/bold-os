@@ -4904,7 +4904,16 @@ const GITHUB_ORG = 'bold-lab-ai';
 // ---------- Page owners (functions/page-owners.js, page-owner-jobs.js) ----------
 // Each page's owner is asked to review every change to it: a proposed one (branchCommit) and a pull request's.
 const pageOwnersLib = require('./page-owners');
-const pageOwners = require('./page-owner-jobs')({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org: GITHUB_ORG, siteUrl: SITE_URL, deliver });
+const pageOwners = require('./page-owner-jobs')({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org: GITHUB_ORG, siteUrl: SITE_URL, deliver, projectCards, projectIdOf, isPastPaper });
+// submitters { key } → { owners: [{ slackId, name }] }: who submitted a project or a problem, its owner by default; without a
+// key, { things }: every one the caller sees (owners.html).
+exports.submitters = onCall(async (request) => {
+  const email = signedInEmail(request).toLowerCase(), key = String((request.data || {}).key || '');
+  if (!key) return { things: await pageOwners.things(email) };
+  if (!pageOwnersLib.isThing(key)) throw new HttpsError('invalid-argument', 'That isn’t a project or a problem.');
+  if (!(await pageOwners.sees(email, key))) throw new HttpsError('permission-denied', 'You can’t see that one.');
+  return { owners: await pageOwners.submitterOf(key) };
+});
 // pageOwner { key, slackIds } (PIs and admins; its own owners too): who owns a page, a set of pages or the site, all of
 // them (none: its set's owners). Whoever's new is told. { key, area, claim: true } (anyone who could review it): the
 // caller becomes an owner of a page, and whoever had it is told.
@@ -4914,9 +4923,10 @@ exports.pageOwner = onCall(async (request) => {
   try { r = await pageOwners.set(key, Array.isArray(data.slackIds) ? data.slackIds : data.slackId ? [data.slackId] : [], email, { full: await isFullWrite(email), claim, area: String(data.area || '') }); }
   catch (err) { if (typeof err.code === 'string' && !(err instanceof HttpsError)) throw new HttpsError(err.code, err.message); throw err; }
   const what = branchLib.text(data.title, 120) || 'a page', name = String(request.auth.token.name || 'Someone'), href = SITE_URL + 'owners.html';
+  const does = pageOwnersLib.isThing(key) ? ': people’s questions about it go to you' : ': you’re asked to review changes to it';
   const to = (list) => list.map((p) => p.email).filter((e) => e !== email);
   if (claim && r.added.length) await deliver(to(r.had), { feature: 'page-owner', href, text: name + ' claimed ' + what + (pageOwnersLib.own(r.owners, key).length > 1 ? ', which you own too' : ', which was yours as it had no owner of its own') + ': they’re asked to review changes to it now.' });
-  if (!claim) await deliver(to(r.added), { feature: 'page-owner', href, text: name + ' made you ' + (pageOwnersLib.own(r.owners, key).length > 1 ? 'an' : 'the') + ' owner of ' + what + ': you’re asked to review changes to it.' });
+  if (!claim) await deliver(to(r.added), { feature: 'page-owner', href, text: name + ' made you ' + (pageOwnersLib.own(r.owners, key).length > 1 ? 'an' : 'the') + ' owner of ' + what + does + '.' });
   return { ok: true };
 });
 // pageQuestion { key, area, title, page, text } → { names }: a question about a page, sent to every one of its owners (but
@@ -4925,7 +4935,9 @@ exports.pageQuestion = onCall({ secrets: [SLACK_BOT_TOKEN] }, async (request) =>
   const email = signedInEmail(request).toLowerCase(), data = request.data || {}, q = branchLib.text(data.text, 2000), page = String(data.page || '');
   if (!q) throw new HttpsError('invalid-argument', 'Write your question first.');
   if (page.length > 500 || !/^([a-z0-9-]+\.html)?([?#][^\s<>|]*)?$/.test(page)) throw new HttpsError('invalid-argument', 'Which page?');
-  const owners = (await pageOwners.ownersOf((await pageOwners.read()).owners, [{ key: String(data.key || ''), area: String(data.area || '') }])).filter((p) => p.email !== email);
+  const key = String(data.key || '');
+  if (!(await pageOwners.sees(email, key))) throw new HttpsError('permission-denied', 'You can’t see that one.');
+  const owners = (await pageOwners.ownersOf(await pageOwners.withDefault((await pageOwners.read()).owners, key), [{ key, area: String(data.area || '') }])).filter((p) => p.email !== email);
   if (!owners.length) throw new HttpsError('failed-precondition', 'Nobody owns that page now: ask Jude.');
   const me = await pageOwners.personAt(email), name = (me && me.name) || String(request.auth.token.name || 'Someone'), token = SLACK_BOT_TOKEN.value();
   const title = linkedTitle(slackText(branchLib.text(data.title, 120) || 'a page'), SITE_URL + page), also = (p) => owners.filter((o) => o !== p).map((o) => o.name);

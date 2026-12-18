@@ -158,6 +158,6 @@
   });
 
   if (BOLD.pageOwner) BOLD.pageOwner.onChange(function(){ line(); draw(); });
-  BOLD.monitor = { peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; } };
+  BOLD.monitor = { thing: pageThing, peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; } };
   BOLD.onUser(function(u){ if (user && (!u || u.uid !== user.uid)) { done = null; seconds = {}; at = ''; if (unsub) { unsub(); unsub = null; } data = null; draw(); } user = u || null; });
 })();
