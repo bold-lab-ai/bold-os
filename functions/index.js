@@ -10645,6 +10645,14 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'projects', 'edit');
   const sofya = require('./sofya');
+  // A project's one-liner, proposed from the title and pitch (or abstract) its page sends: no conversation, nothing saved.
+  if (d.oneLiner) {
+    if (!d.project || !String(d.project.abstract || '').trim()) throw new HttpsError('invalid-argument', 'Write the pitch first.');
+    return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf).catch((err) => {
+      logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
+      throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or write it yourself.');
+    });
+  }
   const kit = await guidedKit(request, d.turns, d.project ? 'the pitch' : 'the project');
   const turn = (go) => go().then((x) => Object.assign(x, { actions: kit.asked })).catch((err) => {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);

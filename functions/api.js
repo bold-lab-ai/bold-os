@@ -486,7 +486,7 @@ module.exports = function(deps){
     },
     {
       name: 'get_project',
-      description: 'One project in full: abstract (a stepping stone’s pitch, its parts joined; pitch: the parts), authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
+      description: 'One project in full: one_liner (what you’d say of it, should it be in the news), abstract (a stepping stone’s pitch, its parts joined; pitch: the parts), authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
       inputSchema: { type: 'object', properties: {
         id: { type: 'string', description: 'The project id (its card id).' },
       }, required: ['id'] },
@@ -855,7 +855,7 @@ module.exports = function(deps){
       group: projectGroupForCards(mine, !!w.completedAt, workspaceStarted(w)),
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
-      abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
+      one_liner: card.oneLiner || '', abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
       project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))

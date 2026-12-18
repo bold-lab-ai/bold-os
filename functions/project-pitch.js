@@ -21,6 +21,14 @@
   var KEYS = PIECES.map(function(p){ return p.key; });
   var MAX_CHARS = 950;   // each: the five joined stay within the abstract's 5000
 
+  // Its one-liner (the project's `oneLiner`, beside the pitch, optional): what you'd say of it, should it be in the
+  // news. One line, `ONE_LINER_MAX` characters at most, cut at a word.
+  var ONE_LINER_MAX = 200;
+  function oneLiner(s){
+    var t = String(s || '').replace(/\s+/g, ' ').trim();
+    return t.length <= ONE_LINER_MAX ? t : t.slice(0, ONE_LINER_MAX).replace(/\s+\S*$/, '');
+  }
+
   function words(s){ var t = String(s || '').trim(); return t ? t.split(/\s+/).length : 0; }
 
   // Only its five pieces, as trimmed text.
@@ -52,5 +60,5 @@
   // One line for a list or Slack: its problem.
   function summary(p){ return normalize(p).problem; }
 
-  return { PIECES: PIECES, KEYS: KEYS, MAX_CHARS: MAX_CHARS, words: words, normalize: normalize, has: has, issue: issue, text: text, markdown: markdown, summary: summary };
+  return { PIECES: PIECES, KEYS: KEYS, MAX_CHARS: MAX_CHARS, words: words, normalize: normalize, has: has, issue: issue, text: text, markdown: markdown, summary: summary, ONE_LINER_MAX: ONE_LINER_MAX, oneLiner: oneLiner };
 });

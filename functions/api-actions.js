@@ -464,6 +464,7 @@ module.exports = function(ctx){
       const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
       if (pitchParts) card.pitch = pitchParts;
+      if (a.one_liner) card.oneLiner = oneLinerOf(a.one_liner);
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
@@ -496,6 +497,7 @@ module.exports = function(ctx){
         } else if (patch.abstractText !== undefined && isPitched && !c.boardId && pitchModel.has(c.data.pitch)) {
           throw httpError(400, 'A stepping stone’s abstract is its pitch: change pitch_parts.');
         }
+        if (a.one_liner !== undefined) patch.oneLiner = oneLinerOf(a.one_liner);
         if (a.keywords !== undefined) patch.keywords = (a.keywords || []).map(String);
         // Its level and what it's part of (#248): the whole set, checked as on the page.
         if (a.level !== undefined || a.parents !== undefined || a.problems !== undefined || a.connection !== undefined) {
@@ -536,12 +538,19 @@ module.exports = function(ctx){
         if (!b) throw httpError(404, 'No venue “' + v + '”. Venues: ' + boards.filter((x) => (x.status || 'approved') !== 'pending').map((x) => x.label).join(', '));
         const d = c.data;
         const next = makeRegisteredCard(user, { title: d.title, abstractText: d.abstractText, keywords: d.keywords, slackChannel: d.slackChannel, computeEstimate: d.computeEstimate });
-        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
+        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'oneLiner', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
         const r = await act(who, 'projectWorkspace', Object.assign({ action: 'submit', venue: b._id, card: next }, ws));
         return { ok: true, url: url('project.html#id=' + encodeURIComponent(r.cardId) + '&board=' + encodeURIComponent(r.boardId)) };
       }
     }
     throw httpError(400, 'Unknown action.');
+  }
+
+  // A project's one-liner, refused rather than cut when too long.
+  function oneLinerOf(v){
+    const t = String(v || '').replace(/\s+/g, ' ').trim();
+    if (t.length > pitchModel.ONE_LINER_MAX) throw httpError(400, 'The one-liner can be at most ' + pitchModel.ONE_LINER_MAX + ' characters.');
+    return t;
   }
 
   async function presentations(who, a){
@@ -938,6 +947,7 @@ module.exports = function(ctx){
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
         verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'follow', 'unfollow', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
         project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str('A pan-project’s, moonshot’s or northstar’s (a stepping stone has pitch_parts).'),
+        one_liner: str('register, update: the one sentence you’d say of it, should it be in the news; plain words, at most ' + pitchModel.ONE_LINER_MAX + ' characters (optional).'),
         pitch_parts: { type: 'object', description: 'register, update: a stepping stone’s pitch (BOLDiquette › Research Project Lifecycle › Write the pitch), every part required to register; update changes the parts given. Its abstract is the parts joined.', properties: Object.fromEntries(pitchModel.PIECES.map((x) => [x.key, str(x.label + ' (about ' + x.words + ' words, at most ' + pitchModel.MAX_CHARS + ' characters): ' + x.ask)])) }, keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
@@ -955,7 +965,7 @@ module.exports = function(ctx){
         labels: { type: 'array', items: { type: 'string' }, description: 'add, update: its labels, the whole list (several a card, unlike its one milestone; e.g. "Good first issue"; [] for none).' },
         links: { type: 'array', items: { type: 'string' }, description: 'add, update: https://… links: a GitHub pull request or issue, a proposal, anything.' } }, ['action', 'project_id']) },
     { name: 'presentations', run: presentations,
-      description: 'A project’s presentations (its Meetings tab): add, update or remove a talk about it, with where it was given (one of the site’s events, a venue, or a name) and its slides and recording links.',
+      description: 'A project’s presentations (its page’s Meetings): add, update or remove a talk about it, with where it was given (one of the site’s events, a venue, or a name) and its slides and recording links.',
       inputSchema: S({ action: ACTIONS(['add', 'update', 'remove']), project_id: str('The project id.'), presentation_id: str('update, remove (get_project lists them).'),
         title: str(''), type: ACTIONS(['research-talk', 'pitch', 'keynote']), date: str('YYYY-MM-DD'), presenter: str('Who gave it (default: you).'),
         event: str('Where: one of the site’s events (name or slug).'), venue: str('Or: a venue on the board.'), where: str('Or: anywhere else, by name.'), slides: str('https://…'), recording: str('https://…') }, ['action', 'project_id']) },

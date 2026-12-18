@@ -80,3 +80,14 @@ test('it looks things up first, then answers; not in JSON, it’s asked again fo
   assert.match(sent[0].messages[0].content, /"id":"p"[\s\S]* MORE/);
   assert.equal(sent[2].messages.at(-1).content, 'A project');
 });
+
+test('a one-liner: from the title and abstract, as data; one sentence within its length, nothing else', async () => {
+  const prompt = I.oneLinerPrompt({title: 'Trust', abstract: 'Planners "drift".'});
+  assert.ok(prompt.includes('{"title":"Trust","abstract":"Planners \\"drift\\"."}') && prompt.includes('in the news') && !prompt.includes('another angle'));
+  assert.ok(I.oneLinerPrompt({title: 'Trust', abstract: 'A', current: 'Robots that plan.'}).includes('another angle'));
+  const says = (v) => async () => ({message: {content: '<think>hm</think>' + JSON.stringify(v)}});
+  assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: ' \u201cRobots that\n know when to ask.\u201d '}), said, jsonOf), {oneLiner: 'Robots that know when to ask.'});
+  const long = await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: 'word '.repeat(90)}), said, jsonOf);
+  assert.ok(long.oneLiner.length <= 200 && long.oneLiner.endsWith('word'));
+  await assert.rejects(I.oneLiner({title: 'T', abstract: 'A'}, says({}), said, jsonOf), /No one-liner/);
+});

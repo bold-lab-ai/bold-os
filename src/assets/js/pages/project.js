@@ -198,7 +198,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     title: { label: 'Title', field: 'title', type: 'text', required: true, placeholder: 'The project\u2019s title', view: esc },
     overleaf: { label: 'Overleaf', field: 'overleafLink', type: 'url', required: true, check: function(v){ return overleafLinkIssue(v); },
       placeholder: 'https://www.overleaf.com/project/\u2026 \u2014 must allow edit access, not just view', view: link },
-    pitch: { label: 'Pitch deck', field: 'pitchLink', type: 'url', placeholder: 'https://\u2026', view: openLink },
+    talkDeck: { label: 'Pitch deck', field: 'pitchLink', type: 'url', placeholder: 'https://\u2026', view: openLink },
     arxiv: { label: 'arXiv', field: 'arxivLink', type: 'url', placeholder: 'https://arxiv.org/abs/\u2026', view: link },
     compute: { label: 'Compute', field: 'computeEstimate', type: 'text', placeholder: 'e.g. ~2000 A100-hours', view: esc }
   };
@@ -275,19 +275,33 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
-  // Meetings is named for what it holds (the project's meeting, slides and notes, and
-  // its talks); its hash stays #presentations, so links keep working.
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
-  // Papers: its venues, Overleaf and arXiv (on Overview from 2026-11-06 to 2026-12-10).
   // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
-  // Team: who's on it, their roles and hours, and who follows it (on Overview until 2026-12-11).
-  var TABS = [['overview', 'Overview'], ['team', 'Team'], ['presentations', 'Meetings'], ['paper', 'Papers'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
+  var TABS = [['overview', 'Overview'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
+  // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): each section, with what's edited in it.
+  // Team: who's on it, their roles and hours, and who follows it. Meetings: its meeting, slides and notes, and its
+  // talks. Papers: its venues, Overleaf and arXiv. Details: the rest of its facts.
+  var SECTIONS = [
+    { key: 'team', label: 'Team', edits: [], html: function(){ return teamHtml(); } },
+    // The pitch deck is the card's own (the board uses it).
+    { key: 'presentations', label: 'Meetings', edits: ['meeting', 'deck', 'notes', 'whiteboard', 'talkDeck'],
+      html: function(){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(); } },
+    { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
+      html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
+    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(){ return factsHtml(); } }
+  ];
+  // The section what's being edited is in, if any.
+  function editedSection(){
+    return editing ? SECTIONS.filter(function(s){ return s.edits.indexOf(editing) >= 0 || (s.key === 'presentations' && editing.indexOf('talk:') === 0); })[0] : null;
+  }
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
   function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   if (tab === 'board') tab = 'work';
+  // &tab=team, presentations or paper, from when they were tabs: Overview, scrolled to that section.
+  var sectionWanted = SECTIONS.some(function(s){ return s.key === tab; }) ? tab : '', sectionShown = false;
   // Work is kept until the workspace has loaded and shows whether there's a board.
   if (tab !== 'work' && !TABS.some(function(t){ return t[0] === tab; })) tab = 'overview';
   // &join=1, the link in a project's #all-active-projects announcement: join it
@@ -304,6 +318,53 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
     BOLD.switchTab('.tabs', el('projectBody'), function(){ tab = name; editing = false; render(); });
     if (focus) document.querySelector('.tab.active').focus();
+  }
+
+  // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
+  // project, or proposed by Sofya from its pitch or abstract (projectInterview with `oneLiner`), to check and save.
+  function oneLinerHtml(){
+    var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
+    var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
+    if (editing === 'oneLiner') {
+      body = '<textarea id="oneLinerText" class="no-tags" rows="2" maxlength="' + BoldPitch.ONE_LINER_MAX + '" aria-label="One-liner" placeholder="What would you say, should the project be in the news?">' + esc(v || '') + '</textarea>' +
+        '<p class="pj-line-ask">' + button(' id="oneLinerAsk"', 'Ask ' + esc(BOLD.agents.name('sofya')) + ' for one', why) + ' <span class="detail-muted" id="oneLinerSaid" role="status"></span></p>' + saveCancelHtml('oneLinerSave');
+    } else {
+      body = v ? '<p class="pj-line">' + esc(v) + '</p>'
+        : '<p class="pj-line-ask"><span class="detail-muted">None yet.</span> ' + button(' id="oneLinerPropose"', esc(BOLD.agents.name('sofya')) + ' proposes one', off || why) +
+          ' <span class="detail-muted">or</span> ' + button(' data-edit="oneLiner"', 'write it', off) + '</p>';
+    }
+    return '<section class="pj-pitch-piece pj-one-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') : '') + 'One-liner</h3><div class="pj-pitch-text">' + body + '</div></section>';
+  }
+  // Why Sofya can't propose one, or ''.
+  function sofyaOff(){
+    return !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : card.abstractText || BoldPitch.has(card.pitch) ? '' : 'Write the pitch first: it starts from that';
+  }
+  var oneLinerAsked = 0;   // the latest time Sofya was asked: an answer to an earlier one is dropped
+  function askOneLiner(){
+    var box = el('oneLinerText'), say = el('oneLinerSaid'), btn = el('oneLinerAsk'), before = box.value, name = BOLD.agents.name('sofya'), asked = ++oneLinerAsked;
+    btn.disabled = true; say.textContent = name + ' is thinking\u2026';
+    firebase.app().functions('europe-west2').httpsCallable('projectInterview', { timeout: 130000 })({ oneLiner: true,
+      project: { title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', current: before.trim() } }).then(function(r){
+      if (asked !== oneLinerAsked || !box.isConnected) return;
+      btn.disabled = false;
+      btn.textContent = 'Ask for another';
+      // What they typed meanwhile stays: hers is offered beside it.
+      if (box.value === before) { box.value = r.data.oneLiner; say.textContent = 'Proposed by ' + name + ': check it, then save.'; return; }
+      say.textContent = name + ' proposes: \u201c' + r.data.oneLiner + '\u201d ';
+      var use = document.createElement('button');
+      use.type = 'button'; use.className = 'btn-text'; use.textContent = 'Use it';
+      use.addEventListener('click', function(){ box.value = r.data.oneLiner; say.textContent = ''; box.focus(); });
+      say.appendChild(use);
+    }).catch(function(err){
+      console.error('[BOLD Lab] proposing a one-liner failed', err);
+      if (asked !== oneLinerAsked || !box.isConnected) return;
+      btn.disabled = false;
+      say.textContent = name + ' didn\u2019t answer. Try again, or write it yourself.';
+    });
+  }
+  function saveOneLiner(){
+    oneLinerAsked++;
+    saveField(el('oneLinerSave'), { oneLiner: BoldPitch.oneLiner(el('oneLinerText').value) }, failer());
   }
 
   // What it is: a stepping stone's pitch (project-pitch.js), each piece under its heading and edited on its own;
@@ -360,38 +421,35 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     pitchTalk.focus();
   }
 
+  // Its other facts: what it's part of, its channel, repository and compute, and who registered it.
+  function factsHtml(){
+    var facts = '<dl class="detail-grid">' + researchRows();
+    // Its open problem (#41), unless Part of already names it.
+    if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) facts += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
+    facts += proposalVerifierRows(card.verificationPlan);
+    facts += channelRows() + repoRow();
+    facts += simpleRow('compute');
+    facts += row('Submitted by', card.submittedBy && card.submittedBy.name
+      ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
+      : missing());
+    facts += row('Registered', card.createdAt ? formatDate(card.createdAt) + (card.byAgent ? '<br>' + BOLD.agents.markHtml(card) : '') + (card.agentEdit && BOLD.agents.editHtml(card, card.updatedAt) ? '<br>' + BOLD.agents.editHtml(card, card.updatedAt) : '') : missing());
+    return facts + '</dl>';
+  }
+
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
-    // Who's on it, and who follows it.
-    team: function(){ return teamHtml(); },
-    // What the project is.
+    // What the project is, and beside it the right bar. While something in the bar is edited, its section takes the
+    // column, above the rest, for its editor's room. Proposed, it has no meetings or papers yet.
     overview: function(){
-      // Its facts, in a column beside what it is (full width while one is edited, for its editor's room).
-      var facts = '<dl class="detail-grid pj-facts">' + researchRows();
-      // Its open problem (#41), unless Part of already names it.
-      if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) facts += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
-      facts += proposalVerifierRows(card.verificationPlan);
-      facts += channelRows() + repoRow();
-      facts += simpleRow('compute');
-      facts += row('Submitted by', card.submittedBy && card.submittedBy.name
-        ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
-        : missing());
-      facts += row('Registered', card.createdAt ? formatDate(card.createdAt) + (card.byAgent ? '<br>' + BOLD.agents.markHtml(card) : '') + (card.agentEdit && BOLD.agents.editHtml(card, card.updatedAt) ? '<br>' + BOLD.agents.editHtml(card, card.updatedAt) : '') : missing());
-      facts += '</dl>';
-      // The pitch talked through takes the column, with what it needs beside it in place of the facts.
+      // The pitch talked through takes the column, with what it needs beside it in place of the bar.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
-      var wide = editing && !/^(pitch|abstract)/.test(editing);
-      return '<div class="pj-overview' + (wide ? ' is-wide' : ' side-cols') + '"><div class="pj-main">' + pitchHtml() + '</div><aside class="pj-side' + (wide ? '' : ' side-col') + '" aria-label="Details">' + facts + '</aside></div>';
-    },
-    // The write-up and its submission: its venues, Overleaf and arXiv.
-    paper: function(){
-      return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>';
+      var edited = editedSection(), proposed = card.proposal && card.proposal.status !== 'approved';
+      var bar = SECTIONS.filter(function(s){ return edited ? s === edited : !proposed || s.key === 'team' || s.key === 'details'; }).map(function(s){
+        return '<section class="side-box pj-sec" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + s.html() + '</section>';
+      }).join('');
+      return '<div class="pj-overview' + (edited ? ' is-wide' : ' side-cols') + '"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + '</div><aside class="pj-side' + (edited ? '' : ' side-col') + '" aria-label="About the project">' + bar + '</aside></div>';
     },
     acknowledgments: function(){ return acksHtml(); },
-    // Its meeting, slides and notes; talks about the project; the pitch deck is the card's own (the board uses it).
-    presentations: function(){
-      return '<dl class="detail-grid">' + workspaceRows() + simpleRow('pitch') + '</dl>' + presentationsHtml();
-    },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
@@ -451,7 +509,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       html += '</div>' + title + '<div class="detail-actions">' + proposalActionsHtml();
       html += '<button class="btn-box danger" type="button" id="removeProject"' + (canRemove() ? '' : ' disabled title="' + NOT_SUBMITTER + '"') + '>Remove project</button>';
       html += '</div></div>' + proposalStatusHtml();
-      html += '<div class="tab-panel" id="projectPanel">' + PANELS.overview() + teamHtml() + '<div class="proposal-talk" id="proposalTalk"></div></div>';
+      html += '<div class="tab-panel" id="projectPanel">' + PANELS.overview() + '<div class="proposal-talk" id="proposalTalk"></div></div>';
       el('projectBody').innerHTML = html; el('projectBody').hidden = false; el('detailMsg').hidden = true;
       document.title = card.title + ' | BOLD Lab';
       wireAbstract(); wireProposal(); mountProposalTalk();
@@ -464,8 +522,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Its actions, at the right of the badges' line: Join, and the rarer ones (Leave among them) in Manage (manageHtml).
     html += '<span class="detail-actions is-inline">' + joinButton() + followButton() + manageHtml() + '</span>';
     html += '</div>' + title + '</div>';
-    // What Join, Leave and the rest said, beside them when Team isn't showing.
-    if (wsMsg && tab !== 'team') html += '<p class="detail-hint">' + wsMsg + '</p>';
+    // What Join, Leave, a role's change and the rest said.
+    if (wsMsg) html += '<p class="detail-hint">' + wsMsg + '</p>';
     html += setupPanelHtml();
     html += '<div class="tabs" role="tablist" aria-label="Project">' + tabs().map(function(t){
       var on = t[0] === tab;
@@ -499,6 +557,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var at = el('panProjectControls');
       if (at && at.panEdit) at.panEdit();
     });
+    if (tab === 'overview' && sectionWanted && !sectionShown && !presWanted && wsLoaded) {
+      sectionShown = true;
+      el('pj-' + sectionWanted).scrollIntoView({ block: 'start' });
+    }
     el('removeProject').addEventListener('click', removeProject);
     el('completeProject').addEventListener('click', completeProject);
     if (el('startProject')) el('startProject').addEventListener('click', startProject);
@@ -700,7 +762,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       title: card.title, abstractText: card.abstractText, keywords: card.keywords, slackChannel: card.slackChannel,
       computeEstimate: card.computeEstimate
     });
-    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection', 'fundingSources'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
+    ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'oneLiner', 'level', 'parents', 'problems', 'connection', 'fundingSources'].forEach(function(k){ if (card[k]) next[k] = card[k]; });
     el('submitSave').disabled = true;
     callWorkspace({ action: 'submit', venue: venue, card: next }).then(function(r){
       try { localStorage.removeItem(CACHE_KEY + me.email.toLowerCase()); } catch (e){}
@@ -788,7 +850,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var p = personByEmail(String(email || '').toLowerCase()), n = esc(name || (p && p.name) || email || '?');
     return p && p.slackId ? '<a href="person.html?id=' + encodeURIComponent(p.slackId) + '">' + n + '</a>' : n;
   }
-  // The Team tab (and a proposed project's Overview): the team once, by role, its followers, then Others (2026-12-11).
+  // The Team section: the team once, by role (those somebody has), then whoever has none (Others), then its followers.
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Contributor', 'Contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
   function teamHtml(){
     needPeople();
@@ -802,16 +864,19 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       }).join('') + '</ul>' : '<span class="detail-muted">None yet</span>';
     }
     var rows;
-    if (!commitmentsLoaded) rows = ROLE_GROUPS.map(function(g){ return row(g[1], '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load' : 'Loading\u2026') + '</span>'); }).join('') + row('Followers', followersHtml()) + row('Others', names(list));
+    if (!commitmentsLoaded) rows = row('People', names(list) + '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load their roles' : 'Loading their roles\u2026') + '</span>');
     else {
-      rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('') + row('Followers', followersHtml());
       var none = list.filter(function(p){ return !p.commitment; });
-      if (none.length) rows += row('Others', names(none));
+      rows = ROLE_GROUPS.map(function(g){
+        var has = list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; });
+        return has.length ? row(g[1], names(has)) : '';
+      }).join('') + (none.length ? row('Others', names(none)) : '');
     }
-    return (wsMsg ? '<p class="detail-hint">' + wsMsg + '</p>' : '') + '<dl class="detail-grid">' + rows + '</dl>' +
+    rows += row('Followers', followersHtml());
+    return '<dl class="detail-grid">' + rows + '</dl>' +
       (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? '<div class="team-tools">' + BoldProjectInvite.html() + '</div>' : '');
   }
-  // Beside a name on the Team tab: the pencil, their role and hours (your own; anyone's, for its editors),
+  // Beside a name in Team: the pencil, their role and hours (your own; anyone's, for its editors),
   // and the x, off the project (yourself: leaving it). Greyed, with why, when it can't be used.
   var teamShown = [];
   function sameEmail(a, b){ return String(a || '').toLowerCase() === String(b || '').toLowerCase(); }
@@ -1014,7 +1079,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (!value) { try { localStorage.setItem(key, String(later + 1)); } catch (e){} return; }
       if (value.follower) return becomeFollower();
       try { await callWorkspace({ action: 'setCommitment', commitment: value }); wsMsg = 'Your role is saved.'; }
-      catch (err) { wsMsg = esc('Couldn\u2019t save your role: ' + ((err && err.message) || 'try again from the Team tab.')); }
+      catch (err) { wsMsg = esc('Couldn\u2019t save your role: ' + ((err && err.message) || 'try again from Team.')); }
       if (card && !editing) render();
     }, 1500);
   }
@@ -1458,7 +1523,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       // An earlier venue's card: the project page is its latest one's.
       if (wsSure && ws && ws.cardId && (ws.cardId !== projectId || (ws.boardId || null) !== (boardId || null))) {
         location.replace('project.html#id=' + encodeURIComponent(ws.cardId) + (ws.boardId ? '&board=' + encodeURIComponent(ws.boardId) : '') +
-          (tab !== 'overview' ? '&tab=' + tab : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
+          (tab !== 'overview' ? '&tab=' + tab : sectionWanted ? '&tab=' + sectionWanted : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
         location.reload();
         return;
       }
@@ -1469,7 +1534,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
   }
   function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
-  // Its presentations, and its group meetings' talks: loaded once the Meetings tab is open.
+  // Its presentations, and its group meetings' talks: loaded once Overview is open.
   function needTalks(){
     if (!wsKey || talksFor === wsKey) return;
     stopTalks();
@@ -1591,7 +1656,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }).then(function(){ ackSaving = false; render(); });
   }
 
+  // What's edited in the right bar opens at the top of the column: brought into view when that's off screen.
+  function showEdited(){
+    var s = editedSection(), box = s && el('pj-' + s.key);
+    if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+  }
   function wireAbstract(){
+    if (el('oneLinerPropose')) el('oneLinerPropose').addEventListener('click', function(){ editing = 'oneLiner'; render(); askOneLiner(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
       btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
     });
@@ -1602,7 +1673,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       cb.addEventListener('change', function(){ toggleProjectFunding(cb.value, cb.checked); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk]'), function(btn){
-      btn.addEventListener('click', function(){ editing = 'talk:' + btn.getAttribute('data-talk'); render(); });
+      btn.addEventListener('click', function(){ editing = 'talk:' + btn.getAttribute('data-talk'); render(); showEdited(); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk-remove]'), function(btn){
       btn.addEventListener('click', function(){ removeTalk(btn.getAttribute('data-talk-remove')); });
@@ -1619,6 +1690,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         var what = btn.getAttribute('data-edit');
         if (what === 'submit') loadVenues();
         editing = what; render();
+        showEdited();
       });
     });
     if (!editing) return;
@@ -1631,6 +1703,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       BoldPitchField.wire(el('pitchBoxes'));
       el('pitchSave').addEventListener('click', savePitch);
       el('pitchBoxes').querySelector('textarea').focus();
+    } else if (editing === 'oneLiner') {
+      el('oneLinerAsk').addEventListener('click', askOneLiner);
+      el('oneLinerSave').addEventListener('click', saveOneLiner);
+      // One line: Enter saves.
+      el('oneLinerText').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveOneLiner(); } });
+      el('oneLinerText').focus();
     } else if (editing === 'part') {
       wirePart();
     } else if (editing === 'keywords') {
@@ -1725,9 +1803,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // control that sets it up: shown once Mark as ongoing is pressed, and to an ongoing project missing some.
   var setupWanted = false;
   var SETUP = {
-    meeting: { label: 'A weekly meeting', tab: 'presentations', edit: 'meeting', go: 'Set it' },
-    slides: { label: 'Slides', tab: 'presentations', ws: 'setUp', go: 'Make them', own: 'deck' },
-    notes: { label: 'Meeting notes', tab: 'presentations', ws: 'setUp', go: 'Make them', own: 'notes' }
+    meeting: { label: 'A weekly meeting', go: 'Set it' },
+    slides: { label: 'Slides', ws: 'setUp', go: 'Make them', own: 'deck' },
+    notes: { label: 'Meeting notes', ws: 'setUp', go: 'Make them', own: 'notes' }
   };
   function setupPanelHtml(){
     var miss = projectSetupMissing(ws);
@@ -1742,11 +1820,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
             : ' <button class="btn-text" type="button" data-setup="' + k + '"' + off + '>' + it.go + '</button>') + '</li>';
       }).join('') + '</ul></div>';
   }
-  // Opens what sets it up, on its tab.
+  // Opens what sets it up, on Overview.
   function openSetup(key){
     if (!canEdit()) return;
-    var t = { meeting: 'presentations', deck: 'presentations', notes: 'presentations', repo: 'overview' }[key];
-    tab = t; editing = key; render();
+    tab = 'overview'; editing = key; render();
     var f = document.querySelector('.detail-grid input, .detail-grid select');
     if (f) f.focus();
   }
