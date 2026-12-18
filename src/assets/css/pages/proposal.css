@@ -5,6 +5,37 @@
 .back-link:hover{color:var(--link);}
 .hero h1{font-size:clamp(28px, 5vw, 40px); line-height:1.15; overflow-wrap:break-word; text-wrap:balance;}
 main{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 var(--gutter) 48px;}
+.pr-tabs-at{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 var(--gutter);}
+/* Every tab between the pages it edits, on the left (bold.css .left-page), and its details, on the right, both outside
+   the page's column. Without room out there, the two are one column on the left; on a narrow screen, the pages come
+   above the tab and the details under it. */
+main.pr-parts{max-width:none; margin:0; padding:0 0 48px;}
+.pr-sides{display:contents;}
+.pr-parts .side-cols{grid-template-columns:calc(var(--page-left) + var(--gutter)) minmax(0, calc(var(--content-max) - 2 * var(--gutter))) minmax(0, 1fr);}
+.pr-body{grid-column:2; grid-row:1; min-width:0;}
+.pr-files{grid-column:1; grid-row:1;}
+.pr-parts .pr-details{grid-column:3; grid-row:1; justify-self:start; padding:0 14px 0 24px;}
+.pr-facts{margin:0;}
+.pr-facts dt{font-size:11.5px; line-height:15px; color:var(--muted);}
+.pr-facts dd{margin:0 0 9px; font-size:13px; line-height:1.4; color:var(--ink-soft); overflow-wrap:anywhere;}
+.pr-facts dd > a{color:var(--link);}
+.pr-facts .pencil-edit{margin-block:-6px;}
+.pr-facts .pencil-edit:not(:disabled){color:var(--muted);}
+.pr-facts dd:hover .pencil-edit:not(:disabled), .pr-facts .pencil-edit:not(:disabled):focus-visible{color:var(--link);}
+.pr-facts select{width:100%; min-width:0; box-sizing:border-box; font-size:13px; padding:6px 8px;}
+@container (max-width:1179px){
+  .pr-parts .side-cols{grid-template-columns:200px minmax(0, 1fr);}
+  .pr-sides{grid-column:1; grid-row:1; position:sticky; top:calc(var(--mast-h) + 16px); max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto; display:flex; flex-direction:column; gap:18px;}
+  .pr-sides .side-col{position:static; max-height:none; overflow:visible; flex:none;}
+  .pr-parts .pr-details{padding:14px 0 0; border-top:1px solid var(--line);}
+}
+@container (max-width:759px){
+  .pr-parts .side-cols{grid-template-columns:minmax(0, 1fr);}
+  .pr-sides{display:contents;}
+  .pr-sides .side-col, .pr-parts .pr-details, .pr-body{grid-column:1; grid-row:auto;}
+  .pr-body{order:1;}
+  .pr-parts .pr-details{order:2;}
+}
 .pr-title{margin-bottom:10px;}
 .pr-num{color:var(--muted); font-weight:400;}
 .pr-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 16px; font-family:var(--sans); font-size:14px; color:var(--ink-soft);}
@@ -37,6 +68,7 @@ main{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 v
 .pr-end .pr-dot{background:var(--accent); border-color:var(--accent);}
 
 .pr-day{margin:20px 0 8px; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--muted);}
+.pr-day:first-child{margin-top:0;}
 .pr-commits{list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
 .pr-commit + .pr-commit{border-top:1px solid var(--rule);}
 .pr-commit-head{display:flex; flex-direction:column; gap:2px; width:100%; padding:10px 14px; border:0; background:none; text-align:left; cursor:pointer; font:inherit; color:var(--ink);}
@@ -47,8 +79,6 @@ main{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 v
 
 /* Changes: the pages it edits on the left (bold.css .left-page), each one's edits in a box that folds, its head staying
    in sight as they scroll. */
-.pr-files{padding-bottom:48px; font-family:var(--sans);}
-main:has(+ .pr-files){padding-bottom:0;}
 .pr-fold-all{margin:10px 0 0 12px; font-size:12.5px;}
 .pr-page{margin:0 0 20px; border:1px solid var(--line); border-radius:var(--radius);}
 .pr-page-head{position:sticky; top:var(--mast-h); z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; padding:0 12px 0 0; border-radius:var(--radius);
@@ -89,5 +119,4 @@ main:has(+ .pr-files){padding-bottom:0;}
 .pr-hint{margin:10px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .pr-state.pr-draft{background:var(--wash); color:var(--ink-soft); border:1px dashed var(--line);}
 .prl-icon.prl-draft{border-style:dashed; border-color:var(--muted);}
-.pr-reviewer{margin:6px 0 0;}
-.pr-reviewer.event-form{max-width:var(--article-max);}
+.pr-reviewer.event-form{margin:3px 0 12px; padding:0; border:0; background:none;}
