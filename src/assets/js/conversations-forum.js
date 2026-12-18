@@ -13,7 +13,7 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), rows? (true: the list as Jude's page's Your chats; a project's tab, for now), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
@@ -127,6 +127,7 @@ window.BoldConversations = (function(){
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
+    if (opts.rows) root.querySelector('.bs-posts').classList.add('left-list', 'bs-rows');
     var q = function(sel){ return root.querySelector(sel); };
     var postsEl = q('.bs-posts'), threadEl = q('.bs-thread'), sortEl = q('.bs-sort'), filtersEl = q('.bs-filters');
     var log = q('.bs-log'), form = q('.bs-compose'), text = q('.bs-compose textarea'), aboutEl = q('.bs-about');
@@ -958,6 +959,9 @@ window.BoldConversations = (function(){
       postsEl.innerHTML = list.length ? list.map(function(q){
         // A peek (the home page): each opens on Conversations' own page.
         var at = opts.peek ? 'conversations.html#post=' + encodeURIComponent(q.id) : postHash(q.id);
+        // rows: as Jude's page's Your chats (jude.html): its title, and under it when and how many replies.
+        if (opts.rows) return '<li class="bs-post bs-row" id="m-' + esc(q.id) + '"><a href="' + esc(at) + '" title="' + esc(q.title || 'Untitled') + '">' + esc(q.title || 'Untitled') + '</a>' +
+          '<small>' + esc(ago(q.lastAt || q.at)) + ' \u00b7 ' + esc(count(q.replies || 0)) + (q.private ? ' \u00b7 Private' : '') + '</small></li>';
         var preview = q.body && q.body.trim() && q.body.trim() !== q.title ? md(q.body) : '';
         // A project's list as Conversations' own (its All view): each with its topic, its preview folded or not.
         var listed = topicPage || !!project;
@@ -978,6 +982,12 @@ window.BoldConversations = (function(){
       if (status && list.length) postsEl.insertAdjacentHTML('beforeend', '<li class="proj-msg">' + esc(status) + '</li>');
       restorePlace();
     }
+    // rows: anywhere on one opens it (its link does what it does).
+    if (opts.rows) postsEl.addEventListener('click', function(e){
+      var row = e.target.closest('.bs-row');
+      if (!row || e.target.closest('a, button') || (window.getSelection && String(window.getSelection()))) return;
+      show(row.id.slice(2));
+    });
     postsEl.addEventListener('click', function(e){
       if (!topicPage && !project) return;
       var row = e.target.closest('.bs-post');
