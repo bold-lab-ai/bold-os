@@ -17,7 +17,7 @@ window.BoldOneLinerTalk = (function(){
     root.className = 'pb-talk is-one';
     root.innerHTML = '<section class="ha-box is-open pb-talk-box" aria-label="Write the one-liner with ' + sofya + '">' + BoldGuidedTalk.chatHtml({ form: 'Write it yourself' }) +
       '<div class="pb-review" data-pt="review"><h2 class="pb-review-head" data-pt="head">Check and save</h2>' +
-        '<textarea id="oneLinerText" class="no-tags md-field" data-md="line" data-preview-class="pj-line-preview" rows="2" maxlength="' + P.ONE_LINER_MAX + '" aria-label="One-liner" placeholder="What would you say, should the project be in the news?">' + esc(o.value || '') + '</textarea>' + o.actionsHtml + '</div>' +
+        '<textarea id="oneLinerText" class="no-tags md-field" data-md="line" data-md-count="true" data-preview-class="pj-line-preview" rows="2" maxlength="' + P.ONE_LINER_MAX + '" aria-label="One-liner" placeholder="What would you say, should the project be in the news?">' + esc(o.value || '') + '</textarea>' + o.actionsHtml + '</div>' +
       '<p class="pb-switch"><button type="button" class="btn-text" data-pt="switch"></button> <button type="button" class="btn-text" data-pt="leave">Cancel</button></p></section>';
     var at = {};
     Array.prototype.forEach.call(root.querySelectorAll('[data-pt]'), function(x){ at[x.getAttribute('data-pt')] = x; });
@@ -36,6 +36,7 @@ window.BoldOneLinerTalk = (function(){
       at['switch'].title = alone ? o.why : '';
       at.input.disabled = at.send.disabled = at.restart.disabled = talking;
       at.restart.hidden = turns.length < 3;
+      BoldMdField.sync(box);                 // its count, when Jude wrote in it
     }
     // One turn; `q` their message, or START.
     function ask(q){

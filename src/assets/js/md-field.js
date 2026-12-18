@@ -12,6 +12,7 @@
 //   shown (default md-desc; guide-text on a guide).
 // - data-md-breaks="true": a single line break kept as one, as where it's shown (Conversations,
 //   markdown.js render(text, { breaks: true })), so the preview matches.
+// - data-md-count="true": how many characters it has, of its maxlength, under it.
 // A disabled or read-only box greys out its image button, with the reason.
 //
 // Images (#193): pasting or dropping an image or an SVG (a file, or an SVG's own text),
@@ -55,7 +56,12 @@ window.BoldMdField = (function(){
     ta.insertAdjacentElement('beforebegin', tabs);
     ta.insertAdjacentElement('afterend', line);
     ta.insertAdjacentElement('afterend', preview);
-    ta.addEventListener('input', function(){ if (!preview.hidden) draw(ta); });
+    if (ta.getAttribute('data-md-count') === 'true') {
+      var n = document.createElement('span');
+      n.className = 'mdf-count';
+      line.insertAdjacentElement('afterend', n);
+    }
+    ta.addEventListener('input', function(){ if (!preview.hidden) draw(ta); count(ta); });
     sync(ta);
   }
   function partsOf(ta){
@@ -77,8 +83,13 @@ window.BoldMdField = (function(){
     ta.hidden = previewing; p.preview.hidden = !previewing;
     if (!previewing) ta.focus();
   }
-  // The image button is greyed out with the box.
+  function count(ta){
+    var p = partsOf(ta), n = p && p.line.nextElementSibling;
+    if (n && n.classList.contains('mdf-count')) n.textContent = ta.value.length + ' / ' + ta.maxLength + ' characters';
+  }
+  // The image button is greyed out with the box; the count follows its text.
   function sync(ta){
+    count(ta);
     var p = partsOf(ta), b = p && p.line.querySelector('.mdf-pick');
     if (!b) return;
     var off = ta.disabled || ta.readOnly;
@@ -218,6 +229,6 @@ window.BoldMdField = (function(){
   }).observe(document.body, { childList: true, subtree: true });
 
   // render(kind, text): the HTML a field of that kind shows; sync(textarea): after a page
-  // disables or enables a box.
+  // disables or enables a box, or writes in it.
   return { render: function(k, t){ return (RENDER[k] || RENDER.markdown)(t); }, sync: sync };
 })();

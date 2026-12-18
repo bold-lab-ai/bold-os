@@ -23,7 +23,7 @@
 
   // Its one-liner (the project's `oneLiner`, beside the pitch, optional): what you'd say of it, should it be in the
   // news. One line, `ONE_LINER_MAX` characters at most, cut at a word.
-  var ONE_LINER_MAX = 200;
+  var ONE_LINER_MAX = 250;
   function oneLiner(s){
     var t = String(s || '').replace(/\s+/g, ' ').trim();
     return t.length <= ONE_LINER_MAX ? t : t.slice(0, ONE_LINER_MAX).replace(/\s+\S*$/, '');

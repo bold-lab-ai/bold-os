@@ -88,7 +88,7 @@ test('a one-liner: from the title and abstract, as data; one sentence within its
   const says = (v) => async () => ({message: {content: '<think>hm</think>' + JSON.stringify(v)}});
   assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: ' \u201cRobots that\n know when to ask.\u201d '}), said, jsonOf), {oneLiner: 'Robots that know when to ask.'});
   const long = await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: 'word '.repeat(90)}), said, jsonOf);
-  assert.ok(long.oneLiner.length <= 200 && long.oneLiner.endsWith('word'));
+  assert.ok(long.oneLiner.length > 200 && long.oneLiner.length <= 250 && long.oneLiner.endsWith('word'));
   await assert.rejects(I.oneLiner({title: 'T', abstract: 'A'}, says({}), said, jsonOf), /No one-liner/);
 });
 
