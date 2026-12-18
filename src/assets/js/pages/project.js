@@ -285,12 +285,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var SECTIONS = [
     { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(all){ return factsHtml(all); },
       more: function(){ return madeOf().length > MADE_OF; } },
-    { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
-      more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     // The pitch deck is the card's own (the board uses it).
     { key: 'presentations', label: 'Meetings', edits: ['meeting', 'deck', 'notes', 'whiteboard', 'talkDeck'],
       html: function(all){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(all); },
       more: function(){ return talks.length + groupTalks.length > 0; } },
+    { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
+      more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
       html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } }
   ];
