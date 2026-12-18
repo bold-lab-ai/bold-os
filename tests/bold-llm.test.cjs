@@ -181,3 +181,43 @@ test('the facts worked out for the letter: days waited, GPU hours, deadlines, to
   assert.strictEqual(g.deadlines_within_3_weeks.length, 1);
   assert.deepStrictEqual(HL.factsOf({ your_letters: {}, your_week: null, waiting_on_you: null }, now).deadlines_within_3_weeks, []);
 });
+
+test('the letter: only what’s new since their last visit, each thing once, the newest first', () => {
+  const now = Date.parse('2026-12-18T09:00:00Z'), since = now - 2 * 86400000, old = since - 1, at = now - 3600000;
+  const x = HL.newsOf({ now, since, person: { first_name: 'Ada' },
+    waiting: [{ kind: 'join', title: 'Old', since: old, url: 'o' }, { kind: 'join', title: 'New', by: { name: 'Robin' }, since: at, url: 'n' }],
+    notes: [{ text: 'Old', at: old, href: 'x' }, { text: 'Robin asks to join', at, href: 'n' }, { text: 'Pat replied', at, href: 'r' }],
+    conversations: [{ title: 'Quiet', at: old, lastAt: old }, { title: 'Replied to', at: old, lastAt: at - 1, replies: 2, url: 'a' }, { title: 'Started', at, replies: 0, url: 'b' }],
+    projects: [{ title: 'Registered', at, url: 'p' }],
+    changes: [{ title: 'What Jude knows', collection: 'skills', note: 'As it was in the code', by: null, proposedBy: null, at }, { title: 'BOLDiquette', collection: 'handbook', kind: 'edited', note: 'why', by: { name: 'Pat' }, proposedBy: { name: 'Ines' }, at }] });
+  assert.deepStrictEqual(x.for_you.now_waiting_on_you.map((w) => [w.title, w.from]), [['New', 'Robin']]);
+  assert.deepStrictEqual(x.for_you.notifications.map((n) => n.text), ['Pat replied'], 'what waits isn’t told again by its notification');
+  assert.deepStrictEqual(x.in_the_lab.conversations.map((c) => [c.title, c.new]), [['Started', true], ['Replied to', undefined]]);
+  assert.deepStrictEqual(x.in_the_lab.pages_edited.map((c) => [c.title, c.by]), [['BOLDiquette', 'Ines']], 'nobody’s edit isn’t news');
+  assert.strictEqual(x.in_the_lab.projects[0].at, new Date(at).toISOString());
+  assert.strictEqual(x.nothing_new, false);
+  assert.strictEqual(HL.newsOf({ now, since, person: {}, waiting: [{ title: 'Old', since: old }] }).nothing_new, true);
+});
+
+test('what’s new in BOLD.OS: by part, without what was taken back or nobody would notice', () => {
+  const W = require('../functions/whats-new.js');
+  const f = W.features([
+    { at: 1, subject: 'Project page: before' },
+    { at: 11, subject: 'Project page: a one-liner' },
+    { at: 12, subject: 'Home page: a try' }, { at: 13, subject: 'Revert "Home page: a try"' },
+    { at: 14, subject: 'Tests: more' }, { at: 15, subject: 'Merge main into x' },
+    { at: 16, subject: 'A passkey for signing in' }, { at: 17, subject: 'Project page: Markdown' },
+  ], 10);
+  assert.deepStrictEqual(f.map((a) => [a.where, a.changes]), [['Project page', ['Markdown', 'a one-liner']], ['', ['A passkey for signing in']]]);
+  const many = W.features(Array.from({ length: 900 }, (_, i) => ({ at: 20 + i, subject: (i % 2 ? 'Board: ' : '') + 'change ' + i + ' ' + 'x'.repeat(80) })), 10);
+  assert.ok(JSON.stringify(many).length < 15000);
+  assert.ok(many.every((a) => a.changes.length && a.more > 0));
+});
+
+test('the site’s changes: kept, and the letter goes on without them', async () => {
+  const W = require('../functions/whats-new.js'), logger = { warn(){} };
+  let calls = 0;
+  const ok = W.reader({ SITE_URL: 'https://x/', logger, fetchImpl: async (u) => { calls++; assert.strictEqual(u, 'https://x/whats-new.json'); return { ok: true, json: async () => ({ pages: [], changes: [{ at: 1, subject: 's' }] }) }; } });
+  assert.strictEqual((await ok()).changes.length, 1); await ok(); assert.strictEqual(calls, 1);
+  assert.deepStrictEqual(await W.reader({ SITE_URL: 'https://x/', logger, fetchImpl: async () => ({ ok: false, status: 404 }) })(), { pages: [], changes: [] });
+});

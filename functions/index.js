@@ -10548,7 +10548,7 @@ exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], time
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Jude runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
 const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint, prompts,
-  letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
+  letterInputs: agentApi.letterInputs, letterNews: agentApi.letterNews, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
 // What everything is about, as vectors, for where it goes on Network › Graph (functions/embeddings.js).
 const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
@@ -10723,3 +10723,4 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
 
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).
 exports._internal.letterInputs = (who, since) => agentApi.letterInputs(who, since);
+exports._internal.letterNews = (who, since) => agentApi.letterNews(who, since);

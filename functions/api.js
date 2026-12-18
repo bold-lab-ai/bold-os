@@ -983,6 +983,50 @@ module.exports = function(deps){
       you: dir && dir.you, waiting, calendar: cal, events: evs, mine, notes, conversations: convs, changes,
       directory: dir && { projects: dir.projects, people: dir.people, max: 25000 } });
   }
+  // What's new since their last visit, for their home letter (home-letter.js newsOf): read as the person, each part only if
+  // they may view its page.
+  const whatsNew = require('./whats-new'), siteChanges = whatsNew.reader({ SITE_URL, logger, fetchImpl: deps.fetchImpl });
+  const CHANGED_PAGE = { handbook: () => 'boldiquette.html', guides: guideHref, skills: (id) => 'skill.html?skill=' + encodeURIComponent(id) };
+  async function letterNews(who, since){
+    const HL = require('./home-letter'), now = Date.now();
+    const when = async (page, fn) => ((await access.can(who.email, page, 'view')) ? fn() : []);
+    const soft = (what, p) => p.catch((err) => { logger.warn('letterNews: ' + what + ' failed', { error: String((err && err.message) || err) }); return []; });
+    const [me, full, name, waiting, notes, conversations, projects, problems, people, events, changes, features] = await Promise.all([
+      getPerson(who, { _email: who.email }), isFullWrite(who.email), nameOf(),
+      soft('what waits on them', act(who, 'myRequests', {}).then((r) => r.forYou || [])),
+      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => x.docs.map((d) => d.data())),
+      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then((x) => x.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+        .map((c) => Object.assign(c, { yours: String(c.createdBy || '').toLowerCase() === who.email, url: url('conversations.html#post=' + encodeURIComponent(c.id)) })))),
+      when(pageOfTool('list_projects'), () => newProjects(since)),
+      when('problem-bank', () => db.collection('problemBank').where('createdAt', '>', since).get().then((x) => x.docs.filter((d) => !d.data().archived)
+        .map((d) => ({ title: d.data().title || '', by: String(d.data().createdBy || ''), at: d.data().createdAt, url: url('problem.html?problem=' + encodeURIComponent(d.id)) })))),
+      when(pageOfTool('find_people'), () => Promise.all([lab.members(), profileUrlOf()]).then(([ms, profile]) => ms.filter((m) => m.approvedAt > since && String(m.email || m._id).toLowerCase() !== who.email)
+        .map((m) => { const r = personRow(m, profile); return { name: r.name, pronouns: r.pronouns || undefined, role: r.role || undefined, interests: String(r.interests || '').slice(0, 200) || undefined, at: m.approvedAt, url: r.profile }; }))),
+      when('events', () => lab.eventsFor(who.email).then((l) => l.filter((x) => x.hidden === false && x.createdAt > since)
+        .map((x) => ({ title: x.title || '', start: x.startDate || '', at: x.createdAt, url: url(x.page || 'event.html?event=' + encodeURIComponent(x._id)) })))),
+      when('changelog', () => db.collection('changelog').where('at', '>', since).get().then((x) => x.docs.map((d) => d.data())
+        .map((c) => Object.assign({}, c, { url: CHANGED_PAGE[c.collection] ? url(CHANGED_PAGE[c.collection](c.docId)) : '' })))),
+      // For everyone: the list is public, on the site.
+      siteChanges().then((x) => whatsNew.features(x.changes, since)),
+    ]);
+    // The pages a change can be linked to: the menu's they may see.
+    const pages = [];
+    if (features.length) for (const [title, href, area] of (await siteChanges()).pages) if (!area || await access.can(who.email, area, 'view')) pages.push({ title, url: url(href) });
+    problems.forEach((x) => { x.by = x.by ? name(x.by) : ''; });
+    return HL.newsOf({ now, since, person: { first_name: String(me.name || who.name || '').split(' ')[0], group: me.group || '', pi_or_admin: !!full },
+      waiting, notes, conversations, projects, problems, people, events, changes, features, pages });
+  }
+  // The projects registered since, as list_projects shows them.
+  async function newProjects(since){
+    const [g, cards, unassigned, workspaces, name] = await Promise.all([allProjects(), lab.cards(), lab.unassigned(), lab.workspaces(), nameOf()]);
+    const made = {}, team = {};
+    cards.concat(unassigned).forEach((c) => [c.id, c.data.projectId].filter(Boolean).forEach((id) => { made[id] = Math.min(made[id] || Infinity, c.data.createdAt || Infinity); }));
+    workspaces.forEach((w) => { team[w._id] = (w.members || []).map(name); });
+    return [].concat(...['ongoing', 'submission', 'planned', 'proposed'].map((stage) => (g[stage] || []).map((p) => {
+      const id = p.pid || p.projectId || p.cardId;
+      return { title: p.title, stage, keywords: (p.keywords || []).slice(0, 6), members: (team[id] || []).slice(0, 8), at: made[id] || made[p.cardId] || 0, url: url(projectHref(p.projectId || p.cardId, p.boardId)) };
+    }))).filter((p) => p.at > since && p.at < Infinity);
+  }
   // The lab as the home letter sees it (who they could help, who could help them), as the person: the projects they may
   // see (as list_projects) but completed ones, with their work boards' open cards; the people (as find_people) but them;
   // and their own interests. Trimmed in home-letter.js (directoryOf).
@@ -1251,6 +1295,6 @@ module.exports = function(deps){
     }
   });
 
-  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
+  return { apiTokens, boldApi, calendarFeed, letterInputs, letterNews, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
 };
 module.exports.agentRows = agentRows;

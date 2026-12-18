@@ -1,0 +1,14 @@
+---js
+{
+  permalink: 'whats-new.json',
+  layout: false,
+  eleventyExcludeFromCollections: true,
+  eleventyComputed: {
+    // The menu's pages, for links to what's new: [title, page, its area].
+    menu: (d) => JSON.stringify([['Home', 'index.html', ''], ['Your profile', 'profile.html', '']].concat(...d.site.nav.map((g) =>
+      (g.links.length ? g.links.map((l) => [g.label + ' › ' + l.label, l.href, l.area || g.area || '']) : [[g.label, g.href, g.area || '']])
+        .filter((l) => l[1] && !/^https?:/.test(l[1]))))),
+  },
+}
+---
+{"pages":{{ menu | safe }},"changes":{{ commits.released | safe }}}
