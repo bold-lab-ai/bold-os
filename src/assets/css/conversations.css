@@ -369,33 +369,3 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-node > .bs-line > .bd-reply{margin-inline-start:calc(var(--avatar) + var(--author-gap)); margin-top:2px;}
 .bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
 .bd-reply .bd-steps{margin:2px 0 4px;}
-
-/* Chat (BoldConversations.create chat: a project's tab, for now; then every conversation): a thread drawn as Jude's chats
-   are, with their own classes (bold.css .ha-log, .ha-msg, .ha-who, .ha-text, .ha-you, .ha-bold; conversations-forum.js
-   chatHtml). Here only what a conversation adds: when, what a reply answers, and its votes and actions. */
-.bs-chat .bs-chat-past:not([hidden]){display:flex; flex-direction:column; gap:2px; font-size:13px;}   /* bold.css .left-list, over .bs-posts */
-.bs-chat-past li.bs-chat-row{display:grid; grid-template-columns:minmax(0, 1fr); align-items:baseline; gap:0; padding:6px 10px; background:none; border:0; border-left:2px solid var(--line); cursor:pointer;}
-.bs-chat-past li.bs-chat-row:hover{border-left-color:var(--accent); background:var(--wash);}   /* as Your chats' open one */
-.bs-chat-past a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.bs-chat-past small{font-size:11px; color:var(--muted);}
-.bs-chat .bs-thread-title{font-family:var(--serif); font-size:24px; font-weight:500;}
-.bs-chat > .bs-note{display:none;}
-.bs-chat-log{margin:18px 0 0;}
-.bs-chat .bs-join .bs-answer{margin:14px 0 0;}   /* under the talk, at its edge, as Jude's box */
-.bs-chat-msg{scroll-margin-top:calc(var(--mast-h, 56px) + 16px);}
-.bs-chat-msg .mention-ai{letter-spacing:0;}
-.bs-chat-when{font-weight:400; letter-spacing:.04em; text-transform:none;}
-.bs-chat-re{display:block; margin:0 0 3px; font-family:var(--sans); font-size:12px; color:var(--muted); text-decoration:none;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.bs-chat-re::before{content:'\21B3\00a0';}
-.bs-chat-re:hover{color:var(--link);}
-/* Votes, Reply and ⋯: at the top right of the message, taking no room of their own. */
-.bs-chat-msg{position:relative;}
-.bs-chat-acts{position:absolute; top:-3px; right:0; display:flex; align-items:center; gap:12px; padding-left:12px; background:var(--paper);
-  font-family:var(--sans); font-size:12px; color:var(--muted); opacity:0; transition:opacity .15s ease;}
-.bs-chat-acts:empty{display:none;}
-.bs-chat-msg:is(:hover,:focus-within) > .bs-chat-acts{opacity:1;}
-@media (hover:none){ .bs-chat-acts{opacity:1;} }
-.bs-chat-acts .bs-acts .btn-text{font-size:12px;}
-.bs-chat-msg.is-about{box-shadow:inset 3px 0 0 var(--ink); padding-left:12px;}
-.bs-chat-msg .bs-replyform{margin-top:10px;}

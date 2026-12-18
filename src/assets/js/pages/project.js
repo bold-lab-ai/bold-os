@@ -580,7 +580,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }
     if (tab === 'conversations' && wsKey && window.BoldConversations) {
       // One forum per project, kept across redraws (what's being typed in it stays).
-      if (!forum || forum.pid !== wsKey) forum = { pid: wsKey, f: BoldConversations.create({ note: 'Conversations about this project.', chat: true, project: { id: wsKey, title: function(){ return card.title || ''; } } }) };
+      if (!forum || forum.pid !== wsKey) forum = { pid: wsKey, f: BoldConversations.create({ project: { id: wsKey, title: function(){ return card.title || ''; } } }) };
       el('talkMount').appendChild(forum.f.el);
     } else if (forum) forum.f.away();
     if (el('workAdd')) el('workAdd').addEventListener('click', addWorkBoard);

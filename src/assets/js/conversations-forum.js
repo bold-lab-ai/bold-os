@@ -13,7 +13,7 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), chat? (true: drawn as Jude's chats: a project's tab, for now), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
@@ -123,12 +123,10 @@ window.BoldConversations = (function(){
   function create(opts){
     opts = opts || {};
     var root = document.createElement('div');
-    // chat: drawn as Jude's chats are (conversations.css .bs-chat): names as labels, the text in the reading face, no boxes.
-    root.className = 'bs-root' + (opts.chat ? ' bs-chat' : '');
+    root.className = 'bs-root';
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
-    if (opts.chat) root.querySelector('.bs-posts').classList.add('left-list', 'bs-chat-past');
     var q = function(sel){ return root.querySelector(sel); };
     var postsEl = q('.bs-posts'), threadEl = q('.bs-thread'), sortEl = q('.bs-sort'), filtersEl = q('.bs-filters');
     var log = q('.bs-log'), form = q('.bs-compose'), text = q('.bs-compose textarea'), aboutEl = q('.bs-about');
@@ -559,30 +557,6 @@ window.BoldConversations = (function(){
       return msgHtml(m, pid, '<div class="bs-branches">' + rail + '<ol class="bs-run">' + replies + '</ol></div>');
     }
 
-    // ---------- chat (opts.chat): the thread as Jude's chats are (bold.css .ha-*) ----------
-    // One column in the order they were written: each a small name over its text, yours in ink, an agent's set off
-    // by a rule. A reply to anything but the message just before it says what it answers. Votes, Reply and the ⋯
-    // menu in a quiet line under it.
-    function chatWho(m){
-      var ag = BOLD.agents && BOLD.agents.writer(m);
-      return '<span title="' + esc(ago(m.at) + (m.editedAt ? ', edited' : '')) + '">' + esc(mine(m) ? 'You' : ag ? ag.name : (m.name || 'Someone') + (m.viaAgent ? '’s agent' : '')) + '</span>' +
-        (ag || m.viaAgent ? ' <span class="mention-ai">AI</span>' : '');
-    }
-    function chatMsg(m, pid, prev){
-      var agent = !!(BOLD.agents && BOLD.agents.writer(m)) || !!m.viaAgent;
-      var re = '';   // one line of talk, as Jude's: what a reply answers isn't said
-      var body = editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body).replace('class="bs-text md-desc"', 'class="ha-text md-desc"');
-      return '<li class="ha-msg bs-chat-msg' + (mine(m) ? ' ha-you' : '') + (agent ? ' ha-bold' : '') + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
-        re + '<p class="ha-who">' + chatWho(m) + '</p>' + body + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + ratingHtml(m) +
-        '<div class="bs-chat-acts">' + vote(m, true) + acts(m, pid) + '</div>' + replyForm(m, pid) + '</li>';
-    }
-    function chatHtml(p){
-      var first = p.body && p.body.trim() !== p.title ? [Object.assign({}, p, { body: p.body })] : [];
-      var all = first.concat((messages[p.id] || []).slice().sort(function(a, b){ return ms(a.at) - ms(b.at); }));
-      var prev = p.id;
-      return '<ol class="ha-log bs-chat-log">' + all.map(function(m){ var h = chatMsg(m, p.id, prev); prev = m.id; return h; }).join('') + '</ol>';
-    }
-
     // ---------- the thread's tree, beside it ----------
     // Fixed in the blank space left of the thread (left out where there isn't room): a dot for the post
     // and each message, in the order they were written, top to bottom. A line of the conversation goes
@@ -771,10 +745,10 @@ window.BoldConversations = (function(){
     function drawAnswer(p){
       var slot = threadEl.querySelector('.bs-join');
       if (!canPost || !slot) return;
-      if (!answer) answer = replyBox(Object.assign({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
+      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
         var q2 = postOf(answerPid); if (!q2) return Promise.reject(new Error('No such conversation'));
         return newReply(q2.id, q2.id, body, false).then(function(ref){ show(q2.id, ref.id); }, function(err){ oops('Replying')(err); throw err; });
-      } }, opts.chat ? { label: 'Write a message', button: 'Send', always: true, placeholder: opts.placeholder || 'Write a message\u2026' } : {}));
+      } });
       // Another conversation: an empty box, closed.
       if (answerPid !== p.id) { answerPid = p.id; answer.reset(); }
       answer.into(slot);
@@ -784,7 +758,8 @@ window.BoldConversations = (function(){
     function groupOf(post){ return topicById(ConversationTopics.topicOf(post)) || unassigned; }
     function backLink(){
       var topic = topicById(currentTopic()) || (currentTopic() === unassigned.id && unassigned);
-      var label = !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : 'All conversations';
+      // A project's list is its All conversations (as Conversations' page says it).
+      var label = project ? 'All conversations' : !topicPage ? 'All posts' : find.trim() ? 'Search results' : topic ? topic.name : 'All conversations';
       return '<a class="back-link" href="' + esc(listHref()) + '">&larr; ' + esc(label) + '</a>';
     }
     // Its topic and Pin: not on a thread shown where it's about (a card's, a proposal's), which has no topic page around it.
@@ -916,14 +891,13 @@ window.BoldConversations = (function(){
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).
           // With nothing of the post's own to show (a card with no description), a hairline where its foot would be.
-          // A chat: only its messages and its box, as Jude's page (who reads it, its topic and where it's from are left out).
-          (opts.chat ? chatHtml(p) : '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + (head || '<div class="bs-post-rule"></div>') +
-          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '')) +
+          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + (head || '<div class="bs-post-rule"></div>') +
+          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '') +
           // Add a comment: after the last reply, where a conversation goes on.
           '<div class="bs-join"></div>';
         BOLD.photo.mountMany(threadEl.querySelectorAll('.bs-avatar'));
         clampLong();
-        drawTree(opts.chat ? null : p);   // a chat has no tree
+        drawTree(p);
         if (linkedMsg) { setTimeout(function(){ showLinked(p.id); }, 0); }
         drawAnswer(p);
         placeAbove();
@@ -984,19 +958,18 @@ window.BoldConversations = (function(){
       postsEl.innerHTML = list.length ? list.map(function(q){
         // A peek (the home page): each opens on Conversations' own page.
         var at = opts.peek ? 'conversations.html#post=' + encodeURIComponent(q.id) : postHash(q.id);
-        // A chat's list: as Jude's page's Your chats (jude.html): its title, and under it when and how many replies.
-        if (opts.chat) return '<li class="bs-post bs-chat-row" id="m-' + esc(q.id) + '"><a href="' + esc(at) + '" title="' + esc(q.title || 'Untitled') + '">' + esc(q.title || 'Untitled') + '</a>' +
-          '<small>' + esc(ago(q.lastAt || q.at)) + ' \u00b7 ' + esc(count(q.replies || 0)) + (q.private ? ' \u00b7 Private' : '') + '</small></li>';
         var preview = q.body && q.body.trim() && q.body.trim() !== q.title ? md(q.body) : '';
-        var folded = topicPage && hasListFlag('folded', q.id);
+        // A project's list as Conversations' own (its All view): each with its topic, its preview folded or not.
+        var listed = topicPage || !!project;
+        var folded = listed && hasListFlag('folded', q.id);
         var previewId = 'bs-preview-' + uid + '-' + esc(q.id);
         var label = esc(previewLabel(folded, q.title));
-        var toggle = topicPage && preview ? '<button type="button" class="bs-open bs-preview-toggle" aria-expanded="' + !folded +
+        var toggle = listed && preview ? '<button type="button" class="bs-open bs-preview-toggle" aria-expanded="' + !folded +
           '" aria-controls="' + previewId + '" aria-label="' + label + '" title="' + label + '">' + CHEVRON + '</button>' : '';
         var read = topicPage && hasListFlag('read', q.id) ? ' · <span class="bs-read"><span aria-hidden="true">✓ </span>Read</span>' : '';
         return '<li class="bs-post' + (mine(q) ? ' is-mine' : '') + '" id="m-' + esc(q.id) + '">' + vote(q) +
           '<div class="bs-post-main">' + (q.pinned ? PINNED + ' ' : '') +
-          (query || all ? '<span class="bs-result-topic">' + esc(groupOf(q).icon + ' ' + groupOf(q).name) + '</span>' : '') +
+          (query || all || project ? '<span class="bs-result-topic">' + esc(groupOf(q).icon + ' ' + groupOf(q).name) + '</span>' : '') +
           '<div class="bs-post-heading"><h3 class="bs-title"><a href="' + at + '">' + esc(q.title) + '</a></h3>' + toggle + '</div><p class="bs-by">' + by(q) +
           (q.private ? ' · <span class="bs-private" title="' + esc(PRIVATE_TIP(q)) + '">Private</span>' : '') + read + '</p>' +
             preview.replace('class="bs-text md-desc"', 'class="bs-text md-desc bs-clip" id="' + previewId + '"' + (folded ? ' hidden' : '')) +
@@ -1005,14 +978,8 @@ window.BoldConversations = (function(){
       if (status && list.length) postsEl.insertAdjacentHTML('beforeend', '<li class="proj-msg">' + esc(status) + '</li>');
       restorePlace();
     }
-    // A chat's list: anywhere on a conversation opens it (its votes and links do what they do).
-    if (opts.chat) postsEl.addEventListener('click', function(e){
-      var row = e.target.closest('.bs-post');
-      if (!row || e.target.closest('a, button, input, select, textarea') || (window.getSelection && String(window.getSelection()))) return;
-      show(row.id.slice(2));
-    });
     postsEl.addEventListener('click', function(e){
-      if (!topicPage) return;
+      if (!topicPage && !project) return;
       var row = e.target.closest('.bs-post');
       if (!row) return;
       var button = e.target.closest('.bs-preview-toggle');
