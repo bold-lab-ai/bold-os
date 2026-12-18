@@ -368,6 +368,7 @@ function wireRepoEntry(){
     firebase.app().functions('europe-west2').httpsCallable('projectWorkspace')({ action: 'templates' }).then(function(r){
       templates = (r.data && r.data.templates) || [];
       var loading = document.getElementById('prLoading');
+      if (!loading) return;   // the form was closed meanwhile
       if (!templates.length) { loading.textContent = 'No templates yet \u2014 ask an admin'; return; }
       var linking = mode.value === '=existing', other = mode.value === '=link', none = mode.value === '=none';
       loading.remove();
@@ -380,7 +381,8 @@ function wireRepoEntry(){
       update();
     }).catch(function(err){
       console.error('[BOLD Lab] loading the repository templates failed', err);
-      document.getElementById('prLoading').textContent = 'Templates couldn\u2019t load \u2014 reload to try again';
+      var waiting = document.getElementById('prLoading');
+      if (waiting) waiting.textContent = 'Templates couldn\u2019t load \u2014 reload to try again';
     });
   } catch (e){}
 }
