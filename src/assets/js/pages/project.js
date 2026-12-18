@@ -335,10 +335,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
   // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
-  // Written: a quote, its marks around it; the closing one and the pencil never part from the last word.
+  // Written: a quote, its marks around it; the closing one never parts from the last word.
   function lineHtml(v){
     var at = v.trim().lastIndexOf(' ') + 1;
-    return '<p class="pj-line">' + esc(v.trim().slice(0, at)) + '<span class="pj-line-end">' + esc(v.trim().slice(at)) + '<span class="pj-line-close" aria-hidden="true">\u201D</span>' + editButton('oneLiner', 'one-liner') + '</span></p>';
+    return '<p class="pj-line">' + esc(v.trim().slice(0, at)) + '<span class="pj-line-end">' + esc(v.trim().slice(at)) + '<span class="pj-line-close" aria-hidden="true">\u201D</span></span></p>';
   }
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
@@ -353,7 +353,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
             (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
     }
-    return '<section class="pj-pitch-piece pj-one-liner' + (v && editing !== 'oneLiner' ? ' is-quote' : '') + '" aria-label="One-liner"><h3 class="pj-pitch-h"><span>One-liner</span></h3><div class="pj-pitch-text">' + body + '</div></section>';
+    return '<section class="pj-pitch-piece pj-one-liner' + (v && editing !== 'oneLiner' ? ' is-quote' : '') + '" aria-label="One-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') + '\u200B' : '') + '<span class="pj-line-name">One-liner</span></h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
   // Why Jude can't propose one, or ''.
   function sofyaOff(){
