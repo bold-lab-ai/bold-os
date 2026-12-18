@@ -555,6 +555,35 @@ window.BoldConversations = (function(){
       return msgHtml(m, pid, '<div class="bs-branches">' + rail + '<ol class="bs-run">' + replies + '</ol></div>');
     }
 
+    // ---------- chat (opts.chat): the thread as Jude's chats are (bold.css .ha-*) ----------
+    // One column in the order they were written: each a small name over its text, yours in ink, an agent's set off
+    // by a rule. A reply to anything but the message just before it says what it answers. Votes, Reply and the ⋯
+    // menu in a quiet line under it.
+    function chatWho(m){
+      var ag = BOLD.agents && BOLD.agents.writer(m);
+      return esc(mine(m) ? 'You' : ag ? ag.name : (m.name || 'Someone') + (m.viaAgent ? '’s agent' : '')) +
+        (ag || m.viaAgent ? ' <span class="mention-ai">AI</span>' : '') + '<span class="bs-chat-when"> · ' + esc(ago(m.at)) + (m.editedAt ? ' · edited' : '') + '</span>';
+    }
+    function chatMsg(m, pid, prev){
+      var agent = !!(BOLD.agents && BOLD.agents.writer(m)) || !!m.viaAgent;
+      var re = '';
+      if (m.id !== pid && m.parent && m.parent !== prev) {
+        var to = msgOf(pid, m.parent);
+        if (to) re = '<a class="bs-chat-re" href="#m-' + esc(to.id) + '">Replying to ' + esc(mine(to) ? 'you' : to.name || 'someone') + ': ' +
+          esc(String(to.id === pid ? to.title : to.body || '').replace(/[#*_`>\[\]]/g, '').replace(/\s+/g, ' ').slice(0, 90)) + '</a>';
+      }
+      var body = editing === m.id ? editForm(m, pid) : (m.source === 'build' || m.agent) && m.parts && window.BoldBuild ? '<div class="bd-reply">' + BoldBuild.partsHtml(m) + '</div>' : md(m.body).replace('class="bs-text md-desc"', 'class="ha-text md-desc"');
+      return '<li class="ha-msg bs-chat-msg' + (mine(m) ? ' ha-you' : '') + (agent ? ' ha-bold' : '') + (about && about.id === m.id ? ' is-about' : '') + '" id="m-' + esc(m.id) + '"' + monitorAttr(m, pid) + '>' +
+        re + '<p class="ha-who">' + chatWho(m) + '</p>' + body + (BOLD.agents ? BOLD.agents.stateHtml(m) : '') + ratingHtml(m) +
+        '<div class="bs-chat-acts">' + vote(m, true) + acts(m, pid) + '</div>' + replyForm(m, pid) + '</li>';
+    }
+    function chatHtml(p){
+      var first = p.body && p.body.trim() !== p.title ? [Object.assign({}, p, { body: p.body })] : [];
+      var all = first.concat((messages[p.id] || []).slice().sort(function(a, b){ return ms(a.at) - ms(b.at); }));
+      var prev = p.id;
+      return '<ol class="ha-log bs-chat-log">' + all.map(function(m){ var h = chatMsg(m, p.id, prev); prev = m.id; return h; }).join('') + '</ol>';
+    }
+
     // ---------- the thread's tree, beside it ----------
     // Fixed in the blank space left of the thread (left out where there isn't room): a dot for the post
     // and each message, in the order they were written, top to bottom. A line of the conversation goes
@@ -743,10 +772,10 @@ window.BoldConversations = (function(){
     function drawAnswer(p){
       var slot = threadEl.querySelector('.bs-join');
       if (!canPost || !slot) return;
-      if (!answer) answer = replyBox({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
+      if (!answer) answer = replyBox(Object.assign({ label: 'Add a comment', button: 'Post comment', always: !!opts.thread, placeholder: opts.placeholder, send: function(body){
         var q2 = postOf(answerPid); if (!q2) return Promise.reject(new Error('No such conversation'));
         return newReply(q2.id, q2.id, body, false).then(function(ref){ show(q2.id, ref.id); }, function(err){ oops('Replying')(err); throw err; });
-      } });
+      } }, opts.chat ? { label: 'Write a message', button: 'Send', always: true, placeholder: opts.placeholder || 'Write a message\u2026' } : {}));
       // Another conversation: an empty box, closed.
       if (answerPid !== p.id) { answerPid = p.id; answer.reset(); }
       answer.into(slot);
@@ -888,13 +917,14 @@ window.BoldConversations = (function(){
           (opts.title === false ? '' : '<h2 class="bs-title bs-thread-title">' + esc(p.title) + '</h2>') +
           // Who can read it, and Invite right after it, on one line (readersHtml).
           // With nothing of the post's own to show (a card with no description), a hairline where its foot would be.
-          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) + (head || '<div class="bs-post-rule"></div>') +
-          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '') +
+          '<div class="bs-meta">' + readersHtml(p) + '</div>' + inviteHtml(p) + (opts.thread ? '' : topicControls(p)) +
+          (opts.chat ? origin(p) + chatHtml(p) : (head || '<div class="bs-post-rule"></div>') +
+          (top.length ? '<ol class="bs-run bs-top">' + top.map(function(m){ return subtreeHtml(m, p.id, 1); }).join('') + '</ol>' : '')) +
           // Add a comment: after the last reply, where a conversation goes on.
           '<div class="bs-join"></div>';
         BOLD.photo.mountMany(threadEl.querySelectorAll('.bs-avatar'));
         clampLong();
-        drawTree(p);
+        drawTree(opts.chat ? null : p);   // a chat has no tree
         if (linkedMsg) { setTimeout(function(){ showLinked(p.id); }, 0); }
         drawAnswer(p);
         placeAbove();

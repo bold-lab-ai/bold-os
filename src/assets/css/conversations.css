@@ -369,31 +369,37 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
 .bd-reply .bd-steps{margin:2px 0 4px;}
 
-/* Chat (BoldConversations.create chat: a project's tab, for now; then every conversation): drawn as Jude's chats are
-   (bold.css .ha-*). No boxes and no pictures: each name a small label over its text, the text in the reading face,
-   an agent's indented by a rule; votes and the actions quiet until the message is pointed at. */
+/* Chat (BoldConversations.create chat: a project's tab, for now; then every conversation): a thread drawn as Jude's chats
+   are, with their own classes (bold.css .ha-log, .ha-msg, .ha-who, .ha-text, .ha-you, .ha-bold; conversations-forum.js
+   chatHtml). Here only what a conversation adds: when, what a reply answers, and its votes and actions. */
 .bs-chat .bs-posts{gap:0;}
 .bs-chat .bs-post{padding:14px 0; background:none; border:0; border-top:1px solid var(--line);}
 .bs-chat .bs-post:first-child{border-top:0;}
 .bs-chat .bs-post.is-mine{border-color:var(--line);}
 .bs-chat .bs-post .bs-title{font-family:var(--serif); font-size:19px; font-weight:500; line-height:1.3;}
+.bs-chat .bs-post .bs-text{font-family:var(--serif); font-size:15px; color:var(--ink-soft);}
 .bs-chat .bs-post .bs-vote{order:2; margin-left:auto; opacity:.55;}
 .bs-chat .bs-post:is(:hover,:focus-within) .bs-vote{opacity:1;}
 .bs-chat .bs-thread-title{font-family:var(--serif); font-size:24px; font-weight:500;}
-.bs-chat .bs-by{font-size:12px;}
-.bs-chat .bs-by, .bs-chat .bs-by .bs-author{color:var(--muted);}
-.bs-chat .bs-line-head .bs-author{font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase;}
-.bs-chat .bs-text{font-family:var(--serif); font-size:16px; line-height:1.6; color:var(--ink-soft);}
-.bs-chat .bs-node > .bs-line > .bs-text{font-size:16px; line-height:1.6;}
-.bs-chat .bs-post .bs-text{font-size:15px;}
-/* Each one's picture a small dot, where the tree's lines meet it. */
-.bs-chat .bs-top{--avatar:9px; --author-gap:10px; --branch-indent:24px; --head-size:22px; --comment-pad:12px; padding:0;}
-.bs-chat .bs-avatar.member-photo{display:inline-block; flex:none; width:var(--avatar); height:var(--avatar); border-radius:50%; overflow:hidden; font-size:0; background:var(--line); box-shadow:0 0 0 3px var(--paper);}
-.bs-chat .bs-avatar.member-photo > *{display:none;}
-.bs-chat .bs-top .bs-author:has(.bs-avatar){gap:var(--author-gap); font-size:10.5px;}
-/* An agent's (Jude's, or someone's own agent's): indented by a rule, as Jude's are. */
-.bs-chat .bs-line:has(> .bs-line-head .mention-ai) > .bs-text{padding-left:12px; border-left:2px solid var(--line);}
-.bs-chat .bs-line .bs-right{opacity:0; transition:opacity .15s ease;}
-.bs-chat .bs-line:is(:hover,:focus-within) > .bs-line-head .bs-right{opacity:1;}
-@media (hover:none){ .bs-chat .bs-line .bs-right{opacity:1;} }
+.bs-chat-log{margin:18px 0 22px;}
+.bs-chat-msg{scroll-margin-top:calc(var(--mast-h, 56px) + 16px);}
+.bs-chat-msg .mention-ai{letter-spacing:0;}
+.bs-chat-when{font-weight:400; letter-spacing:.04em; text-transform:none;}
+.bs-chat-re{display:block; margin:0 0 3px; font-family:var(--sans); font-size:12px; color:var(--muted); text-decoration:none;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.bs-chat-re::before{content:'\21B3\00a0';}
+.bs-chat-re:hover{color:var(--link);}
+/* In the reading face, as Jude's chats (the forum's own is Cabin), the box too. */
+.bs-chat-log, .bs-chat .bs-answer .ha-form textarea{font-family:var(--serif);}
+.bs-chat .bs-answer .ha-form textarea{font-size:16px;}
+/* Votes, Reply and ⋯: at the top right of the message, taking no room of their own. */
+.bs-chat-msg{position:relative;}
+.bs-chat-acts{position:absolute; top:-3px; right:0; display:flex; align-items:center; gap:12px; padding-left:12px; background:var(--paper);
+  font-family:var(--sans); font-size:12px; color:var(--muted); opacity:0; transition:opacity .15s ease;}
+.bs-chat-acts:empty{display:none;}
+.bs-chat-msg:is(:hover,:focus-within) > .bs-chat-acts{opacity:1;}
+@media (hover:none){ .bs-chat-acts{opacity:1;} }
+.bs-chat-acts .bs-acts .btn-text{font-size:12px;}
+.bs-chat-msg.is-about{box-shadow:inset 3px 0 0 var(--ink); padding-left:12px;}
+.bs-chat-msg .bs-replyform{margin-top:10px;}
 .bs-chat .bs-sortbtn, .bs-chat .bs-find{background:transparent;}
