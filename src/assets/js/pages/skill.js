@@ -345,7 +345,7 @@
     var newQ = proposals.filter(function(q){ return q.kind === 'new'; })[0];
     if (!x && P) {
       document.title = P.title + ' | BOLD Lab';
-      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P.what) + '</p><p class="event-form-hint">It’s put here the first time Jude uses its prompts.</p></div>';
+      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P.what) + '</p><p class="event-form-hint">It’s put here the first time Jude uses their prompts.</p></div>';
       return;
     }
     if (!x && !newQ) {

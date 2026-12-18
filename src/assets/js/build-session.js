@@ -13,7 +13,7 @@ var BoldBuild = (function(){
   function nameOf(id){ return BOLD.agents ? BOLD.agents.name(id) : id; }   // as everywhere (agents.js)
   // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
   var MODELS = [
-    { id: 'sofya', name: nameOf('sofya'), told: 'Send the chat to Jude, BOLD’s own AI: its chats are kept for training' },
+    { id: 'sofya', name: nameOf('sofya'), told: 'Send the chat to Jude, BOLD’s own AI: their chats are kept for training' },
     { id: 'claude', name: nameOf('claude'), told: 'Send the chat to Claude, by Anthropic, at the lab’s cost', off: 'Claude isn’t set up yet' },
     { id: 'gpt', name: nameOf('gpt'), off: 'GPT isn’t set up yet' }
   ];

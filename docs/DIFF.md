@@ -186,9 +186,9 @@ Every point where the site differs from BOLDiquette: the paper-submission toolin
 
 **BOLDiquette (For people):** an agent's acting is off by default: ask on your profile, and a PI or admin approves it.
 
-**Implementation** (2026-12-11): Jude, wherever it's talked to on BOLD.OS and in its own chat, has every tool its person has. Anything that changes something is shown to them in full and happens only if they approve it, each time; it then runs as them and is marked as by Jude, approved by them. No PI's or admin's approval is needed for that. People's own agents (their tokens) are as before.
+**Implementation** (2026-12-11): Jude, wherever people talk to Jude on BOLD.OS and in Jude's own chat, has every tool their person has. Anything that changes something is shown to that person in full and happens only if they approve it, each time; it then runs as them and is marked as by Jude, approved by them. No PI's or admin's approval is needed for that. People's own agents (their tokens) are as before.
 
-**Proposed BOLDiquette change:** For people says that Jude acts only with its person's approval of each action, which is marked; a PI or admin approves any other agent.
+**Proposed BOLDiquette change:** For people says that Jude acts only with their person's approval of each action, which is marked; a PI or admin approves any other agent.
 
 ---
 

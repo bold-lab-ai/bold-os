@@ -56,7 +56,7 @@
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
   // tried in turn until one writes it; the rule-based letter always does, so whatever is below it is never reached.
   var WRITERS = {
-    sofya: [BOLD.agents.name('sofya'), 'BOLD’s own LLM. Every request to it is logged for training.'],
+    sofya: [BOLD.agents.name('sofya'), 'BOLD’s own LLM. Every request to them is logged for training.'],
     claude: [BOLD.agents.name('claude'), 'What it reads is sent to Anthropic, and the lab pays for it.'],
     rules: ['Rule-based', 'Each home page puts its letter together as it opens, from what’s waiting, the meetings and the lab. Nothing is sent anywhere; Talking to BOLD is off. It always works.'],
   };

@@ -30,9 +30,9 @@
     var s = BoldWatch.scores(list), todo = list.filter(function(r){ return BoldWatch.judged(r) && !BoldWatch.mine(r); }).length, parts = [],
       waiting = list.filter(function(r){ return r.past && r.state === 'waiting'; }).length;
     if (s.posts) {
-      parts.push('<strong>' + (s.replied ? 'A reply was wanted ' + s.repliedWanted + ' of the ' + plural(s.replied, 'time', 'times') + ' it would reply' : 'It would reply to none') + '</strong>');
-      parts.push(s.wantedN ? 'it would reply to ' + s.wantedReplied + ' of the ' + plural(s.wantedN, 'post', 'posts') + ' that wanted one' : 'no post wanted a reply');
-      if (s.up + s.down) parts.push('its replies ' + s.up + ' 👍 ' + s.down + ' 👎');
+      parts.push('<strong>' + (s.replied ? 'A reply was wanted ' + s.repliedWanted + ' of the ' + plural(s.replied, 'time', 'times') + ' they would reply' : 'They would reply to none') + '</strong>');
+      parts.push(s.wantedN ? 'they would reply to ' + s.wantedReplied + ' of the ' + plural(s.wantedN, 'post', 'posts') + ' that wanted one' : 'no post wanted a reply');
+      if (s.up + s.down) parts.push('their replies ' + s.up + ' 👍 ' + s.down + ' 👎');
     } else parts.push('<strong>No votes yet</strong>');
     if (todo) parts.push(todo + ' for you to vote on');
     return '<p class="sw-score">' + parts.join(' · ') + ' · <button type="button" class="btn-text" id="swDownload">Download</button></p>' +
@@ -78,8 +78,8 @@
       counting = false; draw();
       if (!n) { window.alert('Jude has read them all.'); return; }
       return BOLD.confirmAlways({ title: 'Read past posts?', go: 'Read ' + n, effects: [
-        'Let Jude read ' + plural(n, 'past post', 'past posts') + ': messages in open conversations, comments on the BOLDiquette and the guides, and projects, without asking whoever wrote them. Its requests are logged for training',
-        'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing'] }).then(function(ok){ if (ok) return past({}); });
+        'Let Jude read ' + plural(n, 'past post', 'past posts') + ': messages in open conversations, comments on the BOLDiquette and the guides, and projects, without asking whoever wrote them. Jude’s requests are logged for training',
+        'Ask ' + BoldWatch.who() + ' to vote on what Jude decided. They post nothing'] }).then(function(ok){ if (ok) return past({}); });
     }).catch(function(err){ console.error('[BOLD Watch] reading past posts failed', err); counting = false; draw(); window.alert('Couldn’t do that — try again.'); });
   }
   listEl.addEventListener('click', function(e){
@@ -95,8 +95,8 @@
     if (!e.target.closest('#swSwitch')) return;
     var to = !on;
     BOLD.confirmAlways({ title: to ? 'Start Unprompted Replies?' : 'Stop Unprompted Replies?', go: to ? 'Start' : 'Stop', effects: to
-      ? ['Let Jude read every new message in open conversations, every new comment on the BOLDiquette and the guides, and every new project, without asking whoever wrote it. Its requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing']
-      : ['Jude stops reading what’s new. What it decided so far, and the votes, stay here'] }).then(function(ok){
+      ? ['Let Jude read every new message in open conversations, every new comment on the BOLDiquette and the guides, and every new project, without asking whoever wrote it. Jude’s requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what Jude decided. They post nothing']
+      : ['Jude stops reading what’s new. What they decided so far, and the votes, stay here'] }).then(function(ok){
       if (ok) return firebase.firestore(BOLD.getApp()).doc('settings/sofyaWatch').set({ on: to, updatedBy: me, updatedAt: Date.now() });
     }).catch(function(err){ console.error('[BOLD Watch] switching failed', err); window.alert('Couldn’t save that — try again.'); });
   });

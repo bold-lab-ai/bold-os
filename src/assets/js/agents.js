@@ -88,8 +88,8 @@
       var n = Object.keys(all).filter(function(k){ return all[k] && all[k][field] === value; }).length;
       return '<button type="button" class="ag-rate-btn" data-field="' + field + '" data-value="' + value + '" aria-pressed="' + (mine[field] === value) + '" aria-label="' + label + '" title="' + label + '">' + text + (done && n ? ' ' + n : '') + '</button>';
     };
-    return (ask === false ? '' : '<span class="ag-rate-set">Should Jude have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, it should have') + btn('should', 'no', 'No', 'No, it shouldn’t have') + '</span>') +
-      '<span class="ag-rate-set">' + (ask === false ? '' : 'Its answer: ') + btn('rating', 'up', '👍', 'A good answer') + btn('rating', 'down', '👎', 'Not a good answer') + '</span>' +
+    return (ask === false ? '' : '<span class="ag-rate-set">Should Jude have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, they should have') + btn('should', 'no', 'No', 'No, they shouldn’t have') + '</span>') +
+      '<span class="ag-rate-set">' + (ask === false ? '' : 'Their answer: ') + btn('rating', 'up', '👍', 'A good answer') + btn('rating', 'down', '👎', 'Not a good answer') + '</span>' +
       '<button type="button" class="ag-rate-btn ag-feedback" aria-haspopup="dialog" aria-pressed="' + !!mine.feedback + '" title="' + (mine.feedback ? 'Your feedback' : 'Say why') + '">Feedback' + (done && withFeedback(all).length ? ' ' + withFeedback(all).length : '') + '</button>';
   }
   function withFeedback(all){ return Object.keys(all).filter(function(k){ return all[k] && all[k].feedback; }); }

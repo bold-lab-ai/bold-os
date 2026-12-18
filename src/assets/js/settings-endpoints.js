@@ -7,7 +7,7 @@ window.BoldEndpoints = (function(){
   // title, what it's for, what it's called in a sentence, what changing it does.
   var KINDS = {
     completions: { title: 'Jude', what: 'The model behind Jude everywhere: letters, answers, interviews and building. Any OpenAI-compatible chat completions endpoint.', name: 'Jude’s endpoint',
-      then: 'From then on, send it everything people ask Jude, and what Jude reads to answer: conversations, letters, and the code it builds' },
+      then: 'From then on, send it everything people ask Jude, and what Jude reads to answer: conversations, letters, and the code they build' },
     embeddings: { title: 'Embeddings', what: 'The model that places things on <a href="network.html#graph">Network</a> by what they’re about. Any OpenAI-compatible embeddings endpoint.', name: 'the embedding endpoint',
       then: 'From the next run (each night, once started on Network), send it the words of everything open on BOLD.OS: projects, problems, conversations, guides and the rest' },
   };
@@ -76,7 +76,7 @@ window.BoldEndpoints = (function(){
         .then(function(ok){ if (ok) send(d, 'It works, and it’s saved.'); });
     }
     function reset(){
-      BOLD.confirmAlways({ title: 'Go back to Jude’s server?', go: 'Reset', effects: ['Use Jude’s server, its usual model and Jude’s key again', 'Forget this address, model and key'] })
+      BOLD.confirmAlways({ title: 'Go back to Jude’s server?', go: 'Reset', effects: ['Use Jude’s server, their usual model and Jude’s key again', 'Forget this address, model and key'] })
         .then(function(ok){ if (ok) send({ action: 'reset' }, 'Back to Jude’s server.'); });
     }
     el.addEventListener('click', function(e){
