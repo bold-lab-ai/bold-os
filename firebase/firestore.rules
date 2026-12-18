@@ -727,6 +727,35 @@ service cloud.firestore {
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
       }
 
+      // Its Research tab (pages/project-research.js): the papers it's compared with (baselines) and its diagnostic experiments.
+      // Read as the project; added by its people, PIs and admins, each as themselves; removed by them or whoever added it.
+      function byMe(d) { return d.by is map && d.by.keys().hasOnly(['email', 'name']) && d.by.email == email() && d.by.get('name', '') is string && d.by.get('name', '').size() <= 200; }
+      function shortText(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
+      function validBaseline(d) {
+        return d.keys().hasOnly(['title', 'url', 'authors', 'year', 'note', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          d.title is string && d.title.size() > 0 && d.title.size() <= 300 &&
+          shortText(d, 'url', 2000) && (d.get('url', '') == '' || d.url.matches('^https://.+')) &&
+          shortText(d, 'authors', 300) && shortText(d, 'note', 2000) &&
+          (d.get('year', '') == '' || (d.year is string && d.year.matches('[0-9]{4}'))) && d.at is number && byMe(d);
+      }
+      function validExperiment(d) {
+        // A diagnostic experiment: bespoke to the method; kind: a scaling law, an ablation, an analysis or other.
+        return d.keys().hasOnly(['title', 'kind', 'question', 'setup', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          d.get('kind', '') in ['', 'scaling', 'ablation', 'analysis', 'other'] &&
+          d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
+          shortText(d, 'question', 2000) && shortText(d, 'setup', 4000) && d.at is number && byMe(d);
+      }
+      match /baselines/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+      match /experiments/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validExperiment(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+
       // Its work board's cards (project page, Work tab; projectWork adds GitHub and the
       // site's proposals). Anyone with Projects' Edit who sees the project adds one to a board
       // that's on, even if they aren't on the project; whoever made it and whom it's assigned to change

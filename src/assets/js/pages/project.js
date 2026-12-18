@@ -471,6 +471,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     return '<div class="pj-overview side-cols"><div class="pj-main">' + main + '</div><aside class="pj-side side-col" aria-label="About the project">' + sideHtml() + '</aside></div>';
   }
 
+  // The Research tab's (pages/project-research.js): who's adding, the team as its authors, and who may add and remove its
+  // baselines and experiments (as presentations: its people, PIs and admins; firestore.rules).
+  function researchOpts(){
+    var may = canTalk() && BOLD.can('projects', 'edit');
+    return { db: db, pid: wsKey, me: (me && me.email) || '', myName: (me && me.displayName) || '', authors: team().map(function(p){ return p.name; }),
+      canAdd: may, canEdit: may, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
+  }
+  function redrawResearch(){ if (tab === 'research' && !editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.lp-form'))) render(); }
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
     // What the project is, and beside it the right bar. Proposed, it has no meetings or papers yet.
@@ -480,7 +488,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var proposed = card.proposal && card.proposal.status !== 'approved';
       return withSide(oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()));
     },
-    research: function(){ return withSide(ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); }, { authors: team().map(function(p){ return p.name; }) })); },
+    research: function(){ return withSide(ProjectResearch.html(card, rmap, redrawResearch, researchOpts())); },
     activity: function(){
       if (!wsKey) return '<p class="detail-muted">Loading\u2026</p>';
       needTalks();
@@ -573,6 +581,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
     if (tab !== 'activity' && window.ProjectActivity) ProjectActivity.stop();
+    if (tab !== 'research' && window.ProjectResearch) ProjectResearch.stop();
+    if (tab === 'research' && window.ProjectResearch) ProjectResearch.wire(el('projectPanel'), researchOpts(), function(){ if (tab === 'research') render(); });
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });

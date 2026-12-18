@@ -579,8 +579,10 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-mast{padding-bottom:22px; margin-bottom:34px; border-bottom:1px solid var(--line);}
 .lp-kicker{display:flex; align-items:center; gap:14px; font-family:var(--sans); font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
 .lp-kicker span:first-child{color:var(--accent); font-weight:600;}
-.lp-kicker span + span::before{content:'\00b7'; margin-right:14px;}
-.lp-repro{margin-left:auto; font-size:12px; letter-spacing:0; text-transform:none; padding:5px 12px;}
+.lp-kicker > span:not(.lp-mast-tools) + span:not(.lp-mast-tools)::before{content:'\00b7'; margin-right:14px;}
+.lp-mast-tools{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; letter-spacing:0; text-transform:none;}
+.lp-repro{font-size:12px; padding:5px 12px;}
+.lp-mast > .lp-notes{margin:14px 0 0;}
 .lp-authors{margin:12px 0 0; font-family:var(--sans); font-size:13.5px; color:var(--ink-soft);}
 .lp-abstract{margin:16px 0 0; max-width:38em; font-family:var(--serif); font-size:19px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
 .lp-strip{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); margin-top:22px; border:1px solid var(--line); background:var(--surface);}
@@ -615,16 +617,47 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-def-text{margin:6px 0 0; font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink);}
 .lp-verifier{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); font-family:var(--sans); font-size:13px;}
 .lp-verifier-name{font-weight:600;}
-.lp-tag{padding:1px 7px; font-size:11.5px; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; background:var(--paper);}
+.lp-tag{display:inline-block; padding:1px 7px; font-family:var(--sans); font-weight:400; vertical-align:middle; font-size:11.5px; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; background:var(--paper);}
 .lp-tag.is-ok{color:var(--success-text); border-color:var(--success-line); background:var(--success-bg);}
 /* 3 Experiments: the results */
 .lp-table-wrap{overflow-x:auto;}
 .lp-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:13px;}
 .lp-table caption{text-align:left; padding:0 0 6px; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
 .lp-table th{padding:7px 10px; text-align:left; font-weight:600; color:var(--ink-soft); border-top:2px solid var(--ink); border-bottom:1px solid var(--ink);}
-.lp-table th.is-num{text-align:right;}
+.lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
 .lp-table td{padding:9px 10px; border-bottom:1px solid var(--line);}
 .lp-table tr.is-empty td{padding:22px 10px; font-family:var(--serif); font-size:15.5px; line-height:1.55; color:var(--muted); border-bottom:2px solid var(--ink);}
+/* + Add baseline, + Add experiment: at the end of the heading's tools; the form under the part */
+.lp-add{padding:5px 12px; font-family:var(--sans); font-size:12.5px; font-weight:600; color:var(--link); background:none; border:1px dashed var(--line); border-radius:999px; cursor:pointer;}
+.lp-add:hover:not(:disabled){border-color:var(--accent); border-style:solid;}
+.lp-add:disabled{color:var(--muted); cursor:default;}
+.lp-form{margin-top:16px; max-width:none;}
+.lp-opt{color:var(--muted); font-weight:400;}
+.lp-remove{flex:none; font-size:12px; color:var(--muted); opacity:0; transition:opacity .15s ease;}
+:is(.lp-refs li, .lp-exp):is(:hover, :focus-within) .lp-remove{opacity:1;}
+@media (hover:none){ .lp-remove{opacity:1;} }
+/* 2 Baselines: a paper's references, numbered */
+.lp-refs{list-style:none; margin:4px 0 0; padding:0;}
+.lp-refs li{display:flex; align-items:baseline; gap:12px; padding:10px 0; border-bottom:1px solid var(--line);}
+.lp-refs li:last-child{border-bottom:0;}
+.lp-ref-n{flex:none; min-width:2.2em; font-family:var(--sans); font-size:12.5px; font-variant-numeric:tabular-nums; color:var(--muted);}
+.lp-ref{flex:1; min-width:0;}
+.lp-ref-title{font-family:var(--serif); font-size:17px; line-height:1.4; color:var(--ink);}
+.lp-ref-title a{color:inherit;}
+.lp-ref-cite{display:block; font-family:var(--sans); font-size:12.5px; color:var(--ink-soft);}
+.lp-ref-note{margin:4px 0 0; font-family:var(--serif); font-size:15px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
+/* 3 Experiments: each numbered 3.1, 3.2, …, its question and setup, its results */
+.lp-exp{padding:16px 0 22px; border-bottom:1px solid var(--line);}
+.lp-exp:first-of-type{padding-top:6px;}
+.lp-exp-head{display:flex; align-items:baseline; gap:12px;}
+.lp-exp-n{font-family:var(--serif); font-size:17px; color:var(--muted); font-variant-numeric:oldstyle-nums;}
+.lp-exp-title{margin:0 auto 0 0; font-family:var(--serif); font-size:19px; font-weight:500; line-height:1.3; color:var(--ink);}
+.lp-exp-q, .lp-exp-setup{margin:8px 0 0; font-family:var(--serif); font-size:16px; line-height:1.55; color:var(--ink);}
+.lp-exp-q .lp-k, .lp-exp-setup .lp-k{margin-right:6px;}
+.lp-exp .lp-table-wrap{margin-top:14px;}
+.lp-exp + .lp-notes{margin-top:12px;}
+.lp-exp-runs{margin:10px 0 0; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.lp-select{display:block; margin-top:4px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 @media (max-width:1100px){ .lp-n{position:static; margin-right:2px;} }
 @media (max-width:700px){
   .lp-strip{grid-template-columns:repeat(2, minmax(0, 1fr));}
