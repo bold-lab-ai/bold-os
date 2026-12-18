@@ -1,4 +1,4 @@
-// projectWorkspaces/{pid}/baselines and /experiments in firestore.rules (the Research tab, pages/project-research.js):
+// projectWorkspaces/{pid}/related, /baselines and /experiments in firestore.rules (the Research tab, pages/project-research.js):
 // its people, PIs and admins add them, each as themselves, with only their own fields; whoever added one, its people,
 // PIs and admins remove it; nobody else writes; whoever sees the project reads them.
 //   firebase emulators:exec --only firestore --project demo-test 'node tests/research-rules.cjs'
@@ -41,6 +41,9 @@ const read = (token, kind) => fetch(base + kind, { headers: { Authorization: 'Be
     ['with a link that isn’t https', () => create(member, 'baselines', 'b7', paper(MEMBER, { url: 'javascript:alert(1)' })), 403],
     ['with a year that isn’t one', () => create(member, 'baselines', 'b8', paper(MEMBER, { year: '25' })), 403],
     ['with a field it doesn’t have', () => create(member, 'baselines', 'b9', paper(MEMBER, { score: 1 })), 403],
+    ['its member adds related work', () => create(member, 'related', 'r1', { url: 'https://arxiv.org/abs/3', by: by(MEMBER), at: 1 }), 200],
+    ['someone not on it, related work', () => create(other, 'related', 'r2', { url: 'https://arxiv.org/abs/4', by: by(OTHER), at: 1 }), 403],
+    ['related work that isn’t a link', () => create(member, 'related', 'r3', { url: 'ftp://x', by: by(MEMBER), at: 1 }), 403],
     ['its member adds an experiment', () => create(member, 'experiments', 'e1', exp(MEMBER)), 200],
     ['someone not on it, an experiment', () => create(other, 'experiments', 'e2', exp(OTHER)), 403],
     ['an experiment of a kind there isn’t', () => create(member, 'experiments', 'e5', exp(MEMBER, { kind: 'vibes' })), 403],
@@ -49,6 +52,8 @@ const read = (token, kind) => fetch(base + kind, { headers: { Authorization: 'Be
     ['anyone who sees projects reads them', () => read(other, 'baselines'), 200],
     ['someone not on it removes one', () => remove(other, 'baselines', 'b1'), 403],
     ['its member removes a PI’s', () => remove(member, 'baselines', 'b2'), 200],
+    ['someone not on it removes related work', () => remove(other, 'related', 'r1'), 403],
+    ['a PI removes related work', () => remove(pi, 'related', 'r1'), 200],
     ['a PI removes an experiment', () => remove(pi, 'experiments', 'e1'), 200],
   ];
   let failed = 0;
