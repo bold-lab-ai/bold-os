@@ -1,6 +1,6 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
 // lab notebook. Its masthead (headline, when it last changed; its title is the page's own, above; and Reproduce
-// all) and a strip with where it stands; then numbered parts: 1 Problem
+// all); then numbered parts: 1 Problem
 // (AutoAstra); 2 Baselines, the papers it's compared with (projectWorkspaces/{pid}/baselines); 3 Benchmarks, one a verifier
 // of its problem, each its results, a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments,
 // bespoke to the method (scaling laws, ablations, analyses: projectWorkspaces/{pid}/experiments). Its people, PIs and
@@ -56,28 +56,16 @@
     });
   }
   function problemUrl(id, tab){ return 'problem.html?problem=' + encodeURIComponent(id) + (tab ? '#tab=' + tab : ''); }
-  // The latest verifier of the first problem that has one, for the strip.
-  function latestVerifier(ids){
-    for (var i = 0; i < ids.length; i++) { var g = got[ids[i]]; if (g && g.data && (g.data.versions || []).length) return g.data.versions[0]; }
-    return null;
-  }
   function day(t){ return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
 
   // ---------- the masthead and where it stands ----------
-  function mastHtml(card, o, ids){
-    var v = latestVerifier(ids), loading = ids.some(function(id){ return got[id] === 'loading' || !got[id]; });
-    var cell = function(k, val, sub, state){ return '<div class="lp-cell' + (state ? ' is-' + state : '') + '"><span class="lp-k">' + k + '</span><span class="lp-v">' + val + '</span>' + (sub ? '<span class="lp-sub">' + sub + '</span>' : '') + '</div>'; };
+  function mastHtml(card){
     return '<header class="lp-mast">' +
       '<div class="lp-kicker"><span>Living paper</span>' + (card.updatedAt ? '<span>Updated ' + esc(day(card.updatedAt)) + '</span>' : '') +
         '<span class="lp-mast-tools">' +
         '<button type="button" class="btn-box lp-repro"' + SOON + '>Reproduce all</button></span></div>' +
       (card.oneLiner ? '<p class="lp-abstract">' + esc(card.oneLiner) + '</p>' : '') +
-      '<div class="lp-strip" role="list">' +
-        cell('Problem', ids.length ? (ids.length === 1 ? 'Linked' : ids.length + ' linked') : 'None yet', '', ids.length ? 'ok' : 'none') +
-        cell('Verifier', v ? 'Version ' + esc(String((v.evaluator || {}).version || '?')) : loading && ids.length ? '…' : 'None yet', v ? esc(STAGES[v.stage] || v.stage || '') + (v.approval ? ', approved' : '') : '', v ? (v.approval ? 'ok' : 'part') : 'none') +
-        cell('Runs', '0', 'none logged yet', 'none') +
-        cell('Reproduced', '—', 'nothing to rerun yet', 'none') +
-      '</div></header>';
+      '</header>';
   }
 
   // ---------- the parts ----------
@@ -195,7 +183,7 @@
     ((rmap && rmap.problems) || []).forEach(function(p){ titles[p.id] = p.title; });
     load(ids, redraw);
     follow(o.db, o.pid, redraw);
-    return '<article class="lp">' + mastHtml(card, o, ids) +
+    return '<article class="lp">' + mastHtml(card) +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
         : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
       part(2, 'baselines', 'Baselines', baselinesHtml(o), addButton('baselines', 'Add baseline', o)) +
