@@ -504,8 +504,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
-/* Overview's right bar in sections (Details, Meetings, Team, Papers: project.js SECTIONS): every field a line, its label
-   beside its value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
+/* Overview's right bar in sections (Details, Meetings, Team, Papers: project.js SECTIONS): every field's name over its
+   value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
 .pj-side.side-col{gap:14px;}
 .pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
 .pj-sec{scroll-margin-top:calc(var(--mast-h) + 16px); min-width:0;}
@@ -514,22 +514,19 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-sec-head .btn-text:hover, .pj-sec-head .btn-text:focus-visible{color:var(--link);}
 .pj-sec-h{margin:0; font-family:var(--sans); font-size:15px; font-weight:600; line-height:1.3; color:var(--ink);}
 .pj-side{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
-.pj-side .detail-grid{display:grid; grid-template-columns:78px minmax(0, 1fr); gap:4px 10px; margin:0; padding:0; border-top:none; max-width:none; font-family:inherit; font-size:inherit; line-height:inherit;}
-.pj-side .detail-grid dt{margin:0; font-size:12px; line-height:17.5px; color:var(--muted);}
-.pj-side .detail-grid dd{min-width:0; margin:0; font-size:inherit; line-height:inherit; color:var(--ink-soft); overflow-wrap:anywhere;}
+.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; max-width:none; font-family:inherit; font-size:inherit; line-height:inherit;}
+.pj-side .detail-grid dt{margin:0; font-size:11.5px; line-height:15px; color:var(--muted);}
+.pj-side .detail-grid dd{min-width:0; margin:0 0 7px; font-size:13px; line-height:inherit; color:var(--ink-soft); overflow-wrap:anywhere;}
 .pj-side .detail-grid dd:has(> .detail-val){flex-wrap:wrap; gap:0 6px; padding-right:0;}
 .pj-side .detail-grid dd > .detail-val{flex:1 1 96px;}
 .pj-side .detail-grid dd .detail-act, .pj-side .detail-grid dd .detail-act .btn-text{font-size:12.5px; line-height:17.5px;}
 .pj-side .detail-or{margin:0 3px; font-size:12px;}
 /* a pencil no taller than its line, so it doesn't stretch the row */
 .pj-side .pencil-edit{margin-block:-6px;}
-/* names whole, with their pencil and x: under their role, the bar's full width */
-.pj-side #pj-team.is-all .detail-grid{grid-template-columns:minmax(0, 1fr); gap:2px;}
-.pj-side #pj-team.is-all .detail-grid dd{margin-bottom:6px;}
 .pj-side .team-list li{grid-template-columns:minmax(0, 1fr) auto; column-gap:6px;}
 .pj-side .team-tools{margin:8px 0 0; font-size:12.5px;}
 .pj-side .team-tools .btn-text{font-size:12.5px;}
-.pj-side .detail-abstract-label{margin:8px 0 0; font-size:12px;}
+.pj-side .detail-abstract-label{margin:0; font-size:11.5px; line-height:15px;}
 .pj-side .detail-abstract-label .detail-act .btn-text{font-size:12.5px;}
 .pj-side .talk-list{margin-top:4px;}
 .pj-side .talk-list li{padding:4px 0; border-bottom:none;}
