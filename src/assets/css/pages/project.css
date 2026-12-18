@@ -546,10 +546,12 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 /* Its one-liner, above the pitch: larger, as it's read first. */
 .pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.4; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
-/* proposed by Jude, not the project's yet: as it would be, greyed */
-.pj-one-liner .pj-line.is-proposed{color:var(--muted);}
+/* proposed by Jude, not the project's yet */
+.pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
+.pj-line-proposed .ha-text p{margin:0;}
+.pj-line-proposed .ha-who{font-family:var(--sans);}
 .pj-line-ask{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin:0; font-family:var(--sans); font-size:13px;}
-.pj-line + .pj-line-ask{margin-top:8px;}
+.pj-line-proposed + .pj-line-ask{margin:8px 0 0 14px;}
 .pj-line-ask .btn-text{font-size:13px;}
 /* the acknowledgments' text, the pitch's last part */
 .pj-acks{scroll-margin-top:calc(var(--mast-h) + 16px);}
