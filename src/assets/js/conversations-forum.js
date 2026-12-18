@@ -128,6 +128,17 @@ window.BoldConversations = (function(){
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
+    // A chat: the conversations listed on the left, New conversation first and the one open marked, as Jude's page's
+    // Your chats (jude.html); the one open, or a new one, beside it.
+    var chatList = null;
+    if (opts.chat) {
+      chatList = document.createElement('aside');
+      chatList.className = 'bs-chatlist';
+      chatList.setAttribute('aria-label', 'Conversations');
+      chatList.innerHTML = '<section class="side-box"><h2 class="side-box-title">Conversations</h2><ul class="left-list bs-chat-past"></ul>' +
+        '<button type="button" class="btn-text bs-chat-import">Import from Slack</button></section>';
+      root.insertBefore(chatList, root.firstChild);
+    }
     var q = function(sel){ return root.querySelector(sel); };
     var postsEl = q('.bs-posts'), threadEl = q('.bs-thread'), sortEl = q('.bs-sort'), filtersEl = q('.bs-filters');
     var log = q('.bs-log'), form = q('.bs-compose'), text = q('.bs-compose textarea'), aboutEl = q('.bs-about');
@@ -875,6 +886,16 @@ window.BoldConversations = (function(){
       if (!b || b.disabled) return;
       conversationTopicPicker.create(topics).then(function(id){ if (id) location.hash = topicHref(id); });
     });
+    function drawChatList(open){
+      var ul = chatList.querySelector('.bs-chat-past');
+      var last = function(x){ return ms(x.lastAt || x.at); };
+      var list = (posts || []).filter(function(x){ return !(x.opened && !(x.replies > 0)); }).sort(function(a, b){ return last(b) - last(a); });
+      ul.innerHTML = '<li' + (open ? '' : ' class="is-current"') + '><a href="' + esc(listHref()) + '" class="bs-chat-new"' + (open ? '' : ' aria-current="true"') + '>New conversation</a></li>' +
+        (posts === null ? '<li class="bs-chat-none">Loading\u2026</li>' : list.map(function(x){
+          return '<li' + (x.id === open ? ' class="is-current"' : '') + '><a href="' + esc(postHash(x.id)) + '" title="' + esc(x.title || 'Untitled') + '"' + (x.id === open ? ' aria-current="true"' : '') + '>' + esc(x.title || 'Untitled') + '</a>' +
+            '<small>' + esc(ago(x.lastAt || x.at)) + '</small></li>';
+        }).join(''));
+    }
     function render(){
       var open = route().post;
       // A peek given a conversation (an old index.html#post=… link): it opens on Conversations' page.
@@ -884,6 +905,12 @@ window.BoldConversations = (function(){
       var visibleId = p ? open : '';
       if (visibleId !== openId) watchThread(visibleId);
       postsEl.hidden = !!open; sortEl.hidden = !!open; if (filtersEl) filtersEl.hidden = !!open || !showFilters; threadEl.hidden = !open;
+      // A chat: no list or controls in the column (the list is on the left); with none open, a new one's form.
+      if (chatList) {
+        drawChatList(open);
+        postsEl.hidden = true; sortEl.hidden = true; if (filtersEl) filtersEl.hidden = true;
+        if (!open && importEl.hidden) writeEl.hidden = false;
+      }
       syncReplySearch();
       topicNav.hidden = true;
       // No topic chosen (Conversations as it opens): the first topic's tab. Search and filters still span them all.
@@ -1195,6 +1222,17 @@ window.BoldConversations = (function(){
     }
 
     // ---------- writing a post yourself, and bringing in a Slack thread ----------
+    if (chatList) {
+      chatList.querySelector('.bs-chat-import').addEventListener('click', function(){
+        writeEl.hidden = true; importEl.hidden = false;
+        if (location.hash !== listHref()) location.hash = listHref().slice(1); else render();
+        importEl.querySelector('input').focus();
+      });
+      chatList.addEventListener('click', function(e){
+        if (!e.target.closest('.bs-chat-new')) return;
+        importEl.hidden = true;
+      });
+    }
     sortEl.querySelector('.bs-write').addEventListener('click', function(){
       importEl.hidden = true; writeEl.hidden = !writeEl.hidden;
       if (!writeEl.hidden) { syncNewWho(); writeEl.querySelector('input').focus(); }
