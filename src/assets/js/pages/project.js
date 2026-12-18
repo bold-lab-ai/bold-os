@@ -471,11 +471,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     return '<div class="pj-overview side-cols"><div class="pj-main">' + main + '</div><aside class="pj-side side-col" aria-label="About the project">' + sideHtml() + '</aside></div>';
   }
 
-  // The Research tab's (pages/project-research.js): who's adding, the team as its authors, and who may add and remove its
+  // The Research tab's (pages/project-research.js): who's adding, and who may add and remove its
   // baselines and experiments (as presentations: its people, PIs and admins; firestore.rules).
   function researchOpts(){
     var may = canTalk() && BOLD.can('projects', 'edit');
-    return { db: db, pid: wsKey, me: (me && me.email) || '', myName: (me && me.displayName) || '', authors: team().map(function(p){ return p.name; }),
+    return { db: db, pid: wsKey, me: (me && me.email) || '', myName: (me && me.displayName) || '',
       canAdd: may, canEdit: may, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
   }
   function redrawResearch(){ if (tab === 'research' && !editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.lp-form'))) render(); }

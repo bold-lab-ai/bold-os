@@ -1,5 +1,5 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
-// lab notebook. Its masthead (authors, headline, when it last changed; its title is the page's own, above; and Reproduce
+// lab notebook. Its masthead (headline, when it last changed; its title is the page's own, above; and Reproduce
 // all) and a strip with where it stands; then numbered parts: 1 Problem
 // (AutoAstra); 2 Baselines, the papers it's compared with (projectWorkspaces/{pid}/baselines); 3 Benchmarks, one a verifier
 // of its problem, each its results, a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments,
@@ -65,14 +65,12 @@
 
   // ---------- the masthead and where it stands ----------
   function mastHtml(card, o, ids){
-    var authors = (o.authors || []).filter(Boolean);
     var v = latestVerifier(ids), loading = ids.some(function(id){ return got[id] === 'loading' || !got[id]; });
     var cell = function(k, val, sub, state){ return '<div class="lp-cell' + (state ? ' is-' + state : '') + '"><span class="lp-k">' + k + '</span><span class="lp-v">' + val + '</span>' + (sub ? '<span class="lp-sub">' + sub + '</span>' : '') + '</div>'; };
     return '<header class="lp-mast">' +
       '<div class="lp-kicker"><span>Living paper</span>' + (card.updatedAt ? '<span>Updated ' + esc(day(card.updatedAt)) + '</span>' : '') +
         '<span class="lp-mast-tools">' +
         '<button type="button" class="btn-box lp-repro"' + SOON + '>Reproduce all</button></span></div>' +
-      (authors.length ? '<p class="lp-authors">' + authors.map(esc).join(', ') + '</p>' : '') +
       (card.oneLiner ? '<p class="lp-abstract">' + esc(card.oneLiner) + '</p>' : '') +
       '<div class="lp-strip" role="list">' +
         cell('Problem', ids.length ? (ids.length === 1 ? 'Linked' : ids.length + ' linked') : 'None yet', '', ids.length ? 'ok' : 'none') +
@@ -190,7 +188,7 @@
   }
 
   // The tab: `card` the project's card; `rmap` the research map (the Problem Bank's titles), or null; `o` { db, pid, me,
-  // authors, canAdd (its people, PIs and admins), whyNot, canEdit (PIs and admins, and its people: they remove any) }.
+  // canAdd (its people, PIs and admins), whyNot, canEdit (PIs and admins, and its people: they remove any) }.
   function html(card, rmap, redraw, o){
     o = o || {};
     var ids = problemIds(card), titles = {};
