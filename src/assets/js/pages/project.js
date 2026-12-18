@@ -336,7 +336,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
   // Written: a quote, its marks around it (the opening one is project.css's).
-  function lineHtml(v){ return '<p class="pj-line">' + BoldMarkdown.inline(v.trim()) + '<span aria-hidden="true">\u201D</span></p>'; }
+  function lineHtml(v){ return '<p class="pj-line">' + BoldMarkdown.inline(v.trim()) + '<span class="pj-line-close" aria-hidden="true">\u201D</span></p>'; }
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
     var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
