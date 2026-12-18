@@ -1438,6 +1438,7 @@
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
     experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
   BoldCollections.all.forEach(function(d){ if (!AREA_NAMES[d.area]) AREA_NAMES[d.area] = d.title; });
+  BOLD.areaName = function(a){ return AREA_NAMES[a] || a; };
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){

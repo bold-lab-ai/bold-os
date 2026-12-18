@@ -90,6 +90,8 @@ export default {
       { label: 'Members', href: 'people.html' },
       { label: 'Network', href: 'network.html' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
+      // Who's responsible for each page, and reviews its changes.
+      { label: 'Page owners', href: 'owners.html' },
     ] },
     // Jude, BOLD's own AI (under Agents until 2026-12-18).
     { label: 'Jude', href: 'jude.html', area: 'conversations', links: [

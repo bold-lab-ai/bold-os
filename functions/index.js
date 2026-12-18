@@ -1673,6 +1673,7 @@ const LIVE_FEATURES = {
   'group-requests': 'Requests to change group',
   'invite-link-reminder': 'The Slack invite link expiring (to PIs and admins)',
   'review-asked': 'Being asked to review a proposed change',
+  'page-owner': 'Being made the owner of a page',
   'baseline-requests': 'AutoAstra baselines requested (to PIs and admins)',
   'letters': 'Recommendation letters',
   'introductions': 'Introductions',
@@ -2021,6 +2022,13 @@ exports.onHandbookProposalDecided = onProposalDecided('handbook', handbookUrl);
 // A branch (functions/branches.js): the PIs and admins hear when it's opened; its author when someone else commits
 // to it; everyone who committed to it, and the PIs and admins, when it's decided or withdrawn.
 const branchUrl = (id) => SITE_URL + 'proposal.html?b=' + encodeURIComponent(id);
+// Pure: who's asked to review branch b → [{ email, name, owner: of a page it changes }], each once.
+function reviewersOf(b){
+  const out = ((b && b.owners) || []).map((o) => ({ email: String(o.email).toLowerCase(), name: o.name, owner: true }));
+  const r = b && b.reviewer, email = String((r && r.email) || '').toLowerCase();
+  if (email && !out.some((o) => o.email === email)) out.push({ email, name: r.name, owner: false });
+  return out;
+}
 exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets: [SLACK_BOT_TOKEN] }, async (event) => {
   const before = event.data.before.exists ? event.data.before.data() : null, after = event.data.after.exists ? event.data.after.data() : null;
   if (!after) return;
@@ -2031,19 +2039,22 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
   const pagesText = (n) => n === 1 ? '' : ' (' + n + ' pages)';
   // A draft (Save draft) marked ready for review: as if opened now.
   const ready = before && before.status === 'draft' && after.status === 'open';
-  // Its preferred reviewer, once it's open: asked when it opens with one, or when one is chosen or changed.
-  const reviewer = String((after.reviewer && after.reviewer.email) || '').toLowerCase();
-  const askReviewer = async () => {
-    if (!reviewer || after.status !== 'open') return;
-    await sendEvent(token, { key: 'review-asked', emails: [reviewer],
-      headline: '👀 ' + tag + who + ' would like you to review ' + link + pagesText((after.pages || []).length) + '. Accept or decline it on its page.' });
+  // Who's asked to review it, once it's open: the owners of its pages (functions/page-owners.js) and its preferred
+  // reviewer. Each hears once: when it opens, or when they become one.
+  const asked = reviewersOf(after), askReviewers = async (list) => {
+    if (after.status !== 'open') return;
+    const of = (owner) => list.filter((r) => !!r.owner === owner).map((r) => r.email), n = pagesText((after.pages || []).length);
+    if (of(true).length) await sendEvent(token, { key: 'review-asked', emails: of(true),
+      headline: '👀 ' + tag + who + ' proposed ' + link + n + ', which changes a page you own. Accept or decline it on its page.' });
+    if (of(false).length) await sendEvent(token, { key: 'review-asked', emails: of(false),
+      headline: '👀 ' + tag + who + ' would like you to review ' + link + n + '. Accept or decline it on its page.' });
   };
   if (!before || ready) {
     // Made from a proposed change of before branches (the migration): its people heard of it then. A draft: nobody yet.
     if (after.status !== 'open' || after.migrated) return;
-    await askReviewer();
-    await sendEvent(token, { key: 'proposals', emails: (await staff()).filter((e) => e !== reviewer), excludeEmail: author,
-      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. ' + (reviewer ? slackText(after.reviewer.name || 'Someone') + ' is asked to review it; anyone' : 'Anyone') +
+    await askReviewers(asked);
+    await sendEvent(token, { key: 'proposals', emails: (await staff()).filter((e) => !asked.some((r) => r.email === e)), excludeEmail: author,
+      headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. ' + (asked.length ? slackText(asked.map((r) => r.name || 'Someone').join(' and ')) + (asked.length === 1 ? ' is' : ' are') + ' asked to review it; anyone' : 'Anyone') +
         ' BOLD-internal who hasn’t committed to it accepts or declines it' + ((after.pages || []).some((p) => /^handbook\//.test(p)) ? ' (for the BOLDiquette, a PI or admin)' : '') + '' + (branchLib.dueAt(after) ? '; with no decision it’s accepted by itself on ' +
         new Date(branchLib.dueAt(after)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) : '; it waits until someone does') + '.' });
     return;
@@ -2064,8 +2075,9 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
     await sendEvent(token, { key: 'proposal-decided', emails: people, headline: icon + tag + by + ' ' + after.status + ' ' + link + '.' });
     return;
   }
-  // A preferred reviewer chosen or changed while it's open.
-  if (reviewer && reviewer !== String((before.reviewer && before.reviewer.email) || '').toLowerCase()) await askReviewer();
+  // A reviewer it didn't have, while it's open: one chosen, or the owner of a page it changes now.
+  const had = reviewersOf(before).map((r) => r.email);
+  await askReviewers(asked.filter((r) => had.indexOf(r.email) < 0));
   // Someone new committed to it: its author hears.
   const added = (after.contributors || []).filter((e) => (before.contributors || []).indexOf(e) < 0);
   if (after.status === 'open' && added.length && author && added.indexOf(author) < 0) {
@@ -2712,6 +2724,7 @@ exports.branchCommit = onCall(async (request) => {
   const bref = id ? db.collection('branches').doc(id) : db.collection('branches').doc();
   const now = Date.now(), by = Object.assign({ email, name }, agentVia.current() ? { ai: true } : {});
   let status = data.draft === true ? 'draft' : 'open';
+  const owners = id ? null : await pageOwners.forBranch({ pages: pagesOf, contributors: [email] });
   await db.runTransaction(async (tx) => {
     const prefs = pagesOf.map((p) => db.doc(p + '/proposals/' + bref.id));
     const [bs, ps] = await Promise.all([id ? tx.get(bref) : Promise.resolve(null), Promise.all(prefs.map((r) => tx.get(r)))]);
@@ -2727,7 +2740,7 @@ exports.branchCommit = onCall(async (request) => {
     } else {
       if (pagesOf.length > branchLib.MAX_PAGES) throw new HttpsError('failed-precondition', 'A branch changes ' + branchLib.MAX_PAGES + ' pages at most.');
       const title = branchLib.text(data.title || list[0].c.note, branchLib.MAX_TITLE);
-      tx.set(bref, Object.assign({ title, description: branchLib.text(data.description, branchLib.MAX_DESCRIPTION), status, by, at: now, contributors: [email], pages: pagesOf, editedAt: now },
+      tx.set(bref, Object.assign({ title, description: branchLib.text(data.description, branchLib.MAX_DESCRIPTION), status, by, at: now, contributors: [email], pages: pagesOf, owners, editedAt: now },
         status === 'draft' ? { openedAsDraft: true } : {}, agentVia.field()));
     }
     const props = ps.map((p) => (p.exists ? p.data() : null));
@@ -2738,6 +2751,8 @@ exports.branchCommit = onCall(async (request) => {
     });
     props.forEach((p, k) => tx.set(prefs[k], Object.assign(p, ps[k].exists ? agentVia.edited() : agentVia.field())));
   });
+  // Another page, or someone new on it: its owners may not be the same.
+  if (id) await pageOwners.sync(id).catch((err) => logger.warn('page owners: a change’s owners couldn’t be set', { id, error: String((err && err.message) || err) }));
   // Its number (#12), as everything on BOLD.OS has one: kept on it too, for its page.
   let num = 0;
   if (!id) {
@@ -4884,6 +4899,26 @@ function workspaceView(ws){
 // Contents: read, Metadata: read, and Organization → Members: read and write.
 const GITHUB_APP = defineSecret('GITHUB_APP');
 const GITHUB_ORG = 'bold-lab-ai';
+
+// ---------- Page owners (functions/page-owners.js, page-owner-jobs.js) ----------
+// Each page's owner is asked to review every change to it: a proposed one (branchCommit) and a pull request's.
+const pageOwners = require('./page-owner-jobs')({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org: GITHUB_ORG, siteUrl: SITE_URL, deliver });
+// pageOwner { key, slackId } (PIs and admins): who owns a page, a set of pages or the site ('' for its set's owner). They're told.
+exports.pageOwner = onCall(async (request) => {
+  const email = signedInEmail(request).toLowerCase(), data = request.data || {}, key = String(data.key || '');
+  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins can change who owns a page.');
+  let r;
+  try { r = await pageOwners.set(key, String(data.slackId || ''), email); }
+  catch (err) { if (typeof err.code === 'string' && !(err instanceof HttpsError)) throw new HttpsError(err.code, err.message); throw err; }
+  if (r.owner && r.owner.email !== email && (r.before || {}).slackId !== r.owner.slackId) {
+    const what = branchLib.text(data.title, 120) || 'a page';
+    await deliver([r.owner.email], { feature: 'page-owner', href: SITE_URL + 'owners.html', text: String(request.auth.token.name || 'A PI or admin') + ' made you the owner of ' + what + ': you’re asked to review changes to it.' });
+  }
+  return { ok: true };
+});
+// Every 10 minutes: the owners of the pages each new pull request of the site changes, asked to review it.
+exports.askPageOwnersOnPulls = onSchedule({ schedule: '*/10 * * * *', timeZone: 'Europe/London', timeoutSeconds: 300, secrets: [GITHUB_APP] }, () => pageOwners.pulls());
+
 const GITHUB_NOT_CONNECTED = 'BOLD.OS isn’t connected to GitHub yet — ask an admin.';
 
 // Pure: a repository choice as sent by a page → { mode: 'template', template } or { error }.

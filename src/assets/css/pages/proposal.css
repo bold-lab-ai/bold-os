@@ -120,3 +120,5 @@ main.pr-parts{max-width:none; margin:0; padding:0 0 48px;}
 .pr-state.pr-draft{background:var(--wash); color:var(--ink-soft); border:1px dashed var(--line);}
 .prl-icon.prl-draft{border-style:dashed; border-color:var(--muted);}
 .pr-reviewer.event-form{margin:3px 0 12px; padding:0; border:0; background:none;}
+.pr-owner{margin-bottom:4px;}
+.pr-owns{display:block; font-size:12px; color:var(--muted); overflow-wrap:anywhere;}

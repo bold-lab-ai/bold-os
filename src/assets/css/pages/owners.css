@@ -1,0 +1,21 @@
+/* Page owners (owners.html, pages/owners.js): every page, by section, and who's responsible for it. */
+.hero{max-width:var(--content-max); margin:0 auto; padding:64px var(--gutter) 10px;}
+.hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14;}
+.hero-note{margin:20px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
+main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
+.ow-bar{display:flex; gap:12px; margin:18px 0 0; font-family:var(--sans); font-size:14px;}
+.ow-bar select, .ow-bar input{font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:6px 8px;}
+.ow-bar input{flex:1; min-width:0;}
+.ow-bar select{max-width:45%;}
+.ow-set{margin:34px 0 0; font-family:var(--sans); font-size:14px;}
+.ow-set ul{list-style:none; margin:0; padding:0;}
+.ow-row{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 260px); gap:0 20px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line);}
+.ow-head h2{font-family:var(--sans); font-size:11px; letter-spacing:0.18em; text-transform:uppercase; color:var(--muted); opacity:var(--label-fade); font-weight:400;}
+.ow-page, .ow-owner{min-width:0; overflow-wrap:anywhere;}
+.ow-kind{margin-left:10px; color:var(--muted); font-size:12.5px;}
+.ow-name.is-set{color:var(--muted);}
+.ow-none{color:var(--danger-text);}
+.ow-edit.event-form{margin:0; padding:0; border:0; background:none;}
+.proj-msg{font-family:var(--sans); font-size:14px; color:var(--muted); margin-top:24px;}
+@media (max-width:560px){ .ow-row{grid-template-columns:minmax(0, 1fr) minmax(0, 42%);} }
+.ow-in{font:inherit; width:100%; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:6px 8px;}

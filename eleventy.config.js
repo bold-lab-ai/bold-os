@@ -20,6 +20,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'functions/research-map.js': 'assets/js/research-map.js' });
   // What Jude is told, prompt by prompt: the server's and Jude › Prompts'.
   eleventyConfig.addPassthroughCopy({ 'functions/prompt-list.js': 'assets/js/prompt-list.js' });
+  // Who owns each page: the server's and Page owners'.
+  eleventyConfig.addPassthroughCopy({ 'functions/page-owners.js': 'assets/js/page-owners.js' });
   eleventyConfig.addPassthroughCopy({ 'functions/project-pitch.js': 'assets/js/project-pitch.js' });
   // A problem's category (method, benchmark, open_question): the server's and the pages'.
   eleventyConfig.addPassthroughCopy({ 'functions/problem-category.js': 'assets/js/problem-category.js' });
@@ -51,6 +53,12 @@ export default function (eleventyConfig) {
 
   eleventyConfig.addFilter('concat', (a, b) => a.concat(b));
   eleventyConfig.addFilter('uniq', (a) => [...new Set(a)]);
+
+  // page-files.json (src/pages/page-files.njk): the site's pages (not its redirects) and the files each is made of.
+  eleventyConfig.addFilter('pageFiles', (all) => JSON.stringify({ pages: all.filter((p) => p.data.layout && /(\.html|\/)$/.test(p.url || ''))
+    .map(({ url, inputPath, data: d }) => ({ page: url.replace(/^\//, '') || 'index.html', title: String(d.title || '').replace(/ \| BOLD Lab$/, ''), area: d.area || '',
+      files: [inputPath.replace(/^\.\//, ''), ...(d.css ? ['src/assets/css/pages/' + d.css + '.css'] : []), ...(d.scripts || []).map((s) => 'src/assets/js/' + s)] }))
+    .sort((a, b) => a.title.localeCompare(b.title)) }));
 
   // JSON safe to inline in a <script type="application/json"> (no "</script>").
   eleventyConfig.addFilter('jsonScript', (value) => JSON.stringify(value ?? null).replace(/</g, '\\u003c'));

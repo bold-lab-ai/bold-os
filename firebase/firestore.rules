@@ -350,6 +350,11 @@ service cloud.firestore {
     // admins only, the Slack invite link and the welcome email's text.
     // Who writes the lab's home letters (Settings › BOLD Agent, settings.html): BOLD LLM or the rule-based letter for
     // everyone; the lab reads it, PIs and admins set it. model: which BOLD LLM is (functions/bold-llm.js): Claude or Sofya.
+    // Who owns each page (owners.html, functions/page-owners.js): the pageOwner function writes it.
+    match /settings/pageOwners {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
     match /settings/homeLetter {
       allow read: if isSignedIn();
       // refresh: how often BOLD LLM writes them (functions/home-letter.js REFRESH).

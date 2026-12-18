@@ -1,7 +1,7 @@
 ---js
 {
   // One item's page, for every list without pages of its own (functions/collections.js `fields`): pages/list-item.js.
-  pagination: { data: "lists", size: 1, alias: "list", before: (lists) => lists.filter((l) => l.own) },
+  pagination: { data: "lists", size: 1, addAllPagesToCollections: true, alias: "list", before: (lists) => lists.filter((l) => l.own) },
   permalink: "{{ list.itemPage }}",
   sdk: ["firestore", "functions"],
   styles: ["list"],

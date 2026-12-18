@@ -121,9 +121,15 @@
         (people ? BoldPeopleSelect.options(people, r && r.slackId, 'Nobody in particular') : '<option>Loading…</option>') + '</select>' +
         '<p class="ev-error"' + (reviewerError ? '' : ' hidden') + '>' + esc(reviewerError) + '</p>' +
         '<div class="event-form-actions"><button type="button" class="ev-save pr-reviewer-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-reviewer-cancel">Cancel</button></div></div>';
-    var name = r && esc(r.name || 'Someone');
-    return (r ? (r.slackId ? '<a href="person.html?id=' + encodeURIComponent(r.slackId) + '">' + name + '</a>' : name) : 'Nobody in particular') +
-      (can ? BOLD.pencilButton(' data-reviewer', '', r ? 'the reviewer' : 'who reviews it', 'pr-reviewer-pick') : '') +
+    // The owners of the pages it changes, asked by themselves (functions/page-owners.js), then whoever was chosen.
+    var link = function(x){ var n = esc(x.name || 'Someone'); return x.slackId ? '<a href="person.html?id=' + encodeURIComponent(x.slackId) + '">' + n + '</a>' : n; };
+    var owners = b.owners || [], own = owners.map(function(o){
+      return '<div class="pr-owner">' + link(o) + '<span class="pr-owns">Owns ' + o.pages.map(function(p){ return esc(pageName(p)); }).join(', ') + '</span></div>';
+    }).join('');
+    var isOwner = r && owners.some(function(o){ return o.email === String(r.email || '').toLowerCase(); });
+    mine = mine || owners.some(function(o){ return o.email === me; });
+    return own + (r && !isOwner ? link(r) : own ? '' : 'Nobody in particular') +
+      (can ? BOLD.pencilButton(' data-reviewer', '', r ? 'the reviewer' : own ? 'who else reviews it' : 'who reviews it', 'pr-reviewer-pick') : '') +
       (mine && b.status === 'open' ? '<br><strong>You’re asked to review it.</strong>' : '');
   }
   // When it's accepted by itself, if nobody declines it, or why it won't be.
@@ -142,7 +148,7 @@
     var on = function(t){ return esc(dayOf(t)); }, row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : ''; };
     var prompts = (b.pages || []).some(function(p){ return /^skills\//.test(p) && BoldPrompts.of(p.slice(7)); }), boldiquette = (b.pages || []).some(function(p){ return /^handbook\//.test(p); });
     return '<aside class="side-col pr-details" aria-label="Details"><section class="side-box"><h2 class="side-box-title">Details</h2><dl class="pr-facts">' +
-      row('Author', who(b.by) + (b.byAgent ? BOLD.agents.byHtml(b) : '')) + row('Reviewer', reviewerHtml()) +
+      row('Author', who(b.by) + (b.byAgent ? BOLD.agents.byHtml(b) : '')) + row((b.owners || []).length + (b.reviewer ? 1 : 0) > 1 ? 'Reviewers' : 'Reviewer', reviewerHtml()) +
       row('Committed by', names.join('<br>')) +
       row('Opened', on(b.at || 0)) + row('Ready for review', b.readyAt ? on(b.readyAt) : '') + row('Last commit', last ? on(last) : '') +
       (live() ? row('Who can accept it', boldiquette ? 'A PI or admin who hasn’t committed to it' : 'Anyone BOLD-internal who hasn’t committed to it') : '') +
