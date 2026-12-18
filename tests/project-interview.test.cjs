@@ -102,3 +102,9 @@ test('a one-liner talked through: the turns and the one on the page go with it; 
   assert.equal(sent.messages.at(-1).content, 'Shorter');
   await assert.rejects(I.talkOneLiner([], {title: 'T', abstract: 'A'}, reply({}), said, jsonOf), /Start again/);
 });
+
+test('what a one-liner is proposed from: the pitch before the abstract; nothing for one that has it, an empty or a private project', () => {
+  assert.deepEqual(I.oneLinerSource({title: 'T', abstractText: ' A '}), {title: 'T', abstract: 'A'});
+  assert.match(I.oneLinerSource({title: 'T', abstractText: 'A', pitch: PITCH}).abstract, /^Problem and motivation\nP\n/);
+  for (const card of [null, {title: 'T'}, {abstractText: 'A', oneLiner: 'Mine'}, {abstractText: 'A', projectKind: 'pan'}]) assert.equal(I.oneLinerSource(card), null);
+});

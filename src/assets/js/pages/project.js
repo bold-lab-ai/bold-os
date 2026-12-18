@@ -333,16 +333,20 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
-  // project, alone or talking it through with Sofya, who proposes one from its pitch (project-one-liner-talk.js).
+  // project, alone or talking it through with Sofya (project-one-liner-talk.js). Until it has one, Sofya's proposal
+  // shows, greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
     var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
     if (editing === 'oneLiner') {
       body = '<div id="oneLinerTalk"></div>';   // project-one-liner-talk.js
     } else {
+      var sofya = esc(BOLD.agents.name('sofya')), prop = v ? null : oneLinerProposal();
       body = v ? '<p class="pj-line">' + esc(v) + '</p>'
-        : '<p class="pj-line-ask"><span class="detail-muted">None yet.</span> ' + button(' id="oneLinerPropose"', esc(BOLD.agents.name('sofya')) + ' proposes one', off || why) +
-          ' <span class="detail-muted">or</span> ' + button(' data-edit="oneLiner"', 'write it', off) + '</p>';
+        : prop && prop.text ? '<p class="pj-line is-proposed">' + esc(prop.text) + '</p><p class="pj-line-ask"><span class="detail-muted">Proposed by ' + sofya + '</span>' +
+            button(' data-line="accept"', 'Accept', off) + button(' data-line="chat"', 'Chat about it', off || why) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p><div class="field-error" id="oneLinerError" hidden></div>'
+        : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
+            (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
     }
     return '<section class="pj-pitch-piece pj-one-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') : '') + 'One-liner</h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
@@ -350,9 +354,27 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function sofyaOff(){
     return !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : card.abstractText || BoldPitch.has(card.pitch) ? '' : 'Write the pitch first: it starts from that';
   }
+  // Sofya's proposal for this project as it's written now: { text } or { busy }; null when there's none to ask for or it failed.
+  var proposal = { of: '' };
+  function oneLinerProposal(){
+    var text = BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '';
+    if (!wsKey || card.projectKind === 'pan' || !text.trim()) return null;
+    var of = JSON.stringify([wsKey, card.title, text]);
+    if (proposal.of !== of) {
+      var mine = proposal = { of: of, busy: true, text: '' };
+      firebase.app().functions('europe-west2').httpsCallable('projectInterview', { timeout: 130000 })({ propose: true, project: { id: wsKey } }).then(function(r){ mine.text = r.data.oneLiner || ''; })
+        .catch(function(err){ console.warn('[BOLD Lab] no one-liner proposed', err); })
+        .then(function(){ mine.busy = false; if (mine === proposal && card && !editing && tab === 'overview') render(); });
+    }
+    return proposal;
+  }
+  function acceptOneLiner(btn){
+    var err = el('oneLinerError');
+    saveField(btn, { oneLiner: BoldPitch.oneLiner(proposal.text) }, function(msg){ err.textContent = msg; err.hidden = false; });
+  }
   var oneLinerWith = false;   // opened to talk with Sofya, not to write it alone
   function mountOneLiner(){
-    var talk = BoldOneLinerTalk.create({ title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', value: card.oneLiner || '',
+    var talk = BoldOneLinerTalk.create({ title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', value: card.oneLiner || '', proposal: card.oneLiner ? '' : proposal.text || '',
       talk: oneLinerWith, why: sofyaOff(), actionsHtml: saveCancelHtml('oneLinerSave'),
       save: function(){ saveField(el('oneLinerSave'), { oneLiner: BoldPitch.oneLiner(el('oneLinerText').value) }, failer()); },
       cancel: function(){ editing = false; render(); } });
@@ -1671,13 +1693,18 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
   function wireAbstract(){
     // What redraws the page would lose what's being typed: not while editing.
-    if (editing) Array.prototype.forEach.call(el('projectPanel').querySelectorAll('[data-edit], [data-talk], [data-talk-remove], [data-more], [data-ws], [data-setup], [data-ack-fmt], [data-ack-names], [data-person-edit], [data-person-drop], .pj-inv button, .pj-inv input, .ack-proj-check, #oneLinerPropose'), function(b){
+    if (editing) Array.prototype.forEach.call(el('projectPanel').querySelectorAll('[data-edit], [data-talk], [data-talk-remove], [data-more], [data-ws], [data-setup], [data-ack-fmt], [data-ack-names], [data-person-edit], [data-person-drop], .pj-inv button, .pj-inv input, .ack-proj-check, [data-line]'), function(b){
       b.disabled = true; b.title = 'Save or cancel what you\u2019re editing first';
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-more]'), function(b){
       b.addEventListener('click', function(){ toggleSection(b.getAttribute('data-more')); });
     });
-    if (el('oneLinerPropose')) el('oneLinerPropose').addEventListener('click', function(){ editing = 'oneLiner'; oneLinerWith = true; render(); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-line]'), function(b){
+      b.addEventListener('click', function(){
+        if (b.getAttribute('data-line') === 'accept') return acceptOneLiner(b);
+        editing = 'oneLiner'; oneLinerWith = true; render();
+      });
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
       btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
     });

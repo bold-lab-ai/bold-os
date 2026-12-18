@@ -10641,8 +10641,37 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
 // Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
 // northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
 const projectInterview = require('./project-interview');
+// Sofya's proposal for the one-liner of a project that has none, for whoever sees the project, the same for everyone:
+// written from what's saved (never what a page sends), kept in oneLinerProposals/{pid} (server only), and written again
+// only once its title or pitch changes. It's the project's once one of its editors accepts it, on its page.
+async function proposedOneLiner(email, pid){
+  if (!/^[\w-]{1,80}$/.test(pid)) throw new HttpsError('invalid-argument', 'Which project?');
+  if (!(await seesProject(email, pid))) throw new HttpsError('permission-denied', 'Only its people see this project.');
+  const ws = (await db.collection('projectWorkspaces').doc(pid).get()).data() || {}, id = ws.cardId || pid;
+  const card = (await (ws.boardId ? db.collection('boards').doc(ws.boardId).collection('cards') : db.collection('projects')).doc(id).get()).data();
+  const from = projectInterview.oneLinerSource(card);
+  if (!from) return { oneLiner: '' };
+  const ref = db.collection('oneLinerProposals').doc(pid), of = keyHash(JSON.stringify(from));
+  const kept = (await ref.get()).data();
+  if (kept && kept.of === of) return { oneLiner: kept.text };
+  const sofya = require('./sofya');
+  let text;
+  try { text = (await projectInterview.oneLiner(from, sofyaForProblems.complete, sofya.said, sofya.jsonOf)).oneLiner; }
+  catch (err) {
+    logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
+    throw new HttpsError('unavailable', 'Sofya didn’t answer.');
+  }
+  // Two people opening it at once: the first one written is everyone's.
+  return db.runTransaction(async (t) => {
+    const now = (await t.get(ref)).data();
+    if (now && now.of === of) return { oneLiner: now.text };
+    t.set(ref, { text, of, at: Date.now() });
+    return { oneLiner: text };
+  });
+}
 exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
+  if (d.propose) return proposedOneLiner(email, String((d.project || {}).id || ''));
   await access.requireAccess(email, 'projects', 'edit');
   const sofya = require('./sofya');
   // A project's one-liner, from the title and pitch (or abstract) its page sends; talked through, below. Without turns

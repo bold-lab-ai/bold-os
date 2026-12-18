@@ -1,7 +1,8 @@
 // A project's one-liner (its `oneLiner`: what you'd say of it, should it be in the news), written by talking it through
 // with Sofya, on its page (project.js), as its pitch is (project-pitch-talk.js; what they share: guided-talk.js). Sofya
 // proposes one from its pitch or abstract (projectInterview with `oneLiner`), and changes it as they say. Under the
-// conversation, its box, to check, change and save. The box alone is one click away, either way.
+// conversation, its box, to check, change and save. One she proposed already (`proposal`, shown greyed on the page until
+// accepted) starts the conversation. The box alone is one click away, either way.
 // create(o): title, abstract: the project's (its pitch joined); value: the one it has; talk: start with Sofya; why: why
 // Sofya can't, or ''; actionsHtml: Save and Cancel (#oneLinerSave, #editCancel), and their error; save(), cancel().
 // → { el, focus }.
@@ -57,7 +58,15 @@ window.BoldOneLinerTalk = (function(){
         talking = false; draw();
       });
     }
-    function start(){ turns = []; log.draw(turns); return ask(START); }
+    function start(){
+      turns = []; log.draw(turns);
+      if (!o.proposal) return ask(START);
+      turns = [{ role: 'user', content: START }, { role: 'assistant', content: '**' + o.proposal + '**\n\nWhat would you change?' }];
+      log.draw(turns.slice(1));
+      if (!box.value) box.value = o.proposal;
+      draw();
+      at.input.focus({ preventScroll: true });
+    }
 
     at.chat.addEventListener('submit', function(e){
       e.preventDefault();

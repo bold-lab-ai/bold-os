@@ -155,6 +155,13 @@ function oneLinerPrompt(project, talking){
     JSON.stringify(Object.assign({ title: cut(p.title, TITLE), abstract: cut(p.abstract, ABSTRACT) }, current ? { current } : {}))
   ]).join('\n');
 }
+// Pure: what Sofya proposes a one-liner from, for a project that has none: its title and pitch (or abstract). Null when
+// there's nothing to propose: it has one, nothing is written yet, or it's a pan-project, which is private (only when asked).
+function oneLinerSource(card){
+  if (!card || card.oneLiner || card.projectKind === 'pan') return null;
+  const abstract = (pitchModel.has(card.pitch) ? pitchModel.text(card.pitch) : String(card.abstractText || '')).trim();
+  return abstract ? { title: String(card.title || ''), abstract } : null;
+}
 // Pure: the one-liner as she gave it: one line, unquoted, within its length.
 function cleanOneLiner(v){ return pitchModel.oneLiner(typeof v === 'string' ? v.trim().replace(/^["“]([\s\S]*)["”]$/, '$1') : ''); }
 // One turn on it → { reply, draft: { one_liner } }. Nothing is saved: the page shows it, to check and save.
@@ -170,4 +177,4 @@ async function oneLiner(project, sofyaComplete, said, jsonOf){
   return { oneLiner: line };
 }
 
-module.exports = { interview, writePitch, oneLiner, talkOneLiner, oneLinerPrompt, systemPrompt, pitchPrompt, cleanDraft, complete, LEVELS };
+module.exports = { interview, writePitch, oneLiner, oneLinerSource, talkOneLiner, oneLinerPrompt, systemPrompt, pitchPrompt, cleanDraft, complete, LEVELS };
