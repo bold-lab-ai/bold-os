@@ -96,6 +96,8 @@ export default {
       { label: 'MCP server', href: 'tools.html', area: 'tools' },
       { label: 'Activity', href: 'agents.html', area: 'agents' },
       { label: 'Skills', href: 'skills.html', area: 'skills' },
+      // What Sofya is told (functions/prompt-list.js): each prompt is a skill, on a page of its own.
+      { label: 'Prompts', href: 'prompts.html', area: 'skills' },
       // Sofya and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
       { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
     ], separatorAfter: true },

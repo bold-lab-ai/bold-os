@@ -66,7 +66,7 @@
     'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'native.html', 'used.html', '404.html'];
 
   // Pages of one kind of content: the type, and the parameter that says which.
-  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
+  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'prompt.html': ['skill', 'prompt'], 'tool.html': ['tool', 'tool'],
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
     'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };

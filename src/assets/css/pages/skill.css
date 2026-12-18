@@ -72,3 +72,11 @@ section.block:first-of-type{margin-top:12px;}
 .tl-desc{display:block; color:var(--ink-soft); margin-top:2px;}
 /* On a branch (#177): the skill or tool shown as proposed. */
 .sk-branch{margin:10px 0 0; padding:8px 12px; border-left:3px solid var(--ink); background:var(--wash); font-family:var(--sans); font-size:13.5px;}
+
+/* One of Sofya's prompts (prompt.html): its words, the gaps BOLD.OS fills in marked, then what each gap is. */
+.prompt-text{margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink-soft);}
+.prompt-gap{font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace; font-size:.78em; color:var(--link); background:var(--wash); border-radius:var(--radius); padding:1px 4px;}
+.prompt-gaps{display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:6px 18px; margin:0 0 12px; font-family:var(--sans); font-size:13.5px; line-height:1.45; color:var(--ink-soft);}
+.prompt-gaps dt code{font-size:12.5px;}
+.prompt-gaps dd{margin:0;}
+@media (max-width:560px){ .prompt-gaps{grid-template-columns:minmax(0, 1fr); gap:2px;} .prompt-gaps dd{margin-bottom:8px;} }

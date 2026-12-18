@@ -78,7 +78,7 @@ function fakeDb(docs){
 }
 function make(docs, more){
   const pass = (o, fn) => fn;
-  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, sofyaEndpoint: async () => ({ url: 'https://llm.x.org:8443/api/v1/chat/completions?v=1', model: 'S', key: 'KEY' }), keys: { claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
+  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, prompts: { get: async (k) => require('../functions/prompts').seed(k) }, sofyaEndpoint: async () => ({ url: 'https://llm.x.org:8443/api/v1/chat/completions?v=1', model: 'S', key: 'KEY' }), keys: { claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
 }
 async function hit(fn, o){
   const res = { code: 200, headersSent: false, status(c){ this.code = c; return this; }, json(x){ this.body = x; return this; }, set(){}, on(){}, write(x){ this.out = (this.out || '') + x; }, end(){} };

@@ -10538,6 +10538,8 @@ exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTr
 // Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
 const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
 const sofyaEndpoint = () => endpoints.endpoint('completions');
+// What Sofya is told, as it is on Agents › Prompts (functions/prompts.js).
+const prompts = require('./prompts')({ db, logger });
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);
   if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
@@ -10545,7 +10547,7 @@ exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], time
 });
 // BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
-const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint,
+const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint, prompts,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
 // What everything is about, as vectors, for where it goes on Network › Graph (functions/embeddings.js).
 const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
@@ -10557,7 +10559,7 @@ exports.onLetterJob = boldLlm.onLetterJob;
 exports.onVisit = boldLlm.onVisit;
 
 // An AI agent tagged in a conversation or a comment answers there (functions/agent-tags.js).
-const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaEndpoint,
+const agentTags = require('./agent-tags')({ db, onDocumentCreated: plainTriggers.onDocumentCreated, onCall, HttpsError, callerEmail, FieldValue, logger, access, guideArea: accessLib.guideArea, claudeKey, keyFor: apiKeys.keyFor, sofyaEndpoint, prompts,
   secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], chatTools: agentApi.chatTools, runChatTool: agentApi.runChatTool, agentActions: agentApi.agentActions });
 exports.onAgentTagged = agentTags.onAgentTagged;
 exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
@@ -10565,7 +10567,7 @@ exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 exports.rateAnswer = agentTags.rateAnswer;
 
 // A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
-const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
+const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, prompts, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
 exports.onSofyaWatchConversation = sofyaWatch.onSofyaWatchConversation;
@@ -10576,7 +10578,7 @@ exports.judgePast = sofyaWatch.judgePast;
 
 // Build sessions: a card on BOLD.OS's board built by an AI agent, in the card's conversation (functions/build.js, docs/BUILD.md).
 const build = require('./build')({ db, onCall, onRequest, onDocumentCreated: plainTriggers.onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG,
-  sofyaEndpoint, keys: { claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
+  sofyaEndpoint, prompts, keys: { claude: claudeKey }, secrets: [BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], projectPageUrl, nameOf: nameForEmail });
 exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
@@ -10612,7 +10614,7 @@ async function guidedKit(request, turns, what){
   const email = callerEmail(request), name = request.auth.token.name || '', A = agentApi.agentActions;
   const kit = await A.kit({ email, name, prefix: 'guided', label: '' }, { place: 'guided' });
   const asked = [].concat.apply([], (Array.isArray(turns) ? turns : []).map((t) => (t && Array.isArray(t.actions) ? t.actions : [])));
-  return Object.assign(kit, { more: '\n\n' + require('./agent-actions').guidance(name) +
+  return Object.assign(kit, { more: '\n\n' + require('./agent-actions').guidance(name, await prompts.get('sofya-tools')) +
     '\n- Don’t save ' + what + ' with a tool: the page does, once they’ve checked it. Whatever you looked up, your last answer is always the JSON above.' + await A.outcomes(asked, email) });
 }
 exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
@@ -10630,7 +10632,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   const me = meSnap.empty ? null : { id: meSnap.docs[0].id, name: meSnap.docs[0].data().name || '' };
   try {
     const kit = await guidedKit(request, (request.data || {}).turns, 'the problem');
-    return Object.assign({ me }, await problemInterview.interview((request.data || {}).turns, lab, sofyaForProblems.complete, require('./sofya').said, require('./sofya').jsonOf, (request.data || {}).draft, kit), { actions: kit.asked });
+    return Object.assign({ me }, await problemInterview.interview((request.data || {}).turns, lab, sofyaForProblems.complete, require('./sofya').said, require('./sofya').jsonOf, (request.data || {}).draft, kit, await prompts.get('sofya-problem')), { actions: kit.asked });
   } catch (err) {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
     logger.warn('Problem interview failed', { error: String(err.message).slice(0, 300) });
@@ -10651,12 +10653,12 @@ async function proposedOneLiner(email, pid){
   const card = (await (ws.boardId ? db.collection('boards').doc(ws.boardId).collection('cards') : db.collection('projects')).doc(id).get()).data();
   const from = projectInterview.oneLinerSource(card);
   if (!from) return { oneLiner: '' };
-  const ref = db.collection('oneLinerProposals').doc(pid), of = keyHash(projectInterview.oneLinerPrompt(from));
+  const ref = db.collection('oneLinerProposals').doc(pid), text0 = await prompts.get('sofya-one-liner'), of = keyHash(projectInterview.oneLinerPrompt(from, false, text0));
   const kept = (await ref.get()).data();
   if (kept && kept.of === of) return { oneLiner: kept.text };
   const sofya = require('./sofya');
   let text;
-  try { text = (await projectInterview.oneLiner(from, sofyaForProblems.complete, sofya.said, sofya.jsonOf)).oneLiner; }
+  try { text = (await projectInterview.oneLiner(from, sofyaForProblems.complete, sofya.said, sofya.jsonOf, text0)).oneLiner; }
   catch (err) {
     logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
     throw new HttpsError('unavailable', 'Sofya didn’t answer.');
@@ -10678,7 +10680,7 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   // (a page opened before it was a conversation): one proposal.
   if (d.oneLiner) {
     if (!d.project || !String(d.project.abstract || '').trim()) throw new HttpsError('invalid-argument', 'Write the pitch first.');
-    if (!d.turns) return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf).catch((err) => {
+    if (!d.turns) return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, await prompts.get('sofya-one-liner')).catch((err) => {
       logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
       throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or write it yourself.');
     });
@@ -10689,9 +10691,9 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
     logger.warn('Project interview failed', { error: String(err.message).slice(0, 300) });
     throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
   });
-  if (d.oneLiner) return turn(() => projectInterview.talkOneLiner(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
+  if (d.oneLiner) return turn(async () => projectInterview.talkOneLiner(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit, await prompts.get('sofya-one-liner')));
   // A project already there: its pitch only, from the title and abstract its page sends.
-  if (d.project) return turn(() => projectInterview.writePitch(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
+  if (d.project) return turn(async () => projectInterview.writePitch(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit, await prompts.get('sofya-pitch')));
   const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), db.collection('problemBank').get()]);
   const lab = {
     objectives: projectsSnap.docs.filter((x) => research.levelOf(x.data()) !== 'project' && (x.data().proposal || {}).status !== 'declined')
@@ -10699,7 +10701,7 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
     problems: problemsSnap.docs.filter((x) => !x.data().archived && x.data().title).map((x) => ({ id: x.id, title: String(x.data().title) })),
     keywords: keywordCounts(cardsSnap.docs.concat(projectsSnap.docs).map((x) => x.data())).slice(0, 80).map((k) => k.name)
   };
-  return turn(() => projectInterview.interview(d.turns, d.level, lab, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
+  return turn(async () => projectInterview.interview(d.turns, d.level, lab, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit, await prompts.get('sofya-project')));
 });
 
 exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs, proposalRoute, proposalHours, asksForMore, replaceEmail, accountEmailsBySlackId, calendarUpdates, isCalendarLimit, meetCodeOf, ensureMeetOpen, openMeetOnce,

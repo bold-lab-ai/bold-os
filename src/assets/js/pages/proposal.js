@@ -27,7 +27,7 @@
   function pageName(p){
     var d = pages[p], c = p.split('/')[0], s = p.slice(c.length + 1), q = props[p];
     var t = (d && d.title) || (q && q.after && q.after.title) || s;
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : BoldCollections.of(c) ? t : 'Tool: ' + t;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? (BoldPrompts.of(s) ? 'Prompt: ' + BoldPrompts.of(s).title : 'Skill: ' + t) : BoldCollections.of(c) ? t : 'Tool: ' + t;
   }
   var isWhole = function(p){ return !/^(handbook|guides)\//.test(p); };
   // An item of a list (collections.js), by its fields.

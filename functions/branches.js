@@ -14,6 +14,7 @@
 // The lists with the shared pages (functions/collections.js): changing or removing an item is proposed on a branch too, by
 // whoever didn't add it. Adding isn't: it's on the list at once, on probation (functions/list-items.js).
 const lists = require('./collections');
+const promptList = require('./prompt-list');   // Sofya's prompts, each a skill
 const ownList = (store) => { const e = lists.of(store); return e && e.def.own ? e : null; };
 
 const MAX_COMMITS = 50, MAX_PAGES = 20, MAX_TITLE = 120, MAX_DESCRIPTION = 5000, MAX_NOTE = 300, MAX_SIZE = 400000;
@@ -63,6 +64,10 @@ function validChange(page, c){
       return { kind: c.kind, partId: '', before: orNull(c.before), after: r.value, note };
     }
     if (!isMap(c.after) || Object.keys(c.after).some((k) => WHOLE_KEYS[collection].indexOf(k) < 0)) throw bad('That isn’t a ' + (collection === 'skills' ? 'skill' : 'tool') + '.');
+    const prompt = collection === 'skills' && promptList.of(page.split('/')[1]);
+    if (prompt && prompt.locked) throw bad('It can’t be changed now. ' + prompt.locked);
+    const wrong = prompt && promptList.issue(prompt.key, c.after.body);
+    if (wrong) throw bad(wrong);
     return { kind: c.kind, partId: '', before: orNull(c.before), after: c.after, note };
   }
   if (PART_KINDS.indexOf(c.kind) < 0 || (c.kind === 'access' && page !== 'handbook/boldiquette')) throw bad('Unknown kind of change.');

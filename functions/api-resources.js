@@ -6,6 +6,7 @@
 // (as its owner sees it), resources/read reads it fresh, and the templates let an agent
 // open any one by its id without listing. The server is stateless, so it doesn't
 // notify of changes (listChanged and subscribe are false): an agent lists again.
+const promptList = require('./prompt-list');
 module.exports = function(ctx){
   const { lab, url, httpError, isFullWrite, skillMd, tools, freshSkill, toolItems, mayView, canView } = ctx;
   // Who can see what: each kind of resource is a page, listed and read only by whoever may view it.
@@ -15,7 +16,7 @@ module.exports = function(ctx){
   // ---------- prompts: the skills ----------
   async function listPrompts(who){
     if (!(await canView(who, 'skills'))) return { prompts: [] };
-    return { prompts: (await lab.skills()).sort((a, b) => a._id.localeCompare(b._id)).map((s) => ({
+    return { prompts: (await lab.skills()).filter((s) => !promptList.of(s._id)).sort((a, b) => a._id.localeCompare(b._id)).map((s) => ({
       name: s._id, title: s.title || s._id, description: s.description || '',
       arguments: [{ name: 'request', description: 'What you would like done with it (optional).', required: false }],
     })) };

@@ -188,3 +188,6 @@ html.is-dragging-meeting, html.is-dragging-meeting *{cursor:grabbing !important;
 .mcp-steps code{font-size:13.5px; padding:1px 4px; border-radius:3px; background:color-mix(in srgb, var(--ink) 6%, transparent);}
 .mcp-connect .btn{display:inline-block; margin-top:12px; text-decoration:none;}
 .tool-builtin{margin-left:8px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); border:1px solid var(--line); padding:1px 6px; vertical-align:2px;}
+
+/* Prompts (prompts.html): its rows by where each is used. */
+.prompt-group{margin:26px 0 34px;}

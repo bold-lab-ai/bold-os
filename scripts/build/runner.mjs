@@ -125,7 +125,7 @@ async function main(){
     const home = (await run('git', 'rev-parse', '--show-toplevel')).trim();
     oc = await agent(await models());
     const sid = (await oc.call('POST', '/session', {})).id;
-    const system = fs.readFileSync(path.join(here, 'instructions.md'), 'utf8');
+    const system = job.instructions;
 
     // ---- What the agent says and does, as it goes ----
     let cur = null, sent = '', model = 'sofya', sending = Promise.resolve(), error = '', idle = null;

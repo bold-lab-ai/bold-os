@@ -1,0 +1,23 @@
+---
+area: "skills"
+title: "Prompts | BOLD Lab"
+description: "What Sofya is told, wherever BOLD.OS uses it."
+css: "projects"
+styles: ["list"]
+sdk: ["firestore", "functions"]
+scripts: ["prompt-list.js", "pages/prompts.js"]
+permalink: "prompts.html"
+nav: "prompts.html"
+---
+<div class="hero">
+  <h1>Prompts</h1>
+  <p class="hero-note">What Sofya is told, wherever BOLD.OS uses it. Propose a change to one: once someone else accepts it, Sofya follows it.</p>
+</div>
+
+<main>
+  <div class="filters" role="search">
+    <input type="search" id="promptSearch" placeholder="Search prompts" aria-label="Search prompts" autocomplete="off">
+  </div>
+  <p class="proj-msg" id="promptLoading">Loading&hellip;</p>
+  <div id="promptGroups"></div>
+</main>

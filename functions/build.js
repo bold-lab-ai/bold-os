@@ -126,7 +126,7 @@ function tokensIn(text){
   return Object.values(most).reduce((a, b) => a + b, 0);
 }
 
-module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, sofyaEndpoint, keys, secrets, projectPageUrl, nameOf, request, sleep }){
+module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, sofyaEndpoint, keys, secrets, projectPageUrl, nameOf, request, sleep }){
   request = request || https.request;
   sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const base = '/repos/' + GITHUB_ORG + '/' + REPO;
@@ -254,7 +254,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     for (const m of said) lines.push(m.source === 'build' || m.agent ? 'You: ' + String(m.body || '') : (await nameFor(m)) + ': ' + plain(m.body));
     const history = lines.join('\n\n').slice(-60000);
     await ref.update({ state: 'working', seenAt: Date.now() });
-    return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '' };
+    return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '', instructions: await prompts.get('sofya-build') };
   }
 
   // The conversation's replies since it last read it ({ name, text, tagged }; its own left out), waiting up to WAIT

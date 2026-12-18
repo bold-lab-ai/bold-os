@@ -7,7 +7,7 @@ It also starts from any page: select some text, **Ask Sofya to change it** (`cha
 ## How it works
 
 1. `buildSession` (`functions/build.js`) keeps the session (`projectWorkspaces/{pid}/work/{card}/build/session`, the turn it's working on in `messages/`, shown live under the conversation; read by whoever sees the project, written only by the server), and has GitHub start `.github/workflows/build.yml` (`repository_dispatch`, as the BOLD.OS GitHub App).
-2. There, `scripts/build/runner.mjs` runs [OpenCode](https://opencode.ai) on a copy of the code, told what to do by `scripts/build/instructions.md`. It asks `buildRunner` for the conversation's new replies (`conversations/cm-card-<project>-<card>`), and sends what the agent says and does. Each finished turn is a reply in the conversation (`source: 'build'`, with its steps), so its people are told once, when it has answered.
+2. There, `scripts/build/runner.mjs` runs [OpenCode](https://opencode.ai) on a copy of the code, told what to do by the prompt Building a card (Agents › Prompts; `buildRunner` sends it). It asks `buildRunner` for the conversation's new replies (`conversations/cm-card-<project>-<card>`), and sends what the agent says and does. Each finished turn is a reply in the conversation (`source: 'build'`, with its steps), so its people are told once, when it has answered.
 3. Each time the agent finishes with files changed, `buildRunner` commits them on `build/…` and opens, or updates, a draft pull request, whose preview follows (`docs/PREVIEWS.md`).
 4. After 30 minutes without a message it goes to sleep. The next message starts it again (`onBuildTalk`), with the conversation so far and its pull request's code.
 
