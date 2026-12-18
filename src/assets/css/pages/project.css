@@ -543,8 +543,23 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .stage-fields-actions{gap:6px; margin-top:8px;}
 .pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
 .pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
-/* Its one-liner, the pitch's lead: a step larger and darker than its parts, a hairline between them. */
-.pj-one-liner .pj-line{margin:0; padding-bottom:22px; border-bottom:1px solid var(--line); font-size:19px; line-height:1.45; font-weight:500; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
+/* Its one-liner, quoted: at the text's edge, its opening mark hung in the margin where the parts have their titles. */
+.pj-one-liner.is-quote{margin:10px 0 40px;}
+.is-quote .pj-pitch-h span{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+.is-quote .pj-pitch-text{position:relative;}
+.pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.42; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
+.is-quote .pj-pitch-text::before, .pj-line-close{font-family:var(--serif); font-size:64px; font-weight:700; line-height:0; color:var(--accent);}
+.is-quote .pj-pitch-text::before{content:'\201C'; position:absolute; right:100%; top:27px; margin-right:12px;}
+.pj-line-end{white-space:nowrap;}
+.pj-line-close{margin-left:8px; vertical-align:-30px;}
+.pj-line .detail-act{margin-left:4px;}
+@media (min-width:1380px){ .pj-one-liner.is-quote{margin-left:-156px;} }
+@media (min-width:1220px){ .shell.is-collapsed .pj-one-liner.is-quote{margin-left:-156px;} }
+@media (max-width:560px){
+  .is-quote .pj-pitch-h{display:none;}
+  .is-quote .pj-pitch-text{padding-top:34px;}
+  .is-quote .pj-pitch-text::before{right:auto; left:-3px; top:30px;}
+}
 .pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 /* proposed by Jude, not the project's yet */
 .pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
