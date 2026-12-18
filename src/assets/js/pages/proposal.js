@@ -3,7 +3,7 @@
 // Its title and description (whoever has committed to it, or a PI or admin, edits them), who opened it and who has
 // committed to it, and three tabs: Conversation (its description, its commits and what became of it, then its
 // conversation: talk.js), Commits (each, by day, with what it changed) and Changes (the pages it edits on the left, and
-// each as it would leave it, against main, which folds, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
+// each as it would leave it, against main, which folds, and is marked as seen, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
 // BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: anyone
 // BOLD-internal who hasn't committed to it (a PI or admin for the BOLDiquette) (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
 (function(){
@@ -17,7 +17,7 @@
   if (!/^[A-Za-z0-9]{1,40}$/.test(id)) { root.innerHTML = '<div class="hero"><h1>Not found</h1><p class="hero-note">That isn’t a proposed change’s address.</p></div>'; return; }
 
   var me = null, b = null, loaded = false, error = '', num = 0, tab = 'conversation', editing = false, busy = false, notice = '';
-  var pages = {}, props = {}, unsubs = [], open = {}, shut = {}, talk = null;
+  var pages = {}, props = {}, unsubs = [], open = {}, shut = {}, seen = {}, talk = null;
   var TABS = [['conversation', 'Conversation'], ['commits', 'Commits'], ['changes', 'Changes']];
   var SKILL = { title: 'Title', description: 'Description', body: 'Instructions (SKILL.md)', files: 'File' };
   var TOOL = { title: 'Title', description: 'Description', acting: 'Acts', input: 'Inputs', code: 'Code' };
@@ -210,24 +210,54 @@
     return out + '</ol>';
   }
   var STATES = { behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' };
+  // What they've marked as seen, theirs alone, on every device (readPoints/{uid}/docs/{key}): the version of the page's
+  // edits they saw, so it's to be seen again once those change. Seen, it's folded, unless they've opened it since (shut).
+  function versionOf(p){ var q = props[p]; return q ? String(q.editedAt || q.at || 0) : ''; }
+  function isSeen(p){ return !!versionOf(p) && seen[p] === versionOf(p); }
+  function isShut(p){ return p in shut ? shut[p] : isSeen(p); }
+  function seenRef(p){ var u = BOLD.getAuth().currentUser; return u && db.collection('readPoints').doc(u.uid).collection('docs').doc('branch~' + id + '~' + p.replace(/\//g, '~')); }
+  function editedText(){ var l = b.pages || [], n = l.filter(isSeen).length; return l.length + (l.length === 1 ? ' page' : ' pages') + ' edited' + (n ? ' · ' + n + ' seen' : ''); }
   // The pages it edits, on the left: a click goes to its edits, open.
   function filesHtml(){
     var list = b.pages || [];
-    return '<aside class="side-col" aria-label="Pages it edits"><section class="side-box"><h2 class="side-box-title">' + list.length + (list.length === 1 ? ' page' : ' pages') + ' edited</h2><ul class="left-list">' +
-      list.map(function(p, i){ var st = stateOf(p); return '<li><a href="#pr-page-' + i + '" data-go="' + i + '">' + esc(pageName(p)) + '</a>' + (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+    return '<aside class="side-col" aria-label="Pages it edits"><section class="side-box"><h2 class="side-box-title">' + editedText() + '</h2><ul class="left-list">' +
+      list.map(function(p, i){ var st = stateOf(p); return '<li' + (isSeen(p) ? ' class="is-seen"' : '') + '><a href="#pr-page-' + i + '" data-go="' + i + '">' + esc(pageName(p)) + '</a>' + (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
       (list.length > 1 ? '<button type="button" class="btn-text pr-fold-all">' + foldAllText() + '</button>' : '') + '</section></aside>';
   }
-  function allShut(){ return (b.pages || []).every(function(p){ return shut[p]; }); }
+  function allShut(){ return (b.pages || []).every(isShut); }
   function foldAllText(){ return allShut() ? 'Expand all' : 'Collapse all'; }
-  // Folds or opens page i's edits where they are: nothing else is drawn again.
-  function fold(i, to){
+  // Page i as it is now, folded or not, seen or not, where it is: nothing else is drawn again.
+  function show(i){
     var p = (b.pages || [])[i], el = document.getElementById('pr-page-' + i);
     if (!p || !el) return;
-    shut[p] = to;
+    var to = isShut(p), was = el.querySelector('.pr-page-in').hidden, box = el.querySelector('.pr-seen-in');
     el.querySelector('.pr-fold').setAttribute('aria-expanded', String(!to));
     el.querySelector('.pr-page-in').hidden = to;
+    box.checked = isSeen(p); box.nextElementSibling.textContent = seenText(p);
+    root.querySelector('.left-list [data-go="' + i + '"]').parentNode.classList.toggle('is-seen', isSeen(p));
+    root.querySelector('.pr-files .side-box-title').textContent = editedText();
     var all = root.querySelector('.pr-fold-all');
     if (all) all.textContent = foldAllText();
+    // Folded from its middle: its head stays in sight, the next page's under it.
+    if (to && !was && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'instant' });
+  }
+  // As it would be anyway (seen: folded): not kept, so it opens again once its edits change.
+  function fold(i, to){
+    var p = (b.pages || [])[i];
+    if (to === isSeen(p)) delete shut[p]; else shut[p] = to;
+    show(i);
+  }
+  function seenText(p){ return isSeen(p) ? 'Seen' : 'Mark as seen'; }
+  function markSeen(i, yes){
+    var p = (b.pages || [])[i], ref = seenRef(p), v = versionOf(p), was = seen[p];
+    if (!ref || !v) { show(i); return; }
+    delete shut[p]; seen[p] = yes ? v : ''; show(i);
+    (yes ? ref.set({ version: v, at: Number(v), readAt: firebase.firestore.FieldValue.serverTimestamp() }) : ref.delete()).catch(function(err){
+      console.error('[BOLD Proposal] marking it as seen failed', err);
+      seen[p] = was; show(i);
+      var t = document.querySelector('#pr-page-' + i + ' .pr-seen-in + span');
+      if (t) t.textContent = 'Couldn’t save — try again';
+    });
   }
   function changesHtml(){
     return (b.pages || []).map(function(p, i){
@@ -235,10 +265,11 @@
       var diff = !q ? '<p class="pr-muted">Loading…</p>' : isWhole(p)
         ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
         : BoldHistory.changesHtml(P.flatten(mainOf(p)), P.flatten(afterOf(p)), {});
-      return '<section class="pr-page" id="pr-page-' + i + '"><h3 class="pr-page-head"><button type="button" class="pr-fold" data-i="' + i + '" aria-expanded="' + !shut[p] + '" aria-controls="pr-in-' + i + '">' + esc(pageName(p)) + '</button>' +
+      return '<section class="pr-page" id="pr-page-' + i + '"><h3 class="pr-page-head"><button type="button" class="pr-fold" data-i="' + i + '" aria-expanded="' + !isShut(p) + '" aria-controls="pr-in-' + i + '">' + esc(pageName(p)) + '</button>' +
           (st !== 'current' ? '<span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') +
-          '<a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '" aria-label="Open ' + esc(pageName(p)) + '">Open page</a></h3>' +
-        '<div class="pr-page-in" id="pr-in-' + i + '"' + (shut[p] ? ' hidden' : '') + '>' +
+          '<a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '" aria-label="Open ' + esc(pageName(p)) + '">Open page</a>' +
+          '<label class="pr-seen"><input type="checkbox" class="tick pr-seen-in" data-i="' + i + '"' + (isSeen(p) ? ' checked' : '') + (q ? '' : ' disabled') + '><span>' + seenText(p) + '</span></label></h3>' +
+        '<div class="pr-page-in" id="pr-in-' + i + '"' + (isShut(p) ? ' hidden' : '') + '>' +
         (st !== 'current' ? '<p class="pr-page-note">' + esc(STATE[st]) + (st === 'conflict' && canEdit() ? ' <a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">Rebase it on its page</a>.' : '') + '</p>' : '') +
         // A tool: Claude's review of it as it is now (functions/reviewer.js).
         (q && /^agentTools\//.test(p) ? '<p class="pr-page-note">' + (q.review && q.review.of === (q.editedAt || q.at) ? '<strong>Reviewer: ' + esc(q.review.verdict) + '.</strong> ' + esc(q.review.summary || '') : 'Claude is reviewing it…') + '</p>' : '') +
@@ -331,6 +362,8 @@
     if (t.classList.contains('pr-save')) { saveMeta(); return; }
   });
 
+  root.addEventListener('change', function(e){ if (e.target.classList.contains('pr-seen-in')) markSeen(Number(e.target.getAttribute('data-i')), e.target.checked); });
+
   // Drawn again as what it shows changes, but not over its title and description being edited.
   function draw(){ if (!editing) render(); }
   // Each page it changes, and its part of it there, followed.
@@ -341,6 +374,7 @@
       followed[p] = true;
       unsubs.push(db.doc(p).onSnapshot(function(s){ pages[p] = s.exists ? s.data() : null; draw(); }, function(err){ console.error('[BOLD Proposal] reading ' + p + ' failed', err); }));
       unsubs.push(db.doc(p + '/proposals/' + id).onSnapshot(function(s){ props[p] = s.exists ? s.data() : null; draw(); }, function(err){ console.error('[BOLD Proposal] reading its part on ' + p + ' failed', err); }));
+      unsubs.push(seenRef(p).onSnapshot(function(s){ seen[p] = s.exists ? s.data().version : ''; show((b.pages || []).indexOf(p)); }, function(err){ console.error('[BOLD Proposal] reading what they’ve seen failed', err); }));
     });
   }
   var h = location.hash.replace(/^#/, '');
@@ -348,7 +382,7 @@
   BOLD.onAccess(function(){ if (loaded) draw(); });
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ if (typeof u === 'function') u(); }); unsubs = [];
-    pages = {}; props = {}; followed = {};
+    pages = {}; props = {}; seen = {}; shut = {}; followed = {};
     me = user ? String(user.email || '').toLowerCase() : null;
     if (!user) { root.innerHTML = '<div class="hero"><h1>Proposed change</h1><p class="hero-note">Sign in to see it.</p></div>'; return; }
     unsubs.push(db.collection('branches').doc(id).onSnapshot(function(s){

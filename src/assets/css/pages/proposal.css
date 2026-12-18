@@ -57,6 +57,10 @@ main:has(+ .pr-files){padding-bottom:0;}
 .pr-fold::before{content:''; flex:none; width:6px; height:6px; margin:0 3px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); transition:transform .12s;}
 .pr-fold[aria-expanded="true"]::before{transform:translateY(-2px) rotate(45deg);}
 .pr-page-head .pr-page-link{font-size:13px; font-weight:400; color:var(--link);}
+.pr-seen{display:inline-flex; align-items:center; gap:7px; padding:3px 9px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); font-size:13px; font-weight:400; color:var(--ink-soft); white-space:nowrap; cursor:pointer;}
+.pr-seen:hover{color:var(--ink);}
+.left-list li.is-seen a{color:var(--muted);}
+.left-list li.is-seen a::before{content:'\2713\00a0';}
 .pr-page-in{padding:4px 14px 14px; border-top:1px solid var(--line);}
 .pr-page-in[hidden]{display:none;}
 .pr-page-note{font-size:14px; color:var(--ink-soft);}
