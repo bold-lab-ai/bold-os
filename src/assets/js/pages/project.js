@@ -277,8 +277,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
-  // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
-  var TABS = [['overview', 'Overview'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
+  var TABS = [['overview', 'Overview'], ['conversations', 'Conversations']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // What's edited in a section (`edits`) takes it to the page's column meanwhile, for its editor's room.
@@ -292,7 +291,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
       more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
-      html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } }
+      html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
+    // What paid for it, ticked; the text they make is at the end of the pitch (acksHtml).
+    { key: 'acknowledgments', label: 'Acknowledgments', edits: [], html: function(){ return ackPicksHtml(); } }
   ];
   var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
   var expanded = {};   // the sections shown whole, by key
@@ -306,7 +307,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   if (tab === 'board') tab = 'work';
-  // &tab=team, presentations, paper or details: Overview, at that section, shown whole.
+  // &tab=team, presentations, paper, details or acknowledgments (its text): Overview, at that section, shown whole.
   var sectionWanted = SECTIONS.some(function(s){ return s.key === tab; }) ? tab : '', sectionShown = false;
   if (sectionWanted) expanded[sectionWanted] = true;
   // Work is kept until the workspace has loaded and shows whether there's a board.
@@ -465,9 +466,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         var all = !!expanded[s.key], body = s.html(all);
         return open(s, 'side-box' + (all ? ' is-all' : '')) + head(s, s.more && s.more() ? '<button type="button" class="btn-text" data-more="' + s.key + '" aria-expanded="' + all + '" aria-label="' + (all ? 'Show less of ' : 'Show all of ') + s.label + '">' + (all ? 'Show less' : 'Show all') + '</button>' : '') + body + '</section>';
       }).join('');
-      return '<div class="pj-overview side-cols"><div class="pj-main">' + (edited ? open(edited, 'pj-edit') + head(edited, '') + edited.html(true) + '</section>' : '') + oneLinerHtml() + pitchHtml() + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
+      return '<div class="pj-overview side-cols"><div class="pj-main">' + (edited ? open(edited, 'pj-edit') + head(edited, '') + edited.html(true) + '</section>' : '') + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
     },
-    acknowledgments: function(){ return acksHtml(); },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
@@ -577,7 +577,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     if (tab === 'overview' && sectionWanted && !sectionShown && !presWanted && wsLoaded) {
       sectionShown = true;
-      el('pj-' + sectionWanted).scrollIntoView({ block: 'nearest' });
+      (sectionWanted === 'acknowledgments' && el('projectAcks') || el('pj-' + sectionWanted)).scrollIntoView({ block: 'nearest' });
     }
     el('removeProject').addEventListener('click', removeProject);
     el('completeProject').addEventListener('click', completeProject);
@@ -1620,17 +1620,36 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (card && !editing) render();
     });
   }
-  function acksHtml(){
-    if (!window.BoldPartnerships || !card) return '';
+  // Why there's nothing to show of them yet (not theirs to see, loading, failed), or ''.
+  function acksWait(){
     if (!BOLD.can('partnerships', 'view')) return '<p class="ack-note">' + esc(BOLD.cannotReason('partnerships', 'view')) + '</p>';
     loadAckCatalog();
+    if (ackFailed) return '<p class="ack-missing">Couldn\u2019t load the funding sources. Reload the page to try again.</p>';
+    return ackCatalog ? '' : '<p class="ack-note">Loading\u2026</p>';
+  }
+  // In the right bar: what this project used, each a tick.
+  function ackPicksHtml(){
+    if (!window.BoldPartnerships || !card) return '';
+    var wait = acksWait();
+    if (wait) return wait;
+    var opts = ackCatalog.filter(function(p){ return p && p.ack && p.ack.scope === 'project'; });
+    var selected = Array.isArray(card.fundingSources) ? card.fundingSources : [], can = canEdit();
+    return (opts.length ? '<div class="ack-project-picks">' + opts.map(function(p){
+      return '<label class="' + (can ? '' : 'is-off') + '"' + (can ? '' : ' title="' + esc(NOT_EDITOR) + '"') + '>' +
+        '<input type="checkbox" class="tick ack-proj-check" value="' + esc(p.id) + '"' + (selected.indexOf(p.id) !== -1 ? ' checked' : '') +
+        (can && !ackSaving ? '' : ' disabled') + '> <span>' + esc(p.name + (p.ack.grantId ? ' [' + p.ack.grantId + ']' : '')) + '</span></label>';
+    }).join('') + '</div>' : '<p class="ack-note">None to choose from yet. Add them on <a href="partnerships.html">Partnerships</a>.</p>') +
+      (ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '');
+  }
+  // At the end of the pitch: the text, from what's ticked, the lab's own funding and its authors'.
+  function acksHtml(){
+    if (!window.BoldPartnerships || !card || !BOLD.can('partnerships', 'view')) return '';
+    var part = function(body){ return '<section class="pj-pitch-piece pj-acks" id="projectAcks"><h3 class="pj-pitch-h">Acknowledgments</h3><div class="pj-pitch-text detail-acks">' + body + '</div></section>'; };
+    var wait = acksWait();
     loadAckMembers();
-    var shell = function(body){ return '<div class="detail-acks" id="projectAcks">' + body + '</div>'; };
-    if (ackFailed) return shell('<p class="ack-missing">Couldn\u2019t load the funding sources. Reload the page to try again.</p>');
-    if (!ackCatalog || ackKey() !== ackMembersReady) return shell('<p class="ack-note">Loading\u2026</p>');
+    if (wait || ackKey() !== ackMembersReady) return part(wait || '<p class="ack-note">Loading\u2026</p>');
     var M = window.BoldPartnerships;
     var list = ackCatalog;
-    var projectOpts = list.filter(function(p){ return p && p.ack && p.ack.scope === 'project'; });
     var selected = Array.isArray(card.fundingSources) ? card.fundingSources : [];
     // An author whose profile couldn't be read is said to be, not counted as without funding.
     var unread = projectAuthorsList().filter(function(a){ return a && ackUnread.indexOf(String(a.email || '').trim().toLowerCase()) !== -1; })
@@ -1640,16 +1659,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Initials | Full names only when it changes the wording (an author's own funding names them).
     var namesMatter = compiled.text !== compileAs(ackNameStyle === 'full' ? 'initials' : 'full').text;
     var without = compiled.authorsWithoutFunding.filter(function(n){ return unread.indexOf(n) === -1; });
-    var can = canEdit();
-    var picksHtml = projectOpts.length ? '<h3 class="pj-pitch-h">This project used</h3><div class="ack-project-picks">' +
-      projectOpts.map(function(p){
-        var checked = selected.indexOf(p.id) !== -1;
-        var label = p.name + (p.ack.grantId ? ' [' + p.ack.grantId + ']' : '');
-        return '<label class="' + (can ? '' : 'is-off') + '"' + (can ? '' : ' title="' + esc(NOT_EDITOR) + '"') + '>' +
-          '<input type="checkbox" class="ack-proj-check" value="' + esc(p.id) + '"' + (checked ? ' checked' : '') +
-          (can && !ackSaving ? '' : ' disabled') + '> ' + esc(label) + '</label>';
-      }).join('') +
-    '</div>' : '';
     var latex = ackFormat === 'latex';
     var tab = function(attr, val, on, label){ return '<button type="button" class="mdf-tab' + (on ? ' is-current' : '') + '" ' + attr + '="' + val + '" role="tab" aria-selected="' + on + '">' + label + '</button>'; };
     // Plain text | LaTeX: tabs on the box, as Write | Preview on a message; the references only with LaTeX.
@@ -1662,9 +1671,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var missingHtml = (unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '') +
       (without.length ? '<p class="ack-missing">No funding of their own added by: ' + without.map(esc).join(', ') +
         ' (<a href="partnerships.html">Partnerships</a>).</p>' : '');
-    var errHtml = ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '';
-    return '<div class="detail-acks" id="projectAcks">' + picksHtml + errHtml + boxHtml + missingHtml + '</div>';
+    return part(boxHtml + missingHtml);
   }
+
   // One source added or taken off, whatever else changed meanwhile (the card is followed live).
   function toggleProjectFunding(id, on){
     if (!canEdit() || !db || ackSaving) return;
@@ -1682,6 +1691,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
   }
   function wireAbstract(){
+    // Anything in the bar redraws the page, and would lose what's being typed in the column: not while editing.
+    if (editing) Array.prototype.forEach.call(document.querySelectorAll('.pj-side button, .pj-side input'), function(b){
+      b.disabled = true; b.title = 'Save or cancel what you\u2019re editing first';
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-more]'), function(b){
       b.addEventListener('click', function(){ toggleSection(b.getAttribute('data-more')); });
     });

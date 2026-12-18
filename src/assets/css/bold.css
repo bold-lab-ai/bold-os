@@ -1450,6 +1450,16 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
   .side-col{position:static;}
 }
 
+/* A tick (an input type=checkbox): a hairline square that fills with the accent, its mark drawn in. */
+.tick{-webkit-appearance:none; appearance:none; flex:none; display:inline-grid; place-items:center; width:15px; height:15px; margin:0; padding:0;
+  border:1px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius:var(--radius); background:var(--surface); cursor:pointer; transition:background .15s ease, border-color .15s ease;}
+.tick::before{content:''; width:4px; height:8px; margin-top:-2px; border:solid var(--on-fill); border-width:0 1.75px 1.75px 0; transform:rotate(45deg) scale(0); transition:transform .15s ease;}
+.tick:checked{background:var(--accent); border-color:var(--accent);}
+.tick:checked::before{transform:rotate(45deg) scale(1);}
+.tick:hover:not(:disabled), label:hover > .tick:not(:disabled){border-color:var(--accent);}
+.tick:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.tick:disabled{cursor:default;}
+@media (prefers-reduced-motion:reduce){ .tick, .tick::before{transition:none;} }
 /* Edit, as a pencil (bold.js pencilButton): beside a title (title-edit), on a row's right, after an abstract's label. */
 .pencil-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
 .pencil-edit:hover:not(:disabled), .pencil-edit:focus-visible{color:var(--link); background:var(--wash);}

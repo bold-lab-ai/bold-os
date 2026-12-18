@@ -455,12 +455,13 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 
 /* ---------- auto-compiled paper acknowledgments ---------- */
 .detail-acks, .ack-note{font-family:var(--sans);}
-.detail-acks{margin-top:26px;}
 .ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap;}
 .ack-tabs .mdf-tabs{margin:0 0 6px;}
-.ack-project-picks{display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 26px; font-size:14px; color:var(--ink);}
-.ack-project-picks label{display:inline-flex; align-items:center; gap:8px; cursor:pointer;}
-.ack-project-picks input{margin:0;}
+.ack-project-picks{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--ink-soft);}
+.ack-project-picks label{display:flex; align-items:flex-start; line-height:18px; gap:8px; cursor:pointer;}
+.ack-project-picks .tick{margin-top:1.5px;}
+.ack-project-picks label:has(.tick:checked){color:var(--ink);}
+.ack-project-picks label.is-off .tick{opacity:.5;}
 .ack-project-picks label.is-off{color:var(--muted); cursor:default;}
 /* the plain wording is prose, not code: the reading type */
 .ack-prose .copy-box code{font-family:var(--serif); font-size:17px; line-height:1.5;}
@@ -504,7 +505,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
-/* Overview's right bar in sections (Details, Meetings, Team, Papers: project.js SECTIONS): every field's name over its
+/* Overview's right bar in sections (Details, Meetings, Team, Papers, Acknowledgments: project.js SECTIONS): every field's name over its
    value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
 .pj-side.side-col{gap:14px;}
 .pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
@@ -543,3 +544,6 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-one-liner textarea{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 .pj-line-ask{margin:0; font-family:var(--sans); font-size:13px;}
 .pj-one-liner textarea + .pj-line-ask{margin-top:6px;}
+/* the acknowledgments' text, the pitch's last part */
+.pj-acks{scroll-margin-top:calc(var(--mast-h) + 16px); margin-top:34px;}
+.pj-acks .ack-note:first-child{margin-top:0;}
