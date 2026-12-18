@@ -379,7 +379,9 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-chat-past a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .bs-chat-past small{font-size:11px; color:var(--muted);}
 .bs-chat .bs-thread-title{font-family:var(--serif); font-size:24px; font-weight:500;}
-.bs-chat-log{margin:18px 0 22px;}
+.bs-chat > .bs-note{display:none;}
+.bs-chat-log{margin:18px 0 0;}
+.bs-chat .bs-join .bs-answer{margin:14px 0 0;}   /* under the talk, at its edge, as Jude's box */
 .bs-chat-msg{scroll-margin-top:calc(var(--mast-h, 56px) + 16px);}
 .bs-chat-msg .mention-ai{letter-spacing:0;}
 .bs-chat-when{font-weight:400; letter-spacing:.04em; text-transform:none;}
