@@ -1617,7 +1617,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Its paper's acknowledgments (partnerships-model.js), from the partnerships and its authors' own funding.
   var ackCatalog = null, ackCatalogAsked = false, ackFailed = false;
   var ackMembers = {}, ackUnread = [], ackMembersFor = '', ackMembersReady = '';
-  var ackNameStyle = 'initials', ackFormat = 'text', ackSaving = false, ackErr = '';
+  var ackNameStyle = 'initials', ackSaving = false, ackErr = '';
   function loadAckCatalog(){
     if (ackCatalogAsked || !db) return;
     ackCatalogAsked = true;
@@ -1692,18 +1692,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var compiled = compileAs(ackNameStyle);
     // Initials | Full names only when it changes the wording (an author's own funding names them).
     var namesMatter = compiled.text !== compileAs(ackNameStyle === 'full' ? 'initials' : 'full').text;
-    var without = compiled.authorsWithoutFunding.filter(function(n){ return unread.indexOf(n) === -1; });
-    var latex = ackFormat === 'latex';
-    // Read as any part of the pitch; LaTeX, to copy into the paper with its references, a click away.
     var to = function(attr, val, label){ return '<button type="button" class="btn-text" ' + attr + '="' + val + '">' + label + '</button>'; };
     var boxHtml = !compiled.hasAcks ? '<span class="detail-muted">Nothing to acknowledge yet</span>'
-      : (latex ? BOLD.copyBoxHtml(compiled.latex) + (compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
-        : '<div class="abstract-render">' + esc(compiled.text) + '</div>') +
-        '<p class="ack-as">' + (latex ? to('data-ack-fmt', 'text', 'Show as text') : to('data-ack-fmt', 'latex', 'Show as LaTeX')) +
-          (namesMatter ? (ackNameStyle === 'full' ? to('data-ack-names', 'initials', 'Authors by initials') : to('data-ack-names', 'full', 'Authors by full name')) : '') + '</p>';
-    var missingHtml = (unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '') +
-      (without.length ? '<p class="ack-missing">No funding of their own added by: ' + without.map(esc).join(', ') +
-        ' (<a href="partnerships.html">Partnerships</a>).</p>' : '');
+      // As text, in the living paper (no LaTeX toggle, nor who added no funding of their own).
+      : '<div class="abstract-render">' + esc(compiled.text) + '</div>' +
+        (namesMatter ? '<p class="ack-as">' + (ackNameStyle === 'full' ? to('data-ack-names', 'initials', 'Authors by initials') : to('data-ack-names', 'full', 'Authors by full name')) + '</p>' : '');
+    var missingHtml = unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '';
     return part(boxHtml + missingHtml);
   }
 
@@ -1742,9 +1736,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
       btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-ack-fmt]'), function(btn){
-      btn.addEventListener('click', function(){ ackFormat = btn.getAttribute('data-ack-fmt'); render(); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.ack-proj-check'), function(cb){
       cb.addEventListener('change', function(){ toggleProjectFunding(cb.value, cb.checked); });
