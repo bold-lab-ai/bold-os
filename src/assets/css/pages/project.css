@@ -569,18 +569,22 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks .abstract-render{font-family:var(--serif);}
 .pj-acks .ack-note:first-child{margin-top:0;}
 
-/* Research tab (pages/project-research.js): the project as a living paper. */
-.pr{max-width:var(--content-max);}
-.pr-sec{padding:16px 0; border-top:1px solid var(--line);}
-.pr-sec:first-child{border-top:none; padding-top:0;}
-.pr-sec .pj-sec-head{align-items:center;}
-.pr-sec .detail-muted{margin:6px 0 0;}
-.pr-problems, .pr-verifiers{list-style:none; margin:0; padding:0;}
-.pr-problems > li + li{margin-top:14px;}
-.pr-problem-title{margin:8px 0 2px; font-size:17px; font-weight:500;}
-.pr-objective{margin:0 0 8px;}
-.pr-label{margin-top:8px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.pr-verifiers li{margin-top:3px;}
+/* Research tab (pages/project-research.js): laid out as the Overview's pitch (.pj-pitch-piece), each part's title in the
+   margin; the text in the reading face; under it its tools, each a button and what it does in a line. */
+.pr{margin-top:26px;}
+.pr .pr-part{margin-bottom:38px;}
+.pr-text{margin:0; font-size:16.5px; line-height:1.6; color:var(--ink);}
+.pr-text.detail-muted{color:var(--muted);}
+.pr-problem + .pr-problem{margin-top:18px;}
+.pr-problem-title{display:inline-block; margin:0 0 4px; font-size:19px; font-weight:500; line-height:1.35; color:var(--ink); text-decoration:none;}
+.pr-problem-title:hover{color:var(--link); text-decoration:underline; text-underline-offset:3px;}
+.pr-verifier{margin:8px 0 0; font-family:var(--sans); font-size:13px; color:var(--ink-soft);}
+.pr-k{margin-right:6px; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.pr-tools{list-style:none; margin:14px 0 0; padding:0; display:flex; flex-direction:column; gap:8px;}
+.pr-tools li{display:flex; align-items:baseline; gap:12px;}
+.pr-tools .btn-box{flex:none; min-width:150px; font-size:12.5px; padding:5px 12px; text-align:left;}
+.pr-tool-what{font-family:var(--sans); font-size:12.5px; line-height:1.45; color:var(--muted);}
+@media (max-width:640px){ .pr-tools li{flex-direction:column; gap:4px;} }
 
 /* Activity tab (pages/project-activity.js). */
 .pa{max-width:var(--content-max);}
