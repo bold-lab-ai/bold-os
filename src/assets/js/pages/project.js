@@ -110,10 +110,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     el('detailMsg').hidden = false;
   }
 
-  function link(url){
-    return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a>';
-  }
-
   function isMe(email){
     return !!(me && me.email && email && me.email.toLowerCase() === String(email).toLowerCase());
   }
@@ -197,9 +193,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var SIMPLE = {
     title: { label: 'Title', field: 'title', type: 'text', required: true, placeholder: 'The project\u2019s title', view: esc },
     overleaf: { label: 'Overleaf', field: 'overleafLink', type: 'url', required: true, check: function(v){ return overleafLinkIssue(v); },
-      placeholder: 'https://www.overleaf.com/project/\u2026 \u2014 must allow edit access, not just view', view: link },
+      placeholder: 'https://www.overleaf.com/project/\u2026 \u2014 must allow edit access, not just view', view: openLink },
     talkDeck: { label: 'Pitch deck', field: 'pitchLink', type: 'url', placeholder: 'https://\u2026', view: openLink },
-    arxiv: { label: 'arXiv', field: 'arxivLink', type: 'url', placeholder: 'https://arxiv.org/abs/\u2026', view: link },
+    arxiv: { label: 'arXiv', field: 'arxivLink', type: 'url', placeholder: 'https://arxiv.org/abs/\u2026', view: openLink },
     compute: { label: 'Compute', field: 'computeEstimate', type: 'text', placeholder: 'e.g. ~2000 A100-hours', view: esc }
   };
 
@@ -230,7 +226,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Its level, what it's part of and how, and what it's made of (#248, research-map.js); edited together.
-  function researchRows(){
+  // What it's made of: the projects right under it.
+  function madeOf(){
+    var down = R.childLevel(R.levelOf(card)), pid = card.projectId || projectId;
+    return down && rmap ? (rmap.items || []).filter(function(i){ return (i.parents || []).indexOf(pid) >= 0 && i.level === down; }) : [];
+  }
+  function researchRows(all){
     var level = R.levelOf(card), pid = card.projectId || projectId, html = '';
     var partOf = level === 'northstar' ? '<a href="boldiquette.html#our-goals-for-bold">BOLD\u2019s goals</a>'
       : !rmap ? '<span class="detail-muted">Loading\u2026</span>'
@@ -247,8 +248,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (editing !== 'part' && card.connection && level !== 'northstar') html += row('How it connects', esc(card.connection));
     var down = R.childLevel(level);
     if (down && rmap) {
-      var kids = (rmap.items || []).filter(function(i){ return (i.parents || []).indexOf(pid) >= 0 && i.level === down; });
-      html += row('Made of', (kids.length ? kids.map(function(i){ return '<a href="' + esc(BoldResearchPicker.href(i)) + '">' + esc(i.title) + '</a>'; }).join(', ') : '<span class="detail-muted">No ' + R.PLURAL[down].toLowerCase() + ' yet</span>') +
+      var kids = madeOf(), shownKids = all ? kids : kids.slice(0, MADE_OF);
+      html += row('Made of', (kids.length ? shownKids.map(function(i){ return '<a href="' + esc(BoldResearchPicker.href(i)) + '">' + esc(i.title) + '</a>'; }).join(', ') + moreText(kids.length - shownKids.length) : '<span class="detail-muted">No ' + R.PLURAL[down].toLowerCase() + ' yet</span>') +
         act('<a class="btn-text detail-inline-edit" href="projects-register.html#level=' + down + '&part=' + encodeURIComponent(pid) + '">+ ' + R.NAMES[down] + '</a>'));
     }
     return html;
@@ -278,24 +279,24 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Acknowledgments: its paper's, from the partnerships and its authors' own funding.
   var TABS = [['overview', 'Overview'], ['acknowledgments', 'Acknowledgments'], ['conversations', 'Conversations']];
-  // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): each section in brief (only what's there),
-  // and whole, with its controls, in the page's column once opened (Show all, or its &tab=), with what's edited in it.
-  // Team: who's on it, their roles and hours, and who follows it. Meetings: its meeting, slides and notes, and its
-  // talks. Papers: its venues, Overleaf and arXiv. Details: the rest of its facts.
+  // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
+  // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
+  // What's edited in a section (`edits`) takes it to the page's column meanwhile, for its editor's room.
   var SECTIONS = [
-    { key: 'team', label: 'Team', edits: [], brief: function(){ return teamBrief(); }, html: function(){ return teamHtml(); } },
+    { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
+      more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     // The pitch deck is the card's own (the board uses it).
-    { key: 'presentations', label: 'Meetings', edits: ['meeting', 'deck', 'notes', 'whiteboard', 'talkDeck'], brief: function(){ return meetingsBrief(); },
-      html: function(){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(); } },
-    { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'], brief: function(){ return papersBrief(); },
+    { key: 'presentations', label: 'Meetings', edits: ['meeting', 'deck', 'notes', 'whiteboard', 'talkDeck'],
+      html: function(all){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(all); },
+      more: function(){ return talks.length + groupTalks.length > 0; } },
+    { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
       html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
-    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], brief: function(){ return factsBrief(); }, html: function(){ return factsHtml(); } }
+    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(all){ return factsHtml(all); },
+      more: function(){ return madeOf().length > MADE_OF; } }
   ];
-  // The section that takes the column: the one being edited in, else the one opened, if any.
-  function wideSection(){
-    var edited = editedSection();
-    return edited || (editing ? null : SECTIONS.filter(function(s){ return s.key === openSec; })[0] || null);
-  }
+  var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
+  var expanded = {};   // the sections shown whole, by key
+  // The section being edited in, if any.
   function editedSection(){
     return editing ? SECTIONS.filter(function(s){ return s.edits.indexOf(editing) >= 0 || (s.key === 'presentations' && editing.indexOf('talk:') === 0); })[0] : null;
   }
@@ -305,8 +306,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   if (tab === 'board') tab = 'work';
-  // &tab=team, presentations, paper or details: Overview, with that section open.
-  var openSec = SECTIONS.some(function(s){ return s.key === tab; }) ? tab : '';
+  // &tab=team, presentations, paper or details: Overview, at that section, shown whole.
+  var sectionWanted = SECTIONS.some(function(s){ return s.key === tab; }) ? tab : '', sectionShown = false;
+  if (sectionWanted) expanded[sectionWanted] = true;
   // Work is kept until the workspace has loaded and shows whether there's a board.
   if (tab !== 'work' && !TABS.some(function(t){ return t[0] === tab; })) tab = 'overview';
   // &join=1, the link in a project's #all-active-projects announcement: join it
@@ -315,26 +317,22 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var workWanted = false;   // #…&tab=work before the workspace said whether it has a board
   // &pres=<id>: one presentation (from an event's Projects tab), scrolled to and marked once it's drawn.
   var presWanted = (location.hash.match(/[#&]pres=([^&]+)/) || [])[1] || '', presScrolled = false;
-  if (presWanted && (!tab || tab === 'overview')) openSec = 'presentations';
-  if (joinRequested) { tab = 'overview'; openSec = ''; }
+  if (presWanted) expanded.presentations = true;
+  if (joinRequested) tab = 'overview';
 
   function setTab(name, focus){
-    if (name === tab) { if (openSec) openSection(''); return; }
-    openSec = '';
+    if (name === tab) return;
     var hash = location.hash.replace(/&(tab|card|item|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
     BOLD.switchTab('.tabs', el('projectBody'), function(){ tab = name; editing = false; render(); });
     if (focus) document.querySelector('.tab.active').focus();
   }
-  // Opens a section of the right bar in the page's column, or ('') closes it; in the address, so it can be linked to.
-  function openSection(key){
-    var was = openSec;
-    openSec = key;
-    var hash = location.hash.replace(/&(tab|card|item|post|msg|pres)=[^&]*/g, '') + (key ? '&tab=' + key : '');
-    try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
-    editing = false; render(); showWide();
-    var to = document.querySelector(key ? '#pj-' + key + ' [data-close]' : '#pj-' + was + ' [data-open]');
-    if (to) to.focus({ preventScroll: true });
+  // A section of the right bar shown whole, or short again, where it is.
+  function toggleSection(key){
+    expanded[key] = !expanded[key];
+    render();
+    var b = document.querySelector('[data-more="' + key + '"]');
+    if (b) b.focus({ preventScroll: true });
   }
 
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
@@ -439,8 +437,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Its other facts: what it's part of, its channel, repository and compute, and who registered it.
-  function factsHtml(){
-    var facts = '<dl class="detail-grid">' + researchRows();
+  function factsHtml(all){
+    var facts = '<dl class="detail-grid">' + researchRows(all);
     // Its open problem (#41), unless Part of already names it.
     if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) facts += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
     facts += proposalVerifierRows(card.verificationPlan);
@@ -453,64 +451,21 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     return facts + '</dl>';
   }
 
-  // The right bar's sections in brief: what's there, never a "Not set".
-  function outLink(url, label){ return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + label + '</a>'; }
-  function briefLine(parts, none){
-    parts = parts.filter(Boolean);
-    return parts.length ? '<p>' + parts.join(' <span class="detail-muted">\u00b7</span> ') + '</p>' : none ? '<p class="detail-muted">' + none + '</p>' : '';
-  }
-  // Who leads it (its first people, when nobody does), and how many more.
-  function teamBrief(){
-    needPeople();
-    var all = team(), role = function(p, r){ var c = p.email && commitments[p.email.toLowerCase()]; return !!c && c.roles.indexOf(r) >= 0; };
-    var lead = all.filter(function(p){ return role(p, 'Leader'); });
-    var first = (lead.length ? lead : all).slice(0, 4), more = all.length - first.length;
-    var on = memberEmails().map(function(e){ return String(e).toLowerCase(); });
-    var fans = ((ws && ws.followers) || []).filter(function(e){ return on.indexOf(String(e).toLowerCase()) < 0; }).length;
-    return '<p>' + first.map(function(p){ return personLink(p.name, p.email); }).join(', ') + '</p>' +
-      (more || fans ? '<p class="detail-muted">' + [more ? '+ ' + more + ' more' : '', fans ? fans + (fans === 1 ? ' follower' : ' followers') : ''].filter(Boolean).join(' \u00b7 ') + '</p>' : '');
-  }
-  function meetingsBrief(){
-    if (!wsLoaded) return '<p class="detail-muted">Loading\u2026</p>';
-    var w = ws || {}, m = w.meeting, live = m && !w.pausedAt && w.group !== 'completed';
-    var link = function(url, label){ return url ? outLink(url, label) : ''; };
-    return briefLine([m ? esc(meetingTextLocal(m)) : '', m && !live ? '<span class="detail-muted">' + (w.group === 'completed' ? 'ended with the project' : 'paused') + '</span>' : '', live && w.meetUrl ? outLink(w.meetUrl, meetLabel(m)) : ''], 'No meeting yet') +
-      briefLine([link(w.ownDeckUrl || w.deckUrl, 'Slides'), link(w.ownNotesUrl || w.notesUrl, 'Notes'), link(w.ownWhiteboardUrl || w.whiteboardUrl, 'Whiteboard'), link(card.pitchLink, 'Pitch deck')]);
-  }
-  function papersBrief(){
-    var list = ((ws && ws.venues) || [{ cardId: projectId, boardId: boardId, label: venueLabel, status: card.status, outcome: card.outcome }]).filter(function(v){ return v.boardId; });
-    return (list.map(function(v){
-      var stage = OUTCOME_LABELS[v.outcome] || STAGE_LABELS[v.status] || '';
-      return '<p><a href="audit-board.html#board=' + encodeURIComponent(v.boardId) + '&card=' + encodeURIComponent(v.cardId) + '">' + esc(v.label || v.boardId) + '</a>' + (stage ? ' <span class="detail-muted">\u00b7 ' + esc(stage) + '</span>' : '') + '</p>';
-    }).join('') || '<p class="detail-muted">No venue yet</p>') +
-      briefLine([card.overleafLink ? outLink(card.overleafLink, 'Overleaf') : '', card.arxivLink ? outLink(card.arxivLink, 'arXiv') : '']);
-  }
-  function factsBrief(){
-    var repo = ws && (ws.repoUrl || ws.ownRepoUrl), part = rmap && R.levelOf(card) !== 'northstar' ? BoldResearchPicker.linksHtml(rmap, card) : '';
-    var down = R.childLevel(R.levelOf(card)), pid = card.projectId || projectId;
-    var kids = down && rmap ? (rmap.items || []).filter(function(i){ return (i.parents || []).indexOf(pid) >= 0 && i.level === down; }).length : 0;
-    var html = (part ? '<p><span class="detail-muted">Part of</span> ' + part + '</p>' : '') +
-      (kids ? '<p><span class="detail-muted">Made of</span> ' + kids + ' ' + (kids === 1 ? R.NAMES : R.PLURAL)[down].toLowerCase() + '</p>' : '') +
-      briefLine([card.slackChannel ? '<span id="slackChannel">' + esc(card.slackChannel) + '</span>' : '']) +
-      briefLine([repo ? outLink(repo, esc(repo.replace(/^https:\/\/github\.com\//, ''))) : '']);
-    return html || (card.createdAt ? '<p class="detail-muted">Registered ' + formatDate(card.createdAt) + '</p>' : '');
-  }
-
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
-    // What the project is, and beside it the right bar, in brief. A section opened or edited takes the column, whole,
-    // above the rest. Proposed, its team and details are whole (they're what's decided on), and it has no more yet.
+    // What the project is, and beside it the right bar. The section being edited moves to the column, above the rest,
+    // meanwhile. Proposed, it has no meetings or papers yet.
     overview: function(){
       // The pitch talked through takes the column, with what it needs beside it in place of the bar.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
-      var wide = wideSection(), proposed = card.proposal && card.proposal.status !== 'approved';
-      var bar = SECTIONS.filter(function(s){ return wide ? s === wide : !proposed || s.key === 'team' || s.key === 'details'; }).map(function(s){
-        var btn = proposed || editing && wide ? '' : wide ? '<button type="button" class="btn-text" data-close>Close</button>'
-          : '<button type="button" class="btn-text" data-open="' + s.key + '" aria-label="Show all of ' + s.label + '">Show all</button>';
-        return '<section class="side-box pj-sec" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h"><div class="pj-sec-head"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + btn + '</div>' +
-          (wide || proposed ? s.html() : '<div class="pj-brief">' + s.brief() + '</div>') + '</section>';
+      var edited = editedSection(), proposed = card.proposal && card.proposal.status !== 'approved';
+      var head = function(s, btn){ return '<div class="pj-sec-head"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + btn + '</div>'; };
+      var open = function(s, cls){ return '<section class="pj-sec ' + cls + '" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h">'; };
+      var bar = SECTIONS.filter(function(s){ return s !== edited && (!proposed || s.key === 'team' || s.key === 'details'); }).map(function(s){
+        var all = !!expanded[s.key], body = s.html(all);
+        return open(s, 'side-box' + (all ? ' is-all' : '')) + head(s, s.more && s.more() ? '<button type="button" class="btn-text" data-more="' + s.key + '" aria-expanded="' + all + '" aria-label="' + (all ? 'Show less of ' : 'Show all of ') + s.label + '">' + (all ? 'Show less' : 'Show all') + '</button>' : '') + body + '</section>';
       }).join('');
-      return '<div class="pj-overview' + (wide ? ' is-wide' : ' side-cols') + '"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + '</div><aside class="pj-side' + (wide ? '' : ' side-col') + '" aria-label="About the project">' + bar + '</aside></div>';
+      return '<div class="pj-overview side-cols"><div class="pj-main">' + (edited ? open(edited, 'pj-edit') + head(edited, '') + edited.html(true) + '</section>' : '') + oneLinerHtml() + pitchHtml() + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
     },
     acknowledgments: function(){ return acksHtml(); },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
@@ -620,6 +575,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var at = el('panProjectControls');
       if (at && at.panEdit) at.panEdit();
     });
+    if (tab === 'overview' && sectionWanted && !sectionShown && !presWanted && wsLoaded) {
+      sectionShown = true;
+      el('pj-' + sectionWanted).scrollIntoView({ block: 'nearest' });
+    }
     el('removeProject').addEventListener('click', removeProject);
     el('completeProject').addEventListener('click', completeProject);
     if (el('startProject')) el('startProject').addEventListener('click', startProject);
@@ -909,13 +868,16 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var p = personByEmail(String(email || '').toLowerCase()), n = esc(name || (p && p.name) || email || '?');
     return p && p.slackId ? '<a href="person.html?id=' + encodeURIComponent(p.slackId) + '">' + n + '</a>' : n;
   }
-  // The Team section: the team once, by role (those somebody has), then whoever has none (Others), then its followers.
+  // The Team section: the team once, by role, its followers, then whoever has no role (Others). Short: a few names each;
+  // whole: everyone, with their hours and what can be done. Invite someone is there either way.
   var ROLE_GROUPS = [['Leader', 'Main contributors'], ['Contributor', 'Contributors'], ['Supervisor', 'Supervisors'], ['Advisor', 'Advisors']];
-  function teamHtml(){
+  function moreText(n){ return n > 0 ? ' <span class="detail-muted">+' + n + ' more</span>' : ''; }
+  function teamHtml(all){
     needPeople();
     var list = team().map(function(a){ return { name: a.name, email: a.email, commitment: a.email ? commitments[a.email.toLowerCase()] : null }; });
     teamShown = list;
     function names(people){
+      if (!all) return people.length ? people.slice(0, NAMES_SHOWN).map(function(p){ return personLink(p.name, p.email); }).join(', ') + moreText(people.length - NAMES_SHOWN) : '<span class="detail-muted">None yet</span>';
       return people.length ? '<ul class="team-list">' + people.map(function(p){
         var c = p.commitment;
         return '<li><span>' + personLink(p.name, p.email) + (p.email && isMe(p.email) ? ' <small>(you)</small>' : '') +
@@ -926,10 +888,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (!commitmentsLoaded) rows = row('People', names(list) + '<span class="detail-muted">' + (commitmentsError ? 'Couldn\u2019t load their roles' : 'Loading their roles\u2026') + '</span>');
     else {
       var none = list.filter(function(p){ return !p.commitment; });
-      rows = ROLE_GROUPS.map(function(g){
-        var has = list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; });
-        return has.length ? row(g[1], names(has)) : '';
-      }).join('') + (none.length ? row('Others', names(none)) : '');
+      rows = ROLE_GROUPS.map(function(g){ return row(g[1], names(list.filter(function(p){ return p.commitment && p.commitment.roles.indexOf(g[0]) >= 0; }))); }).join('') +
+        (none.length ? row('Others', names(none)) : '');
     }
     rows += row('Followers', followersHtml());
     return '<dl class="detail-grid">' + rows + '</dl>' +
@@ -1484,14 +1444,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
   function typeLabel(k){ var x = PRES_TYPES.filter(function(p){ return p[0] === k; })[0]; return x ? x[1] : ''; }
 
-  function presentationsHtml(){
+  function presentationsHtml(all){
     needTalks();
     var off = canTalk() ? '' : ' disabled title="' + NOT_MEMBER + '"';
     var html = '<div class="detail-abstract-label">Presentations' +
-      (editing === 'talk:new' ? '' : act('<button class="btn-text detail-inline-edit" type="button" data-talk="new"' + off + '>+ Add presentation</button>')) + '</div>';
+      (editing === 'talk:new' ? '' : act('<button class="btn-text detail-inline-edit" type="button" data-talk="new"' + off + '>' + (all ? '+ Add presentation' : '+ Add') + '</button>')) + '</div>';
     if (editing === 'talk:new') html += talkFormHtml();
-    if (!talks.length && editing !== 'talk:new') return html + (groupTalks.length ? groupTalksHtml() : talksLoaded ? missing() : '<span class="detail-muted">Loading\u2026</span>');
-    html += '<ul class="talk-list">' + talks.map(function(t){
+    if (!talks.length && editing !== 'talk:new') return html + (groupTalks.length ? (all ? groupTalksHtml() : '<p class="detail-muted">' + groupTalks.length + ' at group meetings</p>') : talksLoaded ? missing() : '<span class="detail-muted">Loading\u2026</span>');
+    html += '<ul class="talk-list">' + (all ? talks : talks.slice(0, TALKS_SHOWN)).map(function(t){
       if (editing === 'talk:' + t.id) return '<li>' + talkFormHtml(t) + '</li>';
       t = shown(t);
       var title = t.slidesUrl ? '<a href="' + esc(t.slidesUrl) + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' : esc(t.title);
@@ -1499,13 +1459,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       var occasion = occasionHtml(t);
       return '<li id="pres-' + esc(t.id) + '"' + (t.id === presWanted ? ' class="is-target"' : '') + '><div class="talk-when">' + esc(when) + (occasion ? ' \u00b7 ' + occasion : '') + (typeLabel(t.type) ? ' \u00b7 ' + typeLabel(t.type) : '') + '</div>' +
         '<div class="talk-title">' + title + (t.presenter ? ' <span class="detail-muted">\u2014 ' + esc(t.presenter) + '</span>' : '') + BOLD.agents.tagHtml(t) + '</div>' +
-        '<div class="talk-actions">' +
+        (!all ? '' : '<div class="talk-actions">' +
           (t.recordingUrl ? '<a href="' + esc(t.recordingUrl) + '" target="_blank" rel="noopener">Recording</a>' : '') +
           '<button class="btn-text" type="button" data-talk="' + esc(t.id) + '"' + off + '>Edit</button>' +
           '<button class="btn-text danger" type="button" data-talk-remove="' + esc(t.id) + '"' + (canTalk() || (t.by && isMe(t.by.email)) ? '' : off) + '>Remove</button>' +
-        '</div></li>';
+        '</div>') + '</li>';
     }).join('') + '</ul>';
-    return html + groupTalksHtml();
+    var rest = Math.max(0, talks.length - TALKS_SHOWN) + groupTalks.length;
+    return html + (all ? groupTalksHtml() : rest ? '<p>' + moreText(rest) + '</p>' : '');
   }
 
   function groupTalksHtml(){
@@ -1582,7 +1543,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       // An earlier venue's card: the project page is its latest one's.
       if (wsSure && ws && ws.cardId && (ws.cardId !== projectId || (ws.boardId || null) !== (boardId || null))) {
         location.replace('project.html#id=' + encodeURIComponent(ws.cardId) + (ws.boardId ? '&board=' + encodeURIComponent(ws.boardId) : '') +
-          (tab !== 'overview' ? '&tab=' + tab : openSec ? '&tab=' + openSec : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
+          (tab !== 'overview' ? '&tab=' + tab : sectionWanted ? '&tab=' + sectionWanted : '') + (joinRequested ? '&join=1' : '') + (presWanted ? '&pres=' + presWanted : ''));
         location.reload();
         return;
       }
@@ -1593,7 +1554,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
   }
   function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
-  // Its presentations, and its group meetings' talks: loaded once Meetings is open.
+  // Its presentations, and its group meetings' talks: loaded once Overview is open.
   function needTalks(){
     if (!wsKey || talksFor === wsKey) return;
     stopTalks();
@@ -1715,17 +1676,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }).then(function(){ ackSaving = false; render(); });
   }
 
-  // A section opens at the top of the column: brought into view when that's off screen.
-  function showWide(){
-    var s = wideSection(), box = s && el('pj-' + s.key);
+  // What's edited opens at the top of the column: brought into view when that's off screen.
+  function showEdited(){
+    var s = editedSection(), box = s && el('pj-' + s.key);
     if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
   }
   function wireAbstract(){
-    Array.prototype.forEach.call(document.querySelectorAll('[data-open]'), function(b){
-      b.addEventListener('click', function(){ openSection(b.getAttribute('data-open')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-more]'), function(b){
+      b.addEventListener('click', function(){ toggleSection(b.getAttribute('data-more')); });
     });
-    var close = document.querySelector('.pj-sec [data-close]');
-    if (close) close.addEventListener('click', function(){ openSection(''); });
     if (el('oneLinerPropose')) el('oneLinerPropose').addEventListener('click', function(){ editing = 'oneLiner'; render(); askOneLiner(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
       btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
@@ -1737,7 +1696,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       cb.addEventListener('change', function(){ toggleProjectFunding(cb.value, cb.checked); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk]'), function(btn){
-      btn.addEventListener('click', function(){ editing = 'talk:' + btn.getAttribute('data-talk'); render(); showWide(); });
+      btn.addEventListener('click', function(){ editing = 'talk:' + btn.getAttribute('data-talk'); render(); showEdited(); });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-talk-remove]'), function(btn){
       btn.addEventListener('click', function(){ removeTalk(btn.getAttribute('data-talk-remove')); });
@@ -1754,7 +1713,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         var what = btn.getAttribute('data-edit');
         if (what === 'submit') loadVenues();
         editing = what; render();
-        showWide();
+        showEdited();
       });
     });
     if (!editing) return;

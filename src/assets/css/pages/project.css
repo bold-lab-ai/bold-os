@@ -468,7 +468,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
 /* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
    outside it, as a board card's page (bold.css .side-cols; #detail as wide as the card page's, everything else in it
-   kept to the column). While a fact is edited, the facts take the column, above it. */
+   kept to the column). Is-wide: the pitch talked through with Sofya, no bar. */
 .pj-overview{margin-top:26px;}
 @media (min-width:1101px){
   #detail:has(.pj-overview:not(.is-wide)){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
@@ -504,51 +504,45 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
-/* the facts, as a card page's side notes: each label a small-caps title over its value, a hairline between */
-.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; font-family:var(--sans); font-size:13px; line-height:1.45; max-width:none;}
-.pj-side .detail-grid dt{margin:0 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.pj-side .detail-grid dd{color:var(--ink-soft); padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);}
-.pj-side .detail-grid dd:last-of-type{border-bottom:none; margin-bottom:0;}
-.pj-side .detail-grid dd:has(.detail-act){padding-right:28px;}
-.pj-side .detail-grid dd .detail-act{line-height:18px;}
-.pj-overview.is-wide .pj-side{position:static;}
-.pj-overview.is-wide .pj-side .detail-grid{display:grid; grid-template-columns:150px 1fr; font-family:inherit; font-size:16px; line-height:1.55; margin-bottom:32px;}
-.pj-overview.is-wide .pj-side .detail-grid dt{font-family:var(--sans); font-size:13px; font-weight:400; letter-spacing:0; text-transform:none; margin:0;}
-.pj-overview.is-wide .pj-side .detail-grid dd{color:inherit; padding-bottom:0; margin-bottom:0; border-bottom:none;}
-.pj-overview.is-wide .pj-side .detail-grid dd:has(.detail-act){padding-right:120px;}
-.pj-overview.is-wide .pj-side .detail-grid dd .detail-act{line-height:24.8px;}
-
-/* Overview's right bar in sections (Team, Meetings, Papers, Details: project.js SECTIONS), each in brief under its name,
-   and whole in the page's column once opened. */
-.pj-side.side-col{gap:16px;}
-.pj-side.side-col > .side-box ~ .side-box{padding-top:16px;}
+/* Overview's right bar in sections (Team, Meetings, Papers, Details: project.js SECTIONS): every field a line, its label
+   beside its value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
+.pj-side.side-col{gap:14px;}
+.pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
 .pj-sec{scroll-margin-top:calc(var(--mast-h) + 16px); min-width:0;}
 .pj-sec-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 6px;}
-.pj-overview.is-wide .pj-sec-head{margin-bottom:12px;}
 .pj-sec-head .btn-text{font-size:12.5px; color:var(--muted);}
 .pj-sec-head .btn-text:hover, .pj-sec-head .btn-text:focus-visible{color:var(--link);}
-.pj-brief{font-size:13px; line-height:1.5; color:var(--ink-soft); overflow-wrap:anywhere;}
-.pj-brief p{margin:0;}
-.pj-brief p + p{margin-top:3px;}
 .pj-sec-h{margin:0; font-family:var(--sans); font-size:15px; font-weight:600; line-height:1.3; color:var(--ink);}
-.pj-side .detail-grid dd{min-width:0; overflow-wrap:anywhere;}
-.pj-side .detail-grid dd:last-of-type{padding-bottom:0;}
-/* a row's actions go under its value when they're wider than a pencil */
-.pj-side.side-col .detail-grid dd:has(> .detail-val){flex-wrap:wrap; gap:2px 10px; padding-right:0;}
-.pj-side.side-col .detail-grid dd > .detail-val{flex:1 1 150px;}
-.pj-side.side-col .team-list li{grid-template-columns:minmax(0, 1fr) auto; column-gap:6px;}
-.pj-side .team-tools{margin:12px 0 0;}
-.pj-side .detail-abstract-label{margin-top:18px;}
-.pj-side.side-col .talk-list li{padding:8px 0;}
-.pj-side.side-col .talk-title{font-family:var(--sans); font-size:13px;}
-.pj-side.side-col .talk-actions, .pj-side.side-col .talk-actions .btn-text{font-size:12.5px;}
-.pj-side.side-col .talk-list li:last-child{border-bottom:none; padding-bottom:0;}
+.pj-side{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
+.pj-side .detail-grid{display:grid; grid-template-columns:78px minmax(0, 1fr); gap:4px 10px; margin:0; padding:0; border-top:none; max-width:none; font-family:inherit; font-size:inherit; line-height:inherit;}
+.pj-side .detail-grid dt{margin:0; font-size:12px; line-height:17.5px; color:var(--muted);}
+.pj-side .detail-grid dd{min-width:0; margin:0; font-size:inherit; line-height:inherit; color:var(--ink-soft); overflow-wrap:anywhere;}
+.pj-side .detail-grid dd:has(> .detail-val){flex-wrap:wrap; gap:0 6px; padding-right:0;}
+.pj-side .detail-grid dd > .detail-val{flex:1 1 96px;}
+.pj-side .detail-grid dd .detail-act, .pj-side .detail-grid dd .detail-act .btn-text{font-size:12.5px; line-height:17.5px;}
+.pj-side .detail-or{margin:0 3px; font-size:12px;}
+/* a pencil no taller than its line, so it doesn't stretch the row */
+.pj-side .pencil-edit{margin-block:-6px;}
+/* names whole, with their pencil and x: under their role, the bar's full width */
+.pj-side #pj-team.is-all .detail-grid{grid-template-columns:minmax(0, 1fr); gap:2px;}
+.pj-side #pj-team.is-all .detail-grid dd{margin-bottom:6px;}
+.pj-side .team-list li{grid-template-columns:minmax(0, 1fr) auto; column-gap:6px;}
+.pj-side .team-tools{margin:8px 0 0; font-size:12.5px;}
+.pj-side .team-tools .btn-text{font-size:12.5px;}
+.pj-side .detail-abstract-label{margin:8px 0 0; font-size:12px;}
+.pj-side .detail-abstract-label .detail-act .btn-text{font-size:12.5px;}
+.pj-side .talk-list{margin-top:4px;}
+.pj-side .talk-list li{padding:4px 0; border-bottom:none;}
+.pj-side .talk-when{font-size:12px;}
+.pj-side .talk-title{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
+.pj-side .talk-actions, .pj-side .talk-actions .btn-text{font-size:12px;}
+.pj-side p{margin:0;}
+.pj-edit{margin:0 0 36px; padding:0 0 28px; border-bottom:1px solid var(--line);}
+.pj-edit .pj-sec-head{margin-bottom:12px;}
+.pj-edit .detail-grid{border-top:none; margin:0; padding:0;}
+.pj-edit .stage-fields-actions{margin-bottom:16px;}
 /* Its one-liner, above the pitch: larger, as it's read first. */
 .pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.4; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-one-liner textarea{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 .pj-line-ask{margin:0; font-family:var(--sans); font-size:13px;}
 .pj-one-liner textarea + .pj-line-ask{margin-top:6px;}
-/* while a row is edited, room under its buttons and between its section and the pitch */
-.pj-overview.is-wide{gap:40px;}
-.pj-overview.is-wide .pj-side .detail-grid{margin-bottom:0;}
-.pj-overview.is-wide .pj-side .stage-fields-actions{margin-bottom:16px;}
