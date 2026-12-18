@@ -294,8 +294,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     { key: 'paper', label: 'Papers',
       html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
-    // What paid for it, ticked; the text they make is at the end of the pitch (acksHtml).
-    { key: 'acknowledgments', label: 'Acknowledgments', html: function(){ return ackPicksHtml(); } }
   ];
   var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
   var expanded = {};   // the sections shown whole, by key
@@ -305,7 +303,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
   if (tab === 'board') tab = 'work';
-  // &tab=team, presentations, paper, details or acknowledgments (its text): Overview, at that section, shown whole.
+  // &tab=acknowledgments, from before they moved: the Research tab, at its Acknowledgments.
+  var acksWanted = tab === 'acknowledgments';
+  if (acksWanted) tab = 'research';
+  // &tab=team, presentations, paper or details: Overview, at that section, shown whole.
   var sectionWanted = SECTIONS.some(function(s){ return s.key === tab; }) ? tab : '', sectionShown = false;
   if (sectionWanted) expanded[sectionWanted] = true;
   // Work is kept until the workspace has loaded and shows whether there's a board.
@@ -476,7 +477,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function researchOpts(){
     var may = canTalk() && BOLD.can('projects', 'edit');
     return { db: db, pid: wsKey, me: (me && me.email) || '', myName: (me && me.displayName) || '',
-      canAdd: may, canEdit: may, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
+      canAdd: may, canEdit: may, acks: function(){ return ackPicksHtml() + acksHtml(); }, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
   }
   function redrawResearch(){ if (tab === 'research' && !editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.lp-form'))) render(); }
   // What each tab shows; a field that isn't filled in says so.
@@ -486,7 +487,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       // The pitch talked through takes the column, with what it needs beside it in place of the bar.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
       var proposed = card.proposal && card.proposal.status !== 'approved';
-      return withSide(oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()));
+      return withSide(oneLinerHtml() + pitchHtml());
     },
     research: function(){ return withSide(ProjectResearch.html(card, rmap, redrawResearch, researchOpts())); },
     activity: function(){
@@ -583,6 +584,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (tab !== 'activity' && window.ProjectActivity) ProjectActivity.stop();
     if (tab !== 'research' && window.ProjectResearch) ProjectResearch.stop();
     if (tab === 'research' && window.ProjectResearch) ProjectResearch.wire(el('projectPanel'), researchOpts(), function(){ if (tab === 'research') render(); });
+    if (acksWanted && tab === 'research' && el('lp-acknowledgments')) { acksWanted = false; el('lp-acknowledgments').scrollIntoView({ block: 'start' }); }
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });
@@ -606,7 +608,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     if (tab === 'overview' && sectionWanted && !sectionShown && !presWanted && wsLoaded) {
       sectionShown = true;
-      (sectionWanted === 'acknowledgments' && el('projectAcks') || el('pj-' + sectionWanted)).scrollIntoView({ block: 'nearest' });
+      el('pj-' + sectionWanted).scrollIntoView({ block: 'nearest' });
     }
     el('removeProject').addEventListener('click', removeProject);
     el('completeProject').addEventListener('click', completeProject);
@@ -1656,7 +1658,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (ackFailed) return '<p class="ack-missing">Couldn\u2019t load the funding sources. Reload the page to try again.</p>';
     return ackCatalog ? '' : '<p class="ack-note">Loading\u2026</p>';
   }
-  // In the right bar: what this project used, each a tick.
+  // The Research tab's Acknowledgments: what this project used, each a tick.
   function ackPicksHtml(){
     if (!window.BoldPartnerships || !card) return '';
     var wait = acksWait();
@@ -1670,10 +1672,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }).join('') + '</div>' : '<p class="ack-note">None to choose from yet. Add them on <a href="partnerships.html">Partnerships</a>.</p>') +
       (ackErr ? '<p class="field-error">' + esc(ackErr) + '</p>' : '');
   }
-  // At the end of the pitch: the text, from what's ticked, the lab's own funding and its authors'.
+  // The Research tab's Acknowledgments (2026-12-18; they were the Overview's): the text, from what's ticked, the lab's own
+  // funding and its authors'.
   function acksHtml(){
     if (!window.BoldPartnerships || !card || !BOLD.can('partnerships', 'view')) return '';
-    var part = function(body){ return '<section class="pj-pitch-piece pj-acks" id="projectAcks"><h3 class="pj-pitch-h">Acknowledgments</h3><div class="pj-pitch-text detail-acks">' + body + '</div></section>'; };
+    var part = function(body){ return '<div class="detail-acks" id="projectAcks">' + body + '</div>'; };
     var wait = acksWait();
     loadAckMembers();
     if (wait || ackKey() !== ackMembersReady) return part(wait || '<p class="ack-note">Loading\u2026</p>');

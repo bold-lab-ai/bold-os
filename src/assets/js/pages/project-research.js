@@ -1,12 +1,12 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
-// lab notebook. Its masthead (headline, when it last changed; its title is the page's own, above; and Reproduce
-// all); then numbered parts: 1 Problem
-// (AutoAstra); 2 Related work, papers it builds on but isn't compared with (projectWorkspaces/{pid}/related); 3 Baselines,
-// the papers it's compared with (projectWorkspaces/{pid}/baselines), both one numbered list of references; 4 Benchmarks,
-// one a verifier of its problem, each its results, a row a baseline, and AutoBaselines to run them all on it; 5 Diagnostic experiments,
-// bespoke to the method (scaling laws, ablations, analyses: projectWorkspaces/{pid}/experiments). Its people, PIs and
-// admins add baselines and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules). The
-// tools are placeholders, greyed out, until they're built.
+// lab notebook, set as a Distill article. Its masthead (headline, a byline: format, when it last changed, Reproduce all;
+// its title is the page's own, above); then numbered parts: 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
+// with (projectWorkspaces/{pid}/baselines; AutoBaselines); 3 Benchmarks, one a verifier of its problem, each its results,
+// a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments, bespoke to the method
+// (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
+// numbering with the baselines; 6 Acknowledgments, what paid for it (the page's own: o.acks). Its people, PIs and admins
+// add baselines, references and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules).
+// The tools are placeholders, greyed out, until they're built.
 (function(){
   'use strict';
   var esc = BOLD.escapeHtml;
@@ -17,7 +17,7 @@
     problem: [{ key: 'autoastra', name: 'AutoAstra', what: 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against its verifier.' }],
     related: [],
     baselines: [{ key: 'autobaselines', name: 'AutoBaselines', what: 'Runs every baseline on every benchmark, scored by its verifier: those below and the ones AutoKaggle identified.' }],
-    benchmarks: [], diagnostics: []
+    benchmarks: [], diagnostics: [], acknowledgments: []
   };
   var AUTOBASELINES = 'Runs every baseline on a benchmark, scored by its verifier: those above and the ones AutoKaggle identified.';
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
@@ -109,8 +109,8 @@
     try { var x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname !== '/' ? x.pathname.replace(/\/$/, '') : ''); } catch (e){ return u; }
   }
   function refAt(b){ try { return new URL(b.url).hostname.replace(/^www\./, ''); } catch (e){ return ''; } }
-  // Related work's and Baselines' lists: one numbering, as a paper's references (related work first).
-  function offset(kind){ return kind === 'baselines' ? (lists.related || []).length : 0; }
+  // Baselines' and References' lists: one numbering, as a paper's (baselines first, the rest of its references after).
+  function offset(kind){ return kind === 'related' ? (lists.baselines || []).length : 0; }
   function addRefHtml(kind, o){
     if (!o.canAdd) return '';
     return '<li class="lp-ref-add"><span class="lp-ref-n">+</span><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
@@ -137,7 +137,7 @@
     }).join('');
     return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th scope="col">Baseline</th><th scope="col" class="is-num">Score</th>' +
       '<th scope="col">When</th><th scope="col">Provenance</th><th scope="col"><span class="lp-sr">Rerun</span></th></tr></thead>' +
-      '<tbody>' + (rows || '<tr class="is-empty"><td colspan="5">No baselines to run yet: add them in 3 Baselines.</td></tr>') + '</tbody></table></div>';
+      '<tbody>' + (rows || '<tr class="is-empty"><td colspan="5">No baselines to run yet: add them in 2 Baselines.</td></tr>') + '</tbody></table></div>';
   }
   // 3 Benchmarks: one a verifier of its problems (the latest version of each), each its results and AutoBaselines.
   function benchmarksHtml(ids){
@@ -151,7 +151,7 @@
     if (!list.length) return waiting ? '<p class="lp-note">Loading\u2026</p>' : '<p class="lp-empty">No benchmarks yet: each verifier of its problem is one. ' + (ids.length ? 'Its problem has none yet.' : 'Attach it to a problem first.') + '</p>';
     return list.map(function(b, i){
       var e = b.v.evaluator || {};
-      return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">4.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
+      return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
           '<a href="' + esc(problemUrl(b.id, 'releases') + '&release=' + encodeURIComponent(b.v.id)) + '">' + esc(b.v.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(e.version || '?')) + '</span></h4>' +
           '<button type="button" class="lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet."><span class="lp-tool-run" aria-hidden="true">\u25B6</span>AutoBaselines</button></div>' +
         (b.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(b.problem) + '</p>' : '') + resultsHtml() + '</article>';
@@ -163,7 +163,7 @@
     var list = lists.experiments;
     var body = list === null ? '<p class="lp-note">Loading\u2026</p>' : !list.length ? '<p class="lp-empty">No diagnostic experiments yet: the ones bespoke to this method, to understand how it behaves (a scaling law, an ablation, an analysis).</p>' :
       list.map(function(x, i){
-        return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">5.' + (i + 1) + '</span><h4 class="lp-exp-title">' + esc(x.title) +
+        return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">4.' + (i + 1) + '</span><h4 class="lp-exp-title">' + esc(x.title) +
             (kindName(x.kind) ? ' <span class="lp-tag">' + esc(kindName(x.kind)) + '</span>' : '') + '</h4>' + removeButton('experiments', x, o) + '</div>' +
           (x.question ? '<p class="lp-exp-q"><span class="lp-k">Question</span> ' + esc(x.question) + '</p>' : '') +
           (x.setup ? '<p class="lp-exp-setup"><span class="lp-k">Setup</span> ' + esc(x.setup) + '</p>' : '') +
@@ -203,10 +203,11 @@
     return '<article class="lp">' + mastHtml(card) +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
         : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
-      part(2, 'related', 'Related work', refsHtml('related', 'No related work yet: the papers this work builds on or answers, but isn\u2019t compared with.', o)) +
-      part(3, 'baselines', 'Baselines', refsHtml('baselines', 'No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.', o)) +
-      part(4, 'benchmarks', 'Benchmarks', benchmarksHtml(ids)) +
-      part(5, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o), addButton('experiments', 'Add experiment', o)) +
+      part(2, 'baselines', 'Baselines', refsHtml('baselines', 'No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.', o)) +
+      part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids)) +
+      part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o), addButton('experiments', 'Add experiment', o)) +
+      part(5, 'related', 'References', refsHtml('related', 'No other references yet: any paper this work builds on or answers that isn\u2019t a baseline.', o)) +
+      (o.acks ? part(6, 'acknowledgments', 'Acknowledgments', '<div class="lp-acks">' + o.acks() + '</div>') : '') +
       '</article>';
   }
 
@@ -229,7 +230,7 @@
         if (kind === 'experiments' && !rec.title) { formError = 'Give it a name.'; redraw(); return; }
         if (kind !== 'experiments' && !/^https:\/\/\S+$/.test(rec.url)) { formError = rec.url ? 'The link must start with https://' : 'Paste the paper\u2019s link.'; redraw(); return; }
         var dup = (lists.related || []).concat(lists.baselines || []).filter(function(b){ return b.url === rec.url; })[0];
-        if (kind !== 'experiments' && dup) { formError = 'It\u2019s already in ' + ((lists.baselines || []).indexOf(dup) >= 0 ? 'Baselines' : 'Related work') + '.'; redraw(); return; }
+        if (kind !== 'experiments' && dup) { formError = 'It\u2019s already in ' + ((lists.baselines || []).indexOf(dup) >= 0 ? 'Baselines' : 'References') + '.'; redraw(); return; }
         saving = true; formError = ''; redraw();
         o.db.collection('projectWorkspaces').doc(o.pid).collection(kind).add(rec).then(function(){ adding = ''; draft = {}; }, function(err){
           console.error('[BOLD Lab] adding to ' + kind + ' failed', err); formError = 'It wasn\u2019t saved: ' + ((err && err.message) || 'try again') + '.';

@@ -648,6 +648,11 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
 .lp-table td .btn-text{font-size:12.5px;}
 .lp-table tr.is-empty td{padding:14px 0; font-family:var(--serif); font-size:17px; color:var(--muted);}
+/* 6 Acknowledgments: what paid for it, ticked, then the text it makes (project.js ackPicksHtml, acksHtml) */
+.lp-acks .ack-project-picks{margin-bottom:16px; font-family:var(--sans); line-height:1.4;}
+.lp-acks .detail-acks .abstract-render{font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink); white-space:pre-wrap;}
+.lp-acks .ack-note:first-child{margin-top:0;}
+.lp-acks .btn-text{border-bottom:0;}
 @media (max-width:1100px){ .lp-n{position:static;} }
 @media (max-width:700px){ .lp-head{flex-wrap:wrap;} .lp-byline{gap:20px; flex-wrap:wrap;} }
 
