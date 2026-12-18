@@ -388,10 +388,55 @@ var ProjectWork = (function(){
     }).join('') || '<li class="detail-muted">Nothing yet</li>';
   }
 
+  function policyFields(policy, edit){
+    if (window.BOLD_LOGBOOK_ENABLED !== true && !(window.BOLD_PREVIEW && window.BOLD_PREVIEW.db)) return '';
+    var modes = [['human_only', 'Human only'], ['read_only', 'Read only'], ['collaborative', 'Collaborative']];
+    var valid = function(mode){ return modes.some(function(m){ return m[0] === mode; }); };
+    var configured = policy !== undefined;
+    if (!configured) policy = { board: 'read_only', logging: 'collaborative' };
+    if (!policy || !valid(policy.board) || !valid(policy.logging)) policy = { board: 'human_only', logging: 'human_only' };
+    function select(area, title){
+      return '<label>' + title + '<select data-policy="' + area + '">' + modes.map(function(m){
+        return '<option value="' + m[0] + '"' + (m[0] === policy[area] ? ' selected' : '') + '>' + m[1] + '</option>';
+      }).join('') + '</select></label>';
+    }
+    return '<fieldset class="wk-agent-access" data-configured="' + configured + '"' +
+      (edit ? '' : ' disabled title="' + NOT_EDITOR + '"') + '><legend>AI agent access</legend>' +
+      (configured ? '' : '<p class="field-hint">The Logbook pilot is off. Enabling it lets Logbook verify project membership and applies these settings to this project.</p>') +
+      select('board', 'Board and card discussions') + select('logging', 'Logbook research') +
+      '<p class="field-hint">Human only blocks agent reads and writes. Read only blocks changes. Collaborative permits actions within existing permissions.</p>' +
+      '<button type="button" class="btn" data-wk="policy">' + (configured ? 'Save agent access' : 'Enable Logbook pilot') + '</button></fieldset>';
+  }
+
+  function wirePolicy(fields, save, done, fail){
+    if (!fields) return;
+    var saving = false;
+    var configured = fields.dataset.configured === 'true';
+    function choices(){
+      return { board: fields.querySelector('[data-policy="board"]').value, logging: fields.querySelector('[data-policy="logging"]').value };
+    }
+    var previous = choices();
+    fields.querySelector('[data-wk="policy"]').addEventListener('click', async function(){
+      if (saving || fields.disabled) return;
+      var policy = choices();
+      saving = true;
+      try {
+        if (!await BOLD.confirmAction({ always: true, title: configured ? 'Change AI agent access?' : 'Enable the Logbook pilot?',
+          effects: ['Let Logbook check this project’s team and title for verified accounts.',
+            'Apply these agent permissions immediately, including to ongoing board work. No one is enrolled.'],
+          go: configured ? 'Save agent access' : 'Enable pilot' })) return;
+        await save({ action: 'agentParticipation', policy: policy, previous: previous, configured: configured });
+        done();
+      } catch (err){ fail(err.message || 'Could not save agent access.'); }
+      finally { saving = false; }
+    });
+  }
+
   function settingsHtml(){
     var w = (ctx.ws() && ctx.ws().work) || {};
     var edit = ctx.canEdit();
     return '<form class="wk-editor wk-settings" novalidate>' +
+      policyFields((ctx.ws() || {}).agentParticipation, edit) +
       '<label>Repositories<input type="text" class="wk-s-repos" value="' + esc((w.repos || []).join(', ')) + '" placeholder="' +
         esc(ctx.ws() && ctx.ws().repoName ? ctx.ws().repoName + ' (the project’s)' : 'bold-lab-ai/…') + '"' + (edit ? '' : ' disabled title="' + NOT_EDITOR + '"') + '>' +
         '<span class="field-hint">In bold-lab-ai, separated by commas. Empty: the project’s own.</span></label>' +
@@ -735,6 +780,9 @@ var ProjectWork = (function(){
     function fail(m){ error.textContent = m; error.hidden = false; busy = false; }
     form.querySelector('[data-wk="cancel"]').addEventListener('click', function(){ editing = null; msg = ''; draw(); });
     if (form.classList.contains('wk-settings')) {
+      wirePolicy(form.querySelector('.wk-agent-access'), ctx.callWorkspace, function(){
+        editing = null; msg = 'Agent access saved.'; draw();
+      }, fail);
       form.addEventListener('submit', function(e){
         e.preventDefault();
         if (busy) return;
@@ -1100,5 +1148,5 @@ var ProjectWork = (function(){
     }).catch(function(err){ console.error('[BOLD Lab] moving a card failed', err); c.column = was; msg = 'Couldn’t move it — try again.'; draw(); });
   }
 
-  return { start: start, stop: stop, attach: attach, refresh: function(){ fetchRemote(true); }, _items: items, _githubRef: githubRef };
+  return { policyFields: policyFields, wirePolicy: wirePolicy, start: start, stop: stop, attach: attach, refresh: function(){ fetchRemote(true); }, _items: items, _githubRef: githubRef };
 })();

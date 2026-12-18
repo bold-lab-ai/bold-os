@@ -107,7 +107,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     if (!after) return col().doc(idOf(pid, mid)).delete();
     if (before || !(await on())) return;
     const p = mid ? (await db.collection('conversations').doc(pid).get()).data() : after;
-    if (!p) return;
+    if (!p || !(await require('./agent-participation').threadAllowed(db, pid, p))) return;
     // A person answering later, whatever Jude decided (a sign it needed an answer).
     if (mid && person(after)) for (const d of (await col().where('pid', '==', pid).get()).docs) {
       const r = d.data();
@@ -159,6 +159,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     }
     const ref = db.collection('conversations').doc(r.pid), p = (await ref.get()).data();
     if (!p || p.private !== false || !(await labWide('conversations'))) return null;
+    if (!(await require('./agent-participation').threadAllowed(db, r.pid, p))) return null;
     const all = await messagesOf(r.pid);
     const d = r.mid ? all.filter((x) => x.id === r.mid)[0] : p;
     if (!d || (await toSofya(p, r.mid, d, all))) return null;
@@ -213,6 +214,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     // The first other person to write after it.
     const later = (list, d, by) => { const x = list.filter((y) => ms(y.at) > ms(d.at) && by(y) && by(y) !== by(d))[0]; return x && { name: String(x.name || (x.by || {}).name || ''), at: ms(x.at) }; };
     if (await labWide('conversations')) for (const c of (await db.collection('conversations').where('private', '==', false).get()).docs) {
+      if (!(await require('./agent-participation').threadAllowed(db, c.id, c.data()))) continue;
       const p = c.data(), all = await messagesOf(c.id), by = (x) => person(x) ? String(x.createdBy).toLowerCase() : '';
       for (const d of [Object.assign({}, p, { id: '' })].concat(all)) if (watches(d, p) && !(await toSofya(p, d.id, d, all))) add(idOf(c.id, d.id), messageRec(c.id, d.id, d, p), later(all, d, by));
     }

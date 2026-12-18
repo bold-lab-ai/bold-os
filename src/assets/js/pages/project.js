@@ -5,6 +5,49 @@ function personByEmail(email){
 }
 function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
+// Display only. The server rechecks the caller's identity and project access.
+// The management sources match canEditCard, independent of commitment labels.
+function projectManagementSource(card, email){
+  if (typeof email !== 'string' || !email) return '';
+  var matches = function(e){ return typeof e === 'string' && e.toLowerCase() === email.toLowerCase(); };
+  if (matches(card.submittedBy && card.submittedBy.email)) return 'registered this project';
+  if ((card.authorEmails || []).some(matches)) return 'author';
+  return '';
+}
+
+// Production must opt in. A page-only preview may share the live database,
+// so check both the build marker and exact page address before making a link.
+function projectLogbookControl(env, card, ws, key, email, fresh, board, viewingAs){
+  if (env.BOLD_LOGBOOK_ENABLED !== true || env.BOLD_PREVIEW ||
+      ['https://bold-lab-ai.github.io/bold-os/project.html', 'https://os.bold-lab.ai/project.html']
+        .indexOf(env.location.origin + env.location.pathname) < 0) return '';
+  var reason = '';
+  if (viewingAs) reason = 'Exit View as to open Logbook.';
+  else if (!fresh) reason = 'Waiting for the current team list.';
+  else if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(key) ||
+      !ws || board || ws.boardId || ws.cardId !== key || (card.projectId && card.projectId !== key) ||
+      card.projectKind === 'pan' || (ws.panInherited || []).length ||
+      (card.level && card.level !== 'project') || card.registrationKind === 'past_paper' ||
+      (card.proposal && card.proposal.status !== 'approved') ||
+      !Array.isArray(ws.venues) || ws.venues.length !== 1 || !ws.venues[0] ||
+      ws.venues[0].cardId !== key || ws.venues[0].boardId)
+    reason = 'The pilot supports single projects without a venue or inherited team.';
+  else if (!ws.agentParticipation) reason = 'Ask a manager to enable the pilot under AI agent access.';
+  else if (ws.pausedAt || ws.completedAt || ws.archived || card.archived ||
+      card.status === 'conference' || card.outcome === 'accepted' ||
+      ['planned', 'ongoing'].indexOf(ws.group) < 0) reason = 'This project is inactive.';
+  else if (ws.syncing || ws.again || !card.title || ws.title !== card.title) reason = 'Project details are syncing.';
+  else if (!email || (ws.members || []).indexOf(email.toLowerCase()) < 0 ||
+      (!projectManagementSource(card, email) && (ws.joined || []).indexOf(email.toLowerCase()) < 0))
+    reason = 'Only current team members can open Logbook.';
+  if (reason) return '<button class="btn-text" type="button" disabled title="' + reason + '">Open Logbook</button> <span class="detail-muted">' + reason + '</span>';
+  var access = projectManagementSource(card, email)
+    ? 'Authors and the person who registered the project can manage linked research.'
+    : 'Joined members can read linked research.';
+  return '<a href="https://logbook.dev.bold-lab.ai/?bold_project=' + encodeURIComponent(key) + '" rel="noopener noreferrer" target="_blank">Open Logbook</a>' +
+    ' <span class="detail-muted">' + access + ' Logbook verifies access when you open it.</span>';
+}
+
 (function(){
   // The masthead, gate and sidebar are bold.js's; this page fills in one project.
   if (!BOLD.getAuth()) return;
@@ -278,6 +321,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   var TABS = [['overview', 'Overview'], ['conversations', 'Conversations']];
+  var library = null;
+  if (window.BOLD_LIBRARY_ENABLED === true) TABS.push(['workspace','Workspace']);
+  function canOpenLibrary(){
+    return me && ws && (ws.members || []).indexOf(me.email.toLowerCase()) >= 0;
+  }
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -319,7 +367,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   function setTab(name, focus){
     if (name === tab) return;
-    var hash = location.hash.replace(/&(tab|card|item|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
+    var hash = location.hash.replace(/&(tab|card|item|entry|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
     BOLD.switchTab('.tabs', el('projectBody'), function(){ tab = name; editing = false; render(); });
     if (focus) document.querySelector('.tab.active').focus();
@@ -446,6 +494,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (card.openProblemId && (card.problems || []).indexOf(card.openProblemId) < 0) facts += '<dt>Open problem</dt><dd><a href="problem.html?problem=' + encodeURIComponent(card.openProblemId) + '">View in Problem Bank</a></dd>';
     facts += proposalVerifierRows(card.verificationPlan);
     facts += channelRows() + repoRow();
+    var logbook = projectLogbookControl(window, card, ws, wsKey, me && me.email, wsSure, boardId, BOLD.viewAs());
+    if (logbook) facts += row('Research', logbook);
+    if (window.BOLD_REPRODUCTIONS_ENABLED === true && !window.BOLD_PREVIEW)
+      facts += row('Reproductions', '<a href="https://logbook.dev.bold-lab.ai/#reproductions" target="_blank" rel="noopener noreferrer">Search the lab catalogue</a>');
+    if (ws && wsSure && !hasBoard() && !boardId && ws.cardId === wsKey && window.ProjectWork && ProjectWork.policyFields){
+      var policy = ProjectWork.policyFields(ws.agentParticipation, canEdit() && !BOLD.viewAs());
+      if (policy) facts += row('Logbook', '<details id="projectAgentAccess"><summary>AI agent access</summary>' + policy +
+        '<p role="status" hidden></p></details>');
+    }
     facts += simpleRow('compute');
     facts += row('Submitted by', card.submittedBy && card.submittedBy.name
       ? esc(card.submittedBy.name) + (card.submittedBy.email ? ' <span class="detail-muted">(' + esc(card.submittedBy.email) + ')</span>' : '')
@@ -456,6 +513,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
+    workspace: function(){
+      return '<div id="libraryMount">' + (!wsLoaded || canOpenLibrary() ? 'Loading…' : 'Only project members can open this workspace.') + '</div>';
+    },
     // What the project is, and beside it the right bar. Proposed, it has no meetings or papers yet.
     overview: function(){
       // The pitch talked through takes the column, with what it needs beside it in place of the bar.
@@ -553,6 +613,17 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
     el('projectBody').innerHTML = html;
     el('projectBody').hidden = false;
+    if (library && (!canOpenLibrary() || library.pid !== wsKey || library.email !== me.email)){
+      library.destroy();
+      library = null;
+    }
+    if (tab === 'workspace' && canOpenLibrary()){
+      if (!library) library = BoldProjectWorkspace.create(wsKey, me.email);
+      else if (library.away) library.resume();
+      library.away = false;
+      el('libraryMount').replaceChildren(library.root);
+      library.address();
+    } else if (library) library.away = true;
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
     if (tab === 'work') {
@@ -566,6 +637,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       el('talkMount').appendChild(forum.f.el);
     } else if (forum) forum.f.away();
     if (el('workAdd')) el('workAdd').addEventListener('click', addWorkBoard);
+    var panel = el('projectAgentAccess');
+    if (panel) ProjectWork.wirePolicy(panel.querySelector('fieldset'), callWorkspace, function(){
+      wsMsg = 'Agent access saved.'; render();
+    }, function(message){
+      var status = panel.querySelector('[role="status"]');
+      status.textContent = message; status.hidden = false;
+    });
     el('detailMsg').hidden = true;
     document.title = card.title + ' | BOLD Lab';
     linkSlackChannel();
@@ -893,6 +971,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         (none.length ? row('Others', names(none)) : '');
     }
     rows += row('Followers', followersHtml());
+    var managers = list.filter(function(p){ return projectManagementSource(card, p.email); }).map(function(p){
+      return personLink(p.name, p.email) + ' (' + projectManagementSource(card, p.email) + ')';
+    });
+    rows += row('Team management', (managers.length ? managers.join(', ') + '. ' : '') +
+      'The submitter, authors, PIs and admins can invite people and remove joined members. Following or choosing a role gives no extra permissions.');
     return '<dl class="detail-grid">' + rows + '</dl>' +
       (window.BoldProjectInvite && (card.projectKind === 'pan' || R.levelOf(card) === 'project') ? '<div class="team-tools">' + BoldProjectInvite.html() + '</div>' : '');
   }
@@ -1538,7 +1621,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     if (BOLD.monitor) BOLD.monitor.page('project:' + key);   // every venue's card is the one project
     wsUnsub = db.collection('projectWorkspaces').doc(key).onSnapshot({ includeMetadataChanges: true }, function(snap){
-      var now = snap.exists ? snap.data() : null, same = wsLoaded && JSON.stringify(now) === JSON.stringify(ws);
+      var now = snap.exists ? snap.data() : null, same = wsLoaded && wsSure === !snap.metadata.fromCache && JSON.stringify(now) === JSON.stringify(ws);
       ws = now;
       wsLoaded = true; wsSure = !snap.metadata.fromCache;
       // An earlier venue's card: the project page is its latest one's.
@@ -1552,7 +1635,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       maybeJoin();
       askRole();
       if ((!same || joining) && card && !editing) render();
-    }, function(err){ console.error('[BOLD Lab] loading the meeting failed', err); });
+    }, function(err){
+      wsSure = false;
+      if (card && !editing) render();
+      console.error('[BOLD Lab] loading the meeting failed', err);
+    });
   }
   function stopTalks(){ if (talksUnsub) talksUnsub(); talksUnsub = null; talksFor = ''; talks = []; groupTalks = []; talksLoaded = false; }
   // Its presentations, and its group meetings' talks: loaded once Overview is open.

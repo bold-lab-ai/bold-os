@@ -92,13 +92,16 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
   const by = (c) => ({ name: String((c.by && c.by.name) || (c.by && c.by.email) || 'Someone').slice(0, 200), createdBy: String((c.by && c.by.email) || '').toLowerCase(), ...(c.byAgent ? { byAgent: c.byAgent } : {}) });
 
   // A board card's comments, all of them, as one conversation.
-  async function fromCard(email, c, text){
+  async function fromCard(email, c, text, request){
     text = String(text || '').trim().slice(0, 10000);
     await access.requireAccess(email, 'conversations', 'edit');
     const wsRef = db.collection('projectWorkspaces').doc(c.pid), cardRef = wsRef.collection('work').doc(c.card);
     const [wsSnap, cardSnap] = await Promise.all([wsRef.get(), cardRef.get()]);
     if (!wsSnap.exists || !cardSnap.exists) throw new HttpsError('not-found', 'That card isn’t there any more.');
     const ws = wsSnap.data(), card = cardSnap.data();
+    const policy = require('./agent-participation');
+    if (policy.delegated(request) && !policy.boardAccess(ws).write)
+      throw new HttpsError('permission-denied', policy.boardAccess(ws).reason);
     // Whoever sees the project (its people, or Projects' View), as for its comments (firestore.rules seesProject).
     const member = (ws.members || []).map((e) => String(e).toLowerCase()).indexOf(email) >= 0;
     if (!member && !(await access.can(email, 'projects', 'view'))) throw new HttpsError('permission-denied', 'You can’t see that project.');
@@ -232,7 +235,7 @@ module.exports = function({ db, onCall, HttpsError, signedInEmail, access, Field
     const email = signedInEmail(request).toLowerCase();
     const data = request.data || {};
     const c = cardOf(data.on);
-    if (c) return fromCard(email, c, data.text);
+    if (c) return fromCard(email, c, data.text, request);
     const ch = changeOf(data.on);
     if (ch) return fromChange(email, ch, data.text);
     const br = branchOf(data.on);

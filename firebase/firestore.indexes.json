@@ -126,6 +126,15 @@
     },
     {
       "collectionGroup": "cards",
+      "fieldPath": "projectId",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "collectionGroup": "cards",
       "fieldPath": "submittedBy.email",
       "indexes": [
         { "order": "ASCENDING", "queryScope": "COLLECTION" },

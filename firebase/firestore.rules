@@ -34,6 +34,18 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null && 'oidc.slack' in request.auth.token.firebase.identities;
     }
+    // A token minted on behalf of a tool has this server-issued claim.
+    function isAgent() { return request.auth != null && request.auth.token.get('boldAgent', false) == true; }
+    function pilotBoardAllows(ws, write) {
+      let p = ws.get('agentParticipation', {});
+      return !('agentParticipation' in ws) ||
+        (p is map && p.keys().hasOnly(['board', 'logging']) && p.logging in ['human_only','read_only','collaborative']
+          && ws.get('work', {}).get('on', false) == true &&
+          (p.board == 'collaborative' || (!write && p.board == 'read_only')));
+    }
+    function agentBoardAllows(pid, write) {
+      return !isAgent() || pilotBoardAllows(get(/databases/$(database)/documents/projectWorkspaces/$(pid)).data, write);
+    }
     function email()      { return request.auth.token.email; }
     function roleList(name) {
       return get(/databases/$(database)/documents/roles/$(name)).data.emails;
@@ -417,7 +429,11 @@ service cloud.firestore {
     // Notifications (notifications.html): each person's own, written by the server (functions/index.js
     // noteFor); they read theirs and mark them read or unread, nothing else.
     match /notifications/{id} {
-      allow read: if isSignedIn() && resource.data.to == email().lower();
+      // Raw card alerts lack a reliable project key. Agents receive only
+      // the policy-filtered notifications through the server.
+      allow read: if isSignedIn() && resource.data.to == email().lower() &&
+        (!isAgent() || (!resource.data.get('about', '').matches('^(card:|conversation:cm-card-).*') &&
+          !resource.data.get('href', '').matches('.*(tab=work&card=|cm-card-).*')));
       allow update: if isSignedIn() && resource.data.to == email().lower()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
         && request.resource.data.read is bool;
@@ -656,7 +672,7 @@ service cloud.firestore {
     // Every comment thread on one page (comments.html, collectionGroup): the guides'
     // and the BOLDiquette's comments and the board's cards.
     match /{path=**}/comments/{id} {
-      allow read: if may('guides', 'view') && may('ml-cycle', 'view');
+      allow read: if !isAgent() && may('guides', 'view') && may('ml-cycle', 'view');
     }
     match /{path=**}/cards/{id} {
       allow read: if may('ml-cycle', 'view') || may('projects', 'view');
@@ -680,7 +696,8 @@ service cloud.firestore {
 
     match /projectWorkspaces/{cardId} {
       // Its own people's query (members array-contains them) is provable as written.
-      allow read: if may('projects', 'view') || (isSignedIn() && email().lower() in resource.data.get('members', []));
+      allow read: if (!isAgent() || pilotBoardAllows(resource.data, false)) &&
+        (may('projects', 'view') || (isSignedIn() && email().lower() in resource.data.get('members', [])));
       allow write: if false;
 
       function isProjectMember() {
@@ -747,20 +764,20 @@ service cloud.firestore {
           d.at is number && d.updatedAt is number && d.movedAt is number && d.updatedBy == email();
       }
       match /work/{id} {
-        allow read: if seesProject(cardId);
+        allow read: if agentBoardAllows(cardId, false) && (seesProject(cardId));
         // Hand-made cards never wait for review (2026-11-04): none goes there, and one already there can stay.
-        allow create: if may('projects', 'edit') && seesProject(cardId) && boardOn() &&
-          request.resource.data.by.email == email() && validWork(request.resource.data) && request.resource.data.column != 'review';
-        allow update: if may('projects', 'edit') &&
+        allow create: if agentBoardAllows(cardId, true) && (may('projects', 'edit') && seesProject(cardId) && boardOn() &&
+          request.resource.data.by.email == email() && validWork(request.resource.data) && request.resource.data.column != 'review');
+        allow update: if agentBoardAllows(cardId, true) && (may('projects', 'edit') &&
           (isProjectMember() || hasFullWrite() || resource.data.by.email == email() || email() in resource.data.assigneeEmails) &&
           request.resource.data.by == resource.data.by && request.resource.data.at == resource.data.at && validWork(request.resource.data) &&
-          (request.resource.data.column != 'review' || resource.data.column == 'review');
-        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+          (request.resource.data.column != 'review' || resource.data.column == 'review'));
+        allow delete: if agentBoardAllows(cardId, true) && (may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email()));
 
         // Its build session (functions/build.js): its state, and its chat with the agent. Only the server writes it.
         match /build/{doc} {
-          allow read: if seesProject(cardId);
-          match /messages/{mid} { allow read: if seesProject(cardId); }
+          allow read: if agentBoardAllows(cardId, false) && (seesProject(cardId));
+          match /messages/{mid} { allow read: if agentBoardAllows(cardId, false) && (seesProject(cardId)); }
         }
 
         // Its conversation (card-talk.js): whoever sees the board reads it and comments, as
@@ -772,14 +789,14 @@ service cloud.firestore {
             d.by is map && d.by.keys().hasOnly(['email', 'name']) && d.by.name is string && d.at is number;
         }
         match /comments/{cid} {
-          allow read: if seesProject(cardId);
+          allow read: if agentBoardAllows(cardId, false) && (seesProject(cardId));
           // Made a conversation (functions/comment-conversation.js): it goes on there.
-          allow create: if seesProject(cardId) && exists(/databases/$(database)/documents/projectWorkspaces/$(cardId)/work/$(id)) &&
+          allow create: if agentBoardAllows(cardId, true) && (seesProject(cardId) && exists(/databases/$(database)/documents/projectWorkspaces/$(cardId)/work/$(id)) &&
             !exists(/databases/$(database)/documents/conversations/$('cm-card-' + cardId + '-' + id)) &&
-            request.resource.data.by.email == email() && !('editedAt' in request.resource.data) && validTalk(request.resource.data);
-          allow update: if resource.data.by.email == email() && request.resource.data.by == resource.data.by &&
-            request.resource.data.at == resource.data.at && request.resource.data.editedAt is number && validTalk(request.resource.data);
-          allow delete: if resource.data.by.email == email() || hasFullWrite();
+            request.resource.data.by.email == email() && !('editedAt' in request.resource.data) && validTalk(request.resource.data));
+          allow update: if agentBoardAllows(cardId, true) && (resource.data.by.email == email() && request.resource.data.by == resource.data.by &&
+            request.resource.data.at == resource.data.at && request.resource.data.editedAt is number && validTalk(request.resource.data));
+          allow delete: if agentBoardAllows(cardId, true) && (resource.data.by.email == email() || hasFullWrite());
         }
       }
     }
@@ -1064,8 +1081,10 @@ service cloud.firestore {
     // its replies, PIs and admins included only if they're in it (slack-thread.js saveThread).
     function slackUid() { return request.auth.token.firebase.identities['oidc.slack'][0]; }
     // `private` is on every conversation (no default: a list must filter on it, or on readers, to be allowed).
-    function seesConversation(d) { return may('conversations', 'view') && (d.private == false || slackUid() in d.readers); }
-    function seesConversationId(pid) { return seesConversation(get(/databases/$(database)/documents/conversations/$(pid)).data); }
+    function seesConversation(d, write) {
+      return (!isAgent() || d.get('from', {}).get('kind', '') != 'card' || agentBoardAllows(d.project, write))
+        && may('conversations', 'view') && (d.private == false || slackUid() in d.readers); }
+    function seesConversationId(pid, write) { return seesConversation(get(/databases/$(database)/documents/conversations/$(pid)).data, write); }
     // Who can read a conversation (conversations-forum.js, Who can read it › Change): its starter (or whoever brought
     // it in), a PI or an admin, among those who can read it now; open to whoever sees Conversations, or private to
     // readers (Slack user ids), the one changing it among them. accessTell: whether to tell those it newly reaches
@@ -1099,7 +1118,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/conversationTopics/$(id));
     }
     match /conversations/{pid} {
-      allow read: if seesConversation(resource.data);
+      allow read: if seesConversation(resource.data, false);
       // One that isn't there yet, to whoever sees Conversations: a card watches for its own (card-talk.js).
       allow get: if resource == null && may('conversations', 'view');
       // Started on the site: open to everyone who sees Conversations (private: false), or private to readers
@@ -1113,13 +1132,13 @@ service cloud.firestore {
         && (!('project' in request.resource.data) || (request.resource.data.project is string && request.resource.data.project.size() <= 80
           && seesProject(request.resource.data.project) && request.resource.data.get('projectTitle', '') is string && request.resource.data.get('projectTitle', '').size() <= 300))
         && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200;
-      allow update: if may('conversations', 'edit') && seesConversation(resource.data) && (onlyMyVote() || changesWhoReads() || editsMyText() || pinsConversation());
-      allow delete: if may('conversations', 'edit') && seesConversation(resource.data) && (resource.data.createdBy == email().lower() || hasFullWrite());
+      allow update: if may('conversations', 'edit') && seesConversation(resource.data, true) && (onlyMyVote() || changesWhoReads() || editsMyText() || pinsConversation());
+      allow delete: if may('conversations', 'edit') && seesConversation(resource.data, true) && (resource.data.createdBy == email().lower() || hasFullWrite());
       // Invitations (conversations-forum.js Invite; slack-thread.js onConversationInvite tells them): by whoever reads
       // it, to people who can: an open one's anyone, a private one's readers.
       match /invites/{iid} {
-        allow read: if seesConversationId(pid);
-        allow create: if may('conversations', 'edit') && seesConversationId(pid)
+        allow read: if seesConversationId(pid, false);
+        allow create: if may('conversations', 'edit') && seesConversationId(pid, true)
           && request.resource.data.keys().hasOnly(['to', 'by', 'byName', 'at'])
           && request.resource.data.by == email().lower() && request.resource.data.at == request.time
           && request.resource.data.byName is string && request.resource.data.byName.size() <= 200
@@ -1129,14 +1148,14 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /messages/{mid} {
-        allow read: if seesConversationId(pid);
-        allow create: if may('conversations', 'edit') && seesConversationId(pid) && okMessage(request.resource.data)
+        allow read: if seesConversationId(pid, false);
+        allow create: if may('conversations', 'edit') && seesConversationId(pid, true) && okMessage(request.resource.data)
           && request.resource.data.keys().hasOnly(['parent', 'body', 'name', 'createdBy', 'at', 'source', 'viaAgent', 'votes', 'branch'])
           && request.resource.data.get('branch', false) is bool
           && exists(/databases/$(database)/documents/conversations/$(pid))
           && (request.resource.data.parent == pid || exists(/databases/$(database)/documents/conversations/$(pid)/messages/$(request.resource.data.parent)));
-        allow update: if may('conversations', 'edit') && seesConversationId(pid) && (onlyMyVote() || editsMyText());
-        allow delete: if may('conversations', 'edit') && seesConversationId(pid) && (resource.data.createdBy == email().lower() || hasFullWrite());
+        allow update: if may('conversations', 'edit') && seesConversationId(pid, true) && (onlyMyVote() || editsMyText());
+        allow delete: if may('conversations', 'edit') && seesConversationId(pid, true) && (resource.data.createdBy == email().lower() || hasFullWrite());
       }
     }
 
