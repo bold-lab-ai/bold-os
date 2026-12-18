@@ -58,6 +58,24 @@ test('the email lists the changes, then the note, and carries the link', () => {
   assert.match(joinChangesEmail(req(), 'Fix the dates', 'L', 'Inviter', {}).body, /decide\.\n\nThey say:\n {2}Fix the dates/);
 });
 
+test('the main-supervisor tick is kept on the request, false when absent or not a tick', () => {
+  const { normalizeJoinRequest } = require('../functions/index.js')._internal;
+  const base = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'PhD student', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01' };
+  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { mainSupervisor: true })).request.mainSupervisor, true);
+  assert.strictEqual(normalizeJoinRequest(base).request.mainSupervisor, false);
+  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { mainSupervisor: 'yes' })).request.mainSupervisor, false);
+});
+
+test('the tick is one of the answers: it shows in the view and as a line, and is kept when proposing other changes', () => {
+  const q = req({ role: 'Visitor', mainSupervisor: true });
+  assert.strictEqual(joinChangesView(q).mainSupervisor, true);
+  // Kept, not proposed, when the proposed answers leave it as it is (the inviter’s form has no tick).
+  assert.deepStrictEqual(joinChangesProposed(q, Object.assign(joinChangesView(q), { role: 'Postdoc' })), { role: 'Postdoc' });
+  // Changed: a line, yes → no.
+  assert.deepStrictEqual(joinChangesProposed(q, Object.assign(joinChangesView(q), { role: 'Postdoc', mainSupervisor: false })), { role: 'Postdoc', mainSupervisor: false });
+  assert.ok(joinChangesLines(q, { mainSupervisor: false }).includes('Main supervisor: yes → no'));
+});
+
 test('the applicant sees their answers, the proposed ones and the note, never the key or who decided anything else', () => {
   const v = joinChangesView(req({ role: 'Visitor', pillars: ['A'], contactEmail: 'inv@x.org', changes: { status: 'asked', proposed: { role: 'Postdoc' }, note: 'Fix it', byName: 'Inviter', keyHash: 'h', by: 'inv@x.org' } }));
   assert.deepStrictEqual(v, { name: 'Ada Byron', email: 'ada@x.org', role: 'Visitor', pillars: ['A'], proposed: { role: 'Postdoc' }, lines: ['Role at BOLD: Visitor → Postdoc'],

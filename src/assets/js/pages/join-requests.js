@@ -55,7 +55,9 @@
     var ch = open && r.changes ? r.changes.status : '';
     var mark = ch === 'asked' ? ' <span class="type-badge jr-mark is-asked" title="Waiting for them to accept or adjust the changes proposed">Changes proposed</span>'
       : ch === 'made' ? ' <span class="type-badge jr-mark is-made" title="They sent it again after the changes proposed: it’s back with whoever decides it">Changed</span>' : '';
-    return '<li id="r-' + esc(r.id) + '"' + (ch ? ' class="jr-has-changes is-' + ch + '"' : '') + '>' + who(r.name, r.email, 'proj-title') + mark +
+    // The join form's tick: their point of contact is their main supervisor (2026-12-18).
+    var mainSup = r.mainSupervisor ? ' <span class="type-badge jr-mark" title="They ticked that their point of contact is their main supervisor">Main supervisor</span>' : '';
+    return '<li id="r-' + esc(r.id) + '"' + (ch ? ' class="jr-has-changes is-' + ch + '"' : '') + '>' + who(r.name, r.email, 'proj-title') + mark + mainSup +
       '<span class="proj-meta">' + esc([r.email, r.role, r.institution].filter(Boolean).join(' · ')) + ' · asked ' + when(r.at) + '</span>' + status +
       (toConfirm(r) ? '<p class="proj-meta">They say you invited them.</p>' : '') +
       (open && toStaff ? '<p class="proj-meta">' + who(r.vouched.byName || inv.name, inv.email) + ' confirmed inviting them on ' + when(r.vouched.at) + (staff ? '' : '. A PI or admin decides now') + '</p>'

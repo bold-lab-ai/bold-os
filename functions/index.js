@@ -8022,6 +8022,8 @@ function normalizeJoinRequest(d, roles, pillars){
   const chosen = Array.isArray(d.pillars) ? d.pillars.map(String) : [];
   out.pillars = (pillars || []).filter((p) => chosen.indexOf(p) !== -1);
   out.listOnWebsite = d.listOnWebsite === true;
+  // Their tick on the join form: the point of contact is their main supervisor (2026-12-18).
+  out.mainSupervisor = d.mainSupervisor === true;
   out.feedback = JOIN_FEEDBACK.indexOf(d.feedback) !== -1 ? d.feedback : '';
   out.startDate = String(d.startDate || '');
   out.endDate = String(d.endDate || '');
@@ -8440,7 +8442,8 @@ exports.onJoinRequested = onDocumentCreated(
     const num = await numberTag('joinRequests/' + event.params.id);
     // Whoever invited them decides it; the PIs and admins only hear of one without an inviter (from before it was required).
     if (r.invitedBy) {
-      await dmBySlackId(SLACK_BOT_TOKEN.value(), r.invitedBy.id, '👋 ' + num + slackText(r.name) + ' (' + slackText(r.role) + ', ' + slackText(r.institution) + ', ' + slackText(r.email) + ') asked to join BOLD and says you invited them. ' +
+      await dmBySlackId(SLACK_BOT_TOKEN.value(), r.invitedBy.id, '👋 ' + num + slackText(r.name) + ' (' + slackText(r.role) + ', ' + slackText(r.institution) + ', ' + slackText(r.email) + ') asked to join BOLD and says you invited them' +
+        (r.mainSupervisor ? ' — you are their main supervisor' : '') + '. ' +
         linkedTitle('Approve or decline', joinPageUrl() + '#i=' + event.params.id) + '.', 'join-requests');
       return;
     }
@@ -8537,16 +8540,16 @@ exports.decideJoinRequest = onCall(
 // answers, to accept, adjust and send; sending uses the key up and DMs whoever proposed them.
 const JOIN_CHANGES_NOTE = 1000;
 // The fields that can change (not who invited them: that's who decides), and their names.
-const JOIN_EDITABLE = ['name', 'email', 'links', 'institution', 'role', 'interests', 'basedIn', 'pronouns', 'feedback', 'startDate', 'endDate', 'listOnWebsite', 'pillars'];
+const JOIN_EDITABLE = ['name', 'email', 'links', 'institution', 'role', 'interests', 'basedIn', 'pronouns', 'feedback', 'startDate', 'endDate', 'listOnWebsite', 'mainSupervisor', 'pillars'];
 const JOIN_FIELD_NAMES = { name: 'Full name', email: 'Email address', links: 'Links', institution: 'Home institution', role: 'Role at BOLD', interests: 'Research interests',
-  basedIn: 'Based in', pronouns: 'Pronouns', feedback: 'How you like to receive feedback', startDate: 'Start date', endDate: 'End date', listOnWebsite: 'Listed on the BOLD website', pillars: 'Research pillars' };
+  basedIn: 'Based in', pronouns: 'Pronouns', feedback: 'How you like to receive feedback', startDate: 'Start date', endDate: 'End date', listOnWebsite: 'Listed on the BOLD website', mainSupervisor: 'Main supervisor', pillars: 'Research pillars' };
 const keyHash = (k) => crypto.createHash('sha256').update(String(k || '')).digest('hex');
 // Pure: the answers in `next` (normalized, normalizeJoinRequest) that differ from request q's. → { field: value }
 function joinChangesProposed(q, next){
   const out = {}, same = (a, b) => JSON.stringify(a === undefined ? '' : a) === JSON.stringify(b === undefined ? '' : b);
   JOIN_EDITABLE.forEach((k) => {
     if (next[k] === undefined) return;
-    const was = k === 'pillars' ? (q[k] || []) : k === 'listOnWebsite' ? q[k] === true : q[k];
+    const was = k === 'pillars' ? (q[k] || []) : (k === 'listOnWebsite' || k === 'mainSupervisor') ? q[k] === true : q[k];
     if (!same(was, next[k])) out[k] = next[k];
   });
   return out;
@@ -8572,7 +8575,7 @@ function joinChangesKeyRefusal(q, key){
 }
 // Pure: each proposed change, as "Role at BOLD: Visitor → Postdoc".
 function joinChangesLines(q, proposed){
-  const show = (k, v) => k === 'listOnWebsite' ? (v ? 'yes' : 'no') : Array.isArray(v) ? (v.length ? v.join('; ') : '—') : String(v == null || v === '' ? '—' : v);
+  const show = (k, v) => (k === 'listOnWebsite' || k === 'mainSupervisor') ? (v ? 'yes' : 'no') : Array.isArray(v) ? (v.length ? v.join('; ') : '—') : String(v == null || v === '' ? '—' : v);
   return Object.keys(proposed || {}).filter((k) => JOIN_FIELD_NAMES[k]).map((k) => JOIN_FIELD_NAMES[k] + ': ' + show(k, q[k]) + ' → ' + show(k, proposed[k]));
 }
 // Pure: the email to the applicant. → { subject, body }

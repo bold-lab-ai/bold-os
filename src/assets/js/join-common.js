@@ -132,10 +132,13 @@ window.BoldJoin = (function(){
       }).join('') + (v.role && opt.roles.indexOf(v.role) === -1 ? '<option selected>' + esc(v.role) + '</option>' : '') + '</select></label>' +
       (o.withIdentity ? '' : contactHtml(v, o.people)) +
       // join.html only: their point of contact, who invited them, picked from the roster as they
-      // type (join.js); they decide the request.
+      // type (join.js); they decide the request. Their main supervisor (2026-12-18): a tick that
+      // says the point of contact is it, to see at a glance on the request.
       (o.withIdentity && !o.noInviter ? '<label>BOLD supervisor, mentor or point of contact (they invited you, and approve your request)' +
-        '<input type="text" class="jn-inviter" maxlength="120" placeholder="Start typing their name, then choose them from the list" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"></label>' +
-        '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' : '') +
+        '<input type="text" class="jn-inviter" maxlength="120" placeholder="Start typing their name, then choose them from the list" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list">' +
+        '<span class="event-form-hint">If your main supervisor is already in BOLD, please choose them as your point of contact.</span></label>' +
+        '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' +
+        '<label class="jn-check"><input type="checkbox" class="jn-main-sup"' + (v.mainSupervisor ? ' checked' : '') + '> This is my main supervisor</label>' : '') +
       '<div class="jn-dates">' + t('jn-start', 'Start date', v.startDate, '', 10, 'date') +
         t('jn-end', 'End date (not needed for PIs, adjuncts, alumni and collaborators)', v.endDate, '', 10, 'date') + '</div>' +
       '<label class="jn-check"><input type="checkbox" class="jn-list"' + (v.listOnWebsite ? ' checked' : '') + '> List ' + (o.other ? 'them' : 'me') + ' on the BOLD website</label>') +
@@ -211,6 +214,9 @@ window.BoldJoin = (function(){
     if (el.querySelector('.jn-name')) { out.name = v('.jn-name'); out.email = v('.jn-email').toLowerCase(); }
     // join.html: the point of contact is who invited them.
     if (el.querySelector('.jn-inviter')) { out.invitedBy = v('.jn-inviter-id'); out.inviterTyped = v('.jn-inviter'); out.contact = out.invitedBy ? out.inviterTyped : ''; }
+    // The tick that the point of contact is their main supervisor (join.html; not on the profile's form).
+    var ms = el.querySelector('.jn-main-sup');
+    if (ms) out.mainSupervisor = !!ms.checked;
     // inviterEmail is not part of the record: member-details.js sends it to setMyInviter.
     return out;
   }
@@ -279,7 +285,7 @@ window.BoldJoin = (function(){
     return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
         row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
         row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
-      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || ''), 'contact') +
+      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || '') + (d.mainSupervisor ? ' <span class="acct-handle">main supervisor</span>' : ''), 'contact') +
         // Since 2026-10-26 the point of contact is who invited them: one row, then.
         row('Invited by', d.invitedBy && d.invitedBy.name && !(d.contactEmail && d.contactEmail === d.invitedBy.email) ? esc(d.invitedBy.name) + ' <span class="acct-handle">' +
           ({ confirmed: 'confirmed', denied: 'says they didn’t' }[d.invitedBy.status] || 'not confirmed yet') + '</span>' : '') +
