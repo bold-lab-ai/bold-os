@@ -4,6 +4,17 @@
 
   var el = function(id){ return document.getElementById(id); };
 
+  // A row's star (stars.js): pin the project to Starred without opening it.
+  function paintStar(b){
+    var on = BOLD.stars.isStarred(b.getAttribute('data-thing'));
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Unstar this' : 'Star this';
+  }
+  document.addEventListener('bold:stars', function(){
+    Array.prototype.forEach.call(document.querySelectorAll('#projects .row-star'), paintStar);
+  });
+
   // Same per-person localStorage cache as the profile page (getAllProjects is
   // lab-wide, but keyed by person so sign-out clears it the same way).
   var CACHE_TTL_MS = 15 * 60 * 1000;
@@ -60,6 +71,17 @@
     a.className = 'proj-title';
     if (!p.titleOnly) a.href = href;
     a.textContent = p.title + (p.projectKind === 'pan' ? ' · Pan-project' : '');
+    var star = null;
+    if ((p.projectId || p.cardId) && BOLD.stars) {
+      star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'row-star';
+      star.dataset.thing = BOLD.stars.norm(href);
+      star.dataset.name = p.title;
+      star.innerHTML = BOLD.stars.starSvg;
+      paintStar(star);
+      star.addEventListener('click', function(){ BOLD.stars.toggle(star.dataset.thing, star.dataset.name); });
+    }
     // Its health (project-health.js), for whoever sees it in full.
     var hw = null;
     if (p.health && window.BoldHealth) { hw = document.createElement('span'); hw.className = 'proj-health'; hw.innerHTML = BoldHealth.html(p.health); }
@@ -105,7 +127,7 @@
       if (i) meta.appendChild(textNode(' \u00b7 '));
       meta.appendChild(n);
     });
-    main.appendChild(a); if (hw) main.appendChild(hw); main.appendChild(meta);
+    main.appendChild(a); if (star) main.appendChild(star); if (hw) main.appendChild(hw); main.appendChild(meta);
     // A stepping stone's problem (its pitch), else its abstract.
     if (p.summary || p.abstract) {
       var abs = document.createElement('p');

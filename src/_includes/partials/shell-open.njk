@@ -10,6 +10,13 @@
       <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Collapse navigation" title="Collapse">&laquo;</button>
     </div>
     <div class="nav-groups">
+{# Yours alone, filled by stars.js (hidden until you have something): jump back to what you work on. #}
+      <div class="nav-group nav-personal" data-nav-stars hidden>
+        <div class="nav-group-head"><span class="nav-group-label">Starred</span><button class="nav-group-toggle" type="button" aria-label="Open or close Starred"></button></div>
+      </div>
+      <div class="nav-group nav-personal" data-nav-recents hidden>
+        <div class="nav-group-head"><span class="nav-group-label">Recent</span><button class="nav-group-toggle" type="button" aria-label="Open or close Recent"></button></div>
+      </div>
 {%- for group in site.nav | navState(current) %}
       <div class="nav-group"{% if group.area %} data-area="{{ group.area }}"{% endif %}{% if group.areaWhat %} data-area-what="{{ group.areaWhat }}"{% endif %}{% if group.list %} data-nav-{{ group.list }}{% endif %}{% if group.desk %} data-nav-desk{% endif %}{% if group.apps %} data-nav-apps{% endif %}{% if group.experiments %} data-nav-experiments{% endif %}>
         <div class="nav-group-head">

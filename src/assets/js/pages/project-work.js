@@ -421,6 +421,8 @@ var ProjectWork = (function(){
   }
   function draw(){
     if (!ctx) return;
+    // The page's <title>: the project's here, drawPage's for a card (so its recents entry names the card).
+    if (!view || view.milestones) document.title = ((ctx.ws() || {}).title || 'Project') + ' | BOLD Lab';
     // A card's page sits in the tab as the Overview does; only the board itself is wide.
     root.classList.toggle('wk-paged', !!view);
     if (!view || !view.card) endTalk();
@@ -864,6 +866,8 @@ var ProjectWork = (function(){
       wireOpen();
       return;
     }
+    // The card's own title, so the page's <title> (and its recents entry) names the card, not the project.
+    document.title = x.title + ' | BOLD Lab';
     var t = TYPES.filter(function(y){ return y[0] === x.type; })[0] || TYPES[3];
     var col = COLUMNS.filter(function(k){ return k[0] === x.column; })[0];
     var n = days(x.since);
