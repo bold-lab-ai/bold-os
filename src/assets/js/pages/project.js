@@ -283,6 +283,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // What's edited in a section (`edits`) takes it to the page's column meanwhile, for its editor's room.
   var SECTIONS = [
+    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(all){ return factsHtml(all); },
+      more: function(){ return madeOf().length > MADE_OF; } },
     { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
       more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     // The pitch deck is the card's own (the board uses it).
@@ -290,9 +292,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       html: function(all){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(all); },
       more: function(){ return talks.length + groupTalks.length > 0; } },
     { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
-      html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
-    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(all){ return factsHtml(all); },
-      more: function(){ return madeOf().length > MADE_OF; } }
+      html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } }
   ];
   var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
   var expanded = {};   // the sections shown whole, by key

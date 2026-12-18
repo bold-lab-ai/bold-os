@@ -504,7 +504,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
-/* Overview's right bar in sections (Team, Meetings, Papers, Details: project.js SECTIONS): every field a line, its label
+/* Overview's right bar in sections (Details, Team, Meetings, Papers: project.js SECTIONS): every field a line, its label
    beside its value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
 .pj-side.side-col{gap:14px;}
 .pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
