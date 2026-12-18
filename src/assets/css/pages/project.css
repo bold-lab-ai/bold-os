@@ -505,7 +505,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
 /* Overview's right bar in sections (Details, Meetings, Team, Papers, Acknowledgments: project.js SECTIONS): every field's name over its
-   value, its actions at the end. The one being edited is in the column meanwhile (.pj-edit). */
+   value, its actions at the end. Edited in place: the editors, at the bar's width. */
 .pj-side.side-col{gap:14px;}
 .pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
 .pj-sec{scroll-margin-top:calc(var(--mast-h) + 16px); min-width:0;}
@@ -534,10 +534,15 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .talk-title{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
 .pj-side .talk-actions, .pj-side .talk-actions .btn-text{font-size:12px;}
 .pj-side p{margin:0;}
-.pj-edit{margin:0 0 36px; padding:0 0 28px; border-bottom:1px solid var(--line);}
-.pj-edit .pj-sec-head{margin-bottom:12px;}
-.pj-edit .detail-grid{border-top:none; margin:0; padding:0;}
-.pj-edit .stage-fields-actions{margin-bottom:16px;}
+.pj-side .detail-grid dd:has(#editCancel), .pj-side .talk-edit{margin:3px 0 12px; padding:8px 0 10px; border-top:1px solid var(--accent); border-bottom:1px solid var(--line);}
+.pj-side .detail-grid .talk-edit, .pj-side .talk-list li.talk-edit{padding:8px 0 10px; border-bottom:1px solid var(--line);}
+.pj-side .detail-grid dd input:not([type=checkbox]):not([type=radio]), .pj-side .detail-grid dd select, .pj-side .detail-grid dd textarea{width:100%; min-width:0; box-sizing:border-box; font-size:13px; padding:6px 8px;}
+.pj-side .detail-grid dd .meeting-entry{gap:6px;}
+.pj-side .detail-grid dd .meeting-entry select, .pj-side .detail-grid dd .meeting-entry input{flex:1 1 100px; width:auto;}
+.pj-side .detail-hint, .pj-side .event-form-hint, .pj-side .field-hint{font-size:11.5px; line-height:1.4; margin:4px 0;}
+.pj-side .stage-fields-actions{gap:6px; margin-top:8px;}
+.pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
+.pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
 /* Its one-liner, above the pitch: larger, as it's read first. */
 .pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.4; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-one-liner textarea{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}

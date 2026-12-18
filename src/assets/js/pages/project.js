@@ -280,27 +280,23 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var TABS = [['overview', 'Overview'], ['conversations', 'Conversations']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
-  // What's edited in a section (`edits`) takes it to the page's column meanwhile, for its editor's room.
+  // Each is edited where it is.
   var SECTIONS = [
-    { key: 'details', label: 'Details', edits: ['part', 'slack', 'repo', 'compute'], html: function(all){ return factsHtml(all); },
+    { key: 'details', label: 'Details', html: function(all){ return factsHtml(all); },
       more: function(){ return madeOf().length > MADE_OF; } },
     // The pitch deck is the card's own (the board uses it).
-    { key: 'presentations', label: 'Meetings', edits: ['meeting', 'deck', 'notes', 'whiteboard', 'talkDeck'],
+    { key: 'presentations', label: 'Meetings',
       html: function(all){ return '<dl class="detail-grid">' + workspaceRows() + simpleRow('talkDeck') + '</dl>' + presentationsHtml(all); },
       more: function(){ return talks.length + groupTalks.length > 0; } },
-    { key: 'team', label: 'Team', edits: [], html: function(all){ return teamHtml(all); },
+    { key: 'team', label: 'Team', html: function(all){ return teamHtml(all); },
       more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
-    { key: 'paper', label: 'Papers', edits: ['submit', 'overleaf', 'arxiv'],
+    { key: 'paper', label: 'Papers',
       html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
     // What paid for it, ticked; the text they make is at the end of the pitch (acksHtml).
-    { key: 'acknowledgments', label: 'Acknowledgments', edits: [], html: function(){ return ackPicksHtml(); } }
+    { key: 'acknowledgments', label: 'Acknowledgments', html: function(){ return ackPicksHtml(); } }
   ];
   var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
   var expanded = {};   // the sections shown whole, by key
-  // The section being edited in, if any.
-  function editedSection(){
-    return editing ? SECTIONS.filter(function(s){ return s.edits.indexOf(editing) >= 0 || (s.key === 'presentations' && editing.indexOf('talk:') === 0); })[0] : null;
-  }
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
@@ -454,19 +450,18 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
-    // What the project is, and beside it the right bar. The section being edited moves to the column, above the rest,
-    // meanwhile. Proposed, it has no meetings or papers yet.
+    // What the project is, and beside it the right bar. Proposed, it has no meetings or papers yet.
     overview: function(){
       // The pitch talked through takes the column, with what it needs beside it in place of the bar.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
-      var edited = editedSection(), proposed = card.proposal && card.proposal.status !== 'approved';
+      var proposed = card.proposal && card.proposal.status !== 'approved';
       var head = function(s, btn){ return '<div class="pj-sec-head"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + btn + '</div>'; };
       var open = function(s, cls){ return '<section class="pj-sec ' + cls + '" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h">'; };
-      var bar = SECTIONS.filter(function(s){ return s !== edited && (!proposed || s.key === 'team' || s.key === 'details'); }).map(function(s){
+      var bar = SECTIONS.filter(function(s){ return !proposed || s.key === 'team' || s.key === 'details'; }).map(function(s){
         var all = !!expanded[s.key], body = s.html(all);
         return open(s, 'side-box' + (all ? ' is-all' : '')) + head(s, s.more && s.more() ? '<button type="button" class="btn-text" data-more="' + s.key + '" aria-expanded="' + all + '" aria-label="' + (all ? 'Show less of ' : 'Show all of ') + s.label + '">' + (all ? 'Show less' : 'Show all') + '</button>' : '') + body + '</section>';
       }).join('');
-      return '<div class="pj-overview side-cols"><div class="pj-main">' + (edited ? open(edited, 'pj-edit') + head(edited, '') + edited.html(true) + '</section>' : '') + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
+      return '<div class="pj-overview side-cols"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
     },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
@@ -766,9 +761,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (venues) return;
     callWorkspace({ action: 'venues' }).then(function(r){
       venues = (r.data && r.data.venues) || [];
-      if (editing === 'submit') render();
+      if (editing === 'submit') { render(); showEdited(); }
       if (editing && editing.indexOf('talk:') === 0) renderTalkOccasion();
-    }).catch(function(err){ console.error('[BOLD Lab] loading the venues failed', err); venues = []; if (editing === 'submit') render(); });
+    }).catch(function(err){ console.error('[BOLD Lab] loading the venues failed', err); venues = []; if (editing === 'submit') { render(); showEdited(); } });
   }
 
   // A new card at the chosen venue, made as the board makes one (card-model.js), with
@@ -1449,10 +1444,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var off = canTalk() ? '' : ' disabled title="' + NOT_MEMBER + '"';
     var html = '<div class="detail-abstract-label">Presentations' +
       (editing === 'talk:new' ? '' : act('<button class="btn-text detail-inline-edit" type="button" data-talk="new"' + off + '>' + (all ? '+ Add presentation' : '+ Add') + '</button>')) + '</div>';
-    if (editing === 'talk:new') html += talkFormHtml();
+    if (editing === 'talk:new') html += '<div class="talk-edit">' + talkFormHtml() + '</div>';
     if (!talks.length && editing !== 'talk:new') return html + (groupTalks.length ? (all ? groupTalksHtml() : '<p class="detail-muted">' + groupTalks.length + ' at group meetings</p>') : talksLoaded ? missing() : '<span class="detail-muted">Loading\u2026</span>');
     html += '<ul class="talk-list">' + (all ? talks : talks.slice(0, TALKS_SHOWN)).map(function(t){
-      if (editing === 'talk:' + t.id) return '<li>' + talkFormHtml(t) + '</li>';
+      if (editing === 'talk:' + t.id) return '<li class="talk-edit">' + talkFormHtml(t) + '</li>';
       t = shown(t);
       var title = t.slidesUrl ? '<a href="' + esc(t.slidesUrl) + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' : esc(t.title);
       var when = new Date(t.date + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1684,14 +1679,17 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }).then(function(){ ackSaving = false; render(); });
   }
 
-  // What's edited opens at the top of the column: brought into view when that's off screen.
+  // What's edited opens where its value was: its first field focused, and its Save in view.
   function showEdited(){
-    var s = editedSection(), box = s && el('pj-' + s.key);
-    if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+    var cancel = el('editCancel'), box = cancel && cancel.closest('.detail-grid dd, .talk-edit');
+    if (!box) return;
+    var first = box.querySelector('input:not([type=hidden]), select, textarea');
+    if (first) first.focus({ preventScroll: true });
+    cancel.scrollIntoView({ block: 'nearest' });
   }
   function wireAbstract(){
-    // Anything in the bar redraws the page, and would lose what's being typed in the column: not while editing.
-    if (editing) Array.prototype.forEach.call(document.querySelectorAll('.pj-side button, .pj-side input'), function(b){
+    // What redraws the page would lose what's being typed: not while editing.
+    if (editing) Array.prototype.forEach.call(el('projectPanel').querySelectorAll('[data-edit], [data-talk], [data-talk-remove], [data-more], [data-ws], [data-setup], [data-ack-fmt], [data-ack-names], [data-person-edit], [data-person-drop], .pj-inv button, .pj-inv input, .ack-proj-check, #oneLinerPropose'), function(b){
       b.disabled = true; b.title = 'Save or cancel what you\u2019re editing first';
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-more]'), function(b){
@@ -1859,8 +1857,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function openSetup(key){
     if (!canEdit()) return;
     tab = 'overview'; editing = key; render();
-    var f = document.querySelector('.detail-grid input, .detail-grid select');
-    if (f) f.focus();
+    showEdited();
   }
   function startProject(){
     var back = !!(ws && ws.startedAt);
