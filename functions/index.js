@@ -1673,7 +1673,7 @@ const LIVE_FEATURES = {
   'group-requests': 'Requests to change group',
   'invite-link-reminder': 'The Slack invite link expiring (to PIs and admins)',
   'review-asked': 'Being asked to review a proposed change',
-  'page-owner': 'Being made the owner of a page',
+  'page-owner': 'Being made the owner of a page, or someone claiming one of mine',
   'baseline-requests': 'AutoAstra baselines requested (to PIs and admins)',
   'letters': 'Recommendation letters',
   'introductions': 'Introductions',
@@ -4903,17 +4903,20 @@ const GITHUB_ORG = 'bold-lab-ai';
 // ---------- Page owners (functions/page-owners.js, page-owner-jobs.js) ----------
 // Each page's owner is asked to review every change to it: a proposed one (branchCommit) and a pull request's.
 const pageOwners = require('./page-owner-jobs')({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org: GITHUB_ORG, siteUrl: SITE_URL, deliver });
-// pageOwner { key, slackId } (PIs and admins): who owns a page, a set of pages or the site ('' for its set's owner). They're told.
+// pageOwner { key, slackId } (PIs and admins; its own owner too): who owns a page, a set of pages or the site ('' for its
+// set's owner). They're told. { key, area, claim: true } (anyone who could review it): a page with no owner of its own
+// becomes the caller's, and whoever had it is told.
 exports.pageOwner = onCall(async (request) => {
-  const email = signedInEmail(request).toLowerCase(), data = request.data || {}, key = String(data.key || '');
-  if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins can change who owns a page.');
+  const email = signedInEmail(request).toLowerCase(), data = request.data || {}, key = String(data.key || ''), claim = data.claim === true;
   let r;
-  try { r = await pageOwners.set(key, String(data.slackId || ''), email); }
+  try { r = await pageOwners.set(key, String(data.slackId || ''), email, { full: await isFullWrite(email), claim }); }
   catch (err) { if (typeof err.code === 'string' && !(err instanceof HttpsError)) throw new HttpsError(err.code, err.message); throw err; }
-  if (r.owner && r.owner.email !== email && (r.before || {}).slackId !== r.owner.slackId) {
-    const what = branchLib.text(data.title, 120) || 'a page';
-    await deliver([r.owner.email], { feature: 'page-owner', href: SITE_URL + 'owners.html', text: String(request.auth.token.name || 'A PI or admin') + ' made you the owner of ' + what + ': you’re asked to review changes to it.' });
-  }
+  const what = branchLib.text(data.title, 120) || 'a page', name = String(request.auth.token.name || 'Someone'), href = SITE_URL + 'owners.html';
+  if (claim) {
+    const had = !r.before && require('./page-owners').ownerOf(Object.assign({}, r.owners, { [key]: null }), key, String(data.area || '')), who = had && await pageOwners.personOf(had.owner.slackId);
+    if (who && who.email !== email) await deliver([who.email], { feature: 'page-owner', href, text: name + ' claimed ' + what + ', which was yours as it had no owner of its own: they’re asked to review changes to it now.' });
+  } else if (r.owner && r.owner.email !== email && (r.before || {}).slackId !== r.owner.slackId)
+    await deliver([r.owner.email], { feature: 'page-owner', href, text: name + ' made you the owner of ' + what + ': you’re asked to review changes to it.' });
   return { ok: true };
 });
 // Every 10 minutes: the owners of the pages each new pull request of the site changes, asked to review it.

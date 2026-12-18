@@ -17,6 +17,10 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     const p = s.empty ? null : s.docs[0].data(), email = String((p && p.email) || '').toLowerCase();
     return email ? { email, name: String(p.name || ''), slackId } : null;
   }
+  async function personAt(email){
+    const s = await db.collection('people').where('email', '==', email).limit(1).get(), p = s.empty ? null : s.docs[0].data();
+    return p ? { email, name: String(p.name || ''), slackId: String(p.slackId || s.docs[0].id) } : null;
+  }
   // Why `email` can't review a change to `pages` by `contributors` ('' if they can).
   async function cannotReview(email, pages, contributors){
     const full = await isFullWrite(email);
@@ -69,20 +73,26 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     return page === key && (await db.doc(page).get()).exists ? [page] : null;
   }
   // Sets who owns `key` (slackId '': nobody of its own, its set's then) → { before, owner }. Throws { code, message }.
-  async function set(key, slackId, by){
+  // full: a PI or admin, who sets any; anyone else hands over or gives up what's their own. claim: `by` becomes the
+  // owner of a page that has none of its own (or whose owner has left BOLD).
+  async function set(key, slackId, by, { full = true, claim = false } = {}){
     const no = (code, message) => Object.assign(new Error(message), { code });
     const pages = await pagesUnder(String(key || ''));
-    if (!pages) throw no('not-found', 'That page isn’t there.');
+    if (!pages || (claim && (key === O.SITE || /^set:/.test(key)))) throw no('not-found', 'That page isn’t there.');
     if (!slackId && key === O.SITE) throw no('invalid-argument', 'BOLD.OS needs an owner: its pages without one of their own are theirs.');
     let who = null;
-    if (slackId) {
-      who = SLACK_ID.test(slackId) ? await personOf(slackId) : null;
-      if (!who) throw no('failed-precondition', 'They aren’t in BOLD.');
+    if (claim || slackId) {
+      who = claim ? await personAt(by) : SLACK_ID.test(slackId) ? await personOf(slackId) : null;
+      if (!who) throw no('failed-precondition', claim ? 'You aren’t on People yet: ask a PI or admin.' : 'They aren’t in BOLD.');
       const why = await cannotReview(who.email, pages, []);
+      if (why && claim) throw no('permission-denied', 'You can’t own it, as you couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
       if (why) throw no('failed-precondition', (who.name || 'They') + ' can’t own it, as they couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
     }
     const r = await db.runTransaction(async (tx) => {
       const s = await tx.get(ref), owners = Object.assign({}, (s.exists && s.data().owners) || {}), before = owners[key] || null;
+      const had = before && (claim || !full) ? await personOf(before.slackId) : null;
+      if (claim && had && had.email !== by) throw no('failed-precondition', (had.name || 'Someone') + ' owns it already: they, or a PI or admin, can hand it over on Page owners.');
+      if (!claim && !full && !(had && had.email === by)) throw no('permission-denied', 'Only its own owner, PIs and admins can change who owns it.');
       if (who) owners[key] = { slackId: who.slackId, name: who.name }; else delete owners[key];
       tx.set(ref, { owners, updatedAt: Date.now(), updatedBy: by });
       return { before, owners };
@@ -90,7 +100,7 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     // What's open already is asked about too.
     for (const d of (await db.collection('branches').where('status', 'in', ['open', 'draft']).get()).docs)
       await sync(d.id, r.owners).catch((err) => logger.warn('page owners: an open change’s owners couldn’t be set', { id: d.id, error: String((err && err.message) || err) }));
-    return { before: r.before, owner: who };
+    return { before: r.before, owner: who, owners: r.owners };
   }
 
   async function siteFiles(){
@@ -141,5 +151,5 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       } catch (err) { logger.warn('page owners: a pull request’s owners couldn’t be asked', { number: p.number, error: String((err && err.message) || err) }); }
     }
   }
-  return { read, forBranch, sync, set, pulls };
+  return { read, personOf, forBranch, sync, set, pulls };
 };

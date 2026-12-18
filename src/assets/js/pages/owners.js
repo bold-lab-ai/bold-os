@@ -1,13 +1,13 @@
 // Page owners (owners.html): every page of BOLD.OS, by its section (the rows of Who can do what), and who's responsible
 // for it (page-owners.js: functions/page-owners.js). The pages are the site's own (page-files.json, made by the build)
 // and those kept in Firestore: guides, skills, Jude's prompts, tools and the items of the lists. PIs and admins change
-// who owns one (the pageOwner function, which tells them).
+// who owns one, as does its own owner, to hand it over or give it up (the pageOwner function, which tells them).
 (function(){
   var esc = BOLD.escapeHtml, O = window.BoldOwners;
   var root = document.getElementById('owners'), search = document.getElementById('owSearch'), whoIn = document.getElementById('owWho');
   if (!root || !BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
-  var owners = null, pages = null, docs = {}, people = null, editing = '', busy = false, error = '', q = '', who = '';
+  var owners = null, pages = null, docs = {}, people = null, editing = '', busy = false, error = '', q = '', who = '', me = '';
 
   var LISTS = BoldCollections.all.filter(function(d){ return d.own; });
   // What's kept in Firestore: its collection, its area, its page's address and what it's called.
@@ -18,13 +18,12 @@
   ].concat(LISTS.map(function(d){
     return { store: d.stores[0].store, area: d.area, kind: d.one.charAt(0).toUpperCase() + d.one.slice(1), href: function(id){ return d.stores[0].open + encodeURIComponent(id); } };
   }));
-  var SITE_PARAMS = /^(project|problem|event|series|session|talk|guide|skill|prompt|tool|person|agent|gpu-server|service-desk-card|experiment|proposal)\.html$/;
 
   // → [{ key, area, title, kind, href }]: one row a page.
   function rows(){
     var out = pages.map(function(p){
       // A page that shows one thing (which one is in its address) has no address of its own to open.
-      var one = SITE_PARAMS.test(p.page) || LISTS.some(function(d){ return d.itemPage === p.page; });
+      var one = O.ONE.test(p.page) || LISTS.some(function(d){ return d.itemPage === p.page; });
       return { key: O.fileKey(p.page), area: p.area, title: p.page === 'index.html' ? 'Home' : p.title || p.page, kind: one ? 'Each one’s page' : '', href: one ? '' : p.page };
     });
     var seen = {};
@@ -51,7 +50,7 @@
     var o = O.ownerOf(owners, key, area), own = o && o.key === key;
     return (o ? '<a class="ow-name' + (own ? '' : ' is-set') + '" href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '"' + (own ? '' : ' title="' + (o.key === O.SITE ? 'BOLD.OS’s owner' : 'Its section’s owner') + '"') + '>' + esc(o.owner.name || 'Someone') + '</a>'
       : '<span class="ow-none">No owner</span>') +
-      BOLD.pencilButton(' data-key="' + esc(key) + '"', BOLD.isFullWrite() ? '' : 'Only PIs and admins can change who owns a page', 'who owns ' + title, 'ow-pick');
+      BOLD.pencilButton(' data-key="' + esc(key) + '"', BOLD.isFullWrite() || (own && o.owner.slackId === me) ? '' : 'Only its own owner, PIs and admins can change who owns it', 'who owns ' + title, 'ow-pick');
   }
   function nothing(key){ var o = {}; o[key] = null; return o; }
 
@@ -119,6 +118,7 @@
     if (stop) { stop(); stop = null; }
     owners = null; docs = {};
     if (!user) return;
+    (user.providerData || []).forEach(function(p){ if (p && p.providerId === 'oidc.slack') me = p.uid; });
     stop = db.collection('settings').doc('pageOwners').onSnapshot(function(s){ owners = (s.exists && s.data().owners) || {}; if (!editing) render(); }, fail);
     if (!pages) fetch('page-files.json').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){ pages = d.pages; render(); }).catch(fail);
     // A kind of page they can't see isn't listed.

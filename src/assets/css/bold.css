@@ -1415,10 +1415,19 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .mn-word{position:relative; pointer-events:auto;}
 .mn-word > [tabindex]{cursor:help;}
 .mn-open{font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer;}
+.mn-claim[aria-disabled]{opacity:0.6; cursor:help;}
 .mn-open:hover, .mn-open[aria-expanded="true"]{color:var(--link);}
 .mn-word > [aria-describedby]{text-decoration:underline dotted; text-underline-offset:3px;}
 .mn-tip{position:absolute; top:calc(100% + 6px); right:0; z-index:2; width:max-content; max-width:min(280px, calc(100vw - 40px)); padding:8px 10px; background:var(--ink); color:var(--surface);
   border-radius:var(--radius); font-size:12.5px; line-height:1.45; text-align:left; visibility:hidden; opacity:0; transition:opacity 0.12s;}
+/* On a phone the line is as wide as the page: its hovers keep to the right edge, not their own word's. */
+@media (max-width:640px){
+  .mn-word{position:static; flex:none; white-space:nowrap;}
+  .mn-word:has(.mn-owner){flex:0 1 auto; min-width:0;}
+  .mn-owner{display:block; overflow:hidden; text-overflow:ellipsis;}
+  .mn-long{display:none;}
+  .mn-tip{white-space:normal;}
+}
 .mn-word:hover .mn-tip, .mn-word:focus-within .mn-tip{visibility:visible; opacity:1;}
 .mn-word:has([aria-expanded="true"]) .mn-tip{visibility:hidden;}
 .mn-list{position:absolute; top:calc(100% + 8px); right:0; z-index:3; pointer-events:auto; width:min(340px, calc(100vw - 40px)); max-height:60vh; overflow:auto; background:var(--wash); border:1px solid var(--line);

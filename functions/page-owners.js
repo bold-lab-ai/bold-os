@@ -27,6 +27,22 @@
   // Pure: whose it is: { key (where it's set), owner }, or null.
   function ownerOf(owners, key, area){ return chain(owners, key, area)[0] || null; }
 
+  // Pages that show one thing, which one being in the address.
+  var ONE = /^(project|problem|event|series|session|talk|guide|skill|prompt|tool|person|agent|gpu-server|service-desk-card|experiment|proposal)\.html$/;
+  // Those whose thing is a document changed by proposals, so a page of its own here (the monitor's types: monitor-things.js).
+  var STORES = { guide: 'guides', skill: 'skills', tool: 'agentTools', handbook: 'handbook' };
+  // Pure: the page at an address → { key, area }, or null where one thing is shown that has people of its own.
+  // thing: what the monitor says it is ({ type, id }, or null).
+  function pageAt(pathname, thing, area){
+    var file = String(pathname || '').split('/').pop() || 'index.html';
+    if (!/\.html$/.test(file)) file += '.html';
+    var lists = (typeof module === 'object' && module.exports ? require('./collections') : self.BoldCollections).all.filter(function(d){ return d.own; });
+    var list = lists.filter(function(d){ return d.itemPage === file; })[0];
+    if (thing && has(STORES, thing.type)) return { key: STORES[thing.type] + '/' + thing.id, area: area };
+    if (list) return thing && thing.type === list.key ? { key: list.stores[0].store + '/' + thing.id, area: area } : null;
+    return ONE.test(file) ? null : { key: fileKey(file), area: area };
+  }
+
   // Pure: the pages a pull request's files are, from the site's list of them (page-files.json: [{ page, area, files }]).
   // A file pages of several areas share is no page's: whoever reviews the site's code has it.
   function pagesOfFiles(files, list){
@@ -38,5 +54,5 @@
     });
     return out;
   }
-  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, chain: chain, ownerOf: ownerOf, pagesOfFiles: pagesOfFiles };
+  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, ONE: ONE, pageAt: pageAt, chain: chain, ownerOf: ownerOf, pagesOfFiles: pagesOfFiles };
 });

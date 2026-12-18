@@ -96,3 +96,37 @@ test('a new pull request’s owners are asked on GitHub, once; without an accoun
   await f.j.pulls();
   assert.equal(asked().length, 1, 'not again after another commit');
 });
+
+test('claiming: a page with no owner of its own, by someone who could review it; its own owner hands it over', async () => {
+  const f = fake({ ...PEOPLE, 'guides/x': {}, 'settings/pageOwners': { owners: { site: P('UPI'), 'guides/x': P('UGONE') } } }), no = (p, re) => assert.rejects(p, re);
+  const claim = (key, by) => f.j.set(key, '', by, { full: false, claim: true }), hand = (key, id, by) => f.j.set(key, id, by, { full: false });
+  await no(claim('page:people.html', 'pan@x'), /You can’t own it/);
+  await no(claim('handbook/boldiquette', 'ann@x'), /isn’t there|can’t own it/);
+  await no(claim('set:guides', 'ann@x'), /isn’t there/);
+  await no(claim('site', 'ann@x'), /isn’t there/);
+  await claim('page:people.html', 'ann@x');
+  await claim('guides/x', 'ann@x');   // its owner has left
+  const of = (k) => (f.docs['settings/pageOwners'].owners[k] || {}).name;
+  assert.equal(of('page:people.html'), 'Ann'); assert.equal(of('guides/x'), 'Ann');
+  await no(claim('page:people.html', 'bob@x'), /Ann owns it already/);
+  await no(hand('page:people.html', 'UBOB', 'bob@x'), /Only its own owner/);
+  await no(hand('page:events.html', 'UBOB', 'bob@x'), /Only its own owner/);
+  await hand('page:people.html', 'UBOB', 'ann@x');
+  assert.equal(of('page:people.html'), 'Bob');
+  await hand('page:people.html', '', 'bob@x');
+  assert.equal(of('page:people.html'), undefined);
+});
+
+test('the page at an address: a document’s own, a page of the site’s, or none where a thing has people of its own', () => {
+  const T = require('../functions/monitor-things');
+  const at = (u) => { const x = new URL(u, 'https://x.io/bold-os/'), p = O.pageAt(x.pathname, T.parse(T.pageThing(x.pathname, x.search, x.hash)), 'a'); return p && p.key; };
+  assert.equal(at('guide.html?guide=latex'), 'guides/latex');
+  assert.equal(at('prompt.html?prompt=home-letter'), 'skills/home-letter');
+  assert.equal(at('boldiquette.html#access'), 'handbook/boldiquette');
+  assert.equal(at('get-started.html'), 'guides/get-started-at-bold');
+  assert.equal(at('cluster.html?id=big'), 'list_clusters/big');
+  assert.equal(at('./'), 'page:index.html');
+  assert.equal(at('people'), 'page:people.html');
+  assert.equal(at('settings.html'), 'page:settings.html');
+  for (const u of ['project.html#id=p', 'person.html?id=U1', 'problem.html?problem=x', 'event.html?event=x', 'skill.html?new']) assert.equal(at(u), null, u);
+});

@@ -17,7 +17,7 @@ const KINDS = [
     { id: 'tags', label: 'Someone tagging me', features: ['tags'] },
     { id: 'card-assigned', label: 'Being put on a board card', features: ['card-assigned'], was: 'cards' },
     { id: 'review-do', label: 'Internal Review: a paper to review, changes to make, reviews out', features: ['irb-to-do', 'irb-author-cap', 'irb-reviews-out'], was: 'review' },
-    { id: 'page-owner', label: 'Being made the owner of a page', features: ['page-owner'] },
+    { id: 'page-owner', label: 'Being made the owner of a page, or someone claiming one of mine', features: ['page-owner'] },
     { id: 'rota', label: 'Group meeting slots offered to me, or asked to swap', features: ['rota-offers', 'rota-swaps'] },
     { id: 'setup', label: 'My projects and problems missing something', features: ['project-setup', 'problem-verifier'], was: 'proj-people-mine' },
     { id: 'organise', label: 'Event series I organise: one to release, or an edition due', features: ['series-added', 'series-due'], was: 'events' },
