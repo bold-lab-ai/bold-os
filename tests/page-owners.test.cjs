@@ -70,12 +70,14 @@ test('setting an owner: someone who can review it, a page that’s there; what�
   await no('guides/x', 'UPAN', /couldn’t review it/);
   await no('set:boldiquette', 'UANN', /couldn’t review it/);
   await no('guides/x', 'UGONE', /aren’t in BOLD/);
-  await no('site', '', /needs an owner/);
   await f.j.set('set:guides', 'UANN', 'pi@x');
   assert.deepEqual(f.docs['branches/b1'].owners.map((x) => x.name), ['Ann']);
   assert.equal(f.docs['branches/b2'].owners, undefined);
   await f.j.set('set:guides', '', 'pi@x');
   assert.deepEqual(f.docs['branches/b1'].owners, []);
+  await f.j.set('site', 'UANN', 'pi@x');
+  await f.j.set('site', '', 'pi@x');
+  assert.deepEqual(f.docs['settings/pageOwners'].owners, {}, 'nobody, as it starts');
 });
 
 test('a new pull request’s owners are asked on GitHub, once; without an account there, on BOLD.OS', async () => {

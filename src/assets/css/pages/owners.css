@@ -14,7 +14,7 @@ main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px
 .ow-page, .ow-owner{min-width:0; overflow-wrap:anywhere;}
 .ow-kind{margin-left:10px; color:var(--muted); font-size:12.5px;}
 .ow-name.is-set{color:var(--muted);}
-.ow-none{color:var(--danger-text);}
+.ow-none{color:var(--muted);}
 .ow-edit.event-form{margin:0; padding:0; border:0; background:none;}
 .proj-msg{font-family:var(--sans); font-size:14px; color:var(--muted); margin-top:24px;}
 @media (max-width:560px){ .ow-row{grid-template-columns:minmax(0, 1fr) minmax(0, 42%);} }

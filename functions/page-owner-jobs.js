@@ -79,7 +79,6 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     const no = (code, message) => Object.assign(new Error(message), { code });
     const pages = await pagesUnder(String(key || ''));
     if (!pages || (claim && (key === O.SITE || /^set:/.test(key)))) throw no('not-found', 'That page isn’t there.');
-    if (!slackId && key === O.SITE) throw no('invalid-argument', 'BOLD.OS needs an owner: its pages without one of their own are theirs.');
     let who = null;
     if (claim || slackId) {
       who = claim ? await personAt(by) : SLACK_ID.test(slackId) ? await personOf(slackId) : null;

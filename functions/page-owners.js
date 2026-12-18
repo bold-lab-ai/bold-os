@@ -4,7 +4,7 @@
 //
 // settings/pageOwners.owners is { <key>: { slackId, name } }, a key being a page's, a set of pages' (set:<area>, the
 // rows of Who can do what) or the whole site's (site). A page without an owner of its own has its set's, and a set
-// without one the site's, so a new page has an owner from the start. Whoever owns a page is asked to review every
+// without one the site's, if there is one: none is set by default, and a page is nobody's until it's claimed or given. Whoever owns a page is asked to review every
 // proposed change to it, and every pull request that changes its files.
 (function(root, make){
   if (typeof module === 'object' && module.exports) module.exports = make();

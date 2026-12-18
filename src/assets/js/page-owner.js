@@ -23,7 +23,7 @@
     var o = O.ownerOf(owners, at.key, at.area), own = o && o.key === at.key, out = [];
     out.push(o ? word('mnTipOwner', '<button type="button" class="mn-open mn-owner" aria-haspopup="dialog" aria-expanded="' + !!panel + '">Owned by ' + esc(o.owner.name || 'someone') + '</button>',
       'Responsible for this page, and asked to review every change to it. Click to ask about it.' + (own ? '' : o.key === O.SITE ? ' It has no owner of its own, so it’s with whoever owns BOLD.OS.' : ' It has no owner of its own, so it’s with whoever owns the ' + BOLD.areaName(at.area) + ' pages.'))
-      : word('mnTipOwner', '<a class="mn-open" href="owners.html">No owner</a>', 'Nobody is responsible for this page yet. Click to see every page’s owner.'));
+      : word('mnTipOwner', '<button type="button" class="mn-open mn-owner" aria-haspopup="dialog" aria-expanded="' + !!panel + '">No owner</button>', 'Nobody is responsible for this page yet. Click to ask about it.'));
     if (!own && !(o && o.owner.slackId === me)) {
       var off = cannot(at.key);
       out.push(word('mnTipClaim', '<button type="button" class="mn-open mn-claim" aria-label="Claim ownership"' + (off ? ' aria-disabled="true"' : '') + '>Claim<span class="mn-long"> ownership</span></button>', off || 'Become responsible for this page, and review every change to it.'));
@@ -35,15 +35,15 @@
   function close(){ if (!panel) return; panel.remove(); panel = null; changed(); }
   function openPanel(box){
     var at = here(), o = at && O.ownerOf(owners, at.key, at.area);
-    if (!o) return;
-    var name = o.owner.name || 'the owner', mine = o.owner.slackId === me, off = BOLD.can('conversations', 'view') ? '' : BOLD.cannotReason('conversations', 'view');
+    if (!at) return;
+    var name = (o && o.owner.name) || 'the owner', mine = o && o.owner.slackId === me, off = BOLD.can('conversations', 'view') ? '' : BOLD.cannotReason('conversations', 'view');
     panel = document.createElement('form');
     panel.className = 'mn-list mn-ask'; panel.noValidate = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'I have a question');
-    panel.innerHTML = '<div class="mn-title">I have a question</div><p class="mn-note">' + (mine ? 'You own it.' : '<a href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">' + esc(name) + '</a> owns it. Jude may know already.') + '</p>' +
+    panel.innerHTML = '<div class="mn-title">I have a question</div><p class="mn-note">' + (!o ? 'Nobody owns it yet, but Jude may know.' : mine ? 'You own it.' : '<a href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">' + esc(name) + '</a> owns it. Jude may know already.') + '</p>' +
       '<textarea class="no-tags" rows="3" maxlength="3500" aria-label="Your question" placeholder="Your question…"></textarea>' +
       '<div class="mn-ask-go"><button type="submit" class="btn-box is-primary"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Ask Jude</button>' +
-      (mine ? '' : '<button type="button" class="btn-box mn-slack">Message ' + esc(name.split(' ')[0]) + ' on Slack</button>') + '</div>';
+      (!o || mine ? '' : '<button type="button" class="btn-box mn-slack">Message ' + esc(name.split(' ')[0]) + ' on Slack</button>') + '</div>';
     box.appendChild(panel);
     changed();
     var text = panel.querySelector('textarea'), title = titleHere(at), url = location.href;
@@ -57,7 +57,7 @@
       try { sessionStorage.setItem('boldAskJude', JSON.stringify({ at: Date.now(), text: q + '\n\nAbout the page [' + title.replace(/[\[\]]/g, '') + '](' + url + ')' })); } catch (err){}
       location.href = 'jude.html';
     });
-    if (!mine) panel.querySelector('.mn-slack').addEventListener('click', function(){
+    if (o && !mine) panel.querySelector('.mn-slack').addEventListener('click', function(){
       var q = text.value.trim();
       close();
       BOLD.slackMessage({ title: 'Ask ' + name + ' about “' + title + '”', to: o.owner, text: 'Hi ' + name.split(' ')[0] + ', a question about “' + title + '” on BOLD.OS (' + url + '): ' + q });

@@ -43,7 +43,7 @@
     if (editing === key) {
       var cur = (owners[key] || {}).slackId, up = key === O.SITE ? null : O.ownerOf(Object.assign({}, owners, nothing(key)), key, area);
       return '<div class="ow-edit event-form"><select class="ow-in" aria-label="Who owns ' + esc(title) + '"' + (people ? '' : ' disabled') + '>' +
-        (people ? BoldPeopleSelect.options(people, cur, key === O.SITE ? 'Choose a person' : 'Its section’s owner' + (up ? ' (' + up.owner.name + ')' : '')) : '<option>Loading…</option>') + '</select>' +
+        (people ? BoldPeopleSelect.options(people, cur, up ? up.owner.name + ' (' + (up.key === O.SITE ? 'BOLD.OS’s' : 'its section’s') + ' owner)' : 'No owner') : '<option>Loading…</option>') + '</select>' +
         '<p class="ev-error" role="alert"' + (error ? '' : ' hidden') + '>' + esc(error) + '</p>' +
         '<div class="event-form-actions"><button type="button" class="ev-save ow-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel ow-cancel">Cancel</button></div></div>';
     }
@@ -90,8 +90,8 @@
   function save(){
     var key = editing, id = (root.querySelector('.ow-in') || {}).value || '', title = titleOf(key), p = (people || []).filter(function(x){ return x.id === id; })[0];
     if (id === ((owners[key] || {}).slackId || '')) { editing = ''; render(); return; }
-    BOLD.confirmAction({ title: p ? 'Make ' + p.name + ' the owner of ' + title + '?' : 'Leave ' + title + ' to its section’s owner?', go: 'Save', effects: (p ? ['Notify ' + p.name + ', here and on Slack'] : [])
-      .concat(['Ask the owner to review the proposed changes to it that are open, and every one from now on', 'Ask them to review each new pull request that changes it, on GitHub']) }).then(function(ok){
+    BOLD.confirmAction({ title: p ? 'Make ' + p.name + ' the owner of ' + title + '?' : 'Take its own owner off ' + title + '?', go: 'Save', effects: (p ? ['Notify ' + p.name + ', here and on Slack'] : [])
+      .concat(p ? ['Ask them to review the proposed changes to it that are open, and every one from now on', 'Ask them to review each new pull request that changes it, on GitHub'] : ['Leave it to whoever owns its section, or BOLD.OS, if anyone does']) }).then(function(ok){
       if (!ok) return;
       busy = true; error = ''; render();
       firebase.app().functions('europe-west2').httpsCallable('pageOwner')({ key: key, slackId: id, title: title }).then(function(){ busy = false; editing = ''; render(); }, function(err){
