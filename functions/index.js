@@ -1433,6 +1433,9 @@ async function handleMeetingCommand(token, body){
 // BOLD-internal and above (its Calendar side is functions/series.js syncOccurrence, which keeps the
 // invitation in line as it changes), on probation, and linked to the Slack thread. For whoever can edit
 // Events (BOLD-internal and above), signed in to BOLD.OS.
+// A pilot (Settings › Features): until it's live, confirming creates nothing and the testers get a note
+// of what it would do — the event, the calendar invite, the thread link — so nobody else hears a thing.
+const EVENT_KEY = 'event-from-slack';
 // The lab's recurring events (eventSeries of kind 'editions') → [{ id, title }].
 async function editionsSeries(){
   const snap = await db.collection('eventSeries').where('kind', '==', 'editions').get();
@@ -1450,7 +1453,7 @@ async function handleEventCommand(token, body){
   const person = (await db.collection('people').doc(String(body.user_id)).get()).data() || {};
   const meta = { email, slackId: String(body.user_id), name: person.name || email.split('@')[0],
     channel: String(body.channel_id), channelName: String(body.channel_name || ''), threadTs: String(body.thread_ts || '') };
-  const reading = slackEvent.previewView({ p: { description: text, kind: 'other', visible: 'internal' }, series: await editionsSeries(), meta, reading: true });
+  const reading = slackEvent.previewView({ p: { description: text, kind: 'other', visible: 'internal' }, series: await editionsSeries(), meta, reading: true, pilot: !(await pilotState(EVENT_KEY)).live });
   const opened = await slackFetch(token, 'views.open', { trigger_id: body.trigger_id, view: reading });
   if (!opened.ok || !opened.view) { logger.warn('Opening the event preview failed', { error: opened.error }); return say('Couldn’t open the preview — try again.'); }
   // Reading it takes a moment (onEventDraft), more than Slack waits for the command: queued, not done here.
@@ -1474,6 +1477,12 @@ async function handleEventSubmit(token, payload){
   const f = slackEvent.viewFrom(v.state && v.state.values, series);
   if (f.errors) return { response_action: 'errors', errors: f.errors };
   const seriesDoc = series.some((s) => s.id === f.kind) ? (await db.collection('eventSeries').doc(f.kind).get()).data() : null;
+  // In pilot, confirming creates nothing (no event, no calendar invite): the testers see what it would do.
+  if (!(await pilotState(EVENT_KEY)).live) {
+    await pilotSlack(token, EVENT_KEY, PILOTS[EVENT_KEY], { channel: meta.channelName || meta.channel,
+      text: slackEvent.outcomeText(Object.assign({}, f, { visibleTo: seriesDoc ? (seriesDoc.visibleTo || 'internal') : f.visible }), series) });
+    return null;
+  }
   const now = Date.now();
   const id = await uniqueEventSlug(f.title, f.startDate);
   const data = {
@@ -1486,7 +1495,7 @@ async function handleEventSubmit(token, payload){
   if (seriesDoc) { data.series = f.kind; if (/^[a-z0-9-]+\.html$/.test(seriesDoc.page || '')) data.page = seriesDoc.page + '?edition=' + id; }
   await db.collection('events').doc(id).create(data);
   const url = SITE_URL + (data.page ? data.page.split('?')[0] + (data.series ? '?edition=' + encodeURIComponent(id) : '') : 'event.html?event=' + encodeURIComponent(id));
-  const post = await slackFetch(token, 'chat.postMessage', Object.assign({ channel: meta.channel, unfurl_links: false,
+  const post = await postInChannel(token, EVENT_KEY, meta.channel, meta.channelName, Object.assign({ unfurl_links: false,
     text: '📅 ' + slackText(f.title) + ' is on BOLD.OS: ' + linkedTitle('the event', url) + ' · ' + slackEvent.whenText(f.startDate, f.endDate) +
       ' · invites BOLD-internal and above. Reply here with more, and it updates.' },
     meta.threadTs ? { thread_ts: meta.threadTs } : {}));
@@ -1739,6 +1748,7 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'event-from-slack': 'Events added from Slack with /event',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -10600,7 +10610,7 @@ exports.onEventDraft = onDocumentCreated({ document: 'eventDrafts/{id}', secrets
     p.description = String(d.text || '').trim().slice(0, 5000);
   }
   const meta = { email: d.email, slackId: d.slackId, name: d.name, channel: d.channel, channelName: d.channelName, threadTs: d.threadTs };
-  const upd = await slackFetch(token, 'views.update', { view_id: d.viewId, view: slackEvent.previewView({ p, series, meta }) });
+  const upd = await slackFetch(token, 'views.update', { view_id: d.viewId, view: slackEvent.previewView({ p, series, meta, pilot: !(await pilotState(EVENT_KEY)).live }) });
   await event.data.ref.set({ doneAt: Date.now(), ok: !!upd.ok, error: upd.ok ? '' : String(upd.error || '').slice(0, 200) }, { merge: true });
 });
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {

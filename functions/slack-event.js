@@ -6,6 +6,8 @@
 // Saving (index.js) makes the event released, inviting BOLD-internal and above for its days (the
 // Calendar side is functions/series.js syncOccurrence, which keeps the invitation in line as the event
 // changes), on probation, and links it to the Slack thread. Pure but for the LLM (index.js onEventDraft).
+// A pilot (index.js, the event-from-slack feature): confirming creates nothing and shows the testers
+// outcomeText's note of what it would do; it does it for real once the feature is live.
 'use strict';
 
 const TZ = 'Europe/London';
@@ -98,6 +100,7 @@ function kindOptions(series){
   return groups;
 }
 const visibleOptions = VISIBLE.map((v) => ({ text: { type: 'plain_text', text: v[1] }, value: v[0] }));
+const visibleLabel = (v) => (VISIBILITY.filter((x) => x[0] === v)[0] || [])[1] || v;
 
 // Pure: the description that gets saved: for a multi-day event without an agenda yet, "(Agenda TBC)"
 // at the end (it goes when the agenda is added — the event's description is what the Calendar shows).
@@ -105,6 +108,24 @@ function eventDescription(description, multiDay){
   description = String(description || '').trim();
   if (!multiDay || description.indexOf(AGENDA_TBC) >= 0) return description;
   return (description ? description + '\n\n' : '') + AGENDA_TBC;
+}
+
+// Pure: what confirming would do, for the pilot's note to its testers (in pilot, nothing is created
+// until the feature is live — this is what they see instead, so they can check it without anyone else hearing).
+// `f` is viewFrom's, with `visibleTo` set to what would be saved (a series' own, when it is one).
+function outcomeText(f, series){
+  const kind = kindLabel(f.kind, series);
+  const when = f.startDate ? whenText(f.startDate, f.endDate || f.startDate) : '';
+  const multiDay = !!(f.startDate && f.endDate && f.endDate > f.startDate);
+  const lines = [
+    'Confirming would:',
+    '· add *' + f.title + '* to Events as ' + kind + (when ? ', ' + when : ''),
+    '· let ' + visibleLabel(f.visibleTo || 'internal') + ' see it there',
+    '· send a Google Calendar invitation, all day, to BOLD-internal and above for its days',
+  ];
+  if (multiDay) lines.push('· mark it “' + AGENDA_TBC + '” until the agenda is in');
+  lines.push('· put it on probation for 7 days, and link it to this Slack thread so your replies update it');
+  return lines.join('\n');
 }
 
 // Pure: the preview modal. `p` is normalize's (or, while it reads, a partial and `reading`); `series`
@@ -132,11 +153,12 @@ function previewView(o){
         initial_option: (visibleOptions.filter((x) => x.value === (p.visible || 'internal'))[0]) || visibleOptions[3],
         options: visibleOptions } },
   ];
+  const pilotNote = o.pilot ? ' Pilot: nothing is created until it’s live on Settings › Features; confirming shows the testers what it would do.' : '';
   const mrk = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: mrk(o.reading
-    ? 'Reading the title, dates and kind — one moment. Fix anything that is wrong before you create it.'
-    : ('Creating it: ' + kindLabel(p.kind, series) + (p.startDate ? ', ' + whenText(p.startDate, p.endDate || p.startDate) : '') +
-      ' — on BOLD.OS and the Calendar, a Google Calendar invitation to BOLD-internal and above for its days, on probation for 7 days, and a link back to this Slack thread.').slice(0, 2900)) }] });
+    ? 'Reading the title, dates and kind — one moment. Fix anything that is wrong before you create it.' + pilotNote
+    : ((o.pilot ? 'Pilot — it would be ' : 'Creating it: ') + kindLabel(p.kind, series) + (p.startDate ? ', ' + whenText(p.startDate, p.endDate || p.startDate) : '') +
+      ' — on BOLD.OS and the Calendar, a Google Calendar invitation to BOLD-internal and above for its days, on probation for 7 days, and a link back to this Slack thread.' + pilotNote).slice(0, 2900)) }] });
   return {
     type: 'modal', callback_id: CALLBACK,
     title: { type: 'plain_text', text: o.reading ? 'New event' : 'Check the event' },
@@ -180,4 +202,4 @@ function whenText(start, end){
   return full(a) + ' – ' + full(b);
 }
 
-module.exports = { CALLBACK, AGENDA_TBC, ONE_OFF, VISIBILITY, VISIBLE, TZ, todayIso, parseDate, validDate, notPast, datesOf, normalize, parsePrompt, kindLabel, kindOptions, eventDescription, previewView, viewFrom, whenText };
+module.exports = { CALLBACK, AGENDA_TBC, ONE_OFF, VISIBILITY, VISIBLE, TZ, todayIso, parseDate, validDate, notPast, datesOf, normalize, parsePrompt, kindLabel, kindOptions, eventDescription, visibleLabel, outcomeText, previewView, viewFrom, whenText };

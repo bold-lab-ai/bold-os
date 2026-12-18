@@ -110,3 +110,36 @@ test('reading the preview back: what to fix goes back to the form', () => {
   // A series kind is fine even though it is not a one-off.
   assert.ok(!E.viewFrom(values({ title: 'x', kind: 'festival', start: '2027-03-03', end: '', place: '', description: '', visible: 'internal' }), SERIES).errors);
 });
+
+test('who can see it, as words', () => {
+  assert.strictEqual(E.visibleLabel('internal'), 'BOLD-internal and above');
+  assert.strictEqual(E.visibleLabel('exec'), 'BOLD-exec');
+  assert.strictEqual(E.visibleLabel('everyone'), 'Everyone signed in');
+  assert.strictEqual(E.visibleLabel('nope'), 'nope');
+});
+
+test('the pilot note: what confirming would do (nothing is created until it is live)', () => {
+  const t = E.outcomeText({ title: 'BOLD Collaboration Week II', kind: 'collaboration-week', startDate: '2027-03-03', endDate: '2027-03-05', visibleTo: 'internal' }, SERIES);
+  assert.match(t, /BOLD Collaboration Week II/);
+  assert.match(t, /Collaboration week/);     // the series' label, not an id
+  assert.match(t, /3–5 March 2027/);
+  assert.match(t, /BOLD-internal and above/); // the calendar invite's group
+  assert.match(t, /Agenda TBC/);               // multi-day, no agenda yet
+  assert.match(t, /probation/);
+  assert.match(t, /Slack thread/);
+  // A one-day one-off: no agenda note, and its own visibility.
+  const o = E.outcomeText({ title: 'A talk', kind: 'talk', startDate: '2027-03-03', endDate: '2027-03-03', visibleTo: 'everyone' }, SERIES);
+  assert.doesNotMatch(o, /Agenda TBC/);
+  assert.match(o, /Everyone signed in/);
+});
+
+test('the preview says it is a pilot, and that nothing is created yet', () => {
+  const p = E.normalize({ title: 'Week II', startDate: '2027-03-03', endDate: '2027-03-05', seriesId: 'collaboration-week' }, { series: SERIES, today: TODAY });
+  const v = E.previewView({ p, series: SERIES, meta: {}, pilot: true });
+  assert.match(v.blocks[v.blocks.length - 1].elements[0].text, /Pilot/);
+  assert.match(v.blocks[v.blocks.length - 1].elements[0].text, /nothing is created/);
+  // Not a pilot: it says it is creating it, and says nothing of a pilot.
+  const l = E.previewView({ p, series: SERIES, meta: {} });
+  assert.match(l.blocks[l.blocks.length - 1].elements[0].text, /Creating it/);
+  assert.doesNotMatch(l.blocks[l.blocks.length - 1].elements[0].text, /Pilot/);
+});
