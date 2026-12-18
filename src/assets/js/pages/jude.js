@@ -19,6 +19,14 @@
   }
   function address(id){ try { history.replaceState(null, '', location.pathname + (id ? '?c=' + encodeURIComponent(id) : '')); } catch (e){} }
 
+  // A question written on another page (page-owner.js), asked here at once: handed over in this tab, for a minute, never
+  // in the address, so no link can ask Jude something for someone.
+  function handed(){
+    var x = null;
+    try { x = JSON.parse(sessionStorage.getItem('boldAskJude') || 'null'); sessionStorage.removeItem('boldAskJude'); } catch (e){}
+    return x && typeof x.text === 'string' && Date.now() - x.at < 60000 ? x.text.slice(0, 4000) : '';
+  }
+
   function draw(){
     // Always first: a new one, the one open until another is.
     var fresh = '<li' + (open ? '' : ' class="is-current"') + '><a href="jude.html" id="judeNew"' + (open ? '' : ' aria-current="true"') + '>New chat</a></li>';
@@ -83,7 +91,9 @@
       if (!chat) chat = BoldJudeChat.mount(box, { user: function(){ return user; }, on: function(){ return on; }, mine: function(){ return mine; },
         onChange: function(id){ open = id; address(id); draw(); } });
       var want = new URLSearchParams(location.search).get('c') || '';
-      if (/^[A-Za-z0-9_-]{1,80}$/.test(want)) show(want); else { chat.reset(); chat.focus(); }
+      if (/^[A-Za-z0-9_-]{1,80}$/.test(want)) { show(want); return; }
+      chat.reset(); chat.focus();
+      var q = handed(); if (q) chat.ask(q);
     }).catch(function(err){ console.error('[BOLD Jude] loading failed', err); if (theirs()) say('Couldn’t load the chat — reload to try again.'); });
     firebase.app().functions('europe-west2').httpsCallable('getMyProjects')().then(function(r){ if (theirs()) { mine = r.data || {}; if (chat) chat.drawStarters(); } }, function(){});
     if (!slack) { list = []; draw(); return; }   // theirs are found by their Slack account, as Conversations finds private ones

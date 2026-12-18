@@ -1435,6 +1435,9 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .mn-title{font-family:var(--serif); font-size:18px; font-weight:600;}
 .mn-list ul{list-style:none; margin:8px 0; padding:0;}
 .mn-list li{display:flex; flex-direction:column; padding:6px 0; border-top:1px solid var(--line);}
+.mn-ask{top:calc(100% + 8px); right:var(--gutter); font-family:var(--sans);}
+.mn-ask textarea{display:block; width:100%; margin:10px 0; padding:8px 10px; font:inherit; font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); resize:vertical;}
+.mn-ask-go{display:flex; flex-wrap:wrap; gap:8px;}
 .mn-did, .mn-note{color:var(--muted); font-size:12.5px;}
 .mn-note{margin:8px 0 0;}
 

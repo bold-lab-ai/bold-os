@@ -1,9 +1,9 @@
 // Who owns the page you're on, in the line at its top right (monitor.js): Owned by Ana, and Claim ownership while the
-// page has no owner of its own (page-owners.js: functions/page-owners.js says who then has it). Not on a page that
+// page has no owner of its own. The name opens a box to ask about the page, Jude or its owner (page-owners.js: functions/page-owners.js says who then has it). Not on a page that
 // shows one thing with people of its own (a project, a problem, an event, someone's profile): whoever owns that kind
 // of page isn't whose thing it is. All of them are on owners.html.
 (function(){
-  var O = window.BoldOwners, T = window.BoldThings, esc = BOLD.escapeHtml, owners = null, stop = null, me = '', changed = function(){};
+  var O = window.BoldOwners, T = window.BoldThings, esc = BOLD.escapeHtml, owners = null, stop = null, panel = null, me = '', changed = function(){};
   if (!O || !T) return;
   function here(){
     var sh = document.getElementById('shell');
@@ -21,8 +21,8 @@
     var at = owners && here();
     if (!at) return [];
     var o = O.ownerOf(owners, at.key, at.area), own = o && o.key === at.key, out = [];
-    out.push(o ? word('mnTipOwner', '<a class="mn-open mn-owner" href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">Owned by ' + esc(o.owner.name || 'someone') + '</a>',
-      'Responsible for this page, and asked to review every change to it.' + (own ? '' : o.key === O.SITE ? ' It has no owner of its own, so it’s with whoever owns BOLD.OS.' : ' It has no owner of its own, so it’s with whoever owns the ' + BOLD.areaName(at.area) + ' pages.'))
+    out.push(o ? word('mnTipOwner', '<button type="button" class="mn-open mn-owner" aria-haspopup="dialog" aria-expanded="' + !!panel + '">Owned by ' + esc(o.owner.name || 'someone') + '</button>',
+      'Responsible for this page, and asked to review every change to it. Click to ask about it.' + (own ? '' : o.key === O.SITE ? ' It has no owner of its own, so it’s with whoever owns BOLD.OS.' : ' It has no owner of its own, so it’s with whoever owns the ' + BOLD.areaName(at.area) + ' pages.'))
       : word('mnTipOwner', '<a class="mn-open" href="owners.html">No owner</a>', 'Nobody is responsible for this page yet. Click to see every page’s owner.'));
     if (!own && !(o && o.owner.slackId === me)) {
       var off = cannot(at.key);
@@ -30,10 +30,43 @@
     }
     return out;
   }
+  function titleHere(at){ return at.key === 'page:index.html' ? 'Home' : document.title.replace(/ \| BOLD Lab$/, ''); }
+  // A question about the page: asked to Jude, or to its owner on Slack (their DM, which they send themselves).
+  function close(){ if (!panel) return; panel.remove(); panel = null; changed(); }
+  function openPanel(box){
+    var at = here(), o = at && O.ownerOf(owners, at.key, at.area);
+    if (!o) return;
+    var name = o.owner.name || 'the owner', mine = o.owner.slackId === me, off = BOLD.can('conversations', 'view') ? '' : BOLD.cannotReason('conversations', 'view');
+    panel = document.createElement('form');
+    panel.className = 'mn-list mn-ask'; panel.noValidate = true;
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Ask about this page');
+    panel.innerHTML = '<div class="mn-title">Ask about this page</div><p class="mn-note">' + (mine ? 'You own it.' : '<a href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">' + esc(name) + '</a> owns it. Jude may know already.') + '</p>' +
+      '<textarea class="no-tags" rows="3" maxlength="3500" aria-label="Your question" placeholder="Your question…"></textarea>' +
+      '<div class="mn-ask-go"><button type="submit" class="btn-box is-primary"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Ask Jude</button>' +
+      (mine ? '' : '<button type="button" class="btn-box mn-slack">Message ' + esc(name.split(' ')[0]) + ' on Slack</button>') + '</div>';
+    box.appendChild(panel);
+    changed();
+    var text = panel.querySelector('textarea'), title = titleHere(at), url = location.href;
+    text.focus();
+    text.addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); panel.requestSubmit(); } });
+    panel.addEventListener('submit', function(e){
+      e.preventDefault();
+      var q = text.value.trim();
+      if (!q || off) { text.focus(); return; }
+      // Asked on their chat page (pages/jude.js handed).
+      try { sessionStorage.setItem('boldAskJude', JSON.stringify({ at: Date.now(), text: q + '\n\nAbout the page [' + title.replace(/[\[\]]/g, '') + '](' + url + ')' })); } catch (err){}
+      location.href = 'jude.html';
+    });
+    if (!mine) panel.querySelector('.mn-slack').addEventListener('click', function(){
+      var q = text.value.trim();
+      close();
+      BOLD.slackMessage({ title: 'Ask ' + name + ' about “' + title + '”', to: o.owner, text: 'Hi ' + name.split(' ')[0] + ', a question about “' + title + '” on BOLD.OS (' + url + '): ' + q });
+    });
+  }
   function claim(){
-    var at = here(), o = at && O.ownerOf(owners, at.key, at.area), title = document.title.replace(/ \| BOLD Lab$/, '');
+    var at = here(), o = at && O.ownerOf(owners, at.key, at.area);
     if (!at || cannot(at.key)) return;
-    if (at.key === 'page:index.html') title = 'Home';
+    var title = titleHere(at);
     BOLD.confirmAction({ title: 'Become the owner of “' + title + '”?', go: 'Claim ownership', effects: ['Ask you to review the proposed changes to it that are open, and every one from now on',
       'Ask you to review each new pull request that changes it, on GitHub'].concat(o ? ['Notify ' + o.owner.name + ', who has it now'] : []) }).then(function(ok){
       if (!ok) return;
@@ -42,7 +75,13 @@
       });
     });
   }
-  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.mn-claim')) claim(); });
+  document.addEventListener('click', function(e){
+    var t = e.target, owner = t.closest && t.closest('.mn-owner');
+    if (owner) { var box = owner.closest('.mn-line'); if (panel) close(); else openPanel(box); return; }
+    if (panel && !panel.contains(t)) close();
+    if (t.closest && t.closest('.mn-claim')) claim();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && panel) { close(); var b = document.querySelector('.mn-owner'); if (b) b.focus(); } });
   BOLD.pageOwner = { words: words, onChange: function(fn){ changed = fn; } };
   BOLD.onUser(function(user){
     if (stop) { stop(); stop = null; }

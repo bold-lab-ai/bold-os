@@ -76,7 +76,7 @@
   document.addEventListener('auxclick', function(e){ if (e.button === 1) used(e); }, true);
 
   // ---------- the line: Viewed by 14 · Used by 5 ----------
-  var box = null, shown = false, at = '', unsub = null, open = '', data = null, projects = null;
+  var box = null, bar = null, shown = false, at = '', unsub = null, open = '', data = null, projects = null;
   function ref(thing){ return store().collection('consumed').doc(T.areaOf(thing)).collection('things').doc(encodeURIComponent(thing)); }
   function when(t){ return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function line(){
@@ -121,15 +121,17 @@
       var host = document.querySelector('.shell-main');
       if (!host) return;
       box = document.createElement('div'); box.className = 'mn-line';
+      // The line is drawn again as its numbers change; what opens beside it (page-owner.js) stays.
+      bar = document.createElement('div'); box.appendChild(bar);
       host.insertBefore(box, host.firstChild);
     }
     // Nobody yet, still: the words are there, so the page doesn't jump once somebody has.
     // Who owns the page (page-owner.js) is said too where nothing is counted (a form, a private page).
     var owned = ready() && BOLD.pageOwner ? BOLD.pageOwner.words() : [], dot = '<span class="mn-dot" aria-hidden="true">·</span>';
     box.hidden = !at && !owned.length;
-    if (!at) { box.innerHTML = '<div class="mn-in">' + owned.join(dot) + '</div>'; return; }
+    if (!at) { bar.innerHTML = '<div class="mn-in">' + owned.join(dot) + '</div>'; return; }
     var p = T.parse(at), viewed = (data && data.viewed) || 0, n = (data && data.used) || 0, focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.getAttribute('data-list');
-    box.innerHTML = '<div class="mn-in">' + word('mnTipViewed', 'Viewed by ' + viewed, T.viewedTip(p.type), T.TYPES[p.type].countOnly ? '' : 'viewed') +
+    bar.innerHTML = '<div class="mn-in">' + word('mnTipViewed', 'Viewed by ' + viewed, T.viewedTip(p.type), T.TYPES[p.type].countOnly ? '' : 'viewed') +
       (T.TYPES[p.type].viewsOnly || p.type === 'page' ? '' : dot + word('mnTipUsed', 'Used by ' + n, T.usedTip(p.type), 'used')) +
       owned.map(function(w){ return dot + w; }).join('') +
       (open ? listHtml() : '') + '</div>';
@@ -149,7 +151,7 @@
   document.addEventListener('click', function(e){
     var t = e.target.closest && e.target.closest('.mn-open[data-list]');
     if (t) { var w = t.getAttribute('data-list'); toggle(open === w ? '' : w); return; }
-    if (open && box && !box.contains(e.target)) toggle('');
+    if (open && box && (!box.contains(e.target) || e.target.closest('.mn-owner'))) toggle('');
   });
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape' && open) { var was = open; toggle(''); var b = box.querySelector('.mn-open[data-list="' + was + '"]'); if (b) b.focus(); }

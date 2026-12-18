@@ -6,7 +6,7 @@
 // mount(box, o): o: user(), who's signed in; on(), whether Jude answers (firstOf); mine(), optional: their projects
 // (getMyProjects), for a starter; note(id), optional: a line under the box once the talk is kept; keep, optional: what the
 // talk is kept under in this browser for the visit; onChange(id), optional: it's another conversation now ('' a new one).
-// -> { drawStarters, show(id, messages), reset, focus }.
+// -> { drawStarters, show(id, messages), ask(text), reset, focus }.
 window.BoldJudeChat = (function(){
   'use strict';
   var esc = BOLD.escapeHtml;
@@ -222,7 +222,7 @@ window.BoldJudeChat = (function(){
       }).then(function(){ go.disabled = false; });
     });
     draw();
-    return { drawStarters: drawStarters, show: show, reset: reset, focus: function(){ text.focus({ preventScroll: true }); } };
+    return { ask: function(q){ if (!send.disabled) say(q); }, drawStarters: drawStarters, show: show, reset: reset, focus: function(){ text.focus({ preventScroll: true }); } };
   }
   return { mount: mount, firstOf: firstOf };
 })();
