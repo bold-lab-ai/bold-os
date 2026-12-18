@@ -1,0 +1,41 @@
+---
+area: "ml-cycle"
+title: "Conference submissions | BOLD Lab"
+description: "Search BOLD papers and drafts across Internal Review venues."
+sdk: ["firestore"]
+styles: ["list"]
+css: "submissions"
+scripts: ["audit-board/stages.js", "pages/submissions.js"]
+permalink: "submissions.html"
+---
+<div class="hero">
+  <h1>Conference submissions</h1>
+</div>
+
+<main>
+  <p class="paper-intro">Browse papers and drafts from <a href="audit-board.html">Internal Review</a>. Stage labels show progress in BOLD.OS.</p>
+  <div class="filters" id="paperFilters" role="search" hidden>
+    <input id="paperSearch" type="search" placeholder="Search titles, authors, abstracts or keywords" aria-label="Search papers" autocomplete="off">
+    <select id="paperVenue" aria-label="Filter by venue"></select>
+    <select id="paperSource" aria-label="Filter by paper link">
+      <option value="">All records</option>
+      <option value="submission">Has submission link</option>
+      <option value="arxiv">Has arXiv link</option>
+      <option value="camera">Has camera-ready link</option>
+      <option value="overleaf">Has Overleaf link</option>
+      <option value="missing">No submission link</option>
+    </select>
+    <button class="btn-text" id="paperClear" type="button" hidden>Clear filters</button>
+  </div>
+  <p id="paperMessage" role="alert"></p>
+  <div class="paper-summary">
+    <p id="paperCount" role="status">Loading venues&hellip;</p>
+    <details id="paperCopy" hidden>
+      <summary>Copy review links</summary>
+      <p>These links open the matching cards inside BOLD.OS. Keep them within the lab.</p>
+      <div id="paperLinks"></div>
+    </details>
+  </div>
+  <ul class="proj-list" id="paperRows" aria-label="Conference papers"></ul>
+  <button id="paperMore" class="btn" type="button" hidden>Show more</button>
+</main>
