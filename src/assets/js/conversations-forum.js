@@ -13,7 +13,7 @@
 // conversations about it (`project`), new ones about it too, and its address is the project page's own
 // (#id=…&tab=conversations&post=<id>).
 // A page can show one conversation alone (thread: its id; no list, no All posts): a proposed project's.
-// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
+// BoldConversations.create({ project?: { id, title: () => its title }, thread?, note? (false: none), title? (false: no thread title), above? (() => an element kept just above its comment box), toEnd? (opened, scrolled to its latest), chat? (true: drawn as Jude's chats: a project's tab, for now), peek? (true: the home page's: no search box or filters, and a conversation opens on Conversations' page) }) → { el (kept: put it back after a redraw), away() }.
 window.BoldConversations = (function(){
   var EYE = '<svg class="bs-readers-eye" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   var PIN = '<svg class="bs-pin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="rotate(38 12 12)"><path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v7"/></g></svg>';
@@ -123,7 +123,8 @@ window.BoldConversations = (function(){
   function create(opts){
     opts = opts || {};
     var root = document.createElement('div');
-    root.className = 'bs-root';
+    // chat: drawn as Jude's chats are (conversations.css .bs-chat): names as labels, the text in the reading face, no boxes.
+    root.className = 'bs-root' + (opts.chat ? ' bs-chat' : '');
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
