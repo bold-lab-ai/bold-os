@@ -264,5 +264,6 @@ window.BoldMarkdown = (function(){
     if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
   }
 
-  return { render: render, plain: plain, typeset: soon };
+  // inline(text): one line's, its marks only (a project's one-liner): no paragraph, list or heading.
+  return { render: render, inline: inline, plain: plain, typeset: soon };
 })();

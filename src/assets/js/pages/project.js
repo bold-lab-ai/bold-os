@@ -335,11 +335,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
   // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
-  // Written: a quote, its marks around it; the closing one never parts from the last word.
-  function lineHtml(v){
-    var at = v.trim().lastIndexOf(' ') + 1;
-    return '<p class="pj-line">' + esc(v.trim().slice(0, at)) + '<span class="pj-line-end">' + esc(v.trim().slice(at)) + '<span class="pj-line-close" aria-hidden="true">\u201D</span></span></p>';
-  }
+  // Written: a quote, its marks around it (the opening one is project.css's).
+  function lineHtml(v){ return '<p class="pj-line">' + BoldMarkdown.inline(v.trim()) + '<span aria-hidden="true">\u201D</span></p>'; }
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
     var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
@@ -348,7 +345,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     } else {
       var sofya = esc(BOLD.agents.name('sofya')), prop = v ? null : oneLinerProposal();
       body = v ? lineHtml(v)
-        : prop && prop.text ? '<div class="ha-msg ha-bold pj-line-proposed"><p class="ha-who">' + sofya + ' proposes</p><div class="ha-text"><p>' + esc(prop.text) + '</p></div></div><p class="pj-line-ask">' +
+        : prop && prop.text ? '<div class="ha-msg ha-bold pj-line-proposed"><p class="ha-who">' + sofya + ' proposes</p><div class="ha-text"><p>' + BoldMarkdown.inline(prop.text) + '</p></div></div><p class="pj-line-ask">' +
             button(' data-line="accept"', 'Accept', off) + button(' data-line="chat"', 'Chat about it', off || why) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p><div class="field-error" id="oneLinerError" hidden></div>'
         : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
             (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
@@ -416,12 +413,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       return '<section class="pj-pitch-piece"><h3 class="pj-pitch-h">' + (editing === key ? '' : editButton(key, label)) + esc(label) + '</h3>' +
         '<div class="pj-pitch-text">' + body + '</div></section>';
     }
-    function text(v){ return v ? '<div class="abstract-render">' + renderAbstractHtml(v) + '</div>' : '<span class="detail-muted">Not written yet</span>'; }
+    var none = '<span class="detail-muted">Not written yet</span>';
     var html = P.PIECES.map(function(x){
       var key = 'pitch:' + x.key, v = pitch[x.key];
-      return part(x.label, key, editing === key ? '<div id="pitchBoxes">' + BoldPitchField.pieceHtml(x.key, v, false) + '</div>' + saveCancelHtml('pitchSave') : text(v));
+      return part(x.label, key, editing === key ? '<div id="pitchBoxes">' + BoldPitchField.pieceHtml(x.key, v, false) + '</div>' + saveCancelHtml('pitchSave') : v ? '<div class="md-desc pitch-md">' + BoldMarkdown.render(v, { breaks: true }) + '</div>' : none);
     }).join('');
-    if (boardId) html += part('Paper abstract', 'abstract', editing === 'abstract' ? abstractHtml() : text(card.abstractText));
+    if (boardId) html += part('Paper abstract', 'abstract', editing === 'abstract' ? abstractHtml() : card.abstractText ? '<div class="abstract-render">' + renderAbstractHtml(card.abstractText) + '</div>' : none);
     return html;
   }
   function savePitch(){

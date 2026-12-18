@@ -57,7 +57,7 @@ export default {
   founded: '',
 
   fonts:
-    'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400' +
+    'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,700' +
     '&family=Cabin:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap',
 
   // Sidebar. `href` is the page a label opens; `links` are its sub-pages. The label of a group with

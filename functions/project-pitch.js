@@ -47,10 +47,22 @@
     }
     return '';
   }
+  // Both are Markdown (markdown.js). Where they're read as plain text (a list, Slack, an abstract, a venue), without its
+  // marks: its words, its links' words, its lists' dashes, and $LaTeX$ as it is (found as markdown.js finds it).
+  var MATH = /\$\$[^$]+?\$\$|(^|[^\\$\w])\$[^\s$](?:[^$]*?[^\s$\\])?\$(?![\d$])/g;
+  function plain(s){
+    var kept = [], keep = function(m){ kept.push(m); return '\u0000' + (kept.length - 1) + '\u0000'; };
+    var t = String(s || '').replace(/`([^`]+)`/g, function(_, c){ return keep(c); }).replace(MATH, keep)
+      .replace(/!\[[^\]]*\]\([^)\s]*\)/g, '').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+      .replace(/^\s{0,3}(?:#{1,6}|>)\s+/gm, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1$2').replace(/~~([^~]+)~~/g, '$1');
+    while (/\u0000\d+\u0000/.test(t)) t = t.replace(/\u0000(\d+)\u0000/g, function(_, i){ return kept[+i]; });
+    return t.trim();
+  }
   // The five joined, as an abstract (plain text, $LaTeX$ kept): each under its name.
   function text(p){
     var n = normalize(p);
-    return PIECES.filter(function(x){ return n[x.key]; }).map(function(x){ return x.label + '\n' + n[x.key]; }).join('\n\n');
+    return PIECES.filter(function(x){ return n[x.key]; }).map(function(x){ return x.label + '\n' + plain(n[x.key]); }).join('\n\n');
   }
   // The same in Markdown (a proposal's conversation).
   function markdown(p){
@@ -58,7 +70,7 @@
     return PIECES.filter(function(x){ return n[x.key]; }).map(function(x){ return '**' + x.label + '**\n\n' + n[x.key]; }).join('\n\n');
   }
   // One line for a list or Slack: its problem.
-  function summary(p){ return normalize(p).problem; }
+  function summary(p){ return plain(normalize(p).problem); }
 
-  return { PIECES: PIECES, KEYS: KEYS, MAX_CHARS: MAX_CHARS, words: words, normalize: normalize, has: has, issue: issue, text: text, markdown: markdown, summary: summary, ONE_LINER_MAX: ONE_LINER_MAX, oneLiner: oneLiner };
+  return { PIECES: PIECES, KEYS: KEYS, MAX_CHARS: MAX_CHARS, words: words, normalize: normalize, has: has, issue: issue, text: text, plain: plain, markdown: markdown, summary: summary, ONE_LINER_MAX: ONE_LINER_MAX, oneLiner: oneLiner };
 });
