@@ -543,11 +543,9 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .stage-fields-actions{gap:6px; margin-top:8px;}
 .pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
 .pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
-/* Its one-liner, over the title as a newspaper's kicker; until it has one, above the pitch. */
-.pj-kicker{flex:0 0 100%; box-sizing:border-box; max-width:var(--article-max); margin:8px 0 -4px; font-family:var(--serif); font-size:19px; line-height:1.4; color:var(--ink-soft); text-wrap:pretty; overflow-wrap:anywhere;}
-.pj-kicker.is-editing{max-width:none; margin-bottom:12px;}
-.pj-kicker .detail-act{margin-left:8px;}
-#oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
+/* Its one-liner, above the pitch: set as the pitch's parts are. */
+.pj-one-liner .pj-line{margin:0; font-size:16.5px; line-height:1.6; text-wrap:pretty; overflow-wrap:anywhere;}
+.pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 /* proposed by Jude, not the project's yet */
 .pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
 .pj-line-proposed .ha-text p{margin:0;}
