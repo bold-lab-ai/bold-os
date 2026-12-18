@@ -170,11 +170,16 @@ async function talkOneLiner(turns, project, sofyaComplete, said, jsonOf, current
   return { reply: v.reply, draft: { one_liner: cleanOneLiner(v.draft && v.draft.one_liner) } };
 }
 // Without a conversation → { oneLiner }: pages opened before it had one (2026-12-18).
+// No thinking first, JSON object mode and one retry, as in a conversation (problem-interview.js ask): thinking took 58 to
+// 111 s, and once used up the answer (2026-12-18).
 async function oneLiner(project, sofyaComplete, said, jsonOf){
-  const r = await sofyaComplete({ max_tokens: 4000, messages: [{ role: 'user', content: oneLinerPrompt(project) }], reasoning_effort: 'low' });
-  const v = jsonOf(said(r.message)), line = cleanOneLiner(v && v.one_liner);
-  if (!line) throw new Error('No one-liner in the answer');
-  return { oneLiner: line };
+  const once = async () => {
+    const r = await sofyaComplete({ max_tokens: 400, messages: [{ role: 'user', content: oneLinerPrompt(project) }], chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } });
+    const v = jsonOf(said(r.message)), line = cleanOneLiner(v && v.one_liner);
+    if (!line) throw new Error('No one-liner in the answer');
+    return { oneLiner: line };
+  };
+  return once().catch(() => once());
 }
 
 module.exports = { interview, writePitch, oneLiner, oneLinerSource, talkOneLiner, oneLinerPrompt, systemPrompt, pitchPrompt, cleanDraft, complete, LEVELS };
