@@ -15,9 +15,9 @@ window.BoldOneLinerTalk = (function(){
     var P = window.BoldPitch, esc = BOLD.escapeHtml, sofya = esc(BOLD.agents.name('sofya'));
     var root = document.createElement('div');
     root.className = 'pb-talk is-one';
-    root.innerHTML = '<section class="ha-box is-open pb-talk-box" aria-label="Write the one-liner with ' + sofya + '">' + BoldGuidedTalk.chatHtml({ form: 'Write it yourself' }) +
+    root.innerHTML = '<section class="ha-box is-open pb-talk-box" aria-label="Write the headline with ' + sofya + '">' + BoldGuidedTalk.chatHtml({ form: 'Write it yourself' }) +
       '<div class="pb-review" data-pt="review"><h2 class="pb-review-head" data-pt="head">Check and save</h2>' +
-        '<textarea id="oneLinerText" class="no-tags md-field" data-md="line" data-md-count="true" data-preview-class="pj-line-preview" rows="2" maxlength="' + P.ONE_LINER_MAX + '" aria-label="One-liner" placeholder="What would you say, should the project be in the news?">' + esc(o.value || '') + '</textarea>' + o.actionsHtml + '</div>' +
+        '<textarea id="oneLinerText" class="no-tags md-field" data-md="line" data-md-count="true" data-preview-class="pj-line-preview" rows="2" maxlength="' + P.ONE_LINER_MAX + '" aria-label="Headline" placeholder="What would you say, should the project be in the news?">' + esc(o.value || '') + '</textarea>' + o.actionsHtml + '</div>' +
       '<p class="pb-switch"><button type="button" class="btn-text" data-pt="switch"></button> <button type="button" class="btn-text" data-pt="leave">Cancel</button></p></section>';
     var at = {};
     Array.prototype.forEach.call(root.querySelectorAll('[data-pt]'), function(x){ at[x.getAttribute('data-pt')] = x; });

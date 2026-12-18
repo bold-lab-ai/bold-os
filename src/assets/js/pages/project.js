@@ -332,7 +332,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (b) b.focus({ preventScroll: true });
   }
 
-  // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
+  // Its one-liner (shown as its Headline), above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
   // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
   // Written: a quote, its marks around it (the opening one is project.css's).
@@ -350,7 +350,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
             (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
     }
-    return '<section class="pj-pitch-piece pj-one-liner' + (v && editing !== 'oneLiner' ? ' is-quote' : '') + '" aria-label="One-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') + '\u200B' : '') + '<span class="pj-line-name">One-liner</span></h3><div class="pj-pitch-text">' + body + '</div></section>';
+    return '<section class="pj-pitch-piece pj-one-liner' + (v && editing !== 'oneLiner' ? ' is-quote' : '') + '" aria-label="Headline"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'headline') + '\u200B' : '') + '<span class="pj-line-name">Headline</span></h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
   // Why Jude can't propose one, or ''.
   function sofyaOff(){

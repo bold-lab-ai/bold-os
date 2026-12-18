@@ -549,7 +549,7 @@ module.exports = function(ctx){
   // A project's one-liner, refused rather than cut when too long.
   function oneLinerOf(v){
     const t = String(v || '').replace(/\s+/g, ' ').trim();
-    if (t.length > pitchModel.ONE_LINER_MAX) throw httpError(400, 'The one-liner can be at most ' + pitchModel.ONE_LINER_MAX + ' characters.');
+    if (t.length > pitchModel.ONE_LINER_MAX) throw httpError(400, 'The headline (one_liner) can be at most ' + pitchModel.ONE_LINER_MAX + ' characters.');
     return t;
   }
 
