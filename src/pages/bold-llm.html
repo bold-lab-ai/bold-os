@@ -1,7 +1,7 @@
 ---
 area: "agents"
-title: "BOLD LLM | BOLD Lab"
-description: "Sofya, BOLD’s self-hosted LLM, and how to use it."
+title: "Using Sofya | BOLD Lab"
+description: "What Sofya, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools."
 css: "profile"
 styles: ["bold-llm"]
 scripts: ["pages/bold-llm.js"]
@@ -10,16 +10,11 @@ nav: "bold-llm.html"
 ---
 <!-- Was a how-to guide (guides/bold-llm) until 2026-12-11; guide.html?guide=bold-llm comes here (BOLD.GUIDE_PAGES). -->
 <div class="hero">
-  <h1>BOLD LLM</h1>
-  <p class="hero-note">Sofya, BOLD’s self-hosted LLM, and how to use it.</p>
+  <h1>Using Sofya</h1>
+  <p class="hero-note">What Sofya, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools.</p>
 </div>
 
 <main>
-  <nav class="guide-tabs" id="llmTabs" aria-label="BOLD LLM">
-    <a class="guide-tab" href="#sofya">Sofya</a>
-    <a class="guide-tab" href="#experiments">Experiments</a>
-  </nav>
-
   <section class="llm-panel md-desc" id="sofya">
     <h2>About</h2>
     <p><a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya</a>, named after the mathematician Sofya Kovalevskaya, is BOLD’s self-hosted LLM. It runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change.</p>
@@ -63,12 +58,5 @@ nav: "bold-llm.html"
 }</pre>
     <h4>Chat</h4>
     <p>For a chat interface, go to <a href="https://chat.bold-lab.ai">https://chat.bold-lab.ai</a>.</p>
-  </section>
-
-  <section class="llm-panel" id="experiments" hidden>
-    <ul class="proj-list">
-      <li><div class="proj-main"><a class="proj-title" href="experiment-sofya.html" data-trial>Unprompted Replies</a>
-        <span class="proj-meta">Sofya reads each new message in open conversations, comment on the BOLDiquette and the guides, and project, and decides whether to reply though nobody asked it. It posts nothing: you say whether it should have, then rate its reply.</span></div></li>
-    </ul>
   </section>
 </main>

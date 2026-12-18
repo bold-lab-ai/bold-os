@@ -96,8 +96,9 @@ export default {
       { label: 'Chat', href: 'sofya.html', area: 'conversations' },
       // What it's told (functions/prompt-list.js): each prompt is a skill, on a page of its own.
       { label: 'Prompts', href: 'prompts.html', area: 'skills' },
-      // What it runs on, how to use it elsewhere, and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
-      { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
+      { label: 'Experiments', href: 'sofya-experiments.html', area: 'agents' },
+      // What it runs on, and how to use it from your own tools (BOLD LLM until 2026-12-18; a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
+      { label: 'Using Sofya', href: 'bold-llm.html', area: 'agents' },
     ] },
     // Each agent's token and what it did are on its page (agent.html, from People › Personal agents); Activity is every agent's calls together.
     { label: 'Agents', href: 'tools.html', area: 'agents', links: [

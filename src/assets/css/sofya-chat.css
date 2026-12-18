@@ -29,11 +29,12 @@
 .ha-card input, .ha-card textarea{font:inherit; font-size:14px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:4px; padding:6px 8px; box-sizing:border-box; width:100%;}
 .ha-card textarea{font-family:var(--serif); font-size:15px; line-height:1.5; resize:vertical;}
 .ha-card .ha-actions{margin-top:0;}
-/* Its page (pages/sofya.js): on the left the past ones, New chat first, the one open marked; beside them the talk.
-   One column on a narrow screen, the talk first. */
-.sofya-page{max-width:calc(var(--content-max) + 278px); margin:0 0 0 var(--page-left); padding:8px var(--gutter) 88px;}
-.sofya-page .side-cols{grid-template-columns:230px minmax(0, 1fr);}
-.sofya-page .side-col{max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto;}
+/* Its page (pages/sofya.js): the talk in the page's column, under its title; on its left, outside the column, the past
+   ones, New chat first, the one open marked. Without room out there, they're in the column, still on the left; on a
+   narrow screen, under the talk. */
+.sofya-page{container-type:inline-size; max-width:none; margin:0; padding:8px 0 88px;}
+.sofya-page .side-cols{grid-template-columns:calc(var(--page-left) + var(--gutter)) minmax(0, calc(var(--content-max) - 2 * var(--gutter))); gap:0;}
+.sofya-page .side-col{box-sizing:border-box; width:100%; max-width:270px; justify-self:end; padding:0 24px 0 14px; max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto;}
 .sofya-talk{min-width:0;}
 .sofya-page .home-ask{margin-top:0;}
 .sofya-page .ha-new{display:none;}   /* New chat, in the list */
@@ -50,8 +51,12 @@
 .sofya-past .btn-text:hover{color:var(--danger-text);}
 .sofya-none{color:var(--muted);}
 .sofya-more{margin:8px 0 0 12px; font-size:12.5px;}
-@media (max-width:1100px){
+@container (max-width:1179px){
+  .sofya-page .side-cols{grid-template-columns:200px minmax(0, 1fr); gap:32px; max-width:var(--content-max); margin:0 0 0 var(--page-left); padding:0 var(--gutter); box-sizing:border-box;}
+  .sofya-page .side-col{padding:0;}
+}
+@container (max-width:759px){
   .sofya-page .side-cols{grid-template-columns:minmax(0, 1fr);}
-  .sofya-page .side-col{order:1; max-height:none;}
+  .sofya-page .side-col{position:static; order:1; max-width:none; max-height:none;}
   .sofya-page .ha-new:not([hidden]){display:inline-block;}
 }
