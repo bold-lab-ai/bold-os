@@ -116,3 +116,11 @@ test('a proposed one-liner is asked for without thinking first, and once more if
   assert.equal(sent.length, 2);
   assert.ok(sent.every((b) => b.chat_template_kwargs.enable_thinking === false && !b.reasoning_effort));
 });
+
+test('a proposed one-liner is asked for without thinking first, and once more if the answer can’t be read', async () => {
+  const sent = [];
+  const complete = async (body) => { sent.push(body); return {message: {content: sent.length === 1 ? '' : '{"one_liner":"B."}'}}; };
+  assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, complete, said, jsonOf), {oneLiner: 'B.'});
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every((b) => b.chat_template_kwargs.enable_thinking === false && !b.reasoning_effort));
+});

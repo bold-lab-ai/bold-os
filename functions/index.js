@@ -10643,7 +10643,7 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
 const projectInterview = require('./project-interview');
 // Sofya's proposal for the one-liner of a project that has none, for whoever sees the project, the same for everyone:
 // written from what's saved (never what a page sends), kept in oneLinerProposals/{pid} (server only), and written again
-// only once its title or pitch changes. It's the project's once one of its editors accepts it, on its page.
+// only once its title or pitch, or how she's asked, changes. It's the project's once one of its editors accepts it, on its page.
 async function proposedOneLiner(email, pid){
   if (!/^[\w-]{1,80}$/.test(pid)) throw new HttpsError('invalid-argument', 'Which project?');
   if (!(await seesProject(email, pid))) throw new HttpsError('permission-denied', 'Only its people see this project.');
@@ -10651,7 +10651,7 @@ async function proposedOneLiner(email, pid){
   const card = (await (ws.boardId ? db.collection('boards').doc(ws.boardId).collection('cards') : db.collection('projects')).doc(id).get()).data();
   const from = projectInterview.oneLinerSource(card);
   if (!from) return { oneLiner: '' };
-  const ref = db.collection('oneLinerProposals').doc(pid), of = keyHash(JSON.stringify(from));
+  const ref = db.collection('oneLinerProposals').doc(pid), of = keyHash(projectInterview.oneLinerPrompt(from));
   const kept = (await ref.get()).data();
   if (kept && kept.of === of) return { oneLiner: kept.text };
   const sofya = require('./sofya');
