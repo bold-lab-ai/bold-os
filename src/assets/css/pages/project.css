@@ -570,7 +570,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks .ack-note:first-child{margin-top:0;}
 
 /* Research tab (pages/project-research.js): the project as a living paper. */
-.pr{max-width:var(--content-max); margin-top:22px;}
+.pr{max-width:var(--content-max);}
 .pr-sec{padding:16px 0; border-top:1px solid var(--line);}
 .pr-sec:first-child{border-top:none; padding-top:0;}
 .pr-sec .pj-sec-head{align-items:center;}
@@ -583,7 +583,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pr-verifiers li{margin-top:3px;}
 
 /* Activity tab (pages/project-activity.js). */
-.pa{max-width:var(--content-max); margin-top:22px;}
+.pa{max-width:var(--content-max);}
 .pa-list{list-style:none; margin:0; padding:0;}
 .pa-list li{display:grid; grid-template-columns:170px 1fr; gap:14px; padding:8px 0; border-top:1px solid var(--line);}
 .pa-list li:first-child{border-top:none;}

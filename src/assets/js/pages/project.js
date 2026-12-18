@@ -456,6 +456,21 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     return facts + '</dl>';
   }
 
+  // The right bar (SECTIONS), beside every tab's own content but the board's.
+  function sideHtml(){
+    var proposed = card.proposal && card.proposal.status !== 'approved';
+    var head = function(s, btn){ return '<div class="pj-sec-head"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + btn + '</div>'; };
+    var open = function(s, cls){ return '<section class="pj-sec ' + cls + '" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h">'; };
+    var bar = SECTIONS.filter(function(s){ return !proposed || s.key === 'team' || s.key === 'details'; }).map(function(s){
+      var all = !!expanded[s.key], body = s.html(all);
+      return open(s, 'side-box' + (all ? ' is-all' : '')) + head(s, s.more && s.more() ? '<button type="button" class="btn-text" data-more="' + s.key + '" aria-expanded="' + all + '" aria-label="' + (all ? 'Show less of ' : 'Show all of ') + s.label + '">' + (all ? 'Show less' : 'Show all') + '</button>' : '') + body + '</section>';
+    }).join('');
+    return bar;
+  }
+  function withSide(main){
+    return '<div class="pj-overview side-cols"><div class="pj-main">' + main + '</div><aside class="pj-side side-col" aria-label="About the project">' + sideHtml() + '</aside></div>';
+  }
+
   // What each tab shows; a field that isn't filled in says so.
   var PANELS = {
     // What the project is, and beside it the right bar. Proposed, it has no meetings or papers yet.
@@ -463,24 +478,18 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       // The pitch talked through takes the column, with what it needs beside it in place of the bar.
       if (editing === 'pitch' && pitched() && !BoldPitch.has(card.pitch)) return '<div class="pj-overview is-wide"><div class="pj-main">' + pitchHtml() + '</div></div>';
       var proposed = card.proposal && card.proposal.status !== 'approved';
-      var head = function(s, btn){ return '<div class="pj-sec-head"><h3 class="pj-sec-h" id="pj-' + s.key + '-h">' + s.label + '</h3>' + btn + '</div>'; };
-      var open = function(s, cls){ return '<section class="pj-sec ' + cls + '" id="pj-' + s.key + '" aria-labelledby="pj-' + s.key + '-h">'; };
-      var bar = SECTIONS.filter(function(s){ return !proposed || s.key === 'team' || s.key === 'details'; }).map(function(s){
-        var all = !!expanded[s.key], body = s.html(all);
-        return open(s, 'side-box' + (all ? ' is-all' : '')) + head(s, s.more && s.more() ? '<button type="button" class="btn-text" data-more="' + s.key + '" aria-expanded="' + all + '" aria-label="' + (all ? 'Show less of ' : 'Show all of ') + s.label + '">' + (all ? 'Show less' : 'Show all') + '</button>' : '') + body + '</section>';
-      }).join('');
-      return '<div class="pj-overview side-cols"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
+      return withSide(oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()));
     },
-    research: function(){ return ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); }); },
+    research: function(){ return withSide(ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); })); },
     activity: function(){
       if (!wsKey) return '<p class="detail-muted">Loading\u2026</p>';
       needTalks();
-      return ProjectActivity.html({ db: db, pid: wsKey, card: card, talks: talks, redraw: function(){ if (tab === 'activity' && !editing) render(); } });
+      return withSide(ProjectActivity.html({ db: db, pid: wsKey, card: card, talks: talks, redraw: function(){ if (tab === 'activity' && !editing) render(); } }));
     },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
-    conversations: function(){ return wsKey ? '<div id="talkMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'; }
+    conversations: function(){ return withSide(wsKey ? '<div id="talkMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'); }
   };
 
   // + Board, after the tabs: adds the project's work board (optional, for any project), then opens it.
