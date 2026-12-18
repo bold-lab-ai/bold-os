@@ -32,6 +32,18 @@ test('the profile’s form (no name, email or inviter box): its point of contact
   assert.deepStrictEqual(fields(d), ['jn-contact-pick', 'jn-booking']);
 });
 
+test('the join form asks if the point of contact is their main supervisor', () => {
+  const opt = { roles: J.ROLES, pillars: J.PILLARS };
+  // join.html (withIdentity): the sentence under the field, and the tick, checked when the record says so.
+  const join = J.fieldsHtml({ mainSupervisor: true }, opt, { withIdentity: true });
+  assert.ok(join.includes('If your main supervisor is already in BOLD, please choose them as your point of contact.'), 'the sentence');
+  assert.ok(join.includes('<input type="checkbox" class="jn-main-sup" checked>'), 'the tick, checked');
+  assert.ok(J.fieldsHtml({}, opt, { withIdentity: true }).includes('<input type="checkbox" class="jn-main-sup">'), 'the tick, unchecked');
+  // Not on the profile’s form (no withIdentity) or the inviter’s proposed-changes form (noInviter).
+  assert.ok(!J.fieldsHtml({}, opt, { people: [] }).includes('jn-main-sup'));
+  assert.ok(!J.fieldsHtml({}, opt, { withIdentity: true, noInviter: true }).includes('jn-main-sup'));
+});
+
 test('Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {
   const roles = Array.from(J.ROLES);
   assert.ok(roles.includes('Fellow'));
