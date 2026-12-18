@@ -116,6 +116,13 @@
   // A change's diff: the side before, the side after, against page d.
   function diffHtml(c, d){ return BoldHistory.changesHtml(c.kind === 'restore' ? flatten(d || {}) : sideText(c.kind, c.before, d), sideText(c.kind, c.after, d), {}); }
 
+  // Pure: when one open since or last committed to at `from` is accepted by itself: the first 09:00 in London (functions/index.js
+  // acceptDueBranches) once its 7 days are over (functions/branches.js dueAt), never one that has passed. → ms.
+  function autoAt(from, now){
+    var due = Math.max(from + 7 * 86400000, now || 0), hour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' });
+    for (var t = Math.ceil(due / 3600000) * 3600000; ; t += 3600000) if (Number(hour.format(new Date(t))) === 9) return t;
+  }
+
   window.BoldProposals = { KIND: KIND, partIn: partIn, partSide: partSide, flatten: flatten, applied: applied, after: after, sideText: sideText,
-    STATE_RANK: STATE_RANK, stateOf: stateOf, changeLabel: changeLabel, changedIds: changedIds, diffHtml: diffHtml };
+    STATE_RANK: STATE_RANK, stateOf: stateOf, changeLabel: changeLabel, changedIds: changedIds, diffHtml: diffHtml, autoAt: autoAt };
 })();

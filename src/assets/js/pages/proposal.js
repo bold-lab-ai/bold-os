@@ -126,6 +126,15 @@
       (can ? BOLD.pencilButton(' data-reviewer', '', r ? 'the reviewer' : 'who reviews it', 'pr-reviewer-pick') : '') +
       (mine && b.status === 'open' ? '<br><strong>You’re asked to review it.</strong>' : '');
   }
+  // When it's accepted by itself, if nobody declines it, or why it won't be.
+  function autoHtml(prompts){
+    if (prompts) return 'Never: it changes Jude’s prompts, so someone has to accept it';
+    if (b.status === 'draft') return '7 days after it’s marked ready for review';
+    if ((b.pages || []).some(function(p){ return stateOf(p) === 'conflict' || stateOf(p) === 'gone'; })) return 'Not until it’s rebased on main';
+    var t = P.autoAt(Math.max(b.readyAt || b.at || 0, b.editedAt || 0), Date.now()), days = Math.round((t - Date.now()) / 86400000);
+    return '<strong>' + esc(new Date(t).toLocaleDateString('en-GB', Object.assign({ timeZone: 'Europe/London' }, DAY))) + ', 09:00 London time</strong>' +
+      '<br>' + (days > 1 ? 'In ' + days + ' days, if' : 'If') + ' nobody declines it. A new commit starts the 7 days again.';
+  }
   // Beside every tab, on the right: who it's by and who reviews it, then the rest, each name over its value.
   function detailsHtml(){
     var st = b.status, list = commits(), names = [], last = list.length ? list[list.length - 1].at : 0;
@@ -137,8 +146,7 @@
       row('Committed by', names.join('<br>')) +
       row('Opened', on(b.at || 0)) + row('Ready for review', b.readyAt ? on(b.readyAt) : '') + row('Last commit', last ? on(last) : '') +
       (live() ? row('Who can accept it', boldiquette ? 'A PI or admin who hasn’t committed to it' : 'Anyone BOLD-internal who hasn’t committed to it') : '') +
-      // With no decision, accepted by itself (functions/branches.js dueAt: 7 days from its opening or its last commit).
-      (st === 'open' ? (prompts ? row('Without a decision', 'It waits') : row('Without a decision', 'Accepted by itself on ' + on(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000))) : '') +
+      row('Accepted automatically', live() ? autoHtml(prompts) : '') +
       (!live() ? row({ accepted: 'Accepted by', declined: 'Declined by', withdrawn: 'Withdrawn by' }[st] || 'Decided by', esc(b.decidedByName || b.decidedBy || 'Someone')) + row('On', b.decidedAt ? on(b.decidedAt) : '') : '') +
       '</dl></section></aside>';
   }
