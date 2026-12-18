@@ -48,6 +48,7 @@ function agentRows(tokens, people){
   }).sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
 }
 const agentVia = require('./agent-via');
+const { boardAccess, threadAllowed, visibleThreads, visibleNotifications } = require('./agent-participation');
 module.exports = function(deps){
   const { db, admin, onRequest, onCall, HttpsError, logger, callerEmail, isFullWrite,
     allProjectsFromCards, projectGroupForCards, workspaceStarted, groupOf, SITE_URL, SIGN_IN_PROVIDER, secrets, callables,
@@ -430,7 +431,7 @@ module.exports = function(deps){
   // caller's identity as a Slack sign-in would give it.
   const CODE_STATUS = { 'invalid-argument': 400, 'failed-precondition': 409, 'already-exists': 409, 'not-found': 404, 'permission-denied': 403, 'resource-exhausted': 429, 'unauthenticated': 401 };
   async function act(who, fn, data){
-    const auth = { uid: 'api:' + who.prefix, token: { email: who.email, name: who.name, firebase: { identities: { [SIGN_IN_PROVIDER]: ['api'] }, sign_in_provider: SIGN_IN_PROVIDER } } };
+    const auth = { uid: 'api:' + who.prefix, token: { boldAgent: true, email: who.email, name: who.name, firebase: { identities: { [SIGN_IN_PROVIDER]: ['api'] }, sign_in_provider: SIGN_IN_PROVIDER } } };
     try { return (await callables()[fn].run({ auth, data, rawRequest: null })) || {}; }
     catch (err) {
       if (err && CODE_STATUS[err.code]) throw httpError(CODE_STATUS[err.code], err.message);
@@ -459,7 +460,7 @@ module.exports = function(deps){
   // ---------- the tools ----------
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
-  const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
+  const actions = require('./api-actions')({ db, admin, access, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
   const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
@@ -759,8 +760,9 @@ module.exports = function(deps){
     const cardHref = (c) => 'audit-board.html#board=' + encodeURIComponent(c.boardId) + '&card=' + encodeURIComponent(c.id);
     if (want('board')) jobs.push(approved().then((cs) => cs.forEach((c) => item('board', c.data.title, c.boardLabel, c.data.abstractText || c.data.abstract, cardHref(c)))));
     // The open conversations (Conversations), each thread as one result: its post and its replies.
-    if (want('conversations') && await access.can(who.email, 'conversations', 'view')) jobs.push(db.collection('conversations').where('private', '==', false).get().then((x) => Promise.all(x.docs.map((d) => {
+    if (want('conversations') && await access.can(who.email, 'conversations', 'view')) jobs.push(db.collection('conversations').where('private', '==', false).get().then((x) => Promise.all(x.docs.map(async (d) => {
       const c = d.data();
+      if (!(await threadAllowed(db, d.id, c))) return;
       return d.ref.collection('messages').get().then((m) => m.docs.map((y) => y.data().body), () => []).then((replies) =>
         item('conversations', c.title, [c.name, c.projectTitle].filter(Boolean).join(' · ') || 'Conversations', [c.body].concat(replies).join(' '), 'conversations.html#post=' + encodeURIComponent(d.id)));
     }))));
@@ -840,9 +842,12 @@ module.exports = function(deps){
       .map((t) => ({ title: t.title, type: t.type, date: t.date || '', presenter: t.presenter && (t.presenter.name || name(t.presenter.email)), slides: t.slidesUrl || '', recording: t.recordingUrl || '' }));
     // Its work board's own cards (the Board tab); its issues, pull requests and proposals come with the work tool's list.
     const COLUMN = { todo: 'To do', doing: 'In progress', review: 'Waiting for review', done: 'Done' };
-    const work = w.work && w.work.on ? {
-      repositories: (w.work.repos && w.work.repos.length ? w.work.repos : w.repoName ? [w.repoName] : []).map((r) => 'bold-lab-ai/' + r),
-      shows_site_proposals: !!w.work.content,
+    const live = (await db.collection('projectWorkspaces').doc(pid).get()).data();
+    const policy = boardAccess(live);
+    const work = policy.read ? {
+      agent_access: policy,
+      repositories: (live.work.repos && live.work.repos.length ? live.work.repos : live.repoName ? [live.repoName] : []).map((r) => 'bold-lab-ai/' + r),
+      shows_site_proposals: !!live.work.content,
       cards: (await db.collection('projectWorkspaces').doc(pid).collection('work').get()).docs.map((d) => {
         const c = d.data();
         return { card_id: d.id, title: c.title, description: c.notes || '', images: (c.images || []).map((i) => i.url), column: COLUMN[c.column] || c.column, assigned_to: (c.assignees || []).map((x) => x.name || name(x.email)),
@@ -868,7 +873,7 @@ module.exports = function(deps){
       slides: w.ownDeckUrl || w.deckUrl || '', notes: w.ownNotesUrl || w.notesUrl || '', whiteboard: w.ownWhiteboardUrl || w.whiteboardUrl || '', repository: w.repoUrl || '',
       links: { overleaf: card.overleafLink || '', arxiv: card.arxivLink || '', pitch: card.pitchLink || '', submission: card.submissionLink || '', camera_ready: card.cameraReadyLink || '' },
       acknowledgments,
-      presentations, work,
+      presentations, work, board_agent_access: policy,
     };
   }
 
@@ -971,8 +976,8 @@ module.exports = function(deps){
       when('calendar', () => calendar(who, { from: today, to: in7, kind: 'meetings' }), {}),
       when('calendar', () => calendar(who, { from: today, to: in30, kind: 'events' }).then((c) => c.events || []), []),
       act(who, 'myRequests', {}).then((r) => r.forYou || []).catch((err) => { logger.warn('letterInputs: what waits on them failed', { error: String((err && err.message) || err) }); return []; }),
-      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => x.docs.map((d) => d.data())),
-      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then((x) => x.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => visibleNotifications(db, x.docs)),
+      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then(async (x) => (await visibleThreads(db, x.docs)).map((d) => Object.assign({ id: d.id }, d.data()))
         .filter((c) => (c.lastAt || c.at || 0) > Math.min(weekAgo, since)).map((c) => Object.assign(c, { yours: String(c.createdBy || '').toLowerCase() === who.email, url: url('conversations.html#post=' + encodeURIComponent(c.id)) }))), []),
       when('changelog', () => db.collection('changelog').where('at', '>', since).get().then((x) => x.docs.map((d) => d.data())), []),
       isFullWrite(who.email),
@@ -994,8 +999,8 @@ module.exports = function(deps){
     const [me, full, name, waiting, notes, conversations, projects, problems, people, events, changes, features] = await Promise.all([
       getPerson(who, { _email: who.email }), isFullWrite(who.email), nameOf(),
       soft('what waits on them', act(who, 'myRequests', {}).then((r) => r.forYou || [])),
-      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => x.docs.map((d) => d.data())),
-      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then((x) => x.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => visibleNotifications(db, x.docs)),
+      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then(async (x) => (await visibleThreads(db, x.docs)).map((d) => Object.assign({ id: d.id }, d.data()))
         .map((c) => Object.assign(c, { yours: String(c.createdBy || '').toLowerCase() === who.email, url: url('conversations.html#post=' + encodeURIComponent(c.id)) })))),
       when(pageOfTool('list_projects'), () => newProjects(since)),
       when('problem-bank', () => db.collection('problemBank').where('createdAt', '>', since).get().then((x) => x.docs.filter((d) => !d.data().archived)
@@ -1046,10 +1051,13 @@ module.exports = function(deps){
       });
     }
     // updated: the list's order (most recently updated first within each group, ongoing first): what's dropped first is last.
-    await Promise.all(projects.filter((p) => p.work).map((p) => db.collection('projectWorkspaces').doc(p.id).collection('work').get().then((s) => {
+    await Promise.all(projects.filter((p) => p.work).map(async (p) => {
+      const ref = db.collection('projectWorkspaces').doc(p.id);
+      if (!boardAccess((await ref.get()).data()).read) { p.work = false; return; }
+      const s = await ref.collection('work').get();
       const open = s.docs.map((d) => d.data()).filter((c) => c.column !== 'done').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       p.open_cards = { count: open.length, titles: open.map((c) => c.title || '') };
-    }).catch(() => {})));
+    }));
     const me = ms.find((m) => String(m.email || m._id).toLowerCase() === who.email);
     const people = ms.filter((m) => String(m.email || m._id).toLowerCase() !== who.email).map((m) => {
       const r = personRow(m, profile), e = String(m.email || m._id).toLowerCase();
@@ -1068,7 +1076,12 @@ module.exports = function(deps){
   async function describe(a){
     const out = {}, put = (k, v) => { if (v) out[k] = String(v); };
     for (const k of ['project_id', 'id']) if (a[k]) put(k, await cardOf(a[k]).then((c) => c.data.title, () => ''));
-    if (a.card_id && a.project_id) put('card_id', ((await db.doc('projectWorkspaces/' + String(a.project_id) + '/work/' + String(a.card_id)).get()).data() || {}).title);
+    if (a.card_id && a.project_id && /^[\w-]{1,80}$/.test(a.card_id)){
+      const card = await cardOf(a.project_id);
+      const ref = db.collection('projectWorkspaces').doc(card.data.projectId || card.id);
+      if (boardAccess((await ref.get()).data()).read)
+        put('card_id', (await ref.collection('work').doc(a.card_id).get()).data()?.title);
+    }
     const change = a.proposal_id || a.branch;
     if (change) put(a.proposal_id ? 'proposal_id' : 'branch', ((await db.collection('branches').doc(String(change)).get()).data() || {}).title);
     if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);

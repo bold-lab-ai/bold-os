@@ -184,6 +184,7 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
         const x = await ask(a, who, systemOf(a, { by: o.name || 'Someone', where: o.where, short: o.short, replied: o.replied }, { tagged, knowledge, tools }) + (a.external ? '' : await agentActions.outcomes(await o.before(), o.email)), await o.text(a), o.on);
         const said = answerText(x.said, o.short ? MAX_COMMENT : MAX_ANSWER);
         if (!said) throw new Error('an empty answer');
+        if (o.canReply && !(await o.canReply())) return mark(o.ref, id, 'failed', 'Check AI agent access in Board settings.');
         await o.reply(a, said, x.asked.length ? { actions: x.asked } : {});
         await mark(o.ref, id, 'done');
       } catch (err){
@@ -206,7 +207,7 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
     if (!ids.length) return;
     const ref = mid ? pref.collection('messages').doc(mid) : pref;
     const post = (await pref.get()).data();
-    if (!post) return;
+    if (!post || !(await require('./agent-participation').threadAllowed(db, pid, post, true))) return;
     const on = (post.from || {}).on || '';
     // On a card its agent is building, that agent reads every message and answers itself (build.js).
     const card = /^card\/([\w-]+)\/([\w-]+)$/.exec(on);
@@ -215,7 +216,7 @@ module.exports = function({ db, onDocumentCreated, onCall, HttpsError, callerEma
     const done = !!build && ((await db.doc(cardPath).get()).data() || {}).column === 'done';   // built: it reads nothing more
     const mine = ids.filter((id) => !(build && !done && build.model === id));
     if (!mine.length) return;
-    await answerAll({ ref, ids: mine, on, replied, email: String(d.createdBy).toLowerCase(), name: String(d.name || ''), where: 'the conversation “' + String(post.title || '') + '”',
+    await answerAll({ ref, ids: mine, on, replied, canReply: () => require('./agent-participation').threadAllowed(db, pid, post, true), email: String(d.createdBy).toLowerCase(), name: String(d.name || ''), where: 'the conversation “' + String(post.title || '') + '”',
       text: async (a) => {
         const thing = await thingOf(on, a, String(d.createdBy).toLowerCase());
         const ms0 = (await pref.collection('messages').get()).docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((x, y) => ms(x.at) - ms(y.at));

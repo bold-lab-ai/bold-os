@@ -31,6 +31,7 @@ const plainTriggers = require('firebase-functions/v2/firestore');
 // What an agent's write sets off says it's AI (agent-via.js): every trigger is made by these. BOLD's own agents'
 // triggers are plainTriggers': what Jude says of an agent's message is Jude's.
 const agentVia = require('./agent-via');
+const participation = require('./agent-participation');
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated,
   onDocumentUpdated: plainTriggers.onDocumentUpdated, onDocumentWritten: plainTriggers.onDocumentWritten, onDocumentWrittenWithAuthContext: plainTriggers.onDocumentWrittenWithAuthContext });
 const { onRequest, onCall: plainOnCall, HttpsError } = require('firebase-functions/v2/https');
@@ -167,6 +168,18 @@ const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
 // — keeps the trigger close to the data it reads/writes. maxInstances is
 // a cost/safety cap, not a real expected load at this scale.
 setGlobalOptions({ region: 'europe-west2', maxInstances: 10 });
+
+// Enable only after verifying that the trusted gateway and oidc.keycloak
+// use the same issuer and subject. PR databases share Auth and are excluded.
+const LOGBOOK_RESOLVER_SECRET = defineSecret('LOGBOOK_RESOLVER_SECRET');
+exports.logbookResolve = onRequest(
+  { secrets: [LOGBOOK_RESOLVER_SECRET], cors: false, timeoutSeconds: 15 },
+  require('./logbook-resolver').logbookResolver({
+    enabled: () => process.env.LOGBOOK_RESOLVER_ENABLED === 'true' && !require('./preview-db').isPreview(),
+    secret: () => LOGBOOK_RESOLVER_SECRET.value(),
+    auth: () => admin.auth(), db, projectMembers,
+  })
+);
 
 const APP_BASE_URL = 'https://bold-lab-ai.github.io/bold-os/audit-board.html';
 
@@ -6047,6 +6060,25 @@ exports.projectWorkspace = onCall(
       return { ok: true };
     }
 
+    // Separate from work so a stale settings form cannot overwrite policy.
+    if (data.action === 'agentParticipation'){
+      if (participation.delegated(request)) throw new HttpsError('permission-denied', 'Only people can change agent access.');
+      if (!participation.valid(data.policy)) throw new HttpsError('invalid-argument', 'Choose an agent policy for both areas.');
+      return db.runTransaction(async (tx) => {
+        const [project, workspace] = await Promise.all([tx.get(cardSnap.ref), tx.get(wsRef)]);
+        if (!project.exists || !workspace.exists || projectIdOf(project.data(), id) !== pid ||
+            workspace.data().cardId !== id || (workspace.data().boardId || null) !== boardId ||
+            proposalPending(project.data()) || !(await canEditCard(email, project.data())))
+          throw new HttpsError('permission-denied', 'Only managers of the current project can change agent access.');
+        const previous = participation.participation(workspace.data());
+        if ((workspace.data().agentParticipation !== undefined) !== data.configured ||
+            previous.board !== data.previous?.board || previous.logging !== data.previous?.logging)
+          throw new HttpsError('aborted', 'Agent access changed. Reload Board settings before saving.');
+        tx.update(wsRef, { agentParticipation: data.policy, agentPolicyBy: email, agentPolicyAt: Date.now() });
+        return { agentParticipation: data.policy };
+      });
+    }
+
     // Its work board (projectWork): on or off, the repositories it shows, and whether it
     // shows the proposed changes to the site's content (PIs and admins only: that's the
     // whole lab's). data.work: any of { on, repos, content, channels, milestones }; the
@@ -6055,6 +6087,8 @@ exports.projectWorkspace = onCall(
       const w = data.work && typeof data.work === 'object' ? data.work : {};
       const full = await isFullWrite(email);
       const ws = (await wsRef.get()).data() || {};
+      if (ws.agentParticipation !== undefined && participation.delegated(request))
+        throw new HttpsError('permission-denied', 'Only people can change Board settings.');
       const onlyMilestones = Object.keys(w).every((k) => k === 'milestones');
       const member = (ws.members || []).map(lowerEmail).indexOf(email) >= 0;
       if (!full && !(onlyMilestones && member) && !(await canEditCard(email, card))) throw new HttpsError('permission-denied', onlyMilestones ? 'Only the project’s people, PIs and admins can plan its milestones.' : 'Only the project’s submitter, authors, PIs and admins can do this.');
@@ -6614,6 +6648,8 @@ exports.projectWork = onCall(
     await requireSeesProject(email, pid);
     const ws = (await db.collection('projectWorkspaces').doc(pid).get()).data();
     if (!ws || !ws.work || !ws.work.on) throw new HttpsError('failed-precondition', 'This project has no work board.');
+    if (participation.delegated(request) && !participation.boardAccess(ws).read)
+      throw new HttpsError('permission-denied', participation.boardAccess(ws).reason);
     const person = workPerson(await workNames());
     // The repositories: the board's, or else the project's own.
     const repos = (ws.work.repos && ws.work.repos.length) ? ws.work.repos : ws.repoName ? [ws.repoName] : [];
@@ -6662,7 +6698,9 @@ exports.projectWork = onCall(
     const keys = items.filter(function(x){ return x.source !== 'github'; }).map(function(x){ return x.numKey || x.ref; }).concat(cardPaths);
     const nums = await numbersOf(keys);
     let numbered = 0;
-    for (const k of keys) if (!nums[k] && numbered++ < 40) nums[k] = await numberFor(k);
+    if (!participation.delegated(request) || participation.boardAccess(ws).write){
+      for (const k of keys) if (!nums[k] && numbered++ < 40) nums[k] = await numberFor(k);
+    }
     items.forEach(function(x){ if (x.source !== 'github' && nums[x.numKey || x.ref]) x.num = nums[x.numKey || x.ref]; delete x.numKey; });
     const cardNumbers = {};
     cardPaths.forEach(function(p){ if (nums[p]) cardNumbers[p.split('/').pop()] = nums[p]; });
@@ -10724,3 +10762,13 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).
 exports._internal.letterInputs = (who, since) => agentApi.letterInputs(who, since);
 exports._internal.letterNews = (who, since) => agentApi.letterNews(who, since);
+
+
+// Member-authored notes and links. This pilot has no Drive privileges.
+const logbookLibrary = require('./project-library').library({db, HttpsError, readProjectCard});
+exports.projectLibrary = onCall(request => {
+  if (process.env.BOLD_LIBRARY_ENABLED !== 'true') {
+    throw new HttpsError('failed-precondition', 'The project library is disabled.');
+  }
+  return logbookLibrary(callerEmail(request),request.data || {});
+});

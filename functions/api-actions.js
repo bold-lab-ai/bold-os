@@ -34,6 +34,7 @@ function toFields(o){
 
 const lists = require('./collections');
 const via = require('./agent-via');
+const { boardAccess } = require('./agent-participation');
 module.exports = function(ctx){
   const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
   const doFetch = fetchImpl || fetch;
@@ -46,7 +47,7 @@ module.exports = function(ctx){
     let custom;
     try {
       const user = await admin.auth().getUserByEmail(email);
-      custom = await admin.auth().createCustomToken(user.uid);
+      custom = await admin.auth().createCustomToken(user.uid, { boldAgent: true });
     } catch (err) {
       logger.error('asUser: no sign-in token', { error: String(err.message || err) });
       throw httpError(503, 'BOLD.OS can’t act as you yet: its server needs permission to sign in for people (an admin grants it the Service Account Token Creator role).');
@@ -321,9 +322,24 @@ module.exports = function(ctx){
   // Cards are projectWorkspaces/{pid}/work/{id}, written as the page writes them (firestore.rules
   // decides who may); list is projectWork's, the cards and what it adds from GitHub and the site.
   const WORK_COLUMNS = { todo: 'To do', doing: 'In progress', review: 'Waiting for review', done: 'Done' };
-  async function work(who, a){
+  async function checkWork(who, a){
     const c = await cardOf(a.project_id);
-    const pid = c.data.projectId || c.id, col = 'projectWorkspaces/' + pid + '/work';
+    const pid = c.data.projectId || c.id;
+    if (typeof pid !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(pid)) throw httpError(400, 'Give a valid project ID.');
+    if (!['list', 'comments', 'add', 'update', 'move', 'remove', 'comment', 'to_conversation'].includes(a.action))
+      throw httpError(400, 'Choose a supported board action.');
+    if (!['list', 'add'].includes(a.action) && (typeof a.card_id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(a.card_id)))
+      throw httpError(400, 'Give a card ID from this board.');
+    const ws = (await db.collection('projectWorkspaces').doc(pid).get()).data();
+    if (!ws || (!(ws.members || []).includes(who.email) && !(await ctx.access.can(who.email, 'projects', 'view'))))
+      throw httpError(403, 'Ask a project manager for access to this project.');
+    const policy = boardAccess(ws);
+    if (!policy.read || (!['list', 'comments'].includes(a.action) && !policy.write)) throw httpError(403, policy.reason);
+    return { c, pid, policy };
+  }
+  async function work(who, a){
+    const { c, pid, policy } = await checkWork(who, a);
+    const col = 'projectWorkspaces/' + pid + '/work';
     const ref = db.collection('projectWorkspaces').doc(pid).collection('work');
     const wsOf = async () => (await db.collection('projectWorkspaces').doc(pid).get()).data() || {};
     const milestonesOf = (ws) => ((ws.work || {}).milestones || []);
@@ -331,6 +347,7 @@ module.exports = function(ctx){
       const [r, snap, ws] = await Promise.all([act(who, 'projectWork', { project: pid }), ref.get(), wsOf()]);
       const milestones = milestonesOf(ws), milestoneName = (id) => ((milestones.find((s) => s.id === id) || {}).name || '');
       return {
+        agent_access: policy,
         milestones: milestones.map((s) => ({ name: s.name, start: s.start || '', end: s.end || '' })),
         cards: snap.docs.map((d) => { const x = d.data(); return { card_id: d.id, number: r.cardNumbers && r.cardNumbers[d.id] ? '#' + r.cardNumbers[d.id] : '', title: x.title, type: x.kind || '', description: x.notes || '', column: WORK_COLUMNS[x.column], milestone: milestoneName(x.milestone), labels: x.labels || [], assigned_to: (x.assignees || []).map((p) => p.name), links: (x.links || []).map((l) => l.url),
           images: (x.images || []).map((i) => i.url), url: url(pageOf(d.id)) }; }),
@@ -396,7 +413,11 @@ module.exports = function(ctx){
     if (a.action === 'comments') {
       const post = await db.collection('conversations').doc('cm-card-' + pid + '-' + id).get();
       if (post.exists) {
-        const p = post.data(), ms = (await post.ref.collection('messages').get()).docs.map((d) => Object.assign({ id: d.id }, d.data()));
+        const p = post.data();
+        if (p.private !== false || p.project !== pid || p.from?.on !== 'card/' + pid + '/' + id ||
+            !(await ctx.access.can(who.email, 'conversations', 'view')))
+          throw httpError(403, 'This discussion is unavailable. Check access in Conversations.');
+        const ms = (await post.ref.collection('messages').get()).docs.map((d) => Object.assign({ id: d.id }, d.data()));
         const t = (x) => (x && x.toMillis ? x.toMillis() : Number(x) || 0);
         return { conversation: post.id, comments: [{ id: post.id, by: p.name || '', at: new Date(t(p.at)).toISOString(), text: p.body }]
           .concat(ms.sort((x, y) => t(x.at) - t(y.at)).map((m) => ({ id: m.id, by: m.name || '', at: new Date(t(m.at)).toISOString(), text: m.body, answers: m.parent }))), url: url(pageOf(id)) };
@@ -957,8 +978,8 @@ module.exports = function(ctx){
         level: ACTIONS(['northstar', 'moonshot', 'project']), parents: { type: 'array', items: { type: 'string' }, description: 'register, update: what it’s part of, by project id: a moonshot’s northstars, a stepping stone’s moonshots (list_projects gives each one’s level).' },
         problems: { type: 'array', items: { type: 'string' }, description: 'register, update: a stepping stone’s problems in the Problem Bank, by id, if it explores them (instead of, or as well as, moonshots).' },
         connection: str('register, update: how it connects to what it’s part of.') }) },
-    { name: 'work', run: work,
-      description: 'A project’s board (its Board tab): list everything on it (its cards, its repositories’ issues and pull requests, and on BOLD OS’s everything on BOLD.OS waiting on someone that you can see: proposed changes and requests), each with its type (code, content, request), who it’s from and who’s on it, or add, update, move or remove a card, or read (comments) and add to (comment) a card’s conversation: a thread in Conversations, about the project (the first message starts it; whoever made the card, its assignees and whoever’s in it hear of a reply: tell your person first). A card can be in one of the board’s milestones (set in Board settings), whose progress the board shows, and have labels, several (e.g. Good first issue: something someone new can take on by themselves). Anyone who can edit projects adds a card; whoever made it and whom it’s assigned to change and move it, as do the project’s people, PIs and admins. Link the card to its pull request, issue or proposal so it moves along with it. Adding one posts it in the project’s Slack channel: tell your person that first, or pass post_in_channel: false. A comment sends whoever made the card, its assignees and whoever has commented a Slack message, and moving a card to done tells whoever raised it: tell your person first. Move the cards you work on as you go: doing when you start, review while it waits on someone, done once it’s live.',
+    { name: 'work', run: work, check: checkWork,
+      description: 'Respect the project’s AI agent access in Board settings. Boards default to read-only for agents. A project’s board (its Board tab): list everything on it (its cards, its repositories’ issues and pull requests, and on BOLD OS’s everything on BOLD.OS waiting on someone that you can see: proposed changes and requests), each with its type (code, content, request), who it’s from and who’s on it, or add, update, move or remove a card, or read (comments) and add to (comment) a card’s conversation: a thread in Conversations, about the project (the first message starts it; whoever made the card, its assignees and whoever’s in it hear of a reply: tell your person first). A card can be in one of the board’s milestones (set in Board settings), whose progress the board shows, and have labels, several (e.g. Good first issue: something someone new can take on by themselves). Anyone who can edit projects adds a card; whoever made it and whom it’s assigned to change and move it, as do the project’s people, PIs and admins. Link the card to its pull request, issue or proposal so it moves along with it. Adding one posts it in the project’s Slack channel: tell your person that first, or pass post_in_channel: false. A comment sends whoever made the card, its assignees and whoever has commented a Slack message, and moving a card to done tells whoever raised it: tell your person first. Move the cards you work on as you go: doing when you start, review while it waits on someone, done once it’s live.',
       inputSchema: S({ post_in_channel: { type: 'boolean', description: 'add: post it in the project’s Slack channel (default true)' }, action: ACTIONS(['list', 'add', 'update', 'move', 'remove', 'comments', 'comment', 'to_conversation']), project_id: str('The project id (list_projects).'), card_id: str('update, move, remove, comments, comment, to_conversation (list gives it).'), text: str('comment: what you say (Markdown).'),
         title: str('add, update'), description: str('add, update: what it is (Markdown), shown on the card’s page.'), type: ACTIONS(['code', 'content', 'request', 'other']), column: Object.assign(ACTIONS(['todo', 'doing', 'review', 'done']), { description: 'add, update, move: a card made on the board never waits for review: review puts it in done.' }), assign_to: str('add, update: a person’s name or email ("me" for you; "" for nobody).'),
         milestone: str('add, update: the milestone it’s in, by name (list gives the board’s milestones; "" for none).'),

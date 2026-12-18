@@ -87,12 +87,14 @@ async function hit(fn, o){
 }
 const RUN = 'a'.repeat(24), SEC = 'b'.repeat(64), tok = { authorization: 'Bearer ' + RUN + '.' + SEC };
 test('a run works for its own session only, while it’s that session’s', async () => {
-  const docs = { ['buildRuns/' + RUN]: { session: 's/1', token: B.sha(SEC), at: Date.now() }, 's/1': { run: RUN, state: 'working', model: 'sofya' } };
+  const docs = { 'projectWorkspaces/1': { work: { on: true } }, ['buildRuns/' + RUN]: { session: 's/1', token: B.sha(SEC), at: Date.now() }, 's/1': { run: RUN, state: 'working', model: 'sofya' } };
   const b = make(docs);
   assert.equal((await hit(b.buildRunner, { body: { op: 'failed', error: 'x' } })).code, 401);
   assert.equal((await hit(b.buildRunner, { headers: { authorization: 'Bearer ' + RUN + '.' + 'c'.repeat(64) }, body: { op: 'failed' } })).code, 401);
   assert.equal((await hit(b.buildRunner, { headers: tok, body: { op: 'constructor' } })).code, 400);
   assert.equal((await hit(b.buildRunner, { headers: tok, body: { op: 'failed', error: 'x' } })).code, 200);
+  docs['projectWorkspaces/1'].agentParticipation = { board: 'read_only', logging: 'collaborative' };
+  assert.equal((await hit(b.buildRunner, { headers: tok, body: { op: 'failed' } })).code, 403);
   docs['s/1'].run = 'other';
   assert.equal((await hit(b.buildRunner, { headers: tok, body: { op: 'failed' } })).code, 410);
   docs['buildRuns/' + RUN].nonce = B.sha('n'); docs['buildRuns/' + RUN].token = '';
@@ -101,7 +103,7 @@ test('a run works for its own session only, while it’s that session’s', asyn
 });
 test('the models: only with a run’s token, only ours, with the key added, and a paid one within the day’s limit', async (t) => {
   const day = 'buildDays/' + new Date().toISOString().slice(0, 10);
-  const docs = { ['buildRuns/' + RUN]: { session: 's/1', token: B.sha(SEC), at: Date.now() }, 's/1': { run: RUN, model: 'sofya' } };
+  const docs = { 'projectWorkspaces/1': { work: { on: true } }, ['buildRuns/' + RUN]: { session: 's/1', token: B.sha(SEC), at: Date.now() }, 's/1': { run: RUN, model: 'sofya' } };
   let asked = null;
   const request = (o, on) => ({ on(){}, destroy(){}, end(x){ asked = Object.assign({ body: JSON.parse(x) }, o); const h = {}; on({ statusCode: 200, headers: {}, on: (e, f) => { h[e] = f; } }); h.data(Buffer.from('{"usage":{"input_tokens":7,"output_tokens":3}}')); h.end(); } });
   const b = make(docs, { request });
@@ -173,7 +175,7 @@ test('a message to a card’s agent shows it starting, then answering, then noth
 test('onBuildTalk marks a message while the machine starts, not once it is up', async () => {
   const run = async (session) => {
     const marks = [];
-    const docs = { 'conversations/cm-card-p-c': { from: { on: 'card/p/c' } }, 'projectWorkspaces/p/work/c/build/session': session };
+    const docs = { 'projectWorkspaces/p': { work: { on: true } }, 'conversations/cm-card-p-c': { from: { on: 'card/p/c' } }, 'projectWorkspaces/p/work/c/build/session': session };
     const doc = (p) => ({ path: p, get: async () => ({ exists: p in docs, data: () => docs[p] }), update: async (u) => { marks.push([p, u]); }, collection: (n) => ({ doc: (id) => doc(p + '/' + n + '/' + id) }) });
     const db = { doc, runTransaction: async () => false };
     const b = B({ db, onCall: (o, f) => f, onRequest: (o, f) => f, onDocumentCreated: (o, f) => f, logger: { warn(){}, error(){}, info(){} }, githubApp: async () => ({ state: 'open' }), secrets: [], keys: {}, GITHUB_ORG: 'x' });

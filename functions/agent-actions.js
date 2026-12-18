@@ -78,6 +78,8 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
         if (!acts(t, args)) return text(await t.run(me, args));
         const missing = ((t.inputSchema || {}).required || []).filter((k) => args[k] === undefined || args[k] === '');
         if (missing.length) throw new Error('Give ' + missing.join(', ') + '.');
+        // Refuse a restricted board action before looking up private labels or requesting approval.
+        if (t.check) await t.check(me, args);
         const key = name + JSON.stringify(args);
         if (!seen[key]) {
           if (asked.length >= MAX_ASKED) throw new Error('At most ' + MAX_ASKED + ' at a time: let them decide on these first.');

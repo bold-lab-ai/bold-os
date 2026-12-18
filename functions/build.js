@@ -130,6 +130,11 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
   request = request || https.request;
   sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const base = '/repos/' + GITHUB_ORG + '/' + REPO;
+  async function checkSessionPolicy(ref){
+    const ws = (await db.doc('projectWorkspaces/' + ref.path.split('/')[1]).get()).data();
+    const policy = require('./agent-participation').boardAccess(ws);
+    if (!policy.write) throw Object.assign(no(403, policy.reason), { boardDenied: true });
+  }
   const sessionRef = (pid, card) => db.doc('projectWorkspaces/' + pid + '/work/' + card + '/build/session');
   // The card's conversation (talk.js BoldCardTalk), of a session's.
   const talkOf = (ref) => { const p = ref.path.split('/'); return db.doc('conversations/cm-card-' + p[1] + '-' + p[3]); };
@@ -175,6 +180,8 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     await requireSeesProject(email, pid);
     const ws = (await db.doc('projectWorkspaces/' + pid).get()).data() || {};
     if (!ws.work || !ws.work.on || (ws.work.repos || []).concat(ws.repoName || []).indexOf(REPO) < 0) throw new HttpsError('failed-precondition', 'Only cards on BOLD.OS’s own board can be built.');
+    const policy = require('./agent-participation').boardAccess(ws);
+    if (!policy.write && action !== 'stop') throw new HttpsError('permission-denied', policy.reason);
     const ref = sessionRef(pid, card), cardRef = ref.parent.parent, c = (await cardRef.get()).data();
     if (!c) throw new HttpsError('not-found', 'This card isn’t on the board any more.');
     const by = { email, name: await nameOf(email) };
@@ -234,6 +241,7 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     if (!run || !same(run.token, sha(m[2])) || Date.now() - run.at > RUN) throw no(401, 'Not a run.');
     const ref = db.doc(run.session), s = (await ref.get()).data();
     if (!s || s.run !== m[1]) throw no(410, 'Another run took over.');
+    await checkSessionPolicy(ref);
     return { id: m[1], ref, s };
   }
 
@@ -247,6 +255,7 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     });
     const ref = db.doc(path), s = (await ref.get()).data(), c = (await ref.parent.parent.get()).data() || {};
     if (!s || s.run !== id) throw no(410, 'Another run took over.');
+    await checkSessionPolicy(ref);
     // What was said in the card's conversation before it was (last) read: the agent's own replies as its.
     const said = (await talkOf(ref).collection('messages').get()).docs.map((x) => x.data()).filter((m) => ms(m.at) <= (s.readAt || 0)).sort((a, b) => ms(a.at) - ms(b.at));
     const lines = [];
@@ -383,7 +392,7 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     } catch (err){
       if (!err.status || err.status >= 500) logger.error('buildRunner failed', { error: String(err && err.stack || err) });
       // An error from GitHub has its own status: told apart from ours, which the machine acts on.
-      const ours = [400, 401, 405, 409, 410, 422].indexOf(err.status) >= 0;
+      const ours = err.boardDenied || [400, 401, 405, 409, 410, 422].indexOf(err.status) >= 0;
       res.status(ours ? err.status : 502).json({ error: ours ? err.message : 'It didn’t work: try again.' });
     }
   });
@@ -455,6 +464,8 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     if (!/^cm-card-/.test(event.params.cid) || !d || d.source !== 'site') return;
     const c = /^card\/([\w-]+)\/([\w-]+)$/.exec(String((((await db.doc('conversations/' + event.params.cid).get()).data() || {}).from || {}).on || ''));
     if (!c) return;
+    const ws = (await db.doc('projectWorkspaces/' + c[1]).get()).data();
+    if (!require('./agent-participation').boardAccess(ws).write) return;
     const ref = sessionRef(c[1], c[2]), s = (await ref.get()).data();
     if (!s) return;
     // For another agent it tags (agent-tags.js), not this one.
