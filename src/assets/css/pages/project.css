@@ -543,8 +543,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .stage-fields-actions{gap:6px; margin-top:8px;}
 .pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
 .pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
-/* Its one-liner, above the pitch: set as the pitch's parts are. */
-.pj-one-liner .pj-line{margin:0; font-size:16.5px; line-height:1.6; text-wrap:pretty; overflow-wrap:anywhere;}
+/* Its one-liner, the pitch's lead: a step larger and darker than its parts, a hairline between them. */
+.pj-one-liner .pj-line{margin:0; padding-bottom:22px; border-bottom:1px solid var(--line); font-size:19px; line-height:1.45; font-weight:500; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 /* proposed by Jude, not the project's yet */
 .pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
