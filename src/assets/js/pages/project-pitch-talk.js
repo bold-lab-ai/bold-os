@@ -19,12 +19,7 @@ window.BoldPitchTalk = (function(){
     root.className = 'pb-talk';
     root.innerHTML =
       '<section class="ha-box is-open pb-talk-box" aria-label="Write the pitch with ' + sofya + '">' +
-        '<div data-pt="chatPart"><ol class="ha-log" data-pt="log" aria-live="polite"></ol>' +
-          '<p class="pb-busy" role="alert" data-pt="busy" hidden>' + sofya + ' is busy right now. <button type="button" class="btn-text" data-pt="busyForm">Write it yourself</button>: what it has gathered comes with you.</p>' +
-          '<div class="ha-fold"><form class="ha-form" data-pt="chat" novalidate>' +
-            '<textarea class="md-field no-tags" data-md-breaks="true" rows="2" maxlength="4000" data-pt="input" aria-label="Reply to ' + sofya + '" placeholder="Reply to ' + sofya + '…"></textarea>' +
-            '<div class="ha-actions"><button type="button" class="btn-text" data-pt="restart" hidden>Start again</button><button type="submit" class="btn-box is-primary" data-pt="send">Send</button></div></form></div>' +
-          '<p class="ha-saved"><span data-pt="saved" hidden>Saved as a draft: only you see it. </span>' + sofya + ' logs conversations to improve it.</p></div>' +
+        BoldGuidedTalk.chatHtml({ form: 'Write it yourself' }) +
         '<div class="pb-review" data-pt="review" hidden><h2 class="pb-review-head" data-pt="head">Check and save</h2>' +
           (o.oldHtml ? '<div class="detail-abstract-label">The abstract it replaces</div><div class="abstract-render pj-old">' + o.oldHtml + '</div>' : '') +
           '<div id="pitchBoxes">' + BoldPitchField.html() + '</div>' + o.actionsHtml + '</div>' +

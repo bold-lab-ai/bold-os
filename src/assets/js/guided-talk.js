@@ -1,5 +1,7 @@
 // Making something by talking it through with Sofya: the parts every such page shares (a problem: problem-new.js; a
-// project: projects-register-talk.js; a project's pitch: project-pitch-talk.js). Its styles: guided-talk.css.
+// project: projects-register-talk.js; a project's pitch: project-pitch-talk.js; its one-liner: project-one-liner-talk.js). Its styles: guided-talk.css.
+// - chatHtml(o): the conversation and its reply box, their parts by data-pt; `form`: the button to write it without
+//   Sofya, offered while it's busy. Every conversation with Sofya made in a script uses it, never its own markup.
 // - log(ol): the conversation, as the home page's (bold.css .ha-*).
 // - drafts(o): the conversations kept as drafts only their person sees, to pick up later (Your drafts).
 window.BoldGuidedTalk = (function(){
@@ -33,6 +35,16 @@ window.BoldGuidedTalk = (function(){
         }, 35);
       }
     };
+  }
+
+  function chatHtml(o){
+    var sofya = esc(BOLD.agents.name('sofya'));
+    return '<div data-pt="chatPart"><ol class="ha-log" data-pt="log" aria-live="polite"></ol>' +
+      '<p class="pb-busy" role="alert" data-pt="busy" hidden>' + sofya + ' is busy right now. <button type="button" class="btn-text" data-pt="busyForm">' + esc(o.form) + '</button>: what it has gathered comes with you.</p>' +
+      '<div class="ha-fold"><form class="ha-form" data-pt="chat" novalidate>' +
+        '<textarea class="md-field no-tags" data-md-breaks="true" rows="2" maxlength="4000" data-pt="input" aria-label="Reply to ' + sofya + '" placeholder="Reply to ' + sofya + '…"></textarea>' +
+        '<div class="ha-actions"><button type="button" class="btn-text" data-pt="restart" hidden>Start again</button><button type="submit" class="btn-box is-primary" data-pt="send">Send</button></div></form></div>' +
+      '<p class="ha-saved"><span data-pt="saved" hidden>Saved as a draft: only you see it. </span>' + sofya + ' logs conversations to improve it.</p></div>';
   }
 
   function ago(t){
@@ -110,5 +122,5 @@ window.BoldGuidedTalk = (function(){
       done: function(){ clearTimeout(timer); era++; return id ? store().doc(id).delete().catch(function(){}) : Promise.resolve(); }
     };
   }
-  return { log: log, drafts: drafts };
+  return { chatHtml: chatHtml, log: log, drafts: drafts };
 })();

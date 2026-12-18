@@ -545,9 +545,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
 /* Its one-liner, above the pitch: larger, as it's read first. */
 .pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.4; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
-.pj-one-liner textarea{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
+.pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
 .pj-line-ask{margin:0; font-family:var(--sans); font-size:13px;}
-.pj-one-liner textarea + .pj-line-ask{margin-top:6px;}
 /* the acknowledgments' text, the pitch's last part */
 .pj-acks{scroll-margin-top:calc(var(--mast-h) + 16px);}
 .pj-acks .abstract-render{font-family:var(--serif);}

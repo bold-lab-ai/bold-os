@@ -10645,20 +10645,22 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   const email = callerEmail(request), d = request.data || {};
   await access.requireAccess(email, 'projects', 'edit');
   const sofya = require('./sofya');
-  // A project's one-liner, proposed from the title and pitch (or abstract) its page sends: no conversation, nothing saved.
+  // A project's one-liner, from the title and pitch (or abstract) its page sends; talked through, below. Without turns
+  // (a page opened before it was a conversation): one proposal.
   if (d.oneLiner) {
     if (!d.project || !String(d.project.abstract || '').trim()) throw new HttpsError('invalid-argument', 'Write the pitch first.');
-    return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf).catch((err) => {
+    if (!d.turns) return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf).catch((err) => {
       logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
       throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or write it yourself.');
     });
   }
-  const kit = await guidedKit(request, d.turns, d.project ? 'the pitch' : 'the project');
+  const kit = await guidedKit(request, d.turns, d.oneLiner ? 'the one-liner' : d.project ? 'the pitch' : 'the project');
   const turn = (go) => go().then((x) => Object.assign(x, { actions: kit.asked })).catch((err) => {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
     logger.warn('Project interview failed', { error: String(err.message).slice(0, 300) });
     throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
   });
+  if (d.oneLiner) return turn(() => projectInterview.talkOneLiner(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
   // A project already there: its pitch only, from the title and abstract its page sends.
   if (d.project) return turn(() => projectInterview.writePitch(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit));
   const [projectsSnap, cardsSnap, problemsSnap] = await Promise.all([db.collection('projects').get(), db.collectionGroup('cards').get(), db.collection('problemBank').get()]);

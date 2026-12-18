@@ -333,13 +333,12 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
-  // project, or proposed by Sofya from its pitch or abstract (projectInterview with `oneLiner`), to check and save.
+  // project, alone or talking it through with Sofya, who proposes one from its pitch (project-one-liner-talk.js).
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
     var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
     if (editing === 'oneLiner') {
-      body = '<textarea id="oneLinerText" class="no-tags" rows="2" maxlength="' + BoldPitch.ONE_LINER_MAX + '" aria-label="One-liner" placeholder="What would you say, should the project be in the news?">' + esc(v || '') + '</textarea>' +
-        '<p class="pj-line-ask">' + button(' id="oneLinerAsk"', 'Ask ' + esc(BOLD.agents.name('sofya')) + ' for one', why) + ' <span class="detail-muted" id="oneLinerSaid" role="status"></span></p>' + saveCancelHtml('oneLinerSave');
+      body = '<div id="oneLinerTalk"></div>';   // project-one-liner-talk.js
     } else {
       body = v ? '<p class="pj-line">' + esc(v) + '</p>'
         : '<p class="pj-line-ask"><span class="detail-muted">None yet.</span> ' + button(' id="oneLinerPropose"', esc(BOLD.agents.name('sofya')) + ' proposes one', off || why) +
@@ -351,32 +350,15 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function sofyaOff(){
     return !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : card.abstractText || BoldPitch.has(card.pitch) ? '' : 'Write the pitch first: it starts from that';
   }
-  var oneLinerAsked = 0;   // the latest time Sofya was asked: an answer to an earlier one is dropped
-  function askOneLiner(){
-    var box = el('oneLinerText'), say = el('oneLinerSaid'), btn = el('oneLinerAsk'), before = box.value, name = BOLD.agents.name('sofya'), asked = ++oneLinerAsked;
-    btn.disabled = true; say.textContent = name + ' is thinking\u2026';
-    firebase.app().functions('europe-west2').httpsCallable('projectInterview', { timeout: 130000 })({ oneLiner: true,
-      project: { title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', current: before.trim() } }).then(function(r){
-      if (asked !== oneLinerAsked || !box.isConnected) return;
-      btn.disabled = false;
-      btn.textContent = 'Ask for another';
-      // What they typed meanwhile stays: hers is offered beside it.
-      if (box.value === before) { box.value = r.data.oneLiner; say.textContent = 'Proposed by ' + name + ': check it, then save.'; return; }
-      say.textContent = name + ' proposes: \u201c' + r.data.oneLiner + '\u201d ';
-      var use = document.createElement('button');
-      use.type = 'button'; use.className = 'btn-text'; use.textContent = 'Use it';
-      use.addEventListener('click', function(){ box.value = r.data.oneLiner; say.textContent = ''; box.focus(); });
-      say.appendChild(use);
-    }).catch(function(err){
-      console.error('[BOLD Lab] proposing a one-liner failed', err);
-      if (asked !== oneLinerAsked || !box.isConnected) return;
-      btn.disabled = false;
-      say.textContent = name + ' didn\u2019t answer. Try again, or write it yourself.';
-    });
-  }
-  function saveOneLiner(){
-    oneLinerAsked++;
-    saveField(el('oneLinerSave'), { oneLiner: BoldPitch.oneLiner(el('oneLinerText').value) }, failer());
+  var oneLinerWith = false;   // opened to talk with Sofya, not to write it alone
+  function mountOneLiner(){
+    var talk = BoldOneLinerTalk.create({ title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', value: card.oneLiner || '',
+      talk: oneLinerWith, why: sofyaOff(), actionsHtml: saveCancelHtml('oneLinerSave'),
+      save: function(){ saveField(el('oneLinerSave'), { oneLiner: BoldPitch.oneLiner(el('oneLinerText').value) }, failer()); },
+      cancel: function(){ editing = false; render(); } });
+    oneLinerWith = false;
+    el('oneLinerTalk').appendChild(talk.el);
+    talk.focus();
   }
 
   // What it is: a stepping stone's pitch (project-pitch.js), each piece under its heading and edited on its own;
@@ -1695,7 +1677,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     Array.prototype.forEach.call(document.querySelectorAll('[data-more]'), function(b){
       b.addEventListener('click', function(){ toggleSection(b.getAttribute('data-more')); });
     });
-    if (el('oneLinerPropose')) el('oneLinerPropose').addEventListener('click', function(){ editing = 'oneLiner'; render(); askOneLiner(); });
+    if (el('oneLinerPropose')) el('oneLinerPropose').addEventListener('click', function(){ editing = 'oneLiner'; oneLinerWith = true; render(); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ack-names]'), function(btn){
       btn.addEventListener('click', function(){ ackNameStyle = btn.getAttribute('data-ack-names'); render(); });
     });
@@ -1728,6 +1710,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     });
     if (!editing) return;
     if (el('pitchTalk')) return mountPitchTalk();
+    if (el('oneLinerTalk')) return mountOneLiner();
     el('editCancel').addEventListener('click', function(){ editing = false; render(); });
     if (editing === 'abstract') {
       wireAbstractPreview();
@@ -1736,12 +1719,6 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       BoldPitchField.wire(el('pitchBoxes'));
       el('pitchSave').addEventListener('click', savePitch);
       el('pitchBoxes').querySelector('textarea').focus();
-    } else if (editing === 'oneLiner') {
-      el('oneLinerAsk').addEventListener('click', askOneLiner);
-      el('oneLinerSave').addEventListener('click', saveOneLiner);
-      // One line: Enter saves.
-      el('oneLinerText').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); saveOneLiner(); } });
-      el('oneLinerText').focus();
     } else if (editing === 'part') {
       wirePart();
     } else if (editing === 'keywords') {

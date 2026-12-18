@@ -91,3 +91,14 @@ test('a one-liner: from the title and abstract, as data; one sentence within its
   assert.ok(long.oneLiner.length <= 200 && long.oneLiner.endsWith('word'));
   await assert.rejects(I.oneLiner({title: 'T', abstract: 'A'}, says({}), said, jsonOf), /No one-liner/);
 });
+
+test('a one-liner talked through: the turns and the one on the page go with it; hers comes back clean', async () => {
+  let sent;
+  const reply = (v) => async (body) => { sent = body; return {message: {content: JSON.stringify(v)}}; };
+  const turns = [{role: 'user', content: 'Propose one'}, {role: 'assistant', content: 'A'}, {role: 'user', content: 'Shorter'}];
+  const out = await I.talkOneLiner(turns, {title: 'T', abstract: 'A'}, reply({reply: '**B.** Shorter.', draft: {one_liner: '“B.”'}}), said, jsonOf, {one_liner: 'Mine'});
+  assert.deepEqual(out, {reply: '**B.** Shorter.', draft: {one_liner: 'B.'}});
+  assert.match(sent.messages[0].content, /"one_liner":"Mine"/);
+  assert.equal(sent.messages.at(-1).content, 'Shorter');
+  await assert.rejects(I.talkOneLiner([], {title: 'T', abstract: 'A'}, reply({}), said, jsonOf), /Start again/);
+});
