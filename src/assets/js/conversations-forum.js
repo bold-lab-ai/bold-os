@@ -959,9 +959,21 @@ window.BoldConversations = (function(){
       postsEl.innerHTML = list.length ? list.map(function(q){
         // A peek (the home page): each opens on Conversations' own page.
         var at = opts.peek ? 'conversations.html#post=' + encodeURIComponent(q.id) : postHash(q.id);
-        // rows: as Jude's page's Your chats (jude.html): its title, and under it when and how many replies.
-        if (opts.rows) return '<li class="bs-post bs-row" id="m-' + esc(q.id) + '"><a href="' + esc(at) + '" title="' + esc(q.title || 'Untitled') + '">' + esc(q.title || 'Untitled') + '</a>' +
-          '<small>' + esc(ago(q.lastAt || q.at)) + ' \u00b7 ' + esc(count(q.replies || 0)) + (q.private ? ' \u00b7 Private' : '') + '</small></li>';
+        // rows: as GitHub's discussions and Stack Overflow's questions: on the left its score and replies (outlined once
+        // it has some), then its title, its first line, and its topic, who started it, when, and its latest reply.
+        if (opts.rows) {
+          var n = q.replies || 0, first = String(q.body && q.body.trim() !== q.title ? q.body : '').replace(/^\s*[-*+]\s+/gm, ' ').replace(/[#*_`>~\[\]()!|]+/g, ' ').replace(/\s+/g, ' ').trim();
+          var by0 = BOLD.agents && BOLD.agents.writer(q);
+          return '<li class="bs-post bs-row" id="m-' + esc(q.id) + '">' +
+            '<div class="bs-row-stats"><span class="bs-row-votes"><b>' + score(q) + '</b> ' + (Math.abs(score(q)) === 1 ? 'vote' : 'votes') + '</span>' +
+              '<span class="bs-row-replies' + (n ? ' has-replies' : '') + '"><b>' + n + '</b> ' + (n === 1 ? 'reply' : 'replies') + '</span></div>' +
+            '<div class="bs-row-main"><a class="bs-row-title" href="' + esc(at) + '">' + (q.pinned ? PINNED + ' ' : '') + esc(q.title || 'Untitled') + '</a>' +
+              (first ? '<p class="bs-row-first">' + esc(first.slice(0, 220)) + '</p>' : '') +
+              '<p class="bs-row-meta"><span class="bs-row-topic">' + esc(groupOf(q).icon + ' ' + groupOf(q).name) + '</span>' +
+                '<span>' + esc(by0 ? by0.name : q.name || 'Someone') + ' started it ' + esc(ago(q.at)) + '</span>' +
+                (n && q.lastAt ? '<span>last reply ' + esc(ago(q.lastAt)) + '</span>' : '') + (q.private ? '<span class="bs-private">Private</span>' : '') +
+              '</p></div></li>';
+        }
         var preview = q.body && q.body.trim() && q.body.trim() !== q.title ? md(q.body) : '';
         // A project's list as Conversations' own (its All view): each with its topic, its preview folded or not.
         var listed = topicPage || !!project;

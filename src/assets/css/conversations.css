@@ -370,10 +370,21 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
 .bd-reply .bd-steps{margin:2px 0 4px;}
 
-/* rows (BoldConversations.create rows: a project's tab, for now): the list as Jude's page's Your chats (bold.css .left-list,
-   jude-chat.css .jude-past): each its title, and under it when and how many replies, on a thin rule. */
-.bs-rows:not([hidden]){display:flex; flex-direction:column; gap:2px; font-size:13px;}
-.bs-rows li.bs-row{display:grid; grid-template-columns:minmax(0, 1fr); align-items:baseline; gap:0; padding:6px 10px; background:none; border:0; border-left:2px solid var(--line); cursor:pointer;}
-.bs-rows li.bs-row:hover{border-left-color:var(--accent); background:var(--wash);}
-.bs-rows a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px;}
-.bs-rows small{font-size:11px; color:var(--muted);}
+/* rows (BoldConversations.create rows: a project's tab, for now): as GitHub's discussions and Stack Overflow's questions,
+   in one box with a rule between them: on the left the score and the replies (outlined once there are some), then the
+   title, its first line, and who started it, when, its topic and its latest reply. */
+.bs-rows:not([hidden]){display:block; border:1px solid var(--line); background:var(--surface);}
+.bs-rows li.bs-row{display:grid; grid-template-columns:64px minmax(0, 1fr); gap:16px; padding:12px 16px; background:none; border:0; border-top:1px solid var(--line); cursor:pointer;}
+.bs-rows li.bs-row:first-child{border-top:0;}
+.bs-rows li.bs-row:hover{background:var(--wash);}
+.bs-row-stats{display:flex; flex-direction:column; align-items:flex-end; gap:5px; padding-top:2px; font-family:var(--sans); font-size:11.5px; color:var(--muted); white-space:nowrap;}
+.bs-row-stats b{font-weight:600; color:var(--ink-soft);}
+.bs-row-replies{padding:1px 5px; border:1px solid transparent; border-radius:var(--radius);}
+.bs-row-replies.has-replies{border-color:var(--accent); color:var(--accent);}
+.bs-row-replies.has-replies b{color:inherit;}
+.bs-row-main{min-width:0;}
+.bs-row-title{display:block; font-family:var(--sans); font-size:14px; font-weight:600; line-height:1.35; color:var(--ink); text-decoration:none; overflow-wrap:anywhere;}
+.bs-row:hover .bs-row-title, .bs-row-title:focus-visible{color:var(--link); text-decoration:underline; text-underline-offset:2px;}
+.bs-row-first{margin:3px 0 0; font-size:13px; line-height:1.45; color:var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.bs-row-meta{display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; margin:6px 0 0; font-family:var(--sans); font-size:11.5px; color:var(--muted);}
+.bs-row-topic{color:var(--ink-soft);}
