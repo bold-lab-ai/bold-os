@@ -4,7 +4,7 @@
 // with (projectWorkspaces/{pid}/baselines; AutoBaselines); 3 Benchmarks, one a verifier of its problem, each its results,
 // a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments, bespoke to the method
 // (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
-// numbering with the baselines; 6 Acknowledgments, what paid for it (the page's own: o.acks). Its people, PIs and admins
+// numbering with the baselines; 6 Acknowledgments, the text of what paid for it (the page's own: o.acks; what's ticked is in its right bar). Its people, PIs and admins
 // add baselines, references and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules).
 // The tools are placeholders, greyed out, until they're built.
 (function(){

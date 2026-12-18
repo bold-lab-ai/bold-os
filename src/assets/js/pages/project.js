@@ -294,6 +294,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       more: function(){ return commitmentsLoaded ? team().some(function(p){ return p.email; }) : false; } },
     { key: 'paper', label: 'Papers',
       html: function(){ return '<dl class="detail-grid">' + row('Venues', venuesHtml()) + simpleRow('overleaf') + simpleRow('arxiv') + '</dl>'; } },
+    // What paid for it, ticked; the text they make is the Research tab's Acknowledgments (acksHtml).
+    { key: 'acknowledgments', label: 'Acknowledgments', html: function(){ return ackPicksHtml(); } }
   ];
   var MADE_OF = 5, NAMES_SHOWN = 3, TALKS_SHOWN = 2;   // how many the bar shows before Show all
   var expanded = {};   // the sections shown whole, by key
@@ -477,7 +479,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function researchOpts(){
     var may = canTalk() && BOLD.can('projects', 'edit');
     return { db: db, pid: wsKey, me: (me && me.email) || '', myName: (me && me.displayName) || '',
-      canAdd: may, canEdit: may, acks: function(){ return ackPicksHtml() + acksHtml(); }, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
+      canAdd: may, canEdit: may, acks: function(){ return acksHtml(); }, whyNot: !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : 'Join the project to add to its research' };
   }
   function redrawResearch(){ if (tab === 'research' && !editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.lp-form'))) render(); }
   // What each tab shows; a field that isn't filled in says so.
@@ -1658,7 +1660,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (ackFailed) return '<p class="ack-missing">Couldn\u2019t load the funding sources. Reload the page to try again.</p>';
     return ackCatalog ? '' : '<p class="ack-note">Loading\u2026</p>';
   }
-  // The Research tab's Acknowledgments: what this project used, each a tick.
+  // In the right bar: what this project used, each a tick (the text they make: the Research tab's, acksHtml).
   function ackPicksHtml(){
     if (!window.BoldPartnerships || !card) return '';
     var wait = acksWait();
