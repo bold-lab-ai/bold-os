@@ -14,7 +14,8 @@
   // Each part's tools (placeholders until built): what each does, in a line.
   var TOOLS = {
     problem: [{ key: 'autoastra', name: 'AutoAstra', what: 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against its verifier.' }],
-    baselines: [], benchmarks: [], diagnostics: []
+    baselines: [{ key: 'autobaselines', name: 'AutoBaselines', what: 'Runs every baseline on every benchmark, scored by its verifier: those below and the ones AutoKaggle identified.' }],
+    benchmarks: [], diagnostics: []
   };
   var AUTOBASELINES = 'Runs every baseline on a benchmark, scored by its verifier: those above and the ones AutoKaggle identified.';
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
