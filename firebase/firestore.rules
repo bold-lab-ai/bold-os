@@ -693,6 +693,11 @@ service cloud.firestore {
         return exists(ws) && email().lower() in get(ws).data.get('members', []);
       }
       // Membership and its commitment are saved together by the project callables.
+      // Its Activity (functions/project-activity.js): written by the server alone.
+      match /activity/{id} {
+        allow read: if seesProject(cardId);
+        allow write: if false;
+      }
       match /commitments/{member} {
         allow read: if seesProject(cardId);
         allow write: if false;

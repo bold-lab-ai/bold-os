@@ -46,6 +46,7 @@ const accessLib = require('./access');
 const merge = require('./merge');
 const guideAnchors = require('./guide-anchors');
 const research = require('./research-map');
+const projectActivity = require('./project-activity');
 const pitchModel = require('./project-pitch');
 const localTime = require('./local-time');
 const whiteboard = require('./whiteboard');
@@ -5679,6 +5680,37 @@ async function announceProject(card, cardId){
 
 exports.onProjectWritten = onProjectCard('projects/{cardId}');
 exports.onVenueCardWritten = onProjectCard('boards/{boardId}/cards/{cardId}');
+
+// A project's Activity (functions/project-activity.js): each change to its cards and workspace, a line each in
+// projectWorkspaces/{pid}/activity, read by whoever sees the project (firestore.rules), shown on its Activity tab.
+async function logActivity(pid, entries){
+  entries = entries.filter(Boolean);
+  if (!entries.length) return;
+  const names = {};
+  await Promise.all(Array.from(new Set(entries.map((x) => x.by).filter(Boolean))).map(async (e) => { names[e] = await nameForEmail(e).catch(() => e.split('@')[0]); }));
+  const batch = db.batch(), col = db.collection('projectWorkspaces').doc(pid).collection('activity'), at = Date.now();
+  entries.forEach((x) => batch.set(col.doc(), { at, text: x.text, by: x.by || '', byName: x.by ? names[x.by] : '', agent: !!x.agent }));
+  await batch.commit();
+}
+function onCardActivity(document){
+  // Who wrote it: the signed-in person whose write it was (a page's, or an agent's as them); a function's has nobody.
+  return onDocumentWrittenWithAuthContext({ document }, async function(event){
+    if (!event.data.before.exists || !event.data.after.exists) return;
+    const before = event.data.before.data(), after = event.data.after.data();
+    if (isPastPaper(after)) return;
+    const change = projectActivity.cardChange(before, after, '');
+    if (!change) return;
+    if (event.params.boardId) change.text += ' at ' + (((await db.collection('boards').doc(event.params.boardId).get()).data() || {}).label || event.params.boardId);
+    try { if (event.authType === 'app_user' && event.authId) change.by = String((await admin.auth().getUser(event.authId)).email || '').toLowerCase(); } catch (e) { /* who is a nicety */ }
+    await logActivity(projectIdOf(after, event.params.cardId), [change]);
+  });
+}
+exports.onProjectActivity = onCardActivity('projects/{cardId}');
+exports.onVenueCardActivity = onCardActivity('boards/{boardId}/cards/{cardId}');
+exports.onWorkspaceActivity = onDocumentWritten('projectWorkspaces/{pid}', async function(event){
+  const before = event.data.before.exists ? event.data.before.data() : null, after = event.data.after.exists ? event.data.after.data() : null;
+  await logActivity(event.params.pid, projectActivity.workspaceChanges(before, after));
+});
 
 // The project page and the meetings page:
 // - 'setUp': (re)tries setting up the workspace; whoever can edit the project.

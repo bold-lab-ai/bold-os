@@ -581,3 +581,12 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pr-objective{margin:0 0 8px;}
 .pr-label{margin-top:8px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
 .pr-verifiers li{margin-top:3px;}
+
+/* Activity tab (pages/project-activity.js). */
+.pa{max-width:var(--content-max); margin-top:22px;}
+.pa-list{list-style:none; margin:0; padding:0;}
+.pa-list li{display:grid; grid-template-columns:170px 1fr; gap:14px; padding:8px 0; border-top:1px solid var(--line);}
+.pa-list li:first-child{border-top:none;}
+.pa-when{font-family:var(--sans); font-size:12.5px; color:var(--muted); padding-top:3px;}
+.pa-note{margin-top:16px; font-size:14px;}
+@media (max-width:640px){ .pa-list li{grid-template-columns:1fr; gap:2px;} }

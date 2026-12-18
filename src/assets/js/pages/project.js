@@ -278,7 +278,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Research: the project as a living paper (pages/project-research.js).
-  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations']];
+  // Activity: everything that happened to it, newest first (pages/project-activity.js).
+  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['activity', 'Activity']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -471,6 +472,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       return '<div class="pj-overview side-cols"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
     },
     research: function(){ return ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); }); },
+    activity: function(){
+      if (!wsKey) return '<p class="detail-muted">Loading\u2026</p>';
+      needTalks();
+      return ProjectActivity.html({ db: db, pid: wsKey, card: card, talks: talks, redraw: function(){ if (tab === 'activity' && !editing) render(); } });
+    },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
@@ -557,6 +563,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     el('projectBody').hidden = false;
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
+    if (tab !== 'activity' && window.ProjectActivity) ProjectActivity.stop();
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });
