@@ -1,6 +1,6 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
-// lab notebook. Its masthead (authors, headline, when it last changed; its title is the page's own, above; Logbook and
-// AutoProvenance, for every run, and Reproduce all) and a strip with where it stands; then numbered parts: 1 Problem
+// lab notebook. Its masthead (authors, headline, when it last changed; its title is the page's own, above; and Reproduce
+// all) and a strip with where it stands; then numbered parts: 1 Problem
 // (AutoAstra); 2 Baselines, the papers it's compared with (projectWorkspaces/{pid}/baselines); 3 Benchmarks, one a verifier
 // of its problem, each its results, a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments,
 // bespoke to the method (scaling laws, ablations, analyses: projectWorkspaces/{pid}/experiments). Its people, PIs and
@@ -14,10 +14,6 @@
   // Each part's tools (placeholders until built): what each does, in a line.
   var TOOLS = {
     problem: [{ key: 'autoastra', name: 'AutoAstra', what: 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against its verifier.' }],
-    paper: [
-      { key: 'logbook', name: 'Logbook', what: 'Keeps every run: what ran, with which settings, and its score.' },
-      { key: 'autoprovenance', name: 'AutoProvenance', what: 'Traces each result to the code, data and verifier version that made it, so anyone can rerun it.' }
-    ],
     baselines: [], benchmarks: [], diagnostics: []
   };
   var AUTOBASELINES = 'Runs every baseline on a benchmark, scored by its verifier: those above and the ones AutoKaggle identified.';
@@ -73,7 +69,7 @@
     var cell = function(k, val, sub, state){ return '<div class="lp-cell' + (state ? ' is-' + state : '') + '"><span class="lp-k">' + k + '</span><span class="lp-v">' + val + '</span>' + (sub ? '<span class="lp-sub">' + sub + '</span>' : '') + '</div>'; };
     return '<header class="lp-mast">' +
       '<div class="lp-kicker"><span>Living paper</span>' + (card.updatedAt ? '<span>Updated ' + esc(day(card.updatedAt)) + '</span>' : '') +
-        '<span class="lp-mast-tools">' + TOOLS.paper.map(function(t){ return '<button type="button" class="lp-tool" data-tool="' + t.key + '" title="' + esc(t.what) + ' (Not built yet)" disabled><span class="lp-tool-run" aria-hidden="true">\u25B6</span>' + esc(t.name) + '</button>'; }).join('') +
+        '<span class="lp-mast-tools">' +
         '<button type="button" class="btn-box lp-repro"' + SOON + '>Reproduce all</button></span></div>' +
       (authors.length ? '<p class="lp-authors">' + authors.map(esc).join(', ') + '</p>' : '') +
       (card.oneLiner ? '<p class="lp-abstract">' + esc(card.oneLiner) + '</p>' : '') +
@@ -82,7 +78,7 @@
         cell('Verifier', v ? 'Version ' + esc(String((v.evaluator || {}).version || '?')) : loading && ids.length ? '…' : 'None yet', v ? esc(STAGES[v.stage] || v.stage || '') + (v.approval ? ', approved' : '') : '', v ? (v.approval ? 'ok' : 'part') : 'none') +
         cell('Runs', '0', 'none logged yet', 'none') +
         cell('Reproduced', '—', 'nothing to rerun yet', 'none') +
-      '</div>' + toolNotes('paper') + '</header>';
+      '</div></header>';
   }
 
   // ---------- the parts ----------

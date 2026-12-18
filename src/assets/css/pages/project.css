@@ -582,7 +582,6 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-kicker > span:not(.lp-mast-tools) + span:not(.lp-mast-tools)::before{content:'\00b7'; margin-right:14px;}
 .lp-mast-tools{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; letter-spacing:0; text-transform:none;}
 .lp-repro{font-size:12px; padding:5px 12px;}
-.lp-mast > .lp-notes{margin:14px 0 0;}
 .lp-authors{margin:12px 0 0; font-family:var(--sans); font-size:13.5px; color:var(--ink-soft);}
 .lp-abstract{margin:16px 0 0; max-width:38em; font-family:var(--serif); font-size:19px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
 .lp-strip{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); margin-top:22px; border:1px solid var(--line); background:var(--surface);}
