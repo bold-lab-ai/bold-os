@@ -128,17 +128,6 @@ window.BoldConversations = (function(){
     var project = opts.project || null;
     var topicPage = !project && !opts.thread && !opts.peek;
     root.innerHTML = shell(opts.note, opts.peek, topicPage);
-    // A chat: the conversations listed on the left, New conversation first and the one open marked, as Jude's page's
-    // Your chats (jude.html); the one open, or a new one, beside it.
-    var chatList = null;
-    if (opts.chat) {
-      chatList = document.createElement('aside');
-      chatList.className = 'bs-chatlist';
-      chatList.setAttribute('aria-label', 'Conversations');
-      chatList.innerHTML = '<section class="side-box"><h2 class="side-box-title">Conversations</h2><ul class="left-list bs-chat-past"></ul>' +
-        '<button type="button" class="btn-text bs-chat-import">Import from Slack</button></section>';
-      root.insertBefore(chatList, root.firstChild);
-    }
     var q = function(sel){ return root.querySelector(sel); };
     var postsEl = q('.bs-posts'), threadEl = q('.bs-thread'), sortEl = q('.bs-sort'), filtersEl = q('.bs-filters');
     var log = q('.bs-log'), form = q('.bs-compose'), text = q('.bs-compose textarea'), aboutEl = q('.bs-about');
@@ -159,6 +148,8 @@ window.BoldConversations = (function(){
     function allView(){ return topicPage && new URLSearchParams(location.hash.slice(1)).get('view') === 'all' && !currentTopic(); }
     function allHref(order){ return '#view=all' + (order === 'new' ? '&sort=new' : ''); }
     var postPicker = conversationTopicPicker(writeEl.querySelector('.bs-topic-slot'));
+    // In a project, a new one is open (whoever can view Conversations): no choice of who reads it.
+    if (project) writeEl.querySelector('.bs-new-who').hidden = true;
     var slackPicker = conversationTopicPicker(importEl.querySelector('.bs-topic-slot'));
     var find = '';   // the search box's text: the list shows only the posts it finds, best first (search-rank.js)
     // While searching, listen only to replies under threads this reader can see.
@@ -242,7 +233,8 @@ window.BoldConversations = (function(){
     var readersOpen = {};   // { pid: true }: its Who can read it unfolded, kept across redraws
     var who = null;   // Change, open: { pid, private } (its people: picks.who)
     var starterOf = function(p){ return String(p.createdBy || (p.broughtBy || {}).email || '').toLowerCase(); };
-    function canChangeWho(p){ return canPost && !!me.slackId && (starterOf(p) === me.email || full); }
+    // A project's conversations are open to whoever can view Conversations: who reads one isn't changed there.
+    function canChangeWho(p){ return !project && canPost && !!me.slackId && (starterOf(p) === me.email || full); }
     var lvName = function(){ return BOLD.whoCan ? BOLD.whoCan('conversations', 'view') : 'whoever sees Conversations'; };
     function namesOf(list){
       var known = list.map(function(id){ return names && names[id]; }).filter(Boolean).sort(), rest = list.length - known.length;
@@ -886,16 +878,6 @@ window.BoldConversations = (function(){
       if (!b || b.disabled) return;
       conversationTopicPicker.create(topics).then(function(id){ if (id) location.hash = topicHref(id); });
     });
-    function drawChatList(open){
-      var ul = chatList.querySelector('.bs-chat-past');
-      var last = function(x){ return ms(x.lastAt || x.at); };
-      var list = (posts || []).filter(function(x){ return !(x.opened && !(x.replies > 0)); }).sort(function(a, b){ return last(b) - last(a); });
-      ul.innerHTML = '<li' + (open ? '' : ' class="is-current"') + '><a href="' + esc(listHref()) + '" class="bs-chat-new"' + (open ? '' : ' aria-current="true"') + '>New conversation</a></li>' +
-        (posts === null ? '<li class="bs-chat-none">Loading\u2026</li>' : list.map(function(x){
-          return '<li' + (x.id === open ? ' class="is-current"' : '') + '><a href="' + esc(postHash(x.id)) + '" title="' + esc(x.title || 'Untitled') + '"' + (x.id === open ? ' aria-current="true"' : '') + '>' + esc(x.title || 'Untitled') + '</a>' +
-            '<small>' + esc(ago(x.lastAt || x.at)) + '</small></li>';
-        }).join(''));
-    }
     function render(){
       var open = route().post;
       // A peek given a conversation (an old index.html#post=… link): it opens on Conversations' page.
@@ -905,12 +887,6 @@ window.BoldConversations = (function(){
       var visibleId = p ? open : '';
       if (visibleId !== openId) watchThread(visibleId);
       postsEl.hidden = !!open; sortEl.hidden = !!open; if (filtersEl) filtersEl.hidden = !!open || !showFilters; threadEl.hidden = !open;
-      // A chat: no list or controls in the column (the list is on the left); with none open, a new one's form.
-      if (chatList) {
-        drawChatList(open);
-        postsEl.hidden = true; sortEl.hidden = true; if (filtersEl) filtersEl.hidden = true;
-        if (!open && importEl.hidden) writeEl.hidden = false;
-      }
       syncReplySearch();
       topicNav.hidden = true;
       // No topic chosen (Conversations as it opens): the first topic's tab. Search and filters still span them all.
@@ -1030,6 +1006,12 @@ window.BoldConversations = (function(){
       if (status && list.length) postsEl.insertAdjacentHTML('beforeend', '<li class="proj-msg">' + esc(status) + '</li>');
       restorePlace();
     }
+    // A chat's list: anywhere on a conversation opens it (its votes and links do what they do).
+    if (opts.chat) postsEl.addEventListener('click', function(e){
+      var row = e.target.closest('.bs-post');
+      if (!row || e.target.closest('a, button, input, select, textarea') || (window.getSelection && String(window.getSelection()))) return;
+      show(row.id.slice(2));
+    });
     postsEl.addEventListener('click', function(e){
       if (!topicPage) return;
       var row = e.target.closest('.bs-post');
@@ -1222,17 +1204,6 @@ window.BoldConversations = (function(){
     }
 
     // ---------- writing a post yourself, and bringing in a Slack thread ----------
-    if (chatList) {
-      chatList.querySelector('.bs-chat-import').addEventListener('click', function(){
-        writeEl.hidden = true; importEl.hidden = false;
-        if (location.hash !== listHref()) location.hash = listHref().slice(1); else render();
-        importEl.querySelector('input').focus();
-      });
-      chatList.addEventListener('click', function(e){
-        if (!e.target.closest('.bs-chat-new')) return;
-        importEl.hidden = true;
-      });
-    }
     sortEl.querySelector('.bs-write').addEventListener('click', function(){
       importEl.hidden = true; writeEl.hidden = !writeEl.hidden;
       if (!writeEl.hidden) { syncNewWho(); writeEl.querySelector('input').focus(); }

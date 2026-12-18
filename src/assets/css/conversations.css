@@ -256,6 +256,7 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-who-add{margin-left:22px; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:0; padding:5px 8px;}
 .bs-who-actions{display:flex; gap:8px; margin-top:4px;}
 /* A new chat's Who can read it, and Invite (conversations-forum.js; the picker: pickHtml). */
+.bs-new-who[hidden]{display:none;}
 .bs-new-who{border:0; margin:4px 0 8px; padding:0; display:flex; flex-direction:column; gap:4px; font-family:var(--sans); font-size:14px;}
 .bs-new-who legend{padding:0; margin-bottom:4px; font-weight:600;}
 .bs-new-who label{display:flex; align-items:center; gap:8px; font-weight:400;}
@@ -375,6 +376,8 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-chat .bs-posts{gap:0;}
 .bs-chat .bs-post{padding:14px 0; background:none; border:0; border-top:1px solid var(--line);}
 .bs-chat .bs-post:first-child{border-top:0;}
+.bs-chat .bs-post{cursor:pointer;}
+.bs-chat .bs-post:hover .bs-title a{color:var(--link);}
 .bs-chat .bs-post.is-mine{border-color:var(--line);}
 .bs-chat .bs-post .bs-title{font-family:var(--serif); font-size:19px; font-weight:500; line-height:1.3;}
 .bs-chat .bs-post .bs-text{font-family:var(--serif); font-size:15px; color:var(--ink-soft);}
@@ -389,24 +392,6 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .bs-chat-re::before{content:'\21B3\00a0';}
 .bs-chat-re:hover{color:var(--link);}
-/* The list on the left, as Jude's page's Your chats (jude.html, jude-chat.css .jude-past), in the column: there's no room
-   outside it beside the project's right bar. On a narrow screen, above the chat. */
-.bs-chat{display:grid; grid-template-columns:190px minmax(0, 1fr); column-gap:32px; align-items:start;}
-.bs-chat > *{grid-column:2;}
-.bs-chat > .bs-chatlist{grid-column:1; grid-row:1 / span 20; position:sticky; top:calc(var(--mast-h, 56px) + 16px);}
-.bs-chat > .bs-note{display:none;}
-.bs-chatlist .side-box-title{margin:0 0 8px; padding:0; border:0; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}   /* as .side-col's */
-.bs-chat-past li{display:grid; grid-template-columns:minmax(0, 1fr); align-items:baseline;}
-.bs-chat-past a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.bs-chat-past small{font-size:11px; color:var(--muted);}
-.bs-chat-none{color:var(--muted);}
-.bs-chat-import{margin:10px 0 0 12px; font-size:12.5px;}
-.bs-chat .bs-write-cancel{display:none;}   /* with none open, the new one's form is all there is */
-@media (max-width:760px){
-  .bs-chat{grid-template-columns:minmax(0, 1fr);}
-  .bs-chat > *, .bs-chat > .bs-chatlist{grid-column:1; grid-row:auto; position:static;}
-  .bs-chat > .bs-chatlist{margin-bottom:18px;}
-}
 /* Votes, Reply and ⋯: at the top right of the message, taking no room of their own. */
 .bs-chat-msg{position:relative;}
 .bs-chat-acts{position:absolute; top:-3px; right:0; display:flex; align-items:center; gap:12px; padding-left:12px; background:var(--paper);
