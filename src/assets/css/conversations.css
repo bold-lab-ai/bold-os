@@ -375,5 +375,5 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-rows:not([hidden]){display:flex; flex-direction:column; gap:2px; font-size:13px;}
 .bs-rows li.bs-row{display:grid; grid-template-columns:minmax(0, 1fr); align-items:baseline; gap:0; padding:6px 10px; background:none; border:0; border-left:2px solid var(--line); cursor:pointer;}
 .bs-rows li.bs-row:hover{border-left-color:var(--accent); background:var(--wash);}
-.bs-rows a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.bs-rows a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px;}
 .bs-rows small{font-size:11px; color:var(--muted);}
