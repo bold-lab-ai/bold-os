@@ -2,7 +2,7 @@
 // lab notebook, set as a Distill article. Its masthead (headline, a byline: format, when it last changed, Reproduce all;
 // its title is the page's own, above); then numbered parts: 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
 // with (projectWorkspaces/{pid}/baselines; AutoBaselines); 3 Benchmarks, one a verifier of its problem, each its results,
-// a row a baseline, and AutoBaselines to run them all on it; 4 Diagnostic experiments, bespoke to the method
+// a row a baseline, and AutoBaselines to run them all on it (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
 // (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
 // numbering with the baselines; 6 Acknowledgments, the text of what paid for it (the page's own: o.acks; what's ticked is in its right bar). Its people, PIs and admins
 // add baselines, references and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules).
@@ -29,17 +29,17 @@
   };
 
   // Its baselines and experiments, followed while the tab is open (one project at a time).
-  var lists = { related: null, baselines: null, experiments: null }, followed = '', unsubs = [], adding = '', draft = {}, saving = false, formError = '';
+  var lists = { related: null, baselines: null, experiments: null, benchmarks: null }, followed = '', unsubs = [], adding = '', draft = {}, saving = false, formError = '';
   function follow(db, pid, redraw){
     if (!db || !pid || followed === pid) return;
     stop(); followed = pid;
-    ['related', 'baselines', 'experiments'].forEach(function(k){
+    ['related', 'baselines', 'experiments', 'benchmarks'].forEach(function(k){
       unsubs.push(db.collection('projectWorkspaces').doc(pid).collection(k).orderBy('at').onSnapshot(function(snap){
         lists[k] = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }); redraw();
       }, function(err){ console.error('[BOLD Lab] loading the ' + k + ' failed', err); lists[k] = []; redraw(); }));
     });
   }
-  function stop(){ unsubs.splice(0).forEach(function(u){ u(); }); followed = ''; lists = { related: null, baselines: null, experiments: null }; adding = ''; draft = {}; formError = ''; }
+  function stop(){ unsubs.splice(0).forEach(function(u){ u(); }); followed = ''; lists = { related: null, baselines: null, experiments: null, benchmarks: null }; adding = ''; draft = {}; formError = ''; }
 
   // The problems it explores (Part of › Explores, and its open problem), each loaded once (benchmarkRegistry get).
   var got = {};   // problem id → { data } | { error } | 'loading'
@@ -139,23 +139,60 @@
       '<th scope="col">When</th><th scope="col">Provenance</th><th scope="col"><span class="lp-sr">Rerun</span></th></tr></thead>' +
       '<tbody>' + (rows || '<tr class="is-empty"><td colspan="5">No baselines to run yet: add them in 2 Baselines.</td></tr>') + '</tbody></table></div>';
   }
-  // 3 Benchmarks: one a verifier of its problems (the latest version of each), each its results and AutoBaselines.
-  function benchmarksHtml(ids){
-    var list = [], waiting = false;
+  // 3 Benchmarks: a list of verifiers: its problems' (the latest version of each) and those picked for it
+  // (projectWorkspaces/{pid}/benchmarks), each its results and AutoBaselines; at the list's end, pick another from those
+  // registered (benchmarkRegistry benchmark_catalogue), or add a new one in the Problem Bank.
+  var catalogue = null, catalogueLoading = false;
+  function loadCatalogue(redraw){
+    if (catalogue || catalogueLoading) return;
+    catalogueLoading = true;
+    var all = [], call = firebase.app().functions('europe-west2').httpsCallable('benchmarkRegistry');
+    (function page(cursor, n){
+      call({ action: 'benchmark_catalogue', cursor: cursor || null }).then(function(r){
+        all = all.concat((r.data && r.data.items) || []);
+        if (r.data && r.data.cursor && n < 8) return page(r.data.cursor, n + 1);
+        catalogue = all; catalogueLoading = false; redraw();
+      }, function(err){ console.error('[BOLD Lab] loading the verifiers failed', err); catalogue = []; catalogueLoading = false; redraw(); });
+    })(null, 1);
+  }
+  function benchmarkList(ids){
+    var list = [], seen = {}, waiting = false;
     ids.forEach(function(id){
       var g = got[id];
       if (!g || g === 'loading') { waiting = true; return; }
       var d = g.data, v = d && (d.versions || [])[0];
-      if (v) list.push({ id: id, problem: (d.problem || {}).title || '', v: v });
+      if (v && !seen[v.id]) { seen[v.id] = 1; list.push({ rel: v.id, problemId: id, title: v.title, version: (v.evaluator || {}).version, problem: (d.problem || {}).title || '' }); }
     });
-    if (!list.length) return waiting ? '<p class="lp-note">Loading\u2026</p>' : '<p class="lp-empty">No benchmarks yet: each verifier of its problem is one. ' + (ids.length ? 'Its problem has none yet.' : 'Attach it to a problem first.') + '</p>';
-    return list.map(function(b, i){
-      var e = b.v.evaluator || {};
-      return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
-          '<a href="' + esc(problemUrl(b.id, 'releases') + '&release=' + encodeURIComponent(b.v.id)) + '">' + esc(b.v.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(e.version || '?')) + '</span></h4>' +
-          '<button type="button" class="btn lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet.">AutoBaselines</button></div>' +
-        (b.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(b.problem) + '</p>' : '') + resultsHtml() + '</article>';
-    }).join('');
+    (lists.benchmarks || []).forEach(function(x){
+      if (seen[x.benchmark]) return;
+      seen[x.benchmark] = 1; list.push({ rel: x.benchmark, problemId: x.problem, title: x.title, version: x.version, problem: x.problemTitle || '', picked: x });
+    });
+    return { list: list, waiting: waiting || lists.benchmarks === null, seen: seen };
+  }
+  function addBenchmarkHtml(o, seen){
+    if (!o.canAdd) return '';
+    var choices = (catalogue || []).filter(function(c){ return !seen[c.id]; });
+    var pick = catalogue === null ? '<span class="lp-note-s">Loading the verifiers\u2026</span>'
+      : !choices.length ? '<span class="lp-note-s">No other verifier registered yet.</span>'
+      : '<select name="benchmark" class="lp-pick" aria-label="A verifier"><option value="">Pick a verifier\u2026</option>' + choices.map(function(c){
+          return '<option value="' + esc(c.id) + '"' + (draft.benchmark === c.id ? ' selected' : '') + '>' + esc(c.title + ' v' + c.version + ' \u00b7 ' + (c.problem_title || '')) + '</option>';
+        }).join('') + '</select><button type="submit" class="btn btn-primary"' + (saving && adding === 'benchmarks' ? ' disabled' : '') + '>' + (saving && adding === 'benchmarks' ? 'Adding\u2026' : 'Add') + '</button>';
+    return '<div class="lp-bench-add"><form class="lp-form lp-add-form" data-form="benchmarks" novalidate>' + pick +
+      '<a class="lp-new-verifier" href="problems.html">or add a new one in the Problem Bank</a></form>' +
+      (formError && adding === 'benchmarks' ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</div>';
+  }
+  function benchmarksHtml(ids, o, redraw){
+    var b = benchmarkList(ids);
+    if (o.canAdd) loadCatalogue(redraw);
+    var body = !b.list.length ? (b.waiting ? '<p class="lp-note">Loading\u2026</p>' : '<p class="lp-empty">No benchmarks yet: its problem\u2019s verifiers are listed here, and any you pick.</p>') :
+      b.list.map(function(x, i){
+        return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
+            '<a href="' + esc(problemUrl(x.problemId, 'releases') + '&release=' + encodeURIComponent(x.rel)) + '">' + esc(x.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(x.version || '?')) + '</span></h4>' +
+            '<button type="button" class="btn lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet.">AutoBaselines</button>' +
+            (x.picked ? removeButton('benchmarks', x.picked, o) : '') + '</div>' +
+          (x.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(x.problem) + '</p>' : '') + resultsHtml() + '</article>';
+      }).join('');
+    return body + addBenchmarkHtml(o, b.seen);
   }
   // 4 Diagnostic experiments: bespoke to the method, each its kind, question and setup.
   function kindName(k){ var x = KINDS.filter(function(y){ return y[0] === k; })[0]; return x ? x[1] : ''; }
@@ -204,7 +241,7 @@
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
         : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
       part(2, 'baselines', 'Baselines', refsHtml('baselines', 'No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.', o)) +
-      part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids)) +
+      part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids, o, redraw)) +
       part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o), addButton('experiments', 'Add experiment', o)) +
       part(5, 'related', 'References', refsHtml('related', 'No other references yet: any paper this work builds on or answers that isn\u2019t a baseline.', o)) +
       (o.acks ? part(6, 'acknowledgments', 'Acknowledgments', '<div class="lp-acks">' + o.acks() + '</div>') : '') +
@@ -224,7 +261,18 @@
       if (cancel) cancel.addEventListener('click', function(){ adding = ''; draft = {}; formError = ''; redraw(); });
       form.addEventListener('submit', function(e){
         e.preventDefault();
-        var kind = form.getAttribute('data-form'); adding = kind; draft.url = kind !== 'experiments' ? form.querySelector('input[name=url]').value : draft.url;
+        var kind = form.getAttribute('data-form'); adding = kind;
+        if (kind === 'benchmarks') {
+          var id = form.querySelector('select[name=benchmark]') && form.querySelector('select[name=benchmark]').value, c = (catalogue || []).filter(function(x){ return x.id === id; })[0];
+          if (!c) { formError = 'Pick a verifier.'; redraw(); return; }
+          saving = true; formError = ''; redraw();
+          o.db.collection('projectWorkspaces').doc(o.pid).collection('benchmarks').add({ benchmark: c.id, problem: c.problem_id, title: String(c.title || '').slice(0, 300),
+            version: Number(c.version) || 0, problemTitle: String(c.problem_title || '').slice(0, 300), by: { email: String(o.me || '').toLowerCase(), name: o.myName || '' }, at: Date.now() })
+            .then(function(){ adding = ''; draft = {}; }, function(err){ console.error('[BOLD Lab] adding a benchmark failed', err); formError = 'It wasn\u2019t saved: ' + ((err && err.message) || 'try again') + '.'; })
+            .then(function(){ saving = false; redraw(); });
+          return;
+        }
+        draft.url = kind !== 'experiments' ? form.querySelector('input[name=url]').value : draft.url;
         var rec = { by: { email: String(o.me || '').toLowerCase(), name: o.myName || '' }, at: Date.now() };
         FIELDS[kind].forEach(function(f){ rec[f[0]] = String(draft[f[0]] || (f[3] === 'kind' ? 'scaling' : '')).trim().slice(0, f[2]); });
         if (kind === 'experiments' && !rec.title) { formError = 'Give it a name.'; redraw(); return; }
@@ -240,7 +288,7 @@
     panel.querySelectorAll('[data-remove]').forEach(function(b){ b.addEventListener('click', function(){
       var kv = b.getAttribute('data-remove').split(':'), x = (lists[kv[0]] || []).filter(function(y){ return y.id === kv[1]; })[0];
       if (!x) return;
-      BOLD.confirmAction({ title: 'Remove \u201c' + (kv[0] !== 'experiments' ? refLabel(x) : x.title) + '\u201d?', go: 'Remove', effects: [] }).then(function(ok){
+      BOLD.confirmAction({ title: 'Remove \u201c' + (kv[0] === 'experiments' || kv[0] === 'benchmarks' ? x.title : refLabel(x)) + '\u201d?', go: 'Remove', effects: [] }).then(function(ok){
         if (!ok) return;
         o.db.collection('projectWorkspaces').doc(o.pid).collection(kv[0]).doc(kv[1]).delete().catch(function(err){ console.error('[BOLD Lab] removing failed', err); });
       });

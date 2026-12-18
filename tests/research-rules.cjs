@@ -1,4 +1,4 @@
-// projectWorkspaces/{pid}/related, /baselines and /experiments in firestore.rules (the Research tab, pages/project-research.js):
+// projectWorkspaces/{pid}/related, /baselines, /benchmarks and /experiments in firestore.rules (the Research tab, pages/project-research.js):
 // its people, PIs and admins add them, each as themselves, with only their own fields; whoever added one, its people,
 // PIs and admins remove it; nobody else writes; whoever sees the project reads them.
 //   firebase emulators:exec --only firestore --project demo-test 'node tests/research-rules.cjs'
@@ -27,6 +27,8 @@ const read = (token, kind) => fetch(base + kind, { headers: { Authorization: 'Be
   await db.doc('roles/admins').set({ emails: [] });
   await db.doc('settings/access').set({ pages: { projects: { view: 'everyone', edit: 'everyone' } } });
   await db.doc('projectWorkspaces/P1').set({ members: [MEMBER], title: 'P1' });
+  const REL = 'ak-' + 'a'.repeat(24) + '-' + 'b'.repeat(40);
+  await db.doc('benchmarks/' + REL).set({ title: 'CAMB', problem_id: 'ak-' + 'a'.repeat(24) });
   const pi = jwt(PI, 'UPI'), member = jwt(MEMBER, 'UM'), other = jwt(OTHER, 'UO');
   const by = (e) => ({ email: e, name: 'N' });
   const paper = (e, extra) => Object.assign({ title: 'A paper', url: 'https://arxiv.org/abs/1', authors: 'A, B', year: '2025', note: 'Why', by: by(e), at: 1 }, extra || {});
@@ -41,6 +43,9 @@ const read = (token, kind) => fetch(base + kind, { headers: { Authorization: 'Be
     ['with a link that isn’t https', () => create(member, 'baselines', 'b7', paper(MEMBER, { url: 'javascript:alert(1)' })), 403],
     ['with a year that isn’t one', () => create(member, 'baselines', 'b8', paper(MEMBER, { year: '25' })), 403],
     ['with a field it doesn’t have', () => create(member, 'baselines', 'b9', paper(MEMBER, { score: 1 })), 403],
+    ['its member picks a registered verifier', () => create(member, 'benchmarks', 'k1', { benchmark: REL, problem: 'ak-' + 'a'.repeat(24), title: 'CAMB', version: 2, problemTitle: 'P', by: by(MEMBER), at: 1 }), 200],
+    ['a verifier that isn’t registered', () => create(member, 'benchmarks', 'k2', { benchmark: 'ak-' + 'c'.repeat(24) + '-' + 'd'.repeat(40), problem: 'ak-' + 'c'.repeat(24), title: 'X', version: 1, by: by(MEMBER), at: 1 }), 403],
+    ['someone not on it picks one', () => create(other, 'benchmarks', 'k3', { benchmark: REL, problem: 'ak-' + 'a'.repeat(24), title: 'CAMB', version: 2, by: by(OTHER), at: 1 }), 403],
     ['its member adds related work', () => create(member, 'related', 'r1', { url: 'https://arxiv.org/abs/3', by: by(MEMBER), at: 1 }), 200],
     ['someone not on it, related work', () => create(other, 'related', 'r2', { url: 'https://arxiv.org/abs/4', by: by(OTHER), at: 1 }), 403],
     ['related work that isn’t a link', () => create(member, 'related', 'r3', { url: 'ftp://x', by: by(MEMBER), at: 1 }), 403],
@@ -54,6 +59,7 @@ const read = (token, kind) => fetch(base + kind, { headers: { Authorization: 'Be
     ['its member removes a PI’s', () => remove(member, 'baselines', 'b2'), 200],
     ['someone not on it removes related work', () => remove(other, 'related', 'r1'), 403],
     ['a PI removes related work', () => remove(pi, 'related', 'r1'), 200],
+    ['a PI removes a picked verifier', () => remove(pi, 'benchmarks', 'k1'), 200],
     ['a PI removes an experiment', () => remove(pi, 'experiments', 'e1'), 200],
   ];
   let failed = 0;

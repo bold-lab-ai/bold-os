@@ -751,6 +751,19 @@ service cloud.firestore {
         allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
       }
+      // Benchmarks picked for it (beyond its problems' own verifiers): a registered verifier (benchmarks/{id}), named as
+      // the catalogue names it.
+      function validBenchmark(d) {
+        return d.keys().hasOnly(['benchmark', 'problem', 'title', 'version', 'problemTitle', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          d.benchmark is string && d.benchmark.matches('ak-[a-f0-9]{24}-[a-f0-9]{40}') && exists(/databases/$(database)/documents/benchmarks/$(d.benchmark)) &&
+          d.problem is string && d.problem.matches('ak-[a-f0-9]{24}') &&
+          shortText(d, 'title', 300) && shortText(d, 'problemTitle', 300) && d.version is number && d.at is number && byMe(d);
+      }
+      match /benchmarks/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBenchmark(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
       // Related work: papers it builds on but isn't compared with, each as a baseline is (its link).
       match /related/{id} {
         allow read: if seesProject(cardId);
