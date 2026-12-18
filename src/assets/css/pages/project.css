@@ -568,3 +568,16 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks{scroll-margin-top:calc(var(--mast-h) + 16px);}
 .pj-acks .abstract-render{font-family:var(--serif);}
 .pj-acks .ack-note:first-child{margin-top:0;}
+
+/* Research tab (pages/project-research.js): the project as a living paper. */
+.pr{max-width:var(--content-max); margin-top:22px;}
+.pr-sec{padding:16px 0; border-top:1px solid var(--line);}
+.pr-sec:first-child{border-top:none; padding-top:0;}
+.pr-sec .pj-sec-head{align-items:center;}
+.pr-sec .detail-muted{margin:6px 0 0;}
+.pr-problems, .pr-verifiers{list-style:none; margin:0; padding:0;}
+.pr-problems > li + li{margin-top:14px;}
+.pr-problem-title{margin:8px 0 2px; font-size:17px; font-weight:500;}
+.pr-objective{margin:0 0 8px;}
+.pr-label{margin-top:8px; font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.pr-verifiers li{margin-top:3px;}

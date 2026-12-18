@@ -277,7 +277,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   // The page's tabs, chosen by &tab= in the address (Overview when there's none).
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
-  var TABS = [['overview', 'Overview'], ['conversations', 'Conversations']];
+  // Research: the project as a living paper (pages/project-research.js).
+  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -469,6 +470,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       }).join('');
       return '<div class="pj-overview side-cols"><div class="pj-main">' + oneLinerHtml() + pitchHtml() + (proposed ? '' : acksHtml()) + '</div><aside class="pj-side side-col" aria-label="About the project">' + bar + '</aside></div>';
     },
+    research: function(){ return ProjectResearch.html(card, rmap, function(){ if (tab === 'research' && !editing) render(); }); },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
