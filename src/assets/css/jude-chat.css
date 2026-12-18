@@ -29,34 +29,22 @@
 .ha-card input, .ha-card textarea{font:inherit; font-size:14px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:4px; padding:6px 8px; box-sizing:border-box; width:100%;}
 .ha-card textarea{font-family:var(--serif); font-size:15px; line-height:1.5; resize:vertical;}
 .ha-card .ha-actions{margin-top:0;}
-/* Its page (pages/jude.js): the talk in the page's column, under its title; on its left, outside the column, the past
-   ones, New chat first, the one open marked. Without room out there, they're in the column, still on the left; on a
-   narrow screen, under the talk. */
-.jude-page{container-type:inline-size; max-width:none; margin:0; padding:8px 0 88px;}
-.jude-page .side-cols{grid-template-columns:calc(var(--page-left) + var(--gutter)) minmax(0, calc(var(--content-max) - 2 * var(--gutter))); gap:0;}
-.jude-page .side-col{box-sizing:border-box; width:100%; max-width:270px; justify-self:end; padding:0 24px 0 14px; max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto;}
+/* Its page (pages/jude.js): the talk in the page's column, under its title; on its left (bold.css .left-page), the past
+   ones, New chat first, the one open marked; on a narrow screen, under the talk. */
+.jude-page{padding:8px 0 88px;}
 .jude-talk{min-width:0;}
 .jude-page .home-ask{margin-top:0;}
 .jude-page .ha-new{display:none;}   /* New chat, in the list */
 .jude-msg{margin:0 0 14px; font-family:var(--sans); font-size:14px; color:var(--muted);}
 .jude-msg[hidden]{display:none;}
-.jude-past{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; font-size:13px;}
-.jude-past li{display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:8px; align-items:baseline; padding:6px 10px; border-left:2px solid var(--line);}
-.jude-past a{color:var(--ink-soft); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.jude-past a:hover, .jude-past a:focus-visible{color:var(--link); text-decoration:underline;}
-.jude-past li.is-current{border-left-color:var(--accent); background:var(--wash);}
-.jude-past li.is-current a{color:var(--ink); font-weight:600;}
+.jude-past li{display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:8px; align-items:baseline;}
+.jude-past a{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .jude-past small{grid-row:2; font-size:11px; color:var(--muted);}
 .jude-past .btn-text{color:var(--muted); text-decoration:none; font-size:14px; line-height:1;}
 .jude-past .btn-text:hover{color:var(--danger-text);}
 .jude-none{color:var(--muted);}
 .jude-more{margin:8px 0 0 12px; font-size:12.5px;}
-@container (max-width:1179px){
-  .jude-page .side-cols{grid-template-columns:200px minmax(0, 1fr); gap:32px; max-width:var(--content-max); margin:0 0 0 var(--page-left); padding:0 var(--gutter); box-sizing:border-box;}
-  .jude-page .side-col{padding:0;}
-}
 @container (max-width:759px){
-  .jude-page .side-cols{grid-template-columns:minmax(0, 1fr);}
-  .jude-page .side-col{position:static; order:1; max-width:none; max-height:none;}
+  .jude-page .side-col{order:1;}
   .jude-page .ha-new:not([hidden]){display:inline-block;}
 }

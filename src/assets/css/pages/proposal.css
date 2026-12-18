@@ -45,9 +45,20 @@ main{max-width:var(--content-max); margin:0 auto 0 var(--page-left); padding:0 v
 .pr-commit-meta{font-size:12px; color:var(--muted);}
 .pr-commit-diff{padding:4px 14px 12px;}
 
-.pr-page{margin:0 0 28px;}
-.pr-page-head{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 8px; padding:8px 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--wash); font-family:var(--sans); font-size:14px;}
-.pr-page-head a{color:var(--ink);}
+/* Changes: the pages it edits on the left (bold.css .left-page), each one's edits in a box that folds, its head staying
+   in sight as they scroll. */
+.pr-files{padding-bottom:48px; font-family:var(--sans);}
+main:has(+ .pr-files){padding-bottom:0;}
+.pr-fold-all{margin:10px 0 0 12px; font-size:12.5px;}
+.pr-page{margin:0 0 20px; border:1px solid var(--line); border-radius:var(--radius);}
+.pr-page-head{position:sticky; top:var(--mast-h); z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; padding:0 12px 0 0; border-radius:var(--radius);
+  background:linear-gradient(var(--wash), var(--wash)) var(--paper); font-family:var(--sans); font-size:14px;}
+.pr-fold{flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:9px 12px; border:0; background:none; font:inherit; font-weight:600; color:var(--ink); text-align:left; overflow-wrap:anywhere; cursor:pointer;}
+.pr-fold::before{content:''; flex:none; width:6px; height:6px; margin:0 3px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); transition:transform .12s;}
+.pr-fold[aria-expanded="true"]::before{transform:translateY(-2px) rotate(45deg);}
+.pr-page-head .pr-page-link{font-size:13px; font-weight:400; color:var(--link);}
+.pr-page-in{padding:4px 14px 14px; border-top:1px solid var(--line);}
+.pr-page-in[hidden]{display:none;}
 .pr-page-note{font-size:14px; color:var(--ink-soft);}
 .pr-diff{overflow-x:auto;}
 .pr-talk{margin-top:8px;}

@@ -2,8 +2,8 @@
 // the site (branches/<id>, functions/branches.js) and its part of each page it changes (<page>/proposals/<id>).
 // Its title and description (whoever has committed to it, or a PI or admin, edits them), who opened it and who has
 // committed to it, and three tabs: Conversation (its description, its commits and what became of it, then its
-// conversation: talk.js), Commits (each, by day, with what it changed) and Changes (each page as it would leave it,
-// against main, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
+// conversation: talk.js), Commits (each, by day, with what it changed) and Changes (the pages it edits on the left, and
+// each as it would leave it, against main, which folds, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
 // BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: anyone
 // BOLD-internal who hasn't committed to it (a PI or admin for the BOLDiquette) (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
 (function(){
@@ -17,7 +17,7 @@
   if (!/^[A-Za-z0-9]{1,40}$/.test(id)) { root.innerHTML = '<div class="hero"><h1>Not found</h1><p class="hero-note">That isn’t a proposed change’s address.</p></div>'; return; }
 
   var me = null, b = null, loaded = false, error = '', num = 0, tab = 'conversation', editing = false, busy = false, notice = '';
-  var pages = {}, props = {}, unsubs = [], open = {}, talk = null;
+  var pages = {}, props = {}, unsubs = [], open = {}, shut = {}, talk = null;
   var TABS = [['conversation', 'Conversation'], ['commits', 'Commits'], ['changes', 'Changes']];
   var SKILL = { title: 'Title', description: 'Description', body: 'Instructions (SKILL.md)', files: 'File' };
   var TOOL = { title: 'Title', description: 'Description', acting: 'Acts', input: 'Inputs', code: 'Code' };
@@ -209,18 +209,40 @@
     });
     return out + '</ol>';
   }
+  var STATES = { behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' };
+  // The pages it edits, on the left: a click goes to its edits, open.
+  function filesHtml(){
+    var list = b.pages || [];
+    return '<aside class="side-col" aria-label="Pages it edits"><section class="side-box"><h2 class="side-box-title">' + list.length + (list.length === 1 ? ' page' : ' pages') + ' edited</h2><ul class="left-list">' +
+      list.map(function(p, i){ var st = stateOf(p); return '<li><a href="#pr-page-' + i + '" data-go="' + i + '">' + esc(pageName(p)) + '</a>' + (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+      (list.length > 1 ? '<button type="button" class="btn-text pr-fold-all">' + foldAllText() + '</button>' : '') + '</section></aside>';
+  }
+  function allShut(){ return (b.pages || []).every(function(p){ return shut[p]; }); }
+  function foldAllText(){ return allShut() ? 'Expand all' : 'Collapse all'; }
+  // Folds or opens page i's edits where they are: nothing else is drawn again.
+  function fold(i, to){
+    var p = (b.pages || [])[i], el = document.getElementById('pr-page-' + i);
+    if (!p || !el) return;
+    shut[p] = to;
+    el.querySelector('.pr-fold').setAttribute('aria-expanded', String(!to));
+    el.querySelector('.pr-page-in').hidden = to;
+    var all = root.querySelector('.pr-fold-all');
+    if (all) all.textContent = foldAllText();
+  }
   function changesHtml(){
-    return (b.pages || []).map(function(p){
+    return (b.pages || []).map(function(p, i){
       var st = stateOf(p), q = props[p], go = BOLD.targetPage(p);
       var diff = !q ? '<p class="pr-muted">Loading…</p>' : isWhole(p)
         ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
         : BoldHistory.changesHtml(P.flatten(mainOf(p)), P.flatten(afterOf(p)), {});
-      return '<section class="pr-page"><h3 class="pr-page-head"><a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">' + esc(pageName(p)) + '</a>' +
-          (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + esc({ behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' }[st]) + '</span>' : '') + '</h3>' +
+      return '<section class="pr-page" id="pr-page-' + i + '"><h3 class="pr-page-head"><button type="button" class="pr-fold" data-i="' + i + '" aria-expanded="' + !shut[p] + '" aria-controls="pr-in-' + i + '">' + esc(pageName(p)) + '</button>' +
+          (st !== 'current' ? '<span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') +
+          '<a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '" aria-label="Open ' + esc(pageName(p)) + '">Open page</a></h3>' +
+        '<div class="pr-page-in" id="pr-in-' + i + '"' + (shut[p] ? ' hidden' : '') + '>' +
         (st !== 'current' ? '<p class="pr-page-note">' + esc(STATE[st]) + (st === 'conflict' && canEdit() ? ' <a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">Rebase it on its page</a>.' : '') + '</p>' : '') +
         // A tool: Claude's review of it as it is now (functions/reviewer.js).
         (q && /^agentTools\//.test(p) ? '<p class="pr-page-note">' + (q.review && q.review.of === (q.editedAt || q.at) ? '<strong>Reviewer: ' + esc(q.review.verdict) + '.</strong> ' + esc(q.review.summary || '') : 'Claude is reviewing it…') + '</p>' : '') +
-        '<div class="pr-diff">' + diff + '</div></section>';
+        '<div class="pr-diff">' + diff + '</div></div></section>';
     }).join('');
   }
 
@@ -230,7 +252,8 @@
     if (!b) { root.innerHTML = '<div class="hero"><h1>Not found</h1><p class="hero-note">No proposed change has this address.</p></div>'; return; }
     document.title = (num ? '#' + num + ' ' : '') + (b.title || 'Proposed change') + ' | BOLD Lab';
     var keep = talk && talk.el.parentNode ? talk.el : null;
-    root.innerHTML = headHtml() + '<main>' + tabsHtml() + '<div class="pr-body">' + (tab === 'commits' ? commitsHtml() : tab === 'changes' ? changesHtml() : conversationHtml()) + '</div></main>';
+    root.innerHTML = headHtml() + '<main>' + tabsHtml() + '<div class="pr-body">' + (tab === 'commits' ? commitsHtml() : tab === 'changes' ? '' : conversationHtml()) + '</div></main>' +
+      (tab === 'changes' ? '<div class="left-page pr-files"><div class="side-cols">' + filesHtml() + '<div>' + changesHtml() + '</div></div></div>' : '');
     if (tab === 'conversation') mountTalk(keep);
   }
   // Its conversation (talk.js): a thread in Conversations, started by its first message. A branch made from a
@@ -284,12 +307,16 @@
   root.addEventListener('click', function(e){
     var a = e.target.closest('[data-tab]');
     if (a) { e.preventDefault(); tab = a.getAttribute('data-tab'); try { history.replaceState(null, '', location.pathname + location.search + '#' + tab); } catch (err){} render(); return; }
+    var to = e.target.closest('[data-go]');
+    if (to) { e.preventDefault(); var i = Number(to.getAttribute('data-go')); fold(i, false); document.getElementById('pr-page-' + i).scrollIntoView(); document.querySelector('#pr-page-' + i + ' .pr-fold').focus({ preventScroll: true }); return; }
     // A page it changes: opened with the site on it.
     var pl = e.target.closest('.pr-page-link');
     if (pl && live()) { e.preventDefault(); BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: [pl.getAttribute('data-page')].concat(b.pages || []) }, { go: true }); return; }
     var t = e.target.closest('button');
     if (!t || t.disabled) return;
     if (t.classList.contains('pr-commit-head')) { var k = t.getAttribute('data-key'); open[k] = !open[k]; render(); return; }
+    if (t.classList.contains('pr-fold')) { fold(Number(t.getAttribute('data-i')), t.getAttribute('aria-expanded') === 'true'); return; }
+    if (t.classList.contains('pr-fold-all')) { var every = !allShut(); (b.pages || []).forEach(function(p, n){ fold(n, every); }); return; }
     if (t.classList.contains('pr-main')) { BOLD.setBranch(null); return; }
     if (t.classList.contains('pr-browse')) { BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: b.pages || [] }, { go: true }); return; }
     if (t.classList.contains('pr-reviewer-pick')) { pickReviewer(); return; }

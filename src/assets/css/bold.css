@@ -1449,6 +1449,27 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
   .side-cols{grid-template-columns:minmax(0, 1fr); gap:32px;}
   .side-col{position:static;}
 }
+/* The side column on the left instead, outside the page's column, which stays where it is (left-page, on what holds the
+   side-cols, the side-col first in it): the past chats with Jude (jude.html), the pages a proposed change edits
+   (proposal.html). Without room out there, it's in the column, still on the left; on a narrow screen, above the rest. */
+.left-page{container-type:inline-size; max-width:none; margin:0; padding:0;}
+.left-page .side-cols{grid-template-columns:calc(var(--page-left) + var(--gutter)) minmax(0, calc(var(--content-max) - 2 * var(--gutter))); gap:0;}
+.left-page .side-col{position:sticky; box-sizing:border-box; width:100%; max-width:270px; justify-self:end; padding:0 24px 0 14px; max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto;}
+/* What's in it, as a list, the one shown marked. */
+.left-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; font-size:13px;}
+.left-list li{padding:6px 10px; border-left:2px solid var(--line);}
+.left-list a{color:var(--ink-soft); text-decoration:none;}
+.left-list a:hover, .left-list a:focus-visible{color:var(--link); text-decoration:underline;}
+.left-list li.is-current{border-left-color:var(--accent); background:var(--wash);}
+.left-list li.is-current a{color:var(--ink); font-weight:600;}
+@container (max-width:1179px){
+  .left-page .side-cols{grid-template-columns:200px minmax(0, 1fr); gap:32px; max-width:var(--content-max); margin:0 0 0 var(--page-left); padding:0 var(--gutter); box-sizing:border-box;}
+  .left-page .side-col{padding:0;}
+}
+@container (max-width:759px){
+  .left-page .side-cols{grid-template-columns:minmax(0, 1fr);}
+  .left-page .side-col{position:static; max-width:none; max-height:none;}
+}
 
 /* A tick (an input type=checkbox): a hairline square that fills with the accent, its mark drawn in. */
 .tick{-webkit-appearance:none; appearance:none; flex:none; display:inline-grid; place-items:center; width:15px; height:15px; margin:0; padding:0;
