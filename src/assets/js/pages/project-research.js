@@ -66,14 +66,14 @@
     return '<header class="lp-mast">' + (card.oneLiner ? '<p class="lp-abstract">' + esc(card.oneLiner) + '</p>' : '') +
       '<div class="lp-byline"><div><span class="lp-k">Format</span><span class="lp-byline-v">Living paper</span></div>' +
         (card.updatedAt ? '<div><span class="lp-k">Updated</span><span class="lp-byline-v">' + esc(day(card.updatedAt)) + '</span></div>' : '') +
-        '<button type="button" class="lp-tool lp-repro"' + SOON + '><span class="lp-tool-run" aria-hidden="true">\u25B6</span>Reproduce all</button></div>' +
+        '<button type="button" class="btn lp-tool lp-repro"' + SOON + '>Reproduce all</button></div>' +
       '</header>';
   }
 
   // ---------- the parts ----------
   function toolsHtml(key, extra){
     return '<div class="lp-tools">' + TOOLS[key].map(function(t){
-      return '<button type="button" class="lp-tool" data-tool="' + t.key + '" disabled title="' + esc(t.what) + ' Not built yet."><span class="lp-tool-run" aria-hidden="true">\u25B6</span>' + esc(t.name) + '</button>';
+      return '<button type="button" class="btn lp-tool" data-tool="' + t.key + '" disabled title="' + esc(t.what) + ' Not built yet.">' + esc(t.name) + '</button>';
     }).join('') + (extra || '') + '</div>';
   }
   function part(n, key, title, body, extra){
@@ -82,7 +82,7 @@
   }
   // + Add baseline, + Add experiment: for its people, PIs and admins (o.canAdd), greyed out with why for anyone else.
   function addButton(kind, label, o){
-    return '<button type="button" class="lp-add" data-add="' + kind + '"' + (o.canAdd ? '' : ' disabled title="' + esc(o.whyNot || '') + '"') + '>+ ' + label + '</button>';
+    return '<button type="button" class="btn btn-primary lp-add" data-add="' + kind + '"' + (o.canAdd ? '' : ' disabled title="' + esc(o.whyNot || '') + '"') + '>+ ' + label + '</button>';
   }
   function formHtml(kind, label){
     if (adding !== kind) return '';
@@ -115,7 +115,7 @@
     if (!o.canAdd) return '';
     return '<li class="lp-ref-add"><span class="lp-ref-n">+</span><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
       '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(adding === kind ? draft.url || '' : '') + '">' +
-      '<button type="submit" class="btn-box"' + (saving && adding === kind ? ' disabled' : '') + '>' + (saving && adding === kind ? 'Adding\u2026' : 'Add') + '</button></form>' +
+      '<button type="submit" class="btn btn-primary"' + (saving && adding === kind ? ' disabled' : '') + '>' + (saving && adding === kind ? 'Adding\u2026' : 'Add') + '</button></form>' +
       (formError && adding === kind ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
   }
   function refsHtml(kind, empty, o){
@@ -153,7 +153,7 @@
       var e = b.v.evaluator || {};
       return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
           '<a href="' + esc(problemUrl(b.id, 'releases') + '&release=' + encodeURIComponent(b.v.id)) + '">' + esc(b.v.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(e.version || '?')) + '</span></h4>' +
-          '<button type="button" class="lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet."><span class="lp-tool-run" aria-hidden="true">\u25B6</span>AutoBaselines</button></div>' +
+          '<button type="button" class="btn lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet.">AutoBaselines</button></div>' +
         (b.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(b.problem) + '</p>' : '') + resultsHtml() + '</article>';
     }).join('');
   }
