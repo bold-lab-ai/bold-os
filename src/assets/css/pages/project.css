@@ -569,100 +569,87 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks .abstract-render{font-family:var(--serif);}
 .pj-acks .ack-note:first-child{margin-top:0;}
 
-/* Research tab (pages/project-research.js): the project as a living paper. A paper's masthead (when it last
-   changed, its headline); numbered parts, the number in the margin, each part's tools on its heading's right; the problem as a
-   definition with its verifier's card; the results as a table each row of which reruns. Colours are the site's roles. */
-.lp{margin-top:0; max-width:var(--content-max);}
-.lp-k{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+/* Research tab (pages/project-research.js): the project as a living paper, set as a Distill article (distill.pub):
+   serif text at 17px with room to breathe; a part's heading 26px regular serif with no rule; an item's title (the
+   problem, a benchmark, an experiment) an italic serif subheading; labels in small sans capitals; captions and meta in
+   small muted sans; a byline band between faint rules; links in the text's colour, underlined thinly; 60px between
+   parts; no boxes. */
+.lp{max-width:var(--content-max); font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink);}
+.lp-k{font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted);}
 .lp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
-/* the masthead */
-.lp-mast{padding-bottom:22px; margin-bottom:34px; border-bottom:1px solid var(--line);}
-.lp-kicker{display:flex; align-items:center; gap:14px; font-family:var(--sans); font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.lp-kicker span:first-child{color:var(--accent); font-weight:600;}
-.lp-kicker > span:not(.lp-mast-tools) + span:not(.lp-mast-tools)::before{content:'\00b7'; margin-right:14px;}
-.lp-mast-tools{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; letter-spacing:0; text-transform:none;}
-.lp-repro{font-size:12px; padding:5px 12px;}
-.lp-abstract{margin:14px 0 0; max-width:38em; font-family:var(--serif); font-size:19px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
+.lp a{color:inherit; text-decoration:none; border-bottom:1px solid color-mix(in srgb, var(--ink) 30%, transparent);}
+.lp a:hover{border-bottom-color:var(--ink);}
+.lp-tag{display:inline-block; margin-left:6px; padding:0 7px; font-family:var(--sans); font-size:11.5px; font-style:normal; font-weight:400; line-height:1.7; vertical-align:middle;
+  color:var(--muted); border:1px solid var(--line); border-radius:999px;}
+/* the masthead: the headline as the subtitle, then the byline band */
+.lp-mast{margin:0 0 60px;}
+.lp-abstract{margin:0 0 22px; max-width:34em; font-family:var(--serif); font-size:21px; font-weight:400; line-height:1.45; color:var(--ink-soft);}
+.lp-byline{display:flex; align-items:center; gap:40px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);}
+.lp-byline > div{display:flex; flex-direction:column; gap:2px;}
+.lp-byline-v{font-family:var(--sans); font-size:13px; color:var(--ink-soft);}
+.lp-byline .lp-repro{margin-left:auto;}
+/* buttons: one quiet shape */
+.lp-tool, .lp-add, .lp-add-form .btn-box{display:inline-flex; align-items:center; gap:7px; padding:4px 12px; font-family:var(--sans); font-size:12.5px; font-weight:500; line-height:1.4;
+  color:var(--ink-soft); background:transparent; border:1px solid var(--line); border-radius:999px; cursor:pointer;}
+.lp-tool:hover:not(:disabled), .lp-add:hover:not(:disabled), .lp-add-form .btn-box:hover:not(:disabled){border-color:var(--ink); color:var(--ink);}
+.lp-tool:disabled, .lp-add:disabled{color:var(--muted); cursor:default;}
+.lp-tool-run{font-size:7px;}
 /* the parts */
-.lp-part{position:relative; margin:0 0 44px;}
-.lp-head{display:flex; align-items:baseline; gap:12px; padding-bottom:8px; border-bottom:1px solid var(--line);}
-.lp-n{position:absolute; right:calc(100% + 18px); font-family:var(--serif); font-size:22px; line-height:1.2; color:var(--muted); font-variant-numeric:oldstyle-nums;}
-.lp-h{margin:0; font-family:var(--serif); font-size:24px; font-weight:500; line-height:1.2; color:var(--ink);}
-.lp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto;}
-.lp-tool{display:inline-flex; align-items:center; gap:7px; padding:5px 12px; font-family:var(--sans); font-size:12.5px; font-weight:600; color:var(--ink);
-  background:var(--surface); border:1px solid var(--line); border-radius:999px; cursor:pointer;}
-.lp-tool:hover:not(:disabled){border-color:var(--accent); color:var(--link);}
-.lp-tool:disabled{cursor:default; color:var(--muted);}
-.lp-tool-run{font-size:8px; color:var(--accent);}
-.lp-tool:disabled .lp-tool-run{color:var(--muted);}
-.lp-notes{list-style:none; margin:8px 0 16px; padding:0; font-family:var(--sans); font-size:12px; line-height:1.5; color:var(--muted);}
-.lp-notes b{font-weight:600; color:var(--ink-soft);}
-.lp-empty, .lp-note{margin:0; font-family:var(--serif); font-size:16px; line-height:1.6; color:var(--muted);}
-/* 1 Problem: a definition, as a paper sets one, with its verifier's card */
-.lp-def{padding:14px 18px 16px; border-left:3px solid var(--accent); background:color-mix(in srgb, var(--accent) 5%, transparent);}
-.lp-def + .lp-def{margin-top:14px;}
-.lp-def-label{display:block; margin-bottom:4px; font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--accent);}
-.lp-def-title{font-family:var(--serif); font-size:20px; font-weight:600; line-height:1.3; color:var(--ink); text-decoration:none;}
-.lp-def-title:hover{color:var(--link); text-decoration:underline; text-underline-offset:3px;}
-.lp-def-text{margin:6px 0 0; font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink);}
-.lp-verifier{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); font-family:var(--sans); font-size:13px;}
-.lp-verifier-name{font-weight:600;}
-.lp-tag{display:inline-block; padding:1px 7px; font-family:var(--sans); font-weight:400; vertical-align:middle; font-size:11.5px; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; background:var(--paper);}
-.lp-tag.is-ok{color:var(--success-text); border-color:var(--success-line); background:var(--success-bg);}
-/* 3 Experiments: the results */
-.lp-table-wrap{overflow-x:auto;}
-.lp-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:13px;}
-.lp-table caption{text-align:left; padding:0 0 6px; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.lp-table th{padding:7px 10px; text-align:left; font-weight:600; color:var(--ink-soft); border-top:2px solid var(--ink); border-bottom:1px solid var(--ink);}
-.lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
-.lp-table td{padding:9px 10px; border-bottom:1px solid var(--line);}
-.lp-table tr.is-empty td{padding:22px 10px; font-family:var(--serif); font-size:15.5px; line-height:1.55; color:var(--muted); border-bottom:2px solid var(--ink);}
-/* + Add baseline, + Add experiment: at the end of the heading's tools; the form under the part */
-.lp-add{padding:5px 12px; font-family:var(--sans); font-size:12.5px; font-weight:600; color:var(--link); background:none; border:1px dashed var(--line); border-radius:999px; cursor:pointer;}
-.lp-add:hover:not(:disabled){border-color:var(--accent); border-style:solid;}
-.lp-add:disabled{color:var(--muted); cursor:default;}
-.lp-form{margin-top:16px; max-width:none;}
-.lp-opt{color:var(--muted); font-weight:400;}
-.lp .lp-remove.btn-text{flex:none; font-size:12px; color:var(--muted); opacity:0; transition:opacity .15s ease;}   /* over .detail .btn-text:disabled's */
+.lp-part{position:relative; margin:0 0 60px;}
+.lp-head{display:flex; align-items:baseline; gap:12px; margin:0 0 18px;}
+.lp-n, .lp-h{font-family:var(--serif); font-size:26px; font-weight:400; line-height:1.25;}
+.lp-n{position:absolute; right:calc(100% + 20px); color:var(--muted);}
+.lp-h{margin:0; color:var(--ink);}
+.lp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; align-self:center;}
+.lp-empty, .lp-note{margin:0; font-size:17px; color:var(--muted);}
+/* an item: its title an italic serif subheading, its text the body, its meta a caption */
+.lp-def, .lp-exp{margin:0 0 32px;}
+.lp-def:last-child, .lp-exp:last-child{margin-bottom:0;}
+.lp-def-title, .lp-exp-title, .lp-exp-n{font-family:var(--serif); font-size:20px; font-style:italic; font-weight:400; line-height:1.4; color:var(--ink);}
+.lp .lp-def-title{border-bottom:0;}
+.lp .lp-def-title:hover{border-bottom:1px solid var(--ink);}
+.lp-def-text, .lp-exp-q, .lp-exp-setup{margin:8px 0 0; font-size:17px; line-height:1.6;}
+.lp-exp-q .lp-k, .lp-exp-setup .lp-k{margin-right:8px;}
+.lp-verifier{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; margin-top:10px; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-verifier .lp-k{margin-right:-4px;}
+.lp-verifier a{color:var(--ink-soft);}
+.lp-exp-head{display:flex; align-items:baseline; gap:10px;}
+.lp-exp-n{font-style:normal; color:var(--muted);}
+.lp-exp-title{margin:0 auto 0 0;}
+.lp-exp-head .lp-tool{align-self:center;}
+.lp-exp-runs{margin:10px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+/* references: Related work and Baselines, spaced, no rules */
+.lp-refs{list-style:none; margin:0; padding:0;}
+.lp-refs li{display:flex; align-items:baseline; gap:14px; padding:5px 0;}
+.lp-ref-n{flex:none; min-width:2.2em; font-family:var(--sans); font-size:13px; font-variant-numeric:tabular-nums; color:var(--muted);}
+.lp-ref{flex:1; min-width:0;}
+.lp-ref-title{font-size:17px; line-height:1.5;}
+.lp-ref-cite{display:block; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-empty + .lp-refs{margin-top:10px;}
+.lp-refs li.lp-ref-add{align-items:center; flex-wrap:wrap; padding-top:12px;}
+.lp-add-form{flex:1; display:flex; align-items:center; gap:10px; margin:0; min-width:0;}
+.lp-add-form input{flex:1; min-width:0; font-family:var(--sans); font-size:13px; color:var(--ink); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:5px 0;}
+.lp-add-form input:focus{outline:none; border-color:var(--ink);}
+.lp-ref-add .ev-error{flex-basis:100%; margin:6px 0 0 calc(2.2em + 14px); font-family:var(--sans); font-size:13px;}
+/* Remove: shown when its row is pointed at */
+.lp .lp-remove.btn-text{flex:none; font-size:12.5px; color:var(--muted); opacity:0; transition:opacity .15s ease; border-bottom:0;}   /* over .detail .btn-text:disabled's */
 .lp :is(.lp-refs li, .lp-exp):is(:hover, :focus-within) .lp-remove{opacity:1;}
 .lp :is(.lp-refs li, .lp-exp):is(:hover, :focus-within) .lp-remove:disabled{opacity:.6;}
 @media (hover:none){ .lp .lp-remove.btn-text{opacity:1;} .lp .lp-remove:disabled{opacity:.6;} }
-/* 2 Baselines: a paper's references, numbered */
-.lp-refs{list-style:none; margin:4px 0 0; padding:0;}
-.lp-refs li{display:flex; align-items:baseline; gap:12px; padding:10px 0; border-bottom:1px solid var(--line);}
-.lp-refs li:last-child{border-bottom:0;}
-.lp-ref-n{flex:none; min-width:2.2em; font-family:var(--sans); font-size:12.5px; font-variant-numeric:tabular-nums; color:var(--muted);}
-.lp-ref{flex:1; min-width:0;}
-.lp-ref-title{font-family:var(--serif); font-size:17px; line-height:1.4; color:var(--ink);}
-.lp-ref-title a{color:inherit;}
-.lp-ref-cite{display:block; font-family:var(--sans); font-size:12.5px; color:var(--ink-soft);}
-.lp-ref-title{text-decoration:none;}
-.lp-ref-title:hover{color:var(--link); text-decoration:underline; text-underline-offset:3px;}
-/* the list's last line: paste a paper's link, Add */
-.lp-refs li.lp-ref-add{flex-wrap:wrap; border-bottom:0;}
-.lp-add-form{flex:1; display:flex; gap:8px; margin:0; min-width:0;}
-.lp-add-form input{flex:1; min-width:0; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:7px 10px;}
-.lp-add-form input:focus{outline:none; border-color:var(--ink);}
-.lp-add-form .btn-box{flex:none; font-size:13px; padding:6px 14px;}
-.lp-ref-add .ev-error{flex-basis:100%; margin:6px 0 0 calc(2.2em + 12px); font-family:var(--sans); font-size:13px;}
-.lp-empty + .lp-refs{margin-top:10px;}
-.lp-ref-note{margin:4px 0 0; font-family:var(--serif); font-size:15px; font-style:italic; line-height:1.5; color:var(--ink-soft);}
-/* 3 Experiments: each numbered 3.1, 3.2, …, its question and setup, its results */
-.lp-exp{padding:16px 0 22px; border-bottom:1px solid var(--line);}
-.lp-exp:first-of-type{padding-top:6px;}
-.lp-exp-head{display:flex; align-items:baseline; gap:12px;}
-.lp-exp-n{font-family:var(--serif); font-size:17px; color:var(--muted); font-variant-numeric:oldstyle-nums;}
-.lp-exp-title{margin:0 auto 0 0; font-family:var(--serif); font-size:19px; font-weight:500; line-height:1.3; color:var(--ink);}
-.lp-exp-q, .lp-exp-setup{margin:8px 0 0; font-family:var(--serif); font-size:16px; line-height:1.55; color:var(--ink);}
-.lp-exp-q .lp-k, .lp-exp-setup .lp-k{margin-right:6px;}
-.lp-exp .lp-table-wrap{margin-top:14px;}
-.lp-exp + .lp-notes{margin-top:12px;}
-.lp-exp-runs{margin:10px 0 0; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+/* + Add experiment's form */
+.lp-form.event-form{margin-top:18px; max-width:none;}
+.lp-opt{color:var(--muted); font-weight:400;}
 .lp-select{display:block; margin-top:4px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
-@media (max-width:1100px){ .lp-n{position:static; margin-right:2px;} }
-@media (max-width:700px){
-  .lp-head{flex-wrap:wrap;}
-}
+/* a benchmark's results, as a figure's table */
+.lp-table-wrap{overflow-x:auto; margin-top:14px;}
+.lp-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:13px; line-height:1.5; color:var(--ink-soft);}
+.lp-table th{padding:6px 10px 6px 0; text-align:left; font-size:10.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line);}
+.lp-table td{padding:7px 10px 7px 0;}
+.lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
+.lp-table td .btn-text{font-size:12.5px;}
+.lp-table tr.is-empty td{padding:14px 0; font-family:var(--serif); font-size:17px; color:var(--muted);}
+@media (max-width:1100px){ .lp-n{position:static;} }
+@media (max-width:700px){ .lp-head{flex-wrap:wrap;} .lp-byline{gap:20px; flex-wrap:wrap;} }
 
 /* Activity tab (pages/project-activity.js). */
 .pa{max-width:var(--content-max);}
