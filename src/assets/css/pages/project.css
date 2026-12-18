@@ -570,7 +570,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-acks .ack-note:first-child{margin-top:0;}
 
 /* Research tab (pages/project-research.js): the project as a living paper, set as a Distill article (distill.pub):
-   serif text at 17px with room to breathe; a part's heading 26px regular serif with no rule; an item's title (the
+   serif text at 17px with room to breathe; a part's heading in semi-bold serif, the heading's own size, with no rule; an item's title (the
    problem, a benchmark, an experiment) an italic serif subheading; labels in small sans capitals; captions and meta in
    small muted sans; a byline band between faint rules; links in the text's colour, underlined thinly; 60px between
    parts; no boxes. */
@@ -596,8 +596,8 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-tool-run{font-size:7px;}
 /* the parts */
 .lp-part{position:relative; margin:0 0 60px;}
-.lp-head{display:flex; align-items:baseline; gap:12px; margin:0 0 18px;}
-.lp-n, .lp-h{font-family:var(--serif); font-size:26px; font-weight:400; line-height:1.25;}
+.lp-head{display:flex; align-items:baseline; gap:12px; margin:0 0 6px;}
+.lp-n, .lp-h{font-family:var(--serif); font-weight:600; line-height:1.25;}
 .lp-n{position:absolute; right:calc(100% + 20px); color:var(--muted);}
 .lp-h{margin:0; color:var(--ink);}
 .lp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; align-self:center;}
