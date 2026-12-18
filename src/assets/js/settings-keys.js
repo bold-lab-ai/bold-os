@@ -1,4 +1,4 @@
-// Settings › BOLD Agent: the lab's API keys for Sofya, Claude, GPT and Gemini, one each. All of it goes through the apiKeys
+// Settings › BOLD Agent: the lab's API keys for Jude, Claude, GPT and Gemini, one each. All of it goes through the apiKeys
 // function (functions/api-keys.js): a saved key never comes back, only its last four characters.
 // BoldApiKeys.mount(el, { nameOf }) puts them in `el`, which Settings keeps through its redraws, so a key being typed
 // isn't lost; show() redraws it (the roster's in).
@@ -19,7 +19,7 @@ window.BoldApiKeys = (function(){
     if (!data) return '<p class="proj-msg">' + (st.error ? esc(st.error) : 'Loading&hellip;') + '</p>';
     var off = st.busy ? ' disabled' : '', error = st.error ? '<p class="ev-error" role="alert">' + esc(st.error) + '</p>' : '';
     return '<div class="event-form join-form"><fieldset class="md-group"><legend>API keys</legend>' +
-      '<p class="proj-meta">Kept encrypted: once saved, nobody can read one here. Without one for Sofya or Claude, BOLD.OS uses the server’s own.</p>' +
+      '<p class="proj-meta">Kept encrypted: once saved, nobody can read one here. Without one for Jude or Claude, BOLD.OS uses the server’s own.</p>' +
       (data.ready ? '' : '<p class="st-error">The server isn’t set up to keep keys yet.</p>') +
       (st.note ? '<p class="ak-note" role="status">' + esc(st.note) + '</p>' : '') +
       '<ul class="ak-keys">' + PROVIDERS.map(function(p){

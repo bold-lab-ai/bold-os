@@ -431,7 +431,7 @@ window.BoldConversations = (function(){
       return p && m.id !== pid && BOLD.agents ? BOLD.agents.rateHtml(m, 'conversations/' + pid + '/messages/' + m.id, p.source === 'bold-llm' ? false : undefined) : '';
     }
     function vote(m, inline){
-      // Sofya's answers are rated under them instead (ratingHtml).
+      // Jude's answers are rated under them instead (ratingHtml).
       if (ratingHtml(m)) return '';
       var v = (m.votes || {})[me.uid] || 0;
       var disabled = canPost ? '' : ' disabled', why = canPost ? '' : esc(BOLD.cannotReason('conversations', 'edit'));
@@ -1043,7 +1043,7 @@ window.BoldConversations = (function(){
         return post;
       });
     }
-    // The first reply to a message of Sofya's, with no agent tagged, is answered by Sofya (functions/agent-tags.js
+    // The first reply to a message of Jude's, with no agent tagged, is answered by Jude (functions/agent-tags.js
     // repliesTo): asked first. → whether to post it.
     function askSofya(pid, parent, body){
       var m = msgOf(pid, parent), theirs = m && m.id !== pid && !m.createdBy && (m.source === 'bold-llm' || (m.source === 'agent' && m.agent === 'sofya'));

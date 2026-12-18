@@ -1,4 +1,4 @@
-// Sofya's experiments (sofya-experiments.html; a tab of bold-llm.html until 2026-12-18): for now Unprompted Replies
+// Jude's experiments (jude-experiments.html; a tab of bold-llm.html until 2026-12-18): for now Unprompted Replies
 // (experiment-sofya.html), open to whoever may edit Agents: greyed out, with why, for whoever can't open it.
 (function(){
   BOLD.onAccess(function(){

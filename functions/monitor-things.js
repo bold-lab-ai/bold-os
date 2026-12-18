@@ -55,7 +55,7 @@
     copied: 'copied it', file: 'opened its files', slides: 'opened its slides', notes: 'opened its notes', code: 'opened its code',
     recording: 'opened its recording', paper: 'opened its paper', link: 'opened a link on it', agent: 'through their agent',
     reviewed: 'reviewed it', commented: 'commented on it', replied: 'replied to it', read: 'marked it as read', decided: 'decided on it',
-    explores: 'explores it', 'part-of': 'is part of it', presented: 'presented at it', subscribed: 'subscribed to it', asked: 'asked Sofya'
+    explores: 'explores it', 'part-of': 'is part of it', presented: 'presented at it', subscribed: 'subscribed to it', asked: 'asked Jude'
   };
   // The ones a browser may say happened; the server works out the rest.
   var BROWSER_DID = ['copied', 'file', 'slides', 'notes', 'code', 'recording', 'paper', 'link'];

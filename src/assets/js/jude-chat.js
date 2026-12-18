@@ -1,13 +1,13 @@
-// Talking to Sofya, the one box for it: on the home page under the letter (index.js), and on its own page with the past
-// ones beside it (pages/sofya.js). They write (Markdown, md-field.js), it answers (homeLetter 'ask', functions/bold-llm.js)
+// Talking to Jude, the one box for it: on the home page under the letter (index.js), and on its own page with the past
+// ones beside it (pages/jude.js). They write (Markdown, md-field.js), it answers (homeLetter 'ask', functions/bold-llm.js)
 // with the conversation so far, which is kept as a private conversation of theirs. While nothing's been said, starters:
 // something wrong with BOLD.OS, something new for it (both a talk that ends in a card for BOLD OS's board,
-// functions/os-report.js, which they check and add), then a few from their day. Its styles: sofya-chat.css, and bold.css .ha-*.
-// mount(box, o): o: user(), who's signed in; on(), whether Sofya answers (firstOf); mine(), optional: their projects
+// functions/os-report.js, which they check and add), then a few from their day. Its styles: jude-chat.css, and bold.css .ha-*.
+// mount(box, o): o: user(), who's signed in; on(), whether Jude answers (firstOf); mine(), optional: their projects
 // (getMyProjects), for a starter; note(id), optional: a line under the box once the talk is kept; keep, optional: what the
 // talk is kept under in this browser for the visit; onChange(id), optional: it's another conversation now ('' a new one).
 // -> { drawStarters, show(id, messages), reset, focus }.
-window.BoldSofyaChat = (function(){
+window.BoldJudeChat = (function(){
   'use strict';
   var esc = BOLD.escapeHtml;
   // Who answers first, by the lab's choice (settings/homeLetter; functions/home-letter.js ladderOf): 'sofya', 'claude' or 'rules' (nobody).
@@ -16,10 +16,10 @@ window.BoldSofyaChat = (function(){
     return '<ol class="ha-log" aria-live="polite"></ol>' +
       '<ul class="ha-starters" aria-label="Start with"></ul>' +
       '<div class="ha-fold"><form class="ha-form" id="homeAskForm" novalidate data-draft-scope="home-ask">' +
-      '<textarea class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Sofya" placeholder="Ask Sofya anything about the lab…"></textarea>' +
+      '<textarea class="md-field" data-md-breaks="true" rows="2" maxlength="4000" aria-label="Ask Jude" placeholder="Ask Jude anything about the lab…"></textarea>' +
       '<div class="ha-actions"><span class="ha-effort"></span><button type="button" class="btn-text ha-new" hidden>New conversation</button><button type="submit" class="btn-box is-primary">Send</button></div>' +
       '</form></div>' +
-      '<p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span class="ha-report-note">Sofya drafts the card; you check it first.</span></p>' +
+      '<p class="ha-report" hidden><button type="button" class="btn-box ha-report-go">Add it to the board</button> <span class="ha-report-note">Jude drafts the card; you check it first.</span></p>' +
       '<form class="ha-card" hidden novalidate data-draft-scope="home-card">' +
       '<p class="ha-card-head">For BOLD OS&rsquo;s board</p>' +
       '<label>Title<input class="ha-card-title" maxlength="200" required></label>' +
@@ -37,7 +37,7 @@ window.BoldSofyaChat = (function(){
     var list = box.querySelector('.ha-log'), form = box.querySelector('.ha-form'), text = form.querySelector('textarea');
     var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
     var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
-    // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
+    // How much Jude thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
     box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much ' + BOLD.agents.name('sofya') + ' thinks before answering' });
     var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
     try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
@@ -61,7 +61,7 @@ window.BoldSofyaChat = (function(){
     }
     box.insertBefore(saved, form.parentNode.nextSibling);
     // What shows around the talk: the starters before it, New conversation during it, and while they're reporting,
-    // the way to the card once Sofya has answered.
+    // the way to the card once Jude has answered.
     function drawAround(){
       list.hidden = !log.length;
       starters.hidden = !!log.length;
@@ -100,9 +100,9 @@ window.BoldSofyaChat = (function(){
           if (mine === era && d.conversation && d.conversation !== conv) { conv = d.conversation; keepConv(); changed(); }
           return { text: String(d.text || ''), actions: d.actions || [], id: d.id || '', conv: d.conversation || '' };
         })
-        .catch(function(err){ console.error('[BOLD Lab] Sofya’s answer failed', err); return (err && err.message && err.code !== 'functions/internal') ? err.message : 'Sofya couldn’t answer just now — try again.'; });
+        .catch(function(err){ console.error('[BOLD Lab] Jude’s answer failed', err); return (err && err.message && err.code !== 'functions/internal') ? err.message : 'Jude couldn’t answer just now — try again.'; });
     }
-    // Sofya's answer writes itself out, word by word, as a model streams.
+    // Jude's answer writes itself out, word by word, as a model streams.
     function stream(full, actions, id, at){
       var m = { who: 'bold', text: full, actions: actions || [], id: id || '', conv: at || '' };
       log.push(m); save();
@@ -179,7 +179,7 @@ window.BoldSofyaChat = (function(){
     });
     drawStarters();
 
-    // The card: drafted by Sofya from the talk, edited here, added to BOLD OS's board as them (firestore.rules
+    // The card: drafted by Jude from the talk, edited here, added to BOLD OS's board as them (firestore.rules
     // projectWorkspaces/{id}/work), after asking: the board posts each new card in its project's channel.
     var draft = null;
     reportGo.addEventListener('click', function(){
@@ -193,7 +193,7 @@ window.BoldSofyaChat = (function(){
         card.querySelector('.ha-card-title').focus();
       }).catch(function(err){
         console.error('[BOLD Lab] drafting the card failed', err);
-        stream((err && err.message) || 'Sofya couldn’t draft the card just now — try again.');
+        stream((err && err.message) || 'Jude couldn’t draft the card just now — try again.');
       }).then(function(){ reportGo.textContent = 'Add it to the board'; drawAround(); });
     });
     card.querySelector('.ha-card-cancel').addEventListener('click', function(){ card.hidden = true; drawAround(); });

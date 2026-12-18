@@ -1,4 +1,4 @@
-// Sofya's chat using BOLD.OS's MCP as whoever is signed in (functions/keycloak.js): only the lab's Keycloak, for its chat.
+// Jude's chat using BOLD.OS's MCP as whoever is signed in (functions/keycloak.js): only the lab's Keycloak, for its chat.
 const test = require('node:test');
 const assert = require('node:assert');
 const { SignJWT, generateKeyPair, exportJWK, createLocalJWKSet } = require('../functions/node_modules/jose');
@@ -18,7 +18,7 @@ test('a BOLD.OS token isn’t taken for a sign-in', () => {
   assert.strictEqual(K.looksLikeJwt('aaa.bbb.ccc'), true);
 });
 
-test('the lab’s Keycloak, for Sofya’s chat: the person it vouches for', async () => {
+test('the lab’s Keycloak, for Jude’s chat: the person it vouches for', async () => {
   const { keys, sign } = await setup();
   const t = await sign({ azp: 'open-webui', email: 'Ana@Example.org', email_verified: true, name: 'Ana' });
   assert.deepStrictEqual(await K.verify(t, keys), { email: 'ana@example.org', name: 'Ana' });

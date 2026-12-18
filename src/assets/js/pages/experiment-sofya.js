@@ -1,14 +1,14 @@
-// Unprompted Replies (experiment-sofya.html; functions/sofya-watch.js): every decision Sofya made, to vote on blind
+// Unprompted Replies (experiment-sofya.html; functions/sofya-watch.js): every decision Jude made, to vote on blind
 // (sofya-watch.js), how it's doing, the download, and, for PIs and admins, the switch (settings/sofyaWatch).
 (function(){
   var esc = BOLD.escapeHtml, top = document.getElementById('swTop'), listEl = document.getElementById('swList'), tabs = document.getElementById('swTabs');
   if (!listEl || !BOLD.getAuth()) return;
-  // seen: voted on while To vote is open, kept there (what Sofya decided shows under it) until the tab is left.
+  // seen: voted on while To vote is open, kept there (what Jude decided shows under it) until the tab is left.
   var list = null, byId = {}, seen = {}, on = null, me = null, started = false, error = '', counting = false;
   function all(){ return location.hash === '#all'; }
   function when(t){ return new Date(t || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
   function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
-  // Everything, for training: what Sofya read and decided, the votes, the rewards. Names only, no emails or uids.
+  // Everything, for training: what Jude read and decided, the votes, the rewards. Names only, no emails or uids.
   function download(){
     var W = BoldWatch, rows = list.map(function(r){
       var v = W.votes(r);
@@ -17,7 +17,7 @@
         past: !!r.past, judged_at: r.judgedAt ? new Date(r.judgedAt).toISOString() : '',
         decision: r.state === 'spoke' ? 'reply' : r.state === 'quiet' ? 'quiet' : r.state, reason: r.reason || '', why: r.why || '', answer: r.answer || '', evidence: r.evidence || [],
         replied_later: !!r.answered, should_reply: { yes: v.filter(function(x){ return x.should === 'yes'; }).length, no: v.filter(function(x){ return x.should === 'no'; }).length,
-          // Given under Sofya's real answer, so not blind (functions/agent-tags.js rate).
+          // Given under Jude's real answer, so not blind (functions/agent-tags.js rate).
           not_blind: v.filter(function(x){ return x.via === 'answer'; }).length },
         reply_rating: { up: v.filter(function(x){ return x.rating === 'up'; }).length, down: v.filter(function(x){ return x.rating === 'down'; }).length },
         wanted: W.wanted(r), decision_reward: W.decisionReward(r), reply_reward: W.replyReward(r) };
@@ -36,7 +36,7 @@
     } else parts.push('<strong>No votes yet</strong>');
     if (todo) parts.push(todo + ' for you to vote on');
     return '<p class="sw-score">' + parts.join(' · ') + ' · <button type="button" class="btn-text" id="swDownload">Download</button></p>' +
-      (on === null ? '' : '<p class="sw-switch">' + (on ? 'Sofya is reading what’s new' + (waiting ? ', and ' + plural(waiting, 'past post', 'past posts') + ' to go' : '') + '.' : 'It’s off.') + ' <button type="button" class="btn-box" id="swSwitch">' + (on ? 'Stop' : 'Start') + '</button>' +
+      (on === null ? '' : '<p class="sw-switch">' + (on ? 'Jude is reading what’s new' + (waiting ? ', and ' + plural(waiting, 'past post', 'past posts') + ' to go' : '') + '.' : 'It’s off.') + ' <button type="button" class="btn-box" id="swSwitch">' + (on ? 'Stop' : 'Start') + '</button>' +
         (on && !waiting ? ' <button type="button" class="btn-box" id="swPast"' + (counting ? ' disabled' : '') + '>' + (counting ? 'Counting…' : 'Read past posts') + '</button>' : '') + '</p>');
   }
   function draw(){
@@ -76,9 +76,9 @@
     counting = true; draw();
     past({ count: true }).then(function(n){
       counting = false; draw();
-      if (!n) { window.alert('Sofya has read them all.'); return; }
+      if (!n) { window.alert('Jude has read them all.'); return; }
       return BOLD.confirmAlways({ title: 'Read past posts?', go: 'Read ' + n, effects: [
-        'Let Sofya read ' + plural(n, 'past post', 'past posts') + ': messages in open conversations, comments on the BOLDiquette and the guides, and projects, without asking whoever wrote them. Its requests are logged for training',
+        'Let Jude read ' + plural(n, 'past post', 'past posts') + ': messages in open conversations, comments on the BOLDiquette and the guides, and projects, without asking whoever wrote them. Its requests are logged for training',
         'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing'] }).then(function(ok){ if (ok) return past({}); });
     }).catch(function(err){ console.error('[BOLD Watch] reading past posts failed', err); counting = false; draw(); window.alert('Couldn’t do that — try again.'); });
   }
@@ -95,8 +95,8 @@
     if (!e.target.closest('#swSwitch')) return;
     var to = !on;
     BOLD.confirmAlways({ title: to ? 'Start Unprompted Replies?' : 'Stop Unprompted Replies?', go: to ? 'Start' : 'Stop', effects: to
-      ? ['Let Sofya read every new message in open conversations, every new comment on the BOLDiquette and the guides, and every new project, without asking whoever wrote it. Its requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing']
-      : ['Sofya stops reading what’s new. What it decided so far, and the votes, stay here'] }).then(function(ok){
+      ? ['Let Jude read every new message in open conversations, every new comment on the BOLDiquette and the guides, and every new project, without asking whoever wrote it. Its requests are logged for training', 'Ask ' + BoldWatch.who() + ' to vote on what it decided. It posts nothing']
+      : ['Jude stops reading what’s new. What it decided so far, and the votes, stay here'] }).then(function(ok){
       if (ok) return firebase.firestore(BOLD.getApp()).doc('settings/sofyaWatch').set({ on: to, updatedBy: me, updatedAt: Date.now() });
     }).catch(function(err){ console.error('[BOLD Watch] switching failed', err); window.alert('Couldn’t save that — try again.'); });
   });

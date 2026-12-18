@@ -5,7 +5,7 @@ The opening of the signed-in home page (`index.html`): a letter to one person ab
 ## Running it
 
 - **Who writes it: two switches.** The lab's, in Settings › BOLD Agent (`settings/homeLetter.writer`: `claude` or `rules`, PIs and admins), and each person's, on their profile's Agents tab (`prefs/{uid}.homeLetter`: `bold` or `rules`; BOLD LLM greyed out while the lab's is rule-based). BOLD LLM writes it only when both say so; otherwise the page's rule-based letter (`pages/index.js`).
-- **BOLD LLM is Claude until Sofya runs:** Claude Sonnet 5.5 at medium effort (`functions/bold-llm.js`, `MODEL`, `EFFORT`), with the refusal fallback on. Sofya replaces the model and nothing else.
+- **BOLD LLM is Claude until Jude runs:** Claude Sonnet 5.5 at medium effort (`functions/bold-llm.js`, `MODEL`, `EFFORT`), with the refusal fallback on. Jude replaces the model and nothing else.
 - **How often** is the lab's, in Settings › BOLD Agent (`settings/homeLetter.refresh`): once a day at 04:00 (the default), twice (04:00, 13:00) or through the working day (04:00, 09:00, 12:00, 15:00, 18:00), London time; `writeHomeLetters` wakes each hour and writes only then (`writesAt`, `functions/letter-due.js`), four letters at a time. A letter is current from then until they're next due (`isFresh`), so yesterday's never stands in for today's. Each letter covers what changed since that person's last visit (`sinceFor`).
 - **At those hours, per person** (`writeHomeLetters`), as the person: their inputs are only what they may see (`letterInputs` in `functions/api.js`, through the agents' reading tools and checks). One letter (a JSON schema, `long`; the short one went on 2026-11-24), kept in `homeLetters/{email}` (`{ long, at, by, model }`, written by the server, read by its person). Someone who hasn't been on BOLD.OS for 30 days isn't written to. Someone with no letter today (they've just chosen it) gets one written as they open the page (`homeLetter` `write`), the rule-based one meanwhile.
 - **The period it covers** is since their last visit (`sinceFor`, `functions/home-letter.js`). `bold.js` stamps `visits/{email}.seenAt` on every signed-in page, at most every 5 minutes and again when they come back to the tab; a stamp more than 30 minutes after the one before starts a new visit, and `onVisit` keeps where the one before ended (`lastVisitEnd`). A letter written while they're on the page (seen in the last 30 minutes) covers since that end; otherwise since `seenAt`. Without times (before 2026-11-15), the start of the last day they came; without that, the last 24 hours. Never more than 14 days back. It doesn't start at their previous letter: one they never opened mustn't hide what it said.
@@ -46,14 +46,14 @@ Assembled on the server as the person, so it holds only what they may see (Who c
 
 ## Two lengths
 
-Since 2026-11-13 the inputs carry `facts`, worked out in code (`functions/home-letter.js` `factsOf`): days each thing has waited, GPU hours, the waiting grouped by kind, deadlines within three weeks, today's meetings (done, on, later) and the next one. With them, and the prompt telling it to plan in notes and write the letter once, Sofya at `low` took 125 ± 17 s and ~3,500 thinking tokens (3 runs), against 226 ± 48 s and ~6,900 before.
+Since 2026-11-13 the inputs carry `facts`, worked out in code (`functions/home-letter.js` `factsOf`): days each thing has waited, GPU hours, the waiting grouped by kind, deadlines within three weeks, today's meetings (done, on, later) and the next one. With them, and the prompt telling it to plan in notes and write the letter once, Jude at `low` took 125 ± 17 s and ~3,500 thinking tokens (3 runs), against 226 ± 48 s and ~6,900 before.
 
 Since 2026-11-15 (prompt v3) the letter is five paragraphs, one question each: what happened since their last visit; what's pending for them; where they'd be most useful; who or what would be most useful to them; what changed in BOLD.OS. The reader switches between the lengths (kept per person).
 
 - **Short** (the default): the first two, at most four sentences each.
 - **Long**: all five, two to four sentences each. A paragraph with nothing worth saying is left out.
 
-Lengths are in sentences, never words or characters: with a number in the prompt, Sofya drafted the letter while thinking and counted characters (two of four runs on 2026-11-15, ~250 s against ~125 s).
+Lengths are in sentences, never words or characters: with a number in the prompt, Jude drafted the letter while thinking and counted characters (two of four runs on 2026-11-15, ~250 s against ~125 s).
 
 ## The prompt
 

@@ -1,4 +1,4 @@
-// Settings › BOLD Agent: where the lab's own models answer (functions/endpoints.js): Sofya's completions, and the embeddings
+// Settings › BOLD Agent: where the lab's own models answer (functions/endpoints.js): Jude's completions, and the embeddings
 // that place things on Network. Each one's address, model and key, all through the modelEndpoints function: a saved
 // key never comes back. BoldEndpoints.mount(el, { nameOf }) puts both in `el`, which Settings keeps through its redraws, as
 // the API keys (settings-keys.js).
@@ -6,8 +6,8 @@ window.BoldEndpoints = (function(){
   var esc = BOLD.escapeHtml;
   // title, what it's for, what it's called in a sentence, what changing it does.
   var KINDS = {
-    completions: { title: 'Sofya', what: 'The model behind Sofya everywhere: letters, answers, interviews and building. Any OpenAI-compatible chat completions endpoint.', name: 'Sofya’s endpoint',
-      then: 'From then on, send it everything people ask Sofya, and what Sofya reads to answer: conversations, letters, and the code it builds' },
+    completions: { title: 'Jude', what: 'The model behind Jude everywhere: letters, answers, interviews and building. Any OpenAI-compatible chat completions endpoint.', name: 'Jude’s endpoint',
+      then: 'From then on, send it everything people ask Jude, and what Jude reads to answer: conversations, letters, and the code it builds' },
     embeddings: { title: 'Embeddings', what: 'The model that places things on <a href="network.html#graph">Network</a> by what they’re about. Any OpenAI-compatible embeddings endpoint.', name: 'the embedding endpoint',
       then: 'From the next run (each night, once started on Network), send it the words of everything open on BOLD.OS: projects, problems, conversations, guides and the rest' },
   };
@@ -20,7 +20,7 @@ window.BoldEndpoints = (function(){
     var K = KINDS[kind];
     if (!data) return '<p class="proj-msg">' + (st.error ? esc(st.error) : 'Loading&hellip;') + '</p>';
     var off = st.busy ? ' disabled' : '', error = st.error ? '<p class="ev-error" role="alert">' + esc(st.error) + '</p>' : '';
-    var key = data.last4 ? 'Key <code>••••' + esc(data.last4) + '</code>' : 'Sofya’s key, from API keys above';
+    var key = data.last4 ? 'Key <code>••••' + esc(data.last4) + '</code>' : 'Jude’s key, from API keys above';
     return '<div class="event-form join-form"><fieldset class="md-group"><legend>' + K.title + '</legend>' +
       '<p class="proj-meta">' + K.what + '</p>' +
       (st.note ? '<p class="ak-note" role="status">' + esc(st.note) + '</p>' : '') +
@@ -31,7 +31,7 @@ window.BoldEndpoints = (function(){
       (st.open ? '<div class="ak-form" data-no-draft>' +
         '<label>Address<input type="url" class="em-url" maxlength="500" autocomplete="off" spellcheck="false" value="' + esc(data.url) + '"></label>' +
         '<label>Model<input type="text" class="em-model no-tags" maxlength="200" autocomplete="off" spellcheck="false" value="' + esc(data.model) + '"></label>' +
-        '<label>API key<input type="password" class="em-key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + (data.last4 ? 'Leave empty to keep ••••' + esc(data.last4) : 'Only for another server: Sofya’s is above') + '"' + (data.ready ? '' : ' disabled title="The server isn’t set up to keep keys yet"') + '></label>' + error +
+        '<label>API key<input type="password" class="em-key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="' + (data.last4 ? 'Leave empty to keep ••••' + esc(data.last4) : 'Only for another server: Jude’s is above') + '"' + (data.ready ? '' : ' disabled title="The server isn’t set up to keep keys yet"') + '></label>' + error +
         '<div class="event-form-actions"><button type="button" class="ev-save em-save"' + off + '>Test and save</button><button type="button" class="em-cancel"' + off + '>Cancel</button></div></div>' : '') +
       '</li></ul>' + (st.open ? '' : error) + '</fieldset></div>';
   }
@@ -72,12 +72,12 @@ window.BoldEndpoints = (function(){
       BOLD.confirmAlways({ title: 'Change ' + KINDS[kind].name + '?', go: 'Test and save',
         effects: ['Send a test of a word or two to ' + (hostOf(d.url) || d.url) + ', and save only if it answers'].concat(same ? [] :
           [KINDS[kind].then]),
-        warn: out ? 'This isn’t Sofya’s server: what’s sent may leave BOLD.' : 'What’s sent to Sofya’s server may be logged for training.' })
+        warn: out ? 'This isn’t Jude’s server: what’s sent may leave BOLD.' : 'What’s sent to Jude’s server may be logged for training.' })
         .then(function(ok){ if (ok) send(d, 'It works, and it’s saved.'); });
     }
     function reset(){
-      BOLD.confirmAlways({ title: 'Go back to Sofya’s server?', go: 'Reset', effects: ['Use Sofya’s server, its usual model and Sofya’s key again', 'Forget this address, model and key'] })
-        .then(function(ok){ if (ok) send({ action: 'reset' }, 'Back to Sofya’s server.'); });
+      BOLD.confirmAlways({ title: 'Go back to Jude’s server?', go: 'Reset', effects: ['Use Jude’s server, its usual model and Jude’s key again', 'Forget this address, model and key'] })
+        .then(function(ok){ if (ok) send({ action: 'reset' }, 'Back to Jude’s server.'); });
     }
     el.addEventListener('click', function(e){
       var t = e.target.closest('button');

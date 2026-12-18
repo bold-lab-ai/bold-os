@@ -1,6 +1,6 @@
 'use strict';
 
-// The lab's API keys for Sofya, Claude, GPT and Gemini (Settings › BOLD Agent, settings.html#bold-agent): one for each.
+// The lab's API keys for Jude, Claude, GPT and Gemini (Settings › BOLD Agent, settings.html#bold-agent): one for each.
 // PIs and admins add, replace and remove them; nobody reads one back, only its last four characters.
 // apiKeys/lab (firestore.rules: no client reads or writes it): { keys: { <provider>: { enc, last4, by, at } } }.
 // enc: AES-256-GCM under the API_KEYS_SECRET secret (32 bytes, as hex), tied to its provider.
@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 
 const PROVIDERS = ['sofya', 'claude', 'gpt', 'gemini'];
 // What BOLD.OS does with each now.
-const USES = { sofya: 'Everything Sofya does, and the embeddings, on Sofya’s server', claude: 'Home letters, Talking to BOLD and reviewing the tools proposed for agents' };
+const USES = { sofya: 'Everything Jude does, and the embeddings, on Jude’s server', claude: 'Home letters, Talking to BOLD and reviewing the tools proposed for agents' };
 
 // The master secret → 32 bytes, or null when it isn't set up (a preview's stand-in, say).
 function master(hex){ return /^[0-9a-f]{64}$/i.test(String(hex || '').trim()) ? Buffer.from(String(hex).trim(), 'hex') : null; }
@@ -63,7 +63,7 @@ module.exports = function({ db, secret, FieldValue, HttpsError, logger, fetch: f
     PROVIDERS.forEach((p) => { const k = saved[p]; if (k) keys[p] = { last4: k.last4, by: k.by, at: k.at }; });
     return { ready: !!master(secret()), uses: USES, keys };
   }
-  const providerOf = (p) => { if (PROVIDERS.indexOf(p) < 0) throw bad('Sofya, Claude, GPT or Gemini?'); return p; };
+  const providerOf = (p) => { if (PROVIDERS.indexOf(p) < 0) throw bad('Jude, Claude, GPT or Gemini?'); return p; };
 
   // What a PI or admin does (apiKeys in index.js checks they are one) → the list, as it now is.
   async function run(data, by){

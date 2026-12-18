@@ -1,4 +1,4 @@
-// Sofya's prompts (functions/prompt-list.js, prompts.js): filling in the gaps, what can't be saved, and reading them from
+// Jude's prompts (functions/prompt-list.js, prompts.js): filling in the gaps, what can't be saved, and reading them from
 // the site.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,7 +34,7 @@ test('every prompt asked for in the code is on the list', () => {
   for (const k of asked) assert.ok(L.of(k), k);
 });
 
-test('a change that would stop Sofya working can’t be proposed, nor one to a prompt that’s locked', () => {
+test('a change that would stop Jude working can’t be proposed, nor one to a prompt that’s locked', () => {
   const was = Prompts.seed('sofya-one-liner');
   const change = (key, body) => B.validChange('skills/' + key, { kind: 'skill', note: 'n', before: null, after: { title: 'T', description: 'D', body, files: [] } });
   assert.equal(change('sofya-one-liner', was + '\nBe kind.').after.body, was + '\nBe kind.');
@@ -72,7 +72,7 @@ test('the ones not on the site yet are put there as they were, never over one th
   assert.deepEqual(s.errors, []);
   assert.equal(await s.p.get('home-letter'), '', 'nothing to start from: whoever asks says so');
 });
-test('one that can’t work, or can’t be read, never leaves Sofya without a prompt, and is logged', async () => {
+test('one that can’t work, or can’t be read, never leaves Jude without a prompt, and is logged', async () => {
   const s = site({ 'sofya-one-liner': { body: 'Say something nice.' } });
   assert.equal(await s.p.get('sofya-one-liner'), Prompts.seed('sofya-one-liner'));
   assert.match(s.errors[0].wrong, /\{\{project\}\}/);

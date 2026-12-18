@@ -116,7 +116,7 @@ function londonNow(now){
 // The inputs (the prompt's JSON) from what the API's tools read as the person. Every part is
 // already only what they may see; this only shapes it. p: { now, since, person, waiting, calendar,
 // events, mine, notes, conversations, changes }.
-// Pure: worked out for the letter (2026-11-12: Sofya spent a third of its thinking re-deriving these, often wrongly), from
+// Pure: worked out for the letter (2026-11-12: Jude spent a third of its thinking re-deriving these, often wrongly), from
 // the inputs below and now: how long each thing has waited and the GPU hours a proposal asks for; the waiting, grouped;
 // deadlines in the next three weeks; today's meetings (done, on, later) and the next one. → facts.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

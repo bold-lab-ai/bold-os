@@ -1,4 +1,4 @@
-// Sofya, BOLD's own LLM (functions/sofya.js): the OpenAI-compatible calls the home letter and Talking to BOLD make.
+// Jude, BOLD's own LLM (functions/sofya.js): the OpenAI-compatible calls the home letter and Talking to BOLD make.
 const test = require('node:test');
 const assert = require('node:assert');
 const S = require('../functions/sofya.js');
@@ -85,9 +85,9 @@ test('a page too long to show whole comes as its parts’ titles, not cut off', 
   const got = JSON.parse(fitted(page, 1000)); assert.deepEqual(got.parts.map((p) => [p.id, p.title, p.body]), [['a', 'One', undefined], ['b', 'Last', undefined]]); assert.match(got.note, /part/);
   assert.match(fitted('z'.repeat(2000), 1000), /\[cut/);
 });
-test('where people talk to Sofya it has opinions on BOLD; the other AIs and its experiment aren’t told so', () => {
+test('where people talk to Jude it has opinions on BOLD; the other AIs and its experiment aren’t told so', () => {
   const assert = require('node:assert'), T = require('../functions/agent-tags.js'), o = { by: 'Ann', where: 'a thread' };
-  assert.match(T.systemOf({ name: 'Sofya' }, o), /have an opinion/);
+  assert.match(T.systemOf({ name: 'Jude' }, o), /have an opinion/);
   assert.doesNotMatch(T.systemOf({ name: 'GPT', external: true }, o), /have an opinion/);
   assert.doesNotMatch(require('fs').readFileSync(require.resolve('../functions/sofya-watch.js'), 'utf8'), /KNOWS\b.*\+|have an opinion/);
 });

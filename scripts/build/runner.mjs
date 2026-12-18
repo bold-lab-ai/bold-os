@@ -64,7 +64,7 @@ function config(port){
   return { $schema: 'https://opencode.ai/config.json', autoupdate: false, share: 'disabled', enabled_providers: ['sofya', 'claude'],
     model: 'sofya/' + MODELS.sofya, small_model: 'sofya/' + MODELS.sofya,
     provider: {
-      sofya: { npm: '@ai-sdk/openai-compatible', name: 'Sofya', options: { baseURL: at + '/sofya/v1', apiKey: 'none' }, models: { [MODELS.sofya]: own({ context: 262144, output: 32000 }) } },
+      sofya: { npm: '@ai-sdk/openai-compatible', name: 'Jude', options: { baseURL: at + '/sofya/v1', apiKey: 'none' }, models: { [MODELS.sofya]: own({ context: 262144, output: 32000 }) } },
       claude: { npm: '@ai-sdk/anthropic', name: 'Claude', options: { baseURL: at + '/claude/v1', apiKey: 'none' }, models: { [MODELS.claude]: own({ context: 200000, output: 32000 }) } },
     },
     permission: { '*': 'allow', external_directory: 'deny', task: 'deny', question: 'deny', webfetch: 'deny', websearch: 'deny' } };

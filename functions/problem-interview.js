@@ -1,7 +1,7 @@
-// Adding a problem by talking it through with BOLD-LLM (Sofya, functions/sofya.js): the person describes the
+// Adding a problem by talking it through with BOLD-LLM (Jude, functions/sofya.js): the person describes the
 // problem, BOLD-LLM asks what's missing, one thing at a time, and keeps a draft of the Problem Bank's fields
 // (problem-new.html ticks off each field it has, and saves it through benchmarkRegistry's create). Thinking off,
-// so each turn takes seconds. Sofya logs its requests for training: the page says so. Pure but for `complete`.
+// so each turn takes seconds. Jude logs its requests for training: the page says so. Pure but for `complete`.
 'use strict';
 
 const MAX_TURNS = 40, MAX_CHARS = 4000;
@@ -31,7 +31,7 @@ const SCHEMA = {
 };
 
 const SHAPE = '{ "reply": what you say to them next, "ready": true or false, "draft": { "category": "", "title": "", "significance": "", "difficulties": "", "existing_solutions": "", "inspiration": "", "collaborators": "", "project_ids": [], "parent_ids": [], "related_ids": [] } }';
-// Pure: the system prompt (Sofya › Prompts, sofya-problem: `text`), with what the lab already has to link to.
+// Pure: the system prompt (Jude › Prompts, sofya-problem: `text`), with what the lab already has to link to.
 function systemPrompt({ objectives, problems, projects }, text){
   const list = (rows, f) => rows.length ? rows.map(f).join('\n') : '(none yet)';
   return render(text || seed('sofya-problem'), { answer_shape: SHAPE, objectives: list(objectives, (o) => o.id + ': ' + o.title + ' (' + o.kind + ')'),
@@ -72,7 +72,7 @@ function complete(d){
 }
 
 const LOOKUPS = 5;   // rounds of looking things up, at most, before it answers
-// One turn with Sofya, shared with project-interview.js: the prompt, the draft as it stands on the page (`current`)
+// One turn with Jude, shared with project-interview.js: the prompt, the draft as it stands on the page (`current`)
 // and the conversation → { reply, draft } as she answered. kit (agent-actions.js), optional: the tools its person has,
 // to look things up first with, or to ask for something to be done.
 async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxTokens, kit){
@@ -99,7 +99,7 @@ async function ask(prompt, turns, current, sofyaComplete, said, jsonOf, maxToken
   return { draft: v && v.draft, reply: typeof (v && v.reply) === 'string' && v.reply.trim() ? v.reply.trim().slice(0, MAX_CHARS) : 'Tell me more about it.' };
 }
 
-// One turn: `turns` [{ role, content }], what the lab has (`lab`: { objectives, problems, projects }), Sofya's
+// One turn: `turns` [{ role, content }], what the lab has (`lab`: { objectives, problems, projects }), Jude's
 // `complete`, and the draft as it stands on the page (`current`) → { reply, ready, draft }.
 async function interview(turns, lab, sofyaComplete, said, jsonOf, current, kit, text){
   const v = await ask(systemPrompt(lab, text) + (kit ? kit.more : ''), turns, current, sofyaComplete, said, jsonOf, 1500, kit);

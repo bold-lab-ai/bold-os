@@ -1,4 +1,4 @@
-// Ask Sofya to change it (src/assets/js/change-request.js): the card it makes from what's asked and selected.
+// Ask Jude to change it (src/assets/js/change-request.js): the card it makes from what's asked and selected.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 function load(){
   const acts = {}, window = { BOLD_OS_BOARD: 'b', BoldThings: require('../functions/monitor-things'), BoldSelect: { add: (k, a) => { acts[k] = a; } } };
-  const ctx = vm.createContext({ window, BoldThings: window.BoldThings, BoldSelect: window.BoldSelect, BOLD: { agents: { name: () => 'Sofya' } }, location: { pathname: '/' }, document: {} });
+  const ctx = vm.createContext({ window, BoldThings: window.BoldThings, BoldSelect: window.BoldSelect, BOLD: { agents: { name: () => 'Jude' } }, location: { pathname: '/' }, document: {} });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/assets/js/change-request.js'), 'utf8'), ctx);
   return Object.assign({ acts }, window.BoldChange);
 }

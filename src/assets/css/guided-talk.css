@@ -1,6 +1,6 @@
-/* Making something by talking it through with Sofya (guided-talk.js): a problem (problem-new.html), a project
+/* Making something by talking it through with Jude (guided-talk.js): a problem (problem-new.html), a project
    (projects-register.html). The home page's conversation (bold.css .ha-*), and beside it what's needed, each ticked
-   once Sofya has it from what they said, and their drafts. */
+   once Jude has it from what they said, and their drafts. */
 .pb-talk{display:grid; grid-template-columns:minmax(0, 1fr) 220px; column-gap:48px; align-items:start; margin-top:8px;}
 .pb-talk-box{font-family:var(--sans); max-width:var(--article-max, 40em);}
 /* The reply box can be made taller by dragging its bottom-right corner (the browser's grip). */

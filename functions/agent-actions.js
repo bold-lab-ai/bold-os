@@ -1,9 +1,9 @@
-// Sofya's tools, the same wherever people talk to it (2026-12-11): the home page (bold-llm.js), where it's tagged
+// Jude's tools, the same wherever people talk to it (2026-12-11): the home page (bold-llm.js), where it's tagged
 // (agent-tags.js), the guided conversations (problem-interview.js, project-interview.js) and its own chat (api.js): every
 // tool its person has (functions/api.js, api-actions.js, and the lab's own), as them.
 // - Reading runs at once.
-// - What changes anything never runs when Sofya calls it. It's kept as an action waiting for that person
-//   (agentActions/{id}), who sees exactly what it would do under Sofya's message (assets/js/agents.js <agent-action>) and
+// - What changes anything never runs when Jude calls it. It's kept as an action waiting for that person
+//   (agentActions/{id}), who sees exactly what it would do under Jude's message (assets/js/agents.js <agent-action>) and
 //   approves it or not (agentAction, api.js). Approved, it runs as them, through the same rules and callables as the page, and what it makes
 //   is marked as the agent's, with who approved it (byAgent; agent-via.js).
 // agentActions/{id}: { agent, for (email), name, tool, args (JSON), title, warn, details: [{ label, value }], place, at,
@@ -21,7 +21,7 @@ const OUT_CHARS = 30000, ARGS_CHARS = 200000, MAX_ASKED = 5, DAYS = 7, DAY = 864
 const READS = { pan_projects: ['choices', 'snapshot', 'preview'], work: ['list', 'comments'], meetings: ['channels', 'invitees'], requests: ['list'] };
 const acts = (tool, args) => !!tool.write && (READS[tool.name] || []).indexOf((args || {}).action) < 0;
 
-// What each would do, in words: "Sofya would like to …". Any other says its tool and action.
+// What each would do, in words: "Jude would like to …". Any other says its tool and action.
 const TITLES = {
   'comments.add': 'Add a comment', 'comments.reply': 'Reply to a comment', 'comments.on_proposal': 'Comment on a proposed change', 'comments.edit': 'Edit your comment', 'comments.resolve': 'Resolve a comment', 'comments.delete': 'Delete a comment', 'comments.to_conversation': 'Make a comment thread a conversation',
   'proposals.propose': 'Propose a change', 'proposals.withdraw': 'Withdraw a proposed change', 'proposals.accept': 'Accept a proposed change', 'proposals.decline': 'Decline a proposed change',
@@ -55,7 +55,7 @@ function detailsOf(args, names){
 const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi, '[email]');
 const text = (out) => noEmails(fitted(out, OUT_CHARS));
 
-// What Sofya is told about its tools, wherever it is (Sofya › Prompts, sofya-tools: `text`). `name`: its person's. What
+// What Jude is told about its tools, wherever it is (Jude › Prompts, sofya-tools: `text`). `name`: its person's. What
 // it's told of what it knows is sofya-knowledge, where people talk to it: not in its experiment (sofya-watch.js).
 const guidance = (name, text) => render(text || seed('sofya-tools'), { person: name || 'the person you’re talking to' });
 
@@ -93,7 +93,7 @@ module.exports = function({ db, logger, api, agentName, now = () => Date.now() }
     return { tools, run, asked };
   }
 
-  // How the actions asked for earlier went, for Sofya's next answer: `ids` in the conversation, those of `email` only.
+  // How the actions asked for earlier went, for Jude's next answer: `ids` in the conversation, those of `email` only.
   async function outcomes(ids, email){
     const own = [];
     for (const id of Array.from(new Set((ids || []).map(String).filter((x) => /^[A-Za-z0-9]{1,40}$/.test(x)))).slice(-20)) {

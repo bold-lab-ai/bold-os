@@ -1,5 +1,5 @@
 // One thing an agent asks its person to approve (agents.js <agent-action>), by its address: agent-action.html#id=<id>.
-// Where Sofya's chat (chat.bold-lab.ai) sends them, as it can't show it itself (functions/api.js).
+// Where Jude's chat (chat.bold-lab.ai) sends them, as it can't show it itself (functions/api.js).
 (function(){
   'use strict';
   var box = document.getElementById('agentAction');

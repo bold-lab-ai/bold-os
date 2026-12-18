@@ -15,7 +15,7 @@
 // what changed; PIs/admins restore one). Each save can carry a note. A skill
 // that doesn't exist yet but is proposed (kind 'new', e.g. by an agent) shows its
 // proposal instead, with its contents, for another PI or admin to accept or decline.
-// One of Sofya's prompts (prompt-list.js; prompt.html?prompt=<key>, where skill.html sends it) is the same, but for its
+// One of Jude's prompts (prompt-list.js; prompt.html?prompt=<key>, where skill.html sends it) is the same, but for its
 // words alone: shown with the gaps BOLD.OS fills in marked, and only they change.
 (function(){
   var esc = BOLD.escapeHtml;
@@ -113,7 +113,7 @@
   }
   function promptHtml(){
     var gaps = gapsHtml();
-    return '<section class="block"><div class="block-head"><h2>What Sofya is told</h2></div><pre class="prompt-text">' +
+    return '<section class="block"><div class="block-head"><h2>What Jude is told</h2></div><pre class="prompt-text">' +
       esc(x.body || '').replace(/\{\{[^{}]*\}\}/g, function(m){ return '<span class="prompt-gap">' + m + '</span>'; }) + '</pre></section>' +
       (gaps ? '<section class="block"><div class="block-head"><h2>Filled in</h2></div>' + gaps + '</section>' : '');
   }
@@ -148,7 +148,7 @@
     // An existing skill's form commits a change to it as the branch you're on shows it.
     return withShown(function(){
     if (P) return '<div class="event-form skill-form" data-draft-scope="skill">' +
-      '<label>What Sofya is told<textarea class="sk-body mono no-tags no-emoji" rows="24" spellcheck="false">' + esc(x.body || '') + '</textarea></label>' + gapsHtml() + noteHtml() + actionsHtml() + '</div>';
+      '<label>What Jude is told<textarea class="sk-body mono no-tags no-emoji" rows="24" spellcheck="false">' + esc(x.body || '') + '</textarea></label>' + gapsHtml() + noteHtml() + actionsHtml() + '</div>';
     return '<div class="event-form skill-form" data-draft-scope="skill">' +
       '<div class="sk-import"><span>Have the skill already?</span>' +
         '<label class="btn-text">Import a folder<input type="file" class="sk-import-folder" webkitdirectory hidden></label>' +
@@ -322,7 +322,7 @@
     if (!on || histPanel) return;
     histPanel = BoldHistory.mount(document.getElementById('skillHistory'), {
       ref: ref,
-      fields: { title: 'Title', description: 'Description', body: P ? 'What Sofya is told' : 'Instructions (SKILL.md)', files: 'File' },
+      fields: { title: 'Title', description: 'Description', body: P ? 'What Jude is told' : 'Instructions (SKILL.md)', files: 'File' },
       canRestore: function(){ return fullWrite && !(P && P.locked); },
       restore: function(v){
         var back = {};
@@ -345,7 +345,7 @@
     var newQ = proposals.filter(function(q){ return q.kind === 'new'; })[0];
     if (!x && P) {
       document.title = P.title + ' | BOLD Lab';
-      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P.what) + '</p><p class="event-form-hint">It’s put here the first time Sofya uses its prompts.</p></div>';
+      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P.what) + '</p><p class="event-form-hint">It’s put here the first time Jude uses its prompts.</p></div>';
       return;
     }
     if (!x && !newQ) {

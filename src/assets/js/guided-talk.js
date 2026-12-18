@@ -1,7 +1,7 @@
-// Making something by talking it through with Sofya: the parts every such page shares (a problem: problem-new.js; a
+// Making something by talking it through with Jude: the parts every such page shares (a problem: problem-new.js; a
 // project: projects-register-talk.js; a project's pitch: project-pitch-talk.js; its one-liner: project-one-liner-talk.js). Its styles: guided-talk.css.
 // - chatHtml(o): the conversation and its reply box, their parts by data-pt; `form`: the button to write it without
-//   Sofya, offered while it's busy. Every conversation with Sofya made in a script uses it, never its own markup.
+//   Jude, offered while it's busy. Every conversation with Jude made in a script uses it, never its own markup.
 // - log(ol): the conversation, as the home page's (bold.css .ha-*).
 // - drafts(o): the conversations kept as drafts only their person sees, to pick up later (Your drafts).
 window.BoldGuidedTalk = (function(){
@@ -22,7 +22,7 @@ window.BoldGuidedTalk = (function(){
       note: function(text){ add(item('bold', text, true)); },
       thinking: function(){ add('<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>'); },
       settle: function(){ var p = ol.querySelector('.ha-pending'); if (p) p.remove(); },
-      // Sofya's answer writes itself out, word by word, as on the home page.
+      // Jude's answer writes itself out, word by word, as on the home page.
       // actions: what it asks them to approve (agents.js <agent-action>).
       say: function(full, actions){
         add(item('bold', '', true, actions));

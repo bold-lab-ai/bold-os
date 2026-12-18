@@ -1,4 +1,4 @@
-// Sofya, BOLD's own LLM (2026-11-11: llm.bold-lab.ai, an OpenAI-compatible API, Qwen), for the home letter and
+// Jude, BOLD's own LLM (2026-11-11: llm.bold-lab.ai, an OpenAI-compatible API, Qwen), for the home letter and
 // Talking to BOLD (functions/bold-llm.js) when the lab chooses it (settings/homeLetter.model 'sofya', Settings › BOLD
 // Agent; Claude by default). Its requests are logged for training, so the choice says so wherever it's made. Its address,
 // model and key: `endpoint` (endpoints.js, the same Settings). Pure but for `post` (fetch).
@@ -61,7 +61,7 @@ function httpsPost(url, init){
   });
 }
 
-// Pure: a level of thinking, as BOLD.OS's picker has it (effort.js: off, low, medium, high), in Sofya's own terms: off
+// Pure: a level of thinking, as BOLD.OS's picker has it (effort.js: off, low, medium, high), in Jude's own terms: off
 // turns it off; its server takes low, medium and xhigh (its default, which thinks far longer: 2026-12-11, one coding
 // question, ~1,000-1,500 thinking tokens at low or medium, 9,000 at xhigh, 12,000 with none given).
 function effortFor(level){
@@ -71,7 +71,7 @@ function effortFor(level){
   return {};
 }
 
-// endpoint() → Sofya's { url, model, key } (endpoints.js). Or key, base, model, name, limit: another agent's OpenAI-compatible
+// endpoint() → Jude's { url, model, key } (endpoints.js). Or key, base, model, name, limit: another agent's OpenAI-compatible
 // API (agent-tags.js): its key, address and model, what it's called in errors, and what it calls the limit on an answer's length.
 module.exports = function({ endpoint, key, post, base, model, name, limit }){
   // For the local test copy only: where its answers come from (functions/.env.local).
@@ -88,7 +88,7 @@ module.exports = function({ endpoint, key, post, base, model, name, limit }){
         // Qwen thinks first (its default); what it says is read without its thinking (said).
         body: JSON.stringify(Object.assign({ model: to.model }, body)) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.choices || !j.choices[0]) throw new Error((name || 'Sofya') + ' answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
+      if (!r.ok || !j.choices || !j.choices[0]) throw new Error((name || 'Jude') + ' answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
       return { message: j.choices[0].message || {}, model: j.model || to.model, finish: j.choices[0].finish_reason || '', usage: j.usage || null };
     } finally { clearTimeout(timer); }
   }

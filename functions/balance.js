@@ -67,7 +67,7 @@ function madeOf(path, d, parent, emailOf){
     add('project', [d.submittedBy].concat(d.authorEmails || []), d.createdAt, 'projects', 'project:' + (d.projectId || s[1]));
     if (['approved', 'declined'].indexOf(q.status) >= 0) add('review', q.decidedBy, q.decidedAt, 'projects', '', 'project:' + (d.projectId || s[1]));
   } else if (n === 2 && top === 'conversations') {
-    // One copied from comments, a card, a proposal or Slack was written there, and Sofya's are between the two.
+    // One copied from comments, a card, a proposal or Slack was written there, and Jude's are between the two.
     if (d.private === false && d.source === 'site') add('conversation', d.createdBy, d.at, 'conversations', 'conversation:' + s[1]);
   } else if (n === 2 && (top === 'collabWeekTalks' || top === 'collabWeekSessions')) {
     // Whoever gives the talk or leads the session, not who typed it in.

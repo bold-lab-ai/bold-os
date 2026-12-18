@@ -147,7 +147,7 @@ module.exports = function(deps){
       const ref = db.collection('apiTokens').doc(id), snap = await ref.get();
       if (!snap.exists) return { ok: true };
       if (snap.data().email !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'That’s not your token.');
-      // Sofya's access (sofyaAccess): kept, off, so using the chat doesn't make it again.
+      // Jude's access (sofyaAccess): kept, off, so using the chat doesn't make it again.
       if (snap.data().kind === 'sofya') await ref.update({ revoked: true, write: false, revokedAt: Date.now(), revokedBy: email });
       else await ref.delete();
       return { ok: true };
@@ -175,7 +175,7 @@ module.exports = function(deps){
     if (d.action === 'activity') {
       // agents.html (Agents › Activity): what your agents did; with `all`, every agent's (whoever can view Agents:
       // everyone signed in once the table is Page | Edit, 2026-11-05). Each call names its token, `id` opening its page (agent.html).
-      // Keyed by owner and prefix: every Sofya token's prefix is 'sofya'.
+      // Keyed by owner and prefix: every Jude token's prefix is 'sofya'.
       const all = d.all === true;
       if (all) await access.requireAccess(email, 'agents', 'view');
       const [tokenDocs, logDocs] = await Promise.all([
@@ -208,7 +208,7 @@ module.exports = function(deps){
   }
 
   // The token in the request → its owner's email, or an error with an HTTP status. A BOLD.OS token (bold_…), or the
-  // Keycloak sign-in of whoever is using Sofya's chat (chat.bold-lab.ai: functions/keycloak.js; sofyaAccess).
+  // Keycloak sign-in of whoever is using Jude's chat (chat.bold-lab.ai: functions/keycloak.js; sofyaAccess).
   async function authorize(req){
     const jwt = /^Bearer\s+(\S+)\s*$/.exec(req.get('authorization') || '');
     if (jwt && keycloak.looksLikeJwt(jwt[1])) return sofyaAccess(jwt[1]);
@@ -235,20 +235,20 @@ module.exports = function(deps){
     if (!currentLiteService && !(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
     return { liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
   }
-  // Someone using BOLD.OS through Sofya's chat: their access is an entry among their tokens (apiTokens/<sha of
+  // Someone using BOLD.OS through Jude's chat: their access is an entry among their tokens (apiTokens/<sha of
   // 'sofya:' + email>, kind 'sofya', made the first time), so their profile's Agents tab shows it and its activity, and
   // acting is asked for and approved as for any token. Revoked, it stays, off (revoked: true), so it isn't made again.
   async function sofyaAccess(token){
     let p;
     try { p = await keycloak.verify(token); }
-    catch (err){ throw httpError(401, 'Sofya’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
+    catch (err){ throw httpError(401, 'Jude’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
     const person = await personByEmail(p.email);
     if (!person) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS (no BOLD.OS member has ' + p.email + ').');
     const ref = db.collection('apiTokens').doc(sha('sofya:' + p.email)), minute = Math.floor(Date.now() / 60000);
     const t = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) {
-        const x = { email: p.email, name: person.name || p.name || '', label: 'Sofya (chat.bold-lab.ai)', kind: 'sofya', write: false, prefix: 'sofya', createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
+        const x = { email: p.email, name: person.name || p.name || '', label: 'Jude (chat.bold-lab.ai)', kind: 'sofya', write: false, prefix: 'sofya', createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
         tx.set(ref, x);
         return x;
       }
@@ -261,9 +261,9 @@ module.exports = function(deps){
       tx.update(ref, { minute, count, lastUsedAt: Date.now() });
       return x;
     });
-    if (t.revoked) throw httpError(403, 'You turned off Sofya’s access to BOLD.OS (your profile, Agents tab).');
+    if (t.revoked) throw httpError(403, 'You turned off Jude’s access to BOLD.OS (your profile, Agents tab).');
     if (t.limited) throw httpError(429, 'At most ' + RATE_PER_MINUTE + ' requests a minute: wait a moment.');
-    return { email: t.email, prefix: 'sofya', name: t.name || '', label: t.label || 'Sofya', write: !!t.write };
+    return { email: t.email, prefix: 'sofya', name: t.name || '', label: t.label || 'Jude', write: !!t.write };
   }
   function httpError(status, message){ const e = new Error(message); e.status = status; return e; }
 
@@ -1030,7 +1030,7 @@ module.exports = function(deps){
     if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);
     return out;
   }
-  // Sofya's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
+  // Jude's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
   const agentActions = require('./agent-actions')({ db, logger, agentName: (id) => (require('./agent-list').agent(id) || { name: id }).name, api: { list: toolsAs, named: toolNamed, describe, log } });
   // One, for its person only ({ id }), and their decision on it ({ id, yes }) → the action as it is now. Read here rather
   // than by a rule: agentActions is closed to every page.
@@ -1043,7 +1043,7 @@ module.exports = function(deps){
     catch (err){ if (err.status) throw new HttpsError(err.status === 404 ? 'not-found' : 'failed-precondition', err.message); throw err; }
   });
 
-  // BOLD.OS's own reading tools, each with the page it reads, for Sofya unasked (sofya-watch.js), who has no person.
+  // BOLD.OS's own reading tools, each with the page it reads, for Jude unasked (sofya-watch.js), who has no person.
   const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
   async function runReading(who, name, args){
     if (!readingTools().some((t) => t.name === name)) throw httpError(404, 'No such tool.');
@@ -1134,7 +1134,7 @@ module.exports = function(deps){
       }
       case 'ping': return reply({});
       case 'tools/list': {
-        // Sofya's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
+        // Jude's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
         return reply({ tools: (await toolsAs(who.prefix === 'sofya' ? Object.assign({}, who, { write: true }) : who)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.write && !t.setup, destructiveHint: !!t.destructive || (!!t.added && !!t.write), idempotentHint: !t.write && !t.setup, openWorldHint: !!t.write } })) });
       }

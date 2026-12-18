@@ -14,7 +14,7 @@
 // The lists with the shared pages (functions/collections.js): changing or removing an item is proposed on a branch too, by
 // whoever didn't add it. Adding isn't: it's on the list at once, on probation (functions/list-items.js).
 const lists = require('./collections');
-const promptList = require('./prompt-list');   // Sofya's prompts, each a skill
+const promptList = require('./prompt-list');   // Jude's prompts, each a skill
 const ownList = (store) => { const e = lists.of(store); return e && e.def.own ? e : null; };
 
 const MAX_COMMITS = 50, MAX_PAGES = 20, MAX_TITLE = 120, MAX_DESCRIPTION = 5000, MAX_NOTE = 300, MAX_SIZE = 400000;
@@ -119,7 +119,7 @@ function cannotDecide(b, email, full, group){
 // A branch nobody decides is accepted by itself (2026-11-24, as a project's proposal is): AUTO_DAYS after it was
 // opened (or marked ready), or after its last commit if that's later, so a change made late still gets its week.
 const AUTO_DAYS = 7, DAY = 86400000;
-// One that changes any of Sofya's prompts never is (2026-12-18): what Sofya tells everyone changes only when someone accepts it.
+// One that changes any of Jude's prompts never is (2026-12-18): what Jude tells everyone changes only when someone accepts it.
 const touchesPrompt = (b) => ((b && b.pages) || []).some((p) => /^skills\//.test(p) && !!promptList.of(p.slice(7)));
 // Pure: when branch b is accepted by itself (ms), or 0 if it isn't open, or never is.
 function dueAt(b){

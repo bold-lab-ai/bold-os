@@ -1,5 +1,5 @@
 // What you can do with text you've selected, as buttons above it, on any page: Comment on a guide or the BOLDiquette
-// (comments.js), Ask Sofya to change it anywhere (change-request.js). One bar for all of them.
+// (comments.js), Ask Jude to change it anywhere (change-request.js). One bar for all of them.
 // BoldSelect.add(key, { label, icon (SVG), order?, of(selection, range) → what it's about, or null: not here, go(that) }):
 // the same key again replaces it. BoldSelect.hide().
 window.BoldSelect = (function(){

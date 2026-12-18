@@ -13,7 +13,7 @@ var BoldBuild = (function(){
   function nameOf(id){ return BOLD.agents ? BOLD.agents.name(id) : id; }   // as everywhere (agents.js)
   // As functions/build.js MODELS. told: what starting a chat with it does with the chat.
   var MODELS = [
-    { id: 'sofya', name: nameOf('sofya'), told: 'Send the chat to Sofya, BOLD’s own AI: its chats are kept for training' },
+    { id: 'sofya', name: nameOf('sofya'), told: 'Send the chat to Jude, BOLD’s own AI: its chats are kept for training' },
     { id: 'claude', name: nameOf('claude'), told: 'Send the chat to Claude, by Anthropic, at the lab’s cost', off: 'Claude isn’t set up yet' },
     { id: 'gpt', name: nameOf('gpt'), off: 'GPT isn’t set up yet' }
   ];
@@ -61,7 +61,7 @@ var BoldBuild = (function(){
     // under the last message and above the comment box (talk.js above): what it's doing, and its words in a wave.
     el.className = 'bd';
     el.innerHTML = '<ol class="bs-run bs-top bd-pending"><li class="bs-node"><article class="bs-line"><div class="bs-line-head"><p class="bs-by">' +
-      '<span class="bs-author"><span class="bs-avatar member-photo" aria-hidden="true" data-id="" data-name="Sofya"></span><span class="bd-name">Sofya</span></span></p></div>' +
+      '<span class="bs-author"><span class="bs-avatar member-photo" aria-hidden="true" data-id="" data-name="Jude"></span><span class="bd-name">Jude</span></span></p></div>' +
       '<div class="bd-reply"><div class="bd-live"></div><p class="bd-status" role="status"></p></div></article></li></ol>' +
       '<p class="wk-error" role="alert" hidden></p>' +
       '<div class="bd-actions"><button type="button" class="btn-box bd-stop" hidden>Stop</button></div>';

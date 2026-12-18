@@ -797,7 +797,7 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .mention-list{position:absolute; z-index:300; margin:0; padding:4px 0; list-style:none; min-width:200px; max-width:320px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 10px 30px color-mix(in srgb, var(--shade) 16%, transparent); font-family:var(--sans); font-size:14px; color:var(--ink);}
 .mention-list li{padding:5px 12px; cursor:pointer;}
 .mention-ai{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.08em; color:var(--muted); border:1px solid currentColor; border-radius:var(--radius); padding:0 4px; vertical-align:1px;}
-/* Unprompted Replies (sofya-watch.js): voting on what Sofya decided. */
+/* Unprompted Replies (sofya-watch.js): voting on what Jude decided. */
 .sw-ask{margin:12px 0 0; font-family:var(--sans); font-size:14px; font-weight:600; color:var(--ink);}
 .sw-note{font-family:var(--sans); font-size:13px; color:var(--muted); margin:6px 0 0;}
 .sw-answer{margin-top:8px;}
@@ -810,7 +810,7 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 #swTabs[hidden]{display:none;}
 .sw-score{font-family:var(--sans); font-size:17px; margin:0 0 4px;}
 .sw-switch{font-family:var(--sans); font-size:14px; color:var(--muted); margin:0 0 20px;}
-/* Rating Sofya's answers (agents.js rateHtml). */
+/* Rating Jude's answers (agents.js rateHtml). */
 .ag-rate{display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin:8px 0 2px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
 .ag-rate-set{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px;}
 .ag-rate-btn{padding:1px 8px; border:1px solid var(--line); border-radius:var(--radius); background:none; font:inherit; line-height:1.6; color:var(--ink-soft); cursor:pointer;}
@@ -820,7 +820,7 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .ag-fb-others{max-height:30vh; overflow-y:auto;}
 .ag-fb-others .sw-who{margin-top:14px;}
 .ag-fb-how{font-weight:400; color:var(--muted);}
-/* What you can do with selected text (select-bar.js), and asking Sofya to change it (change-request.js). */
+/* What you can do with selected text (select-bar.js), and asking Jude to change it (change-request.js). */
 .sel-bar{position:absolute; z-index:110; display:flex; width:max-content; background:var(--ink); border-radius:var(--radius); box-shadow:0 6px 18px color-mix(in srgb, var(--shade) 25%, transparent);}
 .sel-bar button{display:inline-flex; align-items:center; gap:5px; padding:5px 10px; cursor:pointer; font-family:var(--sans); font-size:12.5px; white-space:nowrap; color:var(--surface); background:none; border:none;}
 .sel-bar button + button{border-left:1px solid color-mix(in srgb, var(--surface) 30%, transparent);}

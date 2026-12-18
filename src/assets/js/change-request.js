@@ -1,5 +1,5 @@
-// Ask Sofya to change it: select something on any page, say what should change, and it becomes a feature request on
-// BOLD OS's board that Sofya starts building at once (docs/BUILD.md), in the card's conversation. Nothing of its own on
+// Ask Jude to change it: select something on any page, say what should change, and it becomes a feature request on
+// BOLD OS's board that Jude starts building at once (docs/BUILD.md), in the card's conversation. Nothing of its own on
 // the server: the card is added as the home page's report is (pages/index.js), its conversation opened (commentConversation)
 // and the build started (buildSession), all as the person. For whoever may do those: Projects' and Conversations' Edit.
 // What's selected goes with it, marked in the part of the page it's in (htmlOf), unless they untick it: the lab reads the
@@ -96,7 +96,7 @@ window.BoldChange = (function(){
     var ua = navigator.userAgent, b = /Firefox\//.test(ua) ? 'Firefox' : /Edg\//.test(ua) ? 'Edge' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'a browser';
     return window.innerWidth + ' × ' + window.innerHeight + ', ' + (document.documentElement.getAttribute('data-theme') || 'light') + ' theme, ' + b + (/Mobi|Android|iPhone|iPad/.test(ua) ? ' on a phone or tablet' : '');
   }
-  // Where it is in the page's code, for Sofya to find: the nearest elements with an id or a class.
+  // Where it is in the page's code, for Jude to find: the nearest elements with an id or a class.
   function codeOf(node){
     var out = [];
     for (var el = node.nodeType === 1 ? node : node.parentNode; el && el !== document.body && out.length < 3; el = el.parentNode) {
@@ -179,7 +179,7 @@ window.BoldChange = (function(){
         busy = true; go.disabled = true; go.textContent = 'Asking…';
         return (card ? Promise.resolve() : add(what, !(ok.skip && ok.skip.announce))).then(start).then(function(){ busy = false; done(); });
       }).catch(function(e){
-        console.error('[BOLD Change] asking Sofya failed', e);
+        console.error('[BOLD Change] asking Jude failed', e);
         busy = false; go.disabled = false; go.textContent = 'Try again';
         var why = e && /^functions\//.test(e.code || '') && e.code !== 'functions/internal' && e.message ? esc(e.message) : '';
         if (card) fail('It’s on the board, but ' + sofya + ' hasn’t started. ' + why + ' <a href="' + esc(href()) + '">Open the card</a>');

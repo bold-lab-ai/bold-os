@@ -1,4 +1,4 @@
-// Proposing a project with Sofya (functions/project-interview.js): what she's asked for by level, the draft she may
+// Proposing a project with Jude (functions/project-interview.js): what she's asked for by level, the draft she may
 // return, and one turn against a stand-in.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');

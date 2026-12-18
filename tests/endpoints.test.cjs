@@ -1,4 +1,4 @@
-// Sofya's and the embeddings' endpoints (functions/endpoints.js): what's saved, what's shown, and where each key may go.
+// Jude's and the embeddings' endpoints (functions/endpoints.js): what's saved, what's shown, and where each key may go.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const make = require('../functions/endpoints.js');
@@ -15,7 +15,7 @@ function setup(o = {}){
 }
 const set = (k, d) => k.run(Object.assign({ action: 'set', kind: 'embeddings', url: URL2, model: 'm' }, d), 'pi@x.org');
 
-test('until one is set, Sofya’s server with its own key; after a reset too', async () => {
+test('until one is set, Jude’s server with its own key; after a reset too', async () => {
   const k = setup(), own = { url: make.KINDS.embeddings.url, model: make.KINDS.embeddings.model, key: 'sofya-key' };
   assert.deepEqual(await k.endpoint('embeddings'), own);
   await set(k, { key: KEY });
@@ -29,7 +29,7 @@ test('the key is kept encrypted, and neither shown nor logged', async () => {
   for (const s of [JSON.stringify(out), JSON.stringify(await k.run({ action: 'get', kind: 'embeddings' }, 'a')), JSON.stringify(k.docs), k.logs.join()]) assert.ok(!s.includes(KEY));
   assert.ok(!('enc' in out));
 });
-test('a key stays with its server: Sofya’s never goes elsewhere, nor a saved one', async () => {
+test('a key stays with its server: Jude’s never goes elsewhere, nor a saved one', async () => {
   const k = setup();
   await assert.rejects(set(k, {}), /Add the API key for api\.other\.org/);
   await set(k, { key: KEY });

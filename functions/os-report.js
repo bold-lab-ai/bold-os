@@ -1,5 +1,5 @@
 // Telling BOLD.OS what's wrong with it, or what it should do (the home page's first two starters, 2026-11-24): a
-// talk with Sofya (homeLetter 'ask' with an intent), then a card for BOLD OS's own board, as Slack's /bug and
+// talk with Jude (homeLetter 'ask' with an intent), then a card for BOLD OS's own board, as Slack's /bug and
 // /feature-request make (functions/index.js SLASH_CARDS), which the person checks and adds themselves (index.js).
 // Pure.
 'use strict';
@@ -16,24 +16,24 @@ const INTENTS = {
 };
 function intentOf(x){ return Object.prototype.hasOwnProperty.call(INTENTS, x) ? x : ''; }
 
-// Added to the talking-to-bold prompt while they're reporting (Sofya › Prompts, sofya-report: `text`).
+// Added to the talking-to-bold prompt while they're reporting (Jude › Prompts, sofya-report: `text`).
 function guidance(intent, text){
   return intentOf(intent) ? '\n\n' + render(text || seed('sofya-report'), { bug: intent === 'bug' }) : '';
 }
 
-// The card's draft, from the conversation: asked of Sofya as JSON (sofya-report-card: `text`).
+// The card's draft, from the conversation: asked of Jude as JSON (sofya-report-card: `text`).
 function cardPrompt(intent, text){
   return render(text || seed('sofya-report-card'), { bug: intent === 'bug',
     answer_shape: '{"title": "", "severity": "", "sections": {' + INTENTS[intentOf(intent)].sections.map((s) => JSON.stringify(s) + ': ""').join(', ') + '}}' });
 }
 const SEVERITY = { blocks: 'blocks me', annoying: 'annoying', cosmetic: 'cosmetic' };
-// Pure: Sofya's answer → { title, notes, kind } for the card, or throws.
+// Pure: Jude's answer → { title, notes, kind } for the card, or throws.
 function cardOf(v, intent){
   const i = INTENTS[intentOf(intent)];
   if (!i) throw new Error('Report a bug or ask for a feature.');
   v = v && typeof v === 'object' ? v : {};
   const t = String(v.title || '').replace(/^\s*(bug|feature request)\s*(\([^)]*\))?\s*:\s*/i, '').trim().slice(0, 150);
-  if (!t) throw new Error('Sofya couldn’t draft it.');
+  if (!t) throw new Error('Jude couldn’t draft it.');
   const sev = intent === 'bug' && SEVERITY[v.severity] ? v.severity : '';
   const s = v.sections && typeof v.sections === 'object' ? v.sections : {};
   const out = [];

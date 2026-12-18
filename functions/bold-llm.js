@@ -1,17 +1,17 @@
 // BOLD LLM: the home letter and Talking to BOLD (docs/home-letter-prompt.md), by whoever the lab's ladder puts first
-// (settings/homeLetter.ladder, Settings › BOLD Agent, PIs and admins; functions/home-letter.js ladderOf): Sofya, BOLD's
+// (settings/homeLetter.ladder, Settings › BOLD Agent, PIs and admins; functions/home-letter.js ladderOf): Jude, BOLD's
 // own LLM (functions/sofya.js), Claude, or the rule-based letter the home page writes itself. Each model above
 // 'rules' is tried in turn; when they all fail, the page shows the rule-based letter. While a model is above it,
 // writeHomeLetters writes the letter of everyone who has been on BOLD.OS in the last 30 days at the lab's hours
 // (settings/homeLetter.refresh; 04:00 London by
 // default) into homeLetters/{email}, from inputs
 // read as them (letterInputs in functions/api.js: only what they may see); the home page shows it, or the
-// rule-based one. The prompts are content, on Sofya › Prompts (functions/prompts.js).
+// rule-based one. The prompts are content, on Jude › Prompts (functions/prompts.js).
 // homeLetter (callable): 'write', today's letter now if there's none yet; 'ask', an answer in Talking to
 // BOLD, which may read more through the agents' reading tools, as the person.
 'use strict';
 const HL = require('./home-letter');
-const Sofya = require('./sofya');
+const Jude = require('./sofya');
 const OsReport = require('./os-report');
 const Agents = require('./agent-list');
 const { guidance } = require('./agent-actions');
@@ -22,8 +22,8 @@ const EFFORT = 'medium';
 const LETTER_SCHEMA = { type: 'object', properties: { long: { type: 'string' } }, required: ['long'], additionalProperties: false };
 // Talking to BOLD: turns kept, characters a message, tool rounds an answer.
 const CHAT_TURNS = 20, CHAT_CHARS = 4000, CHAT_ROUNDS = 8;
-// How much Sofya thinks before answering in Talking to BOLD, as they choose it under the box: off (the default), or that
-// much (Sofya's reasoning_effort; Claude's effort, low when off).
+// How much Jude thinks before answering in Talking to BOLD, as they choose it under the box: off (the default), or that
+// much (Jude's reasoning_effort; Claude's effort, low when off).
 const EFFORTS = ['off', 'low', 'medium', 'high'];
 const effortOf = (x) => EFFORTS.indexOf(x) >= 0 ? x : 'off';
 const TOOL_CHARS = 30000;
@@ -45,14 +45,14 @@ function chatMessages(list){
 }
 // Pure: a tool's result as the model reads it, cut to TOOL_CHARS.
 function toolText(out){
-  return Sofya.fitted(out, TOOL_CHARS);
+  return Jude.fitted(out, TOOL_CHARS);
 }
 const textOf = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
 module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets, BOLD_LLM_KEY, sofyaEndpoint, prompts, letterInputs, agentActions, toolSecrets }){
   const FieldValue = require('firebase-admin/firestore').FieldValue;
   const client = async () => new (require('@anthropic-ai/sdk'))({ apiKey: await claudeKey() });
-  const sofya = Sofya({ endpoint: sofyaEndpoint });
+  const sofya = Jude({ endpoint: sofyaEndpoint });
   const SECRETS = [...keySecrets, BOLD_LLM_KEY];
   const ASK_SECRETS = SECRETS.concat(toolSecrets || []);   // and those its tools' callables read
   const asPerson = (email, name) => ({ email, name: name || '', prefix: 'bold-llm', label: '', write: false });
@@ -81,9 +81,9 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
       // read why a letter takes as long as it does (2026-11-12); deleted once read.
       const keep = (full, steps, error) => trace && full ? db.collection('letterTraces').add({ email: trace, at: Date.now(), mode, think, ms: Date.now() - t0, steps: steps || [], error: error || '', think_text: full.think, answer: full.answer })
         .catch((err) => logger.error('keeping a letter trace failed', { error: why(err) })) : null;
-      const s = await sofya.letter(p, user, LETTER_SCHEMA, mode, think).catch(async (err) => { logger.warn('Sofya letter failed', { mode, think, ms: Date.now() - t0, error: why(err), steps: err.steps, tail: err.tail }); await keep(err.full, err.steps, why(err)); throw err; });
+      const s = await sofya.letter(p, user, LETTER_SCHEMA, mode, think).catch(async (err) => { logger.warn('Jude letter failed', { mode, think, ms: Date.now() - t0, error: why(err), steps: err.steps, tail: err.tail }); await keep(err.full, err.steps, why(err)); throw err; });
       await keep(s.full, s.steps);
-      logger.info('Sofya letter', { mode, think, ms: Date.now() - t0, steps: s.steps });
+      logger.info('Jude letter', { mode, think, ms: Date.now() - t0, steps: s.steps });
       const c = HL.checkLetter(s.value);
       if (c.error) throw new Error(c.error);
       return Object.assign(c.letter, { model: s.model });
@@ -100,7 +100,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     },
   };
   // Their letter, written now and kept, covering what changed since their last visit (HL.sinceFor): by each of `models` in
-  // turn until one does; `think`: Sofya thinks first. → { long }; throws if none could (the page shows the
+  // turn until one does; `think`: Jude thinks first. → { long }; throws if none could (the page shows the
   // rule-based one).
   async function writeLetter(email, name, models, think, trace){
     const now = Date.now(), [prev, visit] = await Promise.all([db.collection('homeLetters').doc(email).get(), db.collection('visits').doc(email).get()]);
@@ -121,7 +121,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
   // At the hours the lab chose (HL.REFRESH: once a day at 04:00 (so they're written by 07:00), twice, or through the working day) it wakes each hour
   // and, then, lines up the letters of everyone on BOLD.OS in the past week, those who come most often first
   // (HL.letterOrder: the days they came in the last 14, from visits/{email}, kept by bold.js; then the latest visit), and
-  // starts LANES of them; each written by onLetterJob, which starts the next in line as it finishes, so Sofya writes
+  // starts LANES of them; each written by onLetterJob, which starts the next in line as it finishes, so Jude writes
   // LANES at a time (2026-11-12: all ~150 at once, at 06:00, and none was written). The line is letterQueue/batch
   // (its emails, in order), each one's job letterJobs/{email} 'waiting' (batch) till it starts. Anyone not on BOLD.OS
   // in the past week, or opening the page before theirs is written, has theirs written as they open the home page
@@ -303,14 +303,14 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     if (d.action === 'card') {
       const intent = OsReport.intentOf(d.intent);
       if (!intent) throw new HttpsError('invalid-argument', 'Report a bug or ask for a feature.');
-      if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(d.conversation || ''))) throw new HttpsError('invalid-argument', 'Talk it through with Sofya first.');
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(d.conversation || ''))) throw new HttpsError('invalid-argument', 'Talk it through with Jude first.');
       const h = await history(email, d.conversation);
-      const talkText = h.turns.slice(-CHAT_TURNS).map((t) => (t.role === 'user' ? 'Person: ' : 'Sofya: ') + t.text).join('\n\n');
+      const talkText = h.turns.slice(-CHAT_TURNS).map((t) => (t.role === 'user' ? 'Person: ' : 'Jude: ') + t.text).join('\n\n');
       const cardText = await prompts.get('sofya-report-card');
       const ask = () => sofya.complete({ max_tokens: 2000, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: OsReport.cardPrompt(intent, cardText) }, { role: 'user', content: talkText }] }).then((r) => Sofya.jsonOf(Sofya.said(r.message)));
+        messages: [{ role: 'system', content: OsReport.cardPrompt(intent, cardText) }, { role: 'user', content: talkText }] }).then((r) => Jude.jsonOf(Jude.said(r.message)));
       try { return Object.assign({ board: OsReport.BOARD }, OsReport.cardOf(await ask().catch(() => ask()), intent)); }
-      catch (err){ logger.warn('A card couldn’t be drafted', { error: why(err) }); throw new HttpsError('unavailable', 'Sofya couldn’t draft the card just now — try again.'); }
+      catch (err){ logger.warn('A card couldn’t be drafted', { error: why(err) }); throw new HttpsError('unavailable', 'Jude couldn’t draft the card just now — try again.'); }
     }
     if (d.action !== 'ask') throw new HttpsError('invalid-argument', 'Unknown action.');
     // At most CHAT_DAY messages a person a day.
@@ -339,7 +339,7 @@ module.exports = function({ db, admin, logger, onCall, onSchedule, onDocumentWri
     try {
       const l = await lab();
       if (!l.models.length) { await ref.update({ state: 'failed', error: 'The lab’s letters are rule-based.', endedAt: Date.now() }); return; }
-      // Whether Sofya thinks first: never for a letter asked for as they open the page (they're waiting for it); the
+      // Whether Jude thinks first: never for a letter asked for as they open the page (they're waiting for it); the
       // morning's (batch) as the lab's settings/homeLetter.sofyaThinking says (off for now, 2026-11-12: with it a
       // letter took over 300 s); `think` (and `effort`: 'low', 'medium', 'high') on a job set by hand, to measure it.
       const think = after.batch ? l.thinking : after.think === true ? (after.effort || true) : false;

@@ -29,7 +29,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   var slack = { name: '', url: '' };  // the channel's link in Slack, once looked up
   var venueLabel = '';                // the venue's name, once read (only for a project in a venue)
   var fullWrite = false;   // the viewer is a PI or admin (getMyAccess)
-  var pitchTalk = null;    // the pitch being written with Sofya (project-pitch-talk.js)
+  var pitchTalk = null;    // the pitch being written with Jude (project-pitch-talk.js)
   var keywordField = null, channelField = null;   // project-fields.js
   // Its meeting, slides, notes, members and venues: projectWorkspaces/{project id},
   // kept by the server (projectWorkspace in functions/index.js), followed live. The
@@ -333,7 +333,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   }
 
   // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
-  // project, alone or talking it through with Sofya (project-one-liner-talk.js). Until it has one, Sofya's proposal
+  // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
   function oneLinerHtml(){
     var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
@@ -350,11 +350,11 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     }
     return '<section class="pj-pitch-piece pj-one-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') : '') + 'One-liner</h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
-  // Why Sofya can't propose one, or ''.
+  // Why Jude can't propose one, or ''.
   function sofyaOff(){
     return !BOLD.can('projects', 'edit') ? BOLD.cannotReason('projects', 'edit') : card.abstractText || BoldPitch.has(card.pitch) ? '' : 'Write the pitch first: it starts from that';
   }
-  // Sofya's proposal for this project as it's written now: { text } or { busy }; null when there's none to ask for or it failed.
+  // Jude's proposal for this project as it's written now: { text } or { busy }; null when there's none to ask for or it failed.
   var proposal = { of: '' };
   function oneLinerProposal(){
     var text = BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '';
@@ -372,7 +372,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var err = el('oneLinerError');
     saveField(btn, { oneLiner: BoldPitch.oneLiner(proposal.text) }, function(msg){ err.textContent = msg; err.hidden = false; });
   }
-  var oneLinerWith = false;   // opened to talk with Sofya, not to write it alone
+  var oneLinerWith = false;   // opened to talk with Jude, not to write it alone
   function mountOneLiner(){
     var talk = BoldOneLinerTalk.create({ title: card.title || '', abstract: BoldPitch.has(card.pitch) ? BoldPitch.text(card.pitch) : card.abstractText || '', value: card.oneLiner || '', proposal: card.oneLiner ? '' : proposal.text || '',
       talk: oneLinerWith, why: sofyaOff(), actionsHtml: saveCancelHtml('oneLinerSave'),
@@ -397,7 +397,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   function pitchHtml(){
     if (!pitched()) return abstractHtml('Abstract');
     var P = BoldPitch, has = P.has(card.pitch), pitch = P.normalize(card.pitch);
-    // From before the pitch: its abstract, and writing it as one, talked through with Sofya (project-pitch-talk.js).
+    // From before the pitch: its abstract, and writing it as one, talked through with Jude (project-pitch-talk.js).
     if (!has && editing === 'pitch') return '<h3 class="pj-pitch-h">Write the pitch</h3><div class="pj-split" id="pitchTalk"></div>';
     if (!has) {
       var off = canEdit() ? '' : NOT_EDITOR;

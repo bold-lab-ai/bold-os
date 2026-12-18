@@ -468,7 +468,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
 /* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
    outside it, as a board card's page (bold.css .side-cols; #detail as wide as the card page's, everything else in it
-   kept to the column). Is-wide: the pitch talked through with Sofya, no bar. */
+   kept to the column). Is-wide: the pitch talked through with Jude, no bar. */
 .pj-overview{margin-top:26px;}
 @media (min-width:1101px){
   #detail:has(.pj-overview:not(.is-wide)){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
@@ -546,7 +546,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 /* Its one-liner, above the pitch: larger, as it's read first. */
 .pj-one-liner .pj-line{margin:0; font-size:22px; line-height:1.4; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:20px; line-height:1.4; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
-/* proposed by Sofya, not the project's yet */
+/* proposed by Jude, not the project's yet */
 .pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
 .pj-line-proposed .ha-text p{margin:0;}
 .pj-line-proposed .ha-who{font-family:var(--sans);}

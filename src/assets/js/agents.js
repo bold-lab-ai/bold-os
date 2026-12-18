@@ -1,5 +1,5 @@
 "use strict";
-// BOLD's AI agents (Sofya, Claude, GPT, Gemini): the one list of them, for every page, users like any other.
+// BOLD's AI agents (Jude, Claude, GPT, Gemini): the one list of them, for every page, users like any other.
 // window.BOLD_AGENTS is the list (functions/agent-list.js, by way of base.njk); agents/{id}.ready says which have a key.
 // BOLD.agents: all() → [{ id, name, maker, external, ready }]; get(id); name(id);
 // onChange(fn): called when the list changes (and at once, if it's loaded).
@@ -48,7 +48,7 @@
       var name = BOLD.escapeHtml(by.name || 'an agent');
       return '<span class="ag-mark" title="' + name + ' did this, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '">by ' + name + ' <span class="mention-ai">AI</span>, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '</span>';
     },
-    // Rating what Sofya wrote, wherever it writes, by whoever reads it: should it have answered there, and was the answer
+    // Rating what Jude wrote, wherever it writes, by whoever reads it: should it have answered there, and was the answer
     // good; and why they say so, in their words (Feedback). Each person's, kept with the answer (marks, by uid: { should,
     // rating, feedback, name, at }, as Unprompted Replies keeps its votes; functions/agent-tags.js rateAnswer). What others said shows once you have. path: the answer's document.
     // ask: false where it was asked itself (the home page's talk): only whether it's good.
@@ -88,7 +88,7 @@
       var n = Object.keys(all).filter(function(k){ return all[k] && all[k][field] === value; }).length;
       return '<button type="button" class="ag-rate-btn" data-field="' + field + '" data-value="' + value + '" aria-pressed="' + (mine[field] === value) + '" aria-label="' + label + '" title="' + label + '">' + text + (done && n ? ' ' + n : '') + '</button>';
     };
-    return (ask === false ? '' : '<span class="ag-rate-set">Should Sofya have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, it should have') + btn('should', 'no', 'No', 'No, it shouldn’t have') + '</span>') +
+    return (ask === false ? '' : '<span class="ag-rate-set">Should Jude have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, it should have') + btn('should', 'no', 'No', 'No, it shouldn’t have') + '</span>') +
       '<span class="ag-rate-set">' + (ask === false ? '' : 'Its answer: ') + btn('rating', 'up', '👍', 'A good answer') + btn('rating', 'down', '👎', 'Not a good answer') + '</span>' +
       '<button type="button" class="ag-rate-btn ag-feedback" aria-haspopup="dialog" aria-pressed="' + !!mine.feedback + '" title="' + (mine.feedback ? 'Your feedback' : 'Say why') + '">Feedback' + (done && withFeedback(all).length ? ' ' + withFeedback(all).length : '') + '</button>';
   }
@@ -109,7 +109,7 @@
   function feedback(path){
     var esc = BOLD.escapeHtml, d = document.createElement('dialog'), was = marksOf(path)[uid()] || {};
     d.className = 'confirm-dialog ag-fb';
-    d.innerHTML = '<h2>Feedback on Sofya’s answer</h2><label class="slack-msg-label" data-draft-scope="feedback:' + esc(path) + '">' + (was.should || was.rating ? 'Why did you rate it like that?' : 'What was good or bad about it?') +
+    d.innerHTML = '<h2>Feedback on Jude’s answer</h2><label class="slack-msg-label" data-draft-scope="feedback:' + esc(path) + '">' + (was.should || was.rating ? 'Why did you rate it like that?' : 'What was good or bad about it?') +
       '<textarea class="slack-msg-text ag-fb-text no-tags" rows="5" maxlength="2000"></textarea></label>' +
       '<p class="slack-msg-hint">Whoever can read the answer can read this, with your name.</p><div class="ag-fb-others"></div><p class="ag-act-err" role="alert" hidden></p>' +
       '<div class="confirm-actions"><button class="btn-box" type="button" data-no>Cancel</button><button class="btn-box is-primary" type="button" data-yes>Save</button></div>';

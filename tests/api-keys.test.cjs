@@ -15,7 +15,7 @@ function setup(over){
   return Object.assign(x, { docs, logs });
 }
 
-test('there is one key each for Sofya, Claude, GPT and Gemini', async () => {
+test('there is one key each for Jude, Claude, GPT and Gemini', async () => {
   const k = setup(), out = await k.run({ action: 'list' }, 'pi@x.org');
   assert.deepEqual(out.keys, {});
   const win = { }; const ctx = { window: win, BOLD: { escapeHtml: String } };
@@ -68,6 +68,6 @@ test('a key can be removed, and only the three providers have one', async () => 
   await k.run({ action: 'set', provider: 'claude', key: KEY }, 'a');
   assert.deepEqual((await k.run({ action: 'remove', provider: 'claude' }, 'a')).keys, {});
   assert.equal(await k.keyFor('claude', () => 'old'), 'old');
-  await assert.rejects(k.run({ action: 'set', provider: 'llama', key: KEY }, 'a'), /Sofya, Claude, GPT or Gemini/);
+  await assert.rejects(k.run({ action: 'set', provider: 'llama', key: KEY }, 'a'), /Jude, Claude, GPT or Gemini/);
   await assert.rejects(k.run({ action: 'addScope', title: 'x' }, 'a'), /Unknown action/);
 });

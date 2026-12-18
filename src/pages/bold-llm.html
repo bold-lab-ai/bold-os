@@ -1,7 +1,7 @@
 ---
 area: "agents"
-title: "Sofya’s API | BOLD Lab"
-description: "What Sofya, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools."
+title: "Jude’s API | BOLD Lab"
+description: "What Jude, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools."
 css: "profile"
 styles: ["bold-llm"]
 scripts: ["pages/bold-llm.js"]
@@ -11,19 +11,19 @@ nav: "bold-llm.html"
 <!-- Was a how-to guide (guides/bold-llm) until 2026-12-11; guide.html?guide=bold-llm comes here (BOLD.GUIDE_PAGES). -->
 <div class="hero">
   <h1>API</h1>
-  <p class="hero-note">What Sofya, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools.</p>
+  <p class="hero-note">What Jude, BOLD’s self-hosted LLM, runs on, and how to use it from your own tools.</p>
 </div>
 
 <main>
   <section class="llm-panel md-desc" id="sofya">
     <h2>About</h2>
-    <p><a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya</a>, named after the mathematician Sofya Kovalevskaya, is BOLD’s self-hosted LLM. It runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change.</p>
-    <p><strong>The easiest way to use Sofya is on BOLD.OS: <a href="sofya.html">Chat</a>,</strong> with your past conversations, or the box under your letter on the <a href="index.html">home page</a>. No API key or setup needed. Or tag @Sofya in a conversation.</p>
+    <p>Jude is BOLD’s self-hosted LLM. It runs <code>Qwen/Qwen3.8-27B-FP8</code> and is meant to co-evolve with the lab, becoming better suited to our work as our needs change. Until December 2026 it was called Sofya, after the mathematician <a href="https://en.wikipedia.org/wiki/Sofya_Kovalevskaya">Sofya Kovalevskaya</a>; the lab voted for Jude.</p>
+    <p><strong>The easiest way to use Jude is on BOLD.OS: <a href="jude.html">Chat</a>,</strong> with your past conversations, or the box under your letter on the <a href="index.html">home page</a>. No API key or setup needed. Or tag @Jude in a conversation.</p>
     <p><strong>All requests are logged for training.</strong></p>
 
-    <h2>How to use Sofya</h2>
+    <h2>How to use Jude</h2>
     <h4>On BOLD.OS</h4>
-    <p>Open <a href="sofya.html">Chat</a>, or write in the box under your letter on the <a href="index.html">home page</a>. Nothing to set up.</p>
+    <p>Open <a href="jude.html">Chat</a>, or write in the box under your letter on the <a href="index.html">home page</a>. Nothing to set up.</p>
     <h4>cURL</h4>
     <p>For cURL and OpenCode, first create an API key at <a href="https://llm.bold-lab.ai/">https://llm.bold-lab.ai/</a>. Then call the OpenAI-compatible chat completions endpoint:</p>
 <pre data-copy>curl -sS https://llm.bold-lab.ai/v1/chat/completions \

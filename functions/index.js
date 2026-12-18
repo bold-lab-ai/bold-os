@@ -29,7 +29,7 @@
 
 const plainTriggers = require('firebase-functions/v2/firestore');
 // What an agent's write sets off says it's AI (agent-via.js): every trigger is made by these. BOLD's own agents'
-// triggers are plainTriggers': what Sofya says of an agent's message is Sofya's.
+// triggers are plainTriggers': what Jude says of an agent's message is Jude's.
 const agentVia = require('./agent-via');
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentWrittenWithAuthContext } = agentVia.triggers({ onDocumentCreated: plainTriggers.onDocumentCreated,
   onDocumentUpdated: plainTriggers.onDocumentUpdated, onDocumentWritten: plainTriggers.onDocumentWritten, onDocumentWrittenWithAuthContext: plainTriggers.onDocumentWrittenWithAuthContext });
@@ -10412,7 +10412,7 @@ const agentApi = require('./api')({ monitor, runLinkedService:problemBank.runLin
     ...Object.fromEntries(Object.keys(groupRota).filter(k => k.startsWith('groupRota') && k !== 'groupRotaReminder' && k !== 'groupRotaExpireSwaps').map(k => [k, exports[k]])) }) });
 exports.apiTokens = agentApi.apiTokens;
 exports.boldApi = agentApi.boldApi;
-exports.agentAction = agentApi.agentAction;   // what Sofya asks to do, approved or not (functions/agent-actions.js)
+exports.agentAction = agentApi.agentAction;   // what Jude asks to do, approved or not (functions/agent-actions.js)
 // Subscribing to the Calendar: one private .ics link a person (calendar.html; served by boldApi).
 exports.calendarFeed = agentApi.calendarFeed;
 // Recurring lab meetings (series.html, Events): functions/series.js.
@@ -10494,9 +10494,9 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Sofya, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
+// Jude, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
 const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-// The lab's API keys for Sofya, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
+// The lab's API keys for Jude, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
 // under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
 const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
@@ -10535,17 +10535,17 @@ exports.apiKeys = onCall({ secrets: [API_KEYS_SECRET], timeoutSeconds: 60 }, asy
 });
 exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, logger, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], SLACK_BOT_TOKEN, slackText, linkedTitle, SITE_URL,
   tellStaff }).reviewMcpChange;
-// Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
+// Where Jude and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
 const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
 const sofyaEndpoint = () => endpoints.endpoint('completions');
-// What Sofya is told, as it is on Sofya › Prompts (functions/prompts.js).
+// What Jude is told, as it is on Jude › Prompts (functions/prompts.js).
 const prompts = require('./prompts')({ db, logger });
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);
   if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
   return endpoints.run(request.data, email);
 });
-// BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Sofya runs, reading as
+// BOLD LLM, the home letter and Talking to BOLD (functions/bold-llm.js): Claude until Jude runs, reading as
 // each person through the agents' API (letterInputs, its reading tools).
 const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten, HttpsError, callerEmail, access, claudeKey, keySecrets: [ANTHROPIC_API_KEY, API_KEYS_SECRET], BOLD_LLM_KEY, sofyaEndpoint, prompts,
   letterInputs: agentApi.letterInputs, agentActions: agentApi.agentActions, toolSecrets: agentApi.toolSecrets });
@@ -10566,7 +10566,7 @@ exports.onAgentTaggedPost = agentTags.onAgentTaggedPost;
 exports.onAgentTaggedComment = agentTags.onAgentTaggedComment;
 exports.rateAnswer = agentTags.rateAnswer;
 
-// A trial: whether Sofya would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
+// A trial: whether Jude would speak unasked (functions/sofya-watch.js). Off until a PI or admin starts it.
 const sofyaWatch = require('./sofya-watch')({ db, onDocumentWritten: plainTriggers.onDocumentWritten, onCall, onSchedule, HttpsError, callerEmail, isFullWrite, guideArea: accessLib.guideArea, logger, access, sofyaEndpoint, prompts, secrets: [BOLD_LLM_KEY, API_KEYS_SECRET],
   readingTools: agentApi.readingTools, runReading: agentApi.runReading, SITE_URL });
 exports.onSofyaWatchMessage = sofyaWatch.onSofyaWatchMessage;
@@ -10585,7 +10585,7 @@ exports.buildModel = build.buildModel;
 exports.onBuildTalk = build.onBuildTalk;
 
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
-// the conversation → { reply, ready, draft }. Sofya, thinking off. What it may link to is read as the person, through the
+// the conversation → { reply, ready, draft }. Jude, thinking off. What it may link to is read as the person, through the
 // Problem Bank's own callable (its family tree and projects), so it never sees more than they do. Saving is the page's,
 // through benchmarkRegistry's create, after they check the draft.
 // Comparing it with the form (functions/problem-trial.js): which way each person gets, and per attempt only signals
@@ -10608,7 +10608,7 @@ exports.problemTrial = onCall(async (request) => {
 });
 const problemInterview = require('./problem-interview');
 const sofyaForProblems = require('./sofya')({ endpoint: sofyaEndpoint });
-// Sofya's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
+// Jude's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
 // it before (each turn's `actions`); `what`: what they're making, which the page saves.
 async function guidedKit(request, turns, what){
   const email = callerEmail(request), name = request.auth.token.name || '', A = agentApi.agentActions;
@@ -10636,14 +10636,14 @@ exports.problemInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
   } catch (err) {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
     logger.warn('Problem interview failed', { error: String(err.message).slice(0, 300) });
-    throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
+    throw new HttpsError('unavailable', 'Jude didn’t answer. Try again, or fill in the form yourself.');
   }
 });
 
-// Proposing a project by talking it through with Sofya (projects-register.html): one turn. What she may link to: the
+// Proposing a project by talking it through with Jude (projects-register.html): one turn. What she may link to: the
 // northstars and moonshots (in projects/), the open problems, and the keywords in use, all only by name.
 const projectInterview = require('./project-interview');
-// Sofya's proposal for the one-liner of a project that has none, for whoever sees the project, the same for everyone:
+// Jude's proposal for the one-liner of a project that has none, for whoever sees the project, the same for everyone:
 // written from what's saved (never what a page sends), kept in oneLinerProposals/{pid} (server only), and written again
 // only once its title or pitch, or how she's asked, changes. It's the project's once one of its editors accepts it, on its page.
 async function proposedOneLiner(email, pid){
@@ -10661,7 +10661,7 @@ async function proposedOneLiner(email, pid){
   try { text = (await projectInterview.oneLiner(from, sofyaForProblems.complete, sofya.said, sofya.jsonOf, text0)).oneLiner; }
   catch (err) {
     logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
-    throw new HttpsError('unavailable', 'Sofya didn’t answer.');
+    throw new HttpsError('unavailable', 'Jude didn’t answer.');
   }
   // Two people opening it at once: the first one written is everyone's.
   return db.runTransaction(async (t) => {
@@ -10682,14 +10682,14 @@ exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...
     if (!d.project || !String(d.project.abstract || '').trim()) throw new HttpsError('invalid-argument', 'Write the pitch first.');
     if (!d.turns) return projectInterview.oneLiner(d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, await prompts.get('sofya-one-liner')).catch((err) => {
       logger.warn('Proposing a one-liner failed', { error: String(err.message).slice(0, 300) });
-      throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or write it yourself.');
+      throw new HttpsError('unavailable', 'Jude didn’t answer. Try again, or write it yourself.');
     });
   }
   const kit = await guidedKit(request, d.turns, d.oneLiner ? 'the one-liner' : d.project ? 'the pitch' : 'the project');
   const turn = (go) => go().then((x) => Object.assign(x, { actions: kit.asked })).catch((err) => {
     if (/^(Start again|Keep each|Say something)/.test(err.message)) throw new HttpsError('invalid-argument', err.message);
     logger.warn('Project interview failed', { error: String(err.message).slice(0, 300) });
-    throw new HttpsError('unavailable', 'Sofya didn’t answer. Try again, or fill in the form yourself.');
+    throw new HttpsError('unavailable', 'Jude didn’t answer. Try again, or fill in the form yourself.');
   });
   if (d.oneLiner) return turn(async () => projectInterview.talkOneLiner(d.turns, d.project, sofyaForProblems.complete, sofya.said, sofya.jsonOf, d.draft, kit, await prompts.get('sofya-one-liner')));
   // A project already there: its pitch only, from the title and abstract its page sends.

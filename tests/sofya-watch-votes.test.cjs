@@ -32,10 +32,10 @@ test('against what most voters said: how often a reply was wanted where it repli
   ]);
   assert.deepEqual([s.posts, s.replied, s.repliedWanted, s.wantedN, s.wantedReplied, s.up, s.down], [4, 2, 1, 2, 1, 2, 1]);
 });
-test('blind: before your vote, nothing of what Sofya decided or of the others’ votes', () => {
+test('blind: before your vote, nothing of what Jude decided or of the others’ votes', () => {
   const r = { id: 'x', state: 'spoke', answer: 'SECRET', why: 'WHY', marks: { a: v('yes', 'up') } };
   const before = W.voteHtml(r);
-  assert.match(before, /Should Sofya reply here\?/); assert.doesNotMatch(before, /SECRET|WHY|· 1/);
+  assert.match(before, /Should Jude reply here\?/); assert.doesNotMatch(before, /SECRET|WHY|· 1/);
   r.marks.me = v('no');
   ctx.BoldMarkdown = { render: (s) => s };
   const after = W.voteHtml(r);

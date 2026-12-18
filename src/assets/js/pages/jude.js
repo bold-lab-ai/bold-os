@@ -1,9 +1,9 @@
-// Chat (sofya.html): talking to Sofya (sofya-chat.js, as on the home page), with the past ones on its left, under New
+// Chat (jude.html): talking to Jude (jude-chat.js, as on the home page), with the past ones on its left, under New
 // chat, to open, go on with or delete; ?c=<id> is the one open. They're private conversations of theirs (conversations/{id}, source
 // 'bold-llm', functions/bold-llm.js), whether begun here or on the home page, and followed live.
 (function(){
   var esc = BOLD.escapeHtml;
-  var box = document.getElementById('sofyaBox'), msg = document.getElementById('sofyaMsg'), past = document.getElementById('sofyaPast'), more = document.getElementById('sofyaMore');
+  var box = document.getElementById('judeBox'), msg = document.getElementById('judeMsg'), past = document.getElementById('judePast'), more = document.getElementById('judeMore');
   if (!box || !BOLD.getAuth()) return;
   var db = null;
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
@@ -21,11 +21,11 @@
 
   function draw(){
     // Always first: a new one, the one open until another is.
-    var fresh = '<li' + (open ? '' : ' class="is-current"') + '><a href="sofya.html" id="sofyaNew"' + (open ? '' : ' aria-current="true"') + '>New chat</a></li>';
-    if (!list) { past.innerHTML = fresh + '<li class="sofya-none">Loading…</li>'; more.hidden = true; return; }
+    var fresh = '<li' + (open ? '' : ' class="is-current"') + '><a href="jude.html" id="judeNew"' + (open ? '' : ' aria-current="true"') + '>New chat</a></li>';
+    if (!list) { past.innerHTML = fresh + '<li class="jude-none">Loading…</li>'; more.hidden = true; return; }
     var shown = all ? list : list.slice(0, FIRST);
     past.innerHTML = fresh + shown.map(function(d){
-      return '<li' + (d.id === open ? ' class="is-current"' : '') + '><a href="sofya.html?c=' + encodeURIComponent(d.id) + '" data-id="' + esc(d.id) + '" title="' + esc(d.title || 'Untitled') + '"' + (d.id === open ? ' aria-current="true"' : '') + '>' + esc(d.title || 'Untitled') + '</a>' +
+      return '<li' + (d.id === open ? ' class="is-current"' : '') + '><a href="jude.html?c=' + encodeURIComponent(d.id) + '" data-id="' + esc(d.id) + '" title="' + esc(d.title || 'Untitled') + '"' + (d.id === open ? ' aria-current="true"' : '') + '>' + esc(d.title || 'Untitled') + '</a>' +
         '<button type="button" class="btn-text" data-drop="' + esc(d.id) + '" aria-label="Delete “' + esc(d.title || 'Untitled') + '”">×</button><small>' + esc(day(at(d))) + '</small></li>';
     }).join('');
     more.hidden = list.length <= FIRST;
@@ -52,7 +52,7 @@
     }).catch(function(err){
       if (n !== asked) return;
       open = ''; address(''); draw(); chat.reset();
-      if (!err || (err.code !== 'not-found' && err.code !== 'permission-denied')) console.error('[BOLD Sofya] opening a chat failed', err);
+      if (!err || (err.code !== 'not-found' && err.code !== 'permission-denied')) console.error('[BOLD Jude] opening a chat failed', err);
       say(err && (err.code === 'not-found' || err.code === 'permission-denied') ? 'That chat isn’t there, or isn’t yours.' : 'Couldn’t open that chat — try again.');
     });
   }
@@ -66,7 +66,7 @@
     BOLD.confirmAlways({ title: 'Delete this chat?', go: 'Delete', effects: ['Delete “' + ((d && d.title) || 'Untitled') + '” and everything said in it. This can’t be undone.'] }).then(function(ok){
       if (!ok) return;
       return db.collection('conversations').doc(id).delete().then(function(){ if (id === open) startNew(); });
-    }).catch(function(err){ console.error('[BOLD Sofya] deleting a chat failed', err); say('Couldn’t delete it — try again.'); });
+    }).catch(function(err){ console.error('[BOLD Jude] deleting a chat failed', err); say('Couldn’t delete it — try again.'); });
   });
 
   BOLD.onUser(function(u){
@@ -78,19 +78,19 @@
     var theirs = function(){ return user === who; };
     db.collection('settings').doc('homeLetter').get().then(function(s){
       if (!theirs()) return;
-      on = BoldSofyaChat.firstOf(s.exists ? s.data() : {}) !== 'rules';
+      on = BoldJudeChat.firstOf(s.exists ? s.data() : {}) !== 'rules';
       say(''); box.hidden = false;
-      if (!chat) chat = BoldSofyaChat.mount(box, { user: function(){ return user; }, on: function(){ return on; }, mine: function(){ return mine; },
+      if (!chat) chat = BoldJudeChat.mount(box, { user: function(){ return user; }, on: function(){ return on; }, mine: function(){ return mine; },
         onChange: function(id){ open = id; address(id); draw(); } });
       var want = new URLSearchParams(location.search).get('c') || '';
       if (/^[A-Za-z0-9_-]{1,80}$/.test(want)) show(want); else { chat.reset(); chat.focus(); }
-    }).catch(function(err){ console.error('[BOLD Sofya] loading failed', err); if (theirs()) say('Couldn’t load the chat — reload to try again.'); });
+    }).catch(function(err){ console.error('[BOLD Jude] loading failed', err); if (theirs()) say('Couldn’t load the chat — reload to try again.'); });
     firebase.app().functions('europe-west2').httpsCallable('getMyProjects')().then(function(r){ if (theirs()) { mine = r.data || {}; if (chat) chat.drawStarters(); } }, function(){});
     if (!slack) { list = []; draw(); return; }   // theirs are found by their Slack account, as Conversations finds private ones
     stop = db.collection('conversations').where('readers', 'array-contains', slack).onSnapshot(function(snap){
       list = snap.docs.map(function(d){ return Object.assign({}, d.data(), { id: d.id }); }).filter(function(d){ return d.source === 'bold-llm' && String(d.createdBy || '').toLowerCase() === me; })
         .sort(function(a, b){ return at(b) - at(a); });
       draw();
-    }, function(err){ console.error('[BOLD Sofya] loading the past chats failed', err); list = []; draw(); });
+    }, function(err){ console.error('[BOLD Jude] loading the past chats failed', err); list = []; draw(); });
   });
 })();

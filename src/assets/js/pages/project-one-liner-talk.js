@@ -1,10 +1,10 @@
 // A project's one-liner (its `oneLiner`: what you'd say of it, should it be in the news), written by talking it through
-// with Sofya, on its page (project.js), as its pitch is (project-pitch-talk.js; what they share: guided-talk.js). Sofya
+// with Jude, on its page (project.js), as its pitch is (project-pitch-talk.js; what they share: guided-talk.js). Jude
 // proposes one from its pitch or abstract (projectInterview with `oneLiner`), and changes it as they say. Under the
 // conversation, its box, to check, change and save. One she proposed already (`proposal`, shown greyed on the page until
 // accepted) starts the conversation. The box alone is one click away, either way.
-// create(o): title, abstract: the project's (its pitch joined); value: the one it has; talk: start with Sofya; why: why
-// Sofya can't, or ''; actionsHtml: Save and Cancel (#oneLinerSave, #editCancel), and their error; save(), cancel().
+// create(o): title, abstract: the project's (its pitch joined); value: the one it has; talk: start with Jude; why: why
+// Jude can't, or ''; actionsHtml: Save and Cancel (#oneLinerSave, #editCancel), and their error; save(), cancel().
 // → { el, focus }.
 window.BoldOneLinerTalk = (function(){
   'use strict';
@@ -73,7 +73,7 @@ window.BoldOneLinerTalk = (function(){
       var q = at.input.value.trim();
       if (!q || talking) return;
       at.input.value = ''; at.input.dispatchEvent(new Event('input'));
-      // Sofya was busy when it opened: the first message still comes after what starts it.
+      // Jude was busy when it opened: the first message still comes after what starts it.
       if (!turns.length) turns.push({ role: 'user', content: START }, { role: 'assistant', content: 'What should it say?' });
       ask(q).then(function(){ if (root.isConnected) at.input.focus({ preventScroll: true }); });
     });

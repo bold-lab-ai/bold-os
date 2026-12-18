@@ -1,5 +1,5 @@
-// Proposing a project by talking it through with Sofya (projects-register.html), as adding a problem is (problem-new.js;
-// what they share: guided-talk.js). Beside the conversation, what the project needs, each ticked once Sofya has it
+// Proposing a project by talking it through with Jude (projects-register.html), as adding a problem is (problem-new.js;
+// what they share: guided-talk.js). Beside the conversation, what the project needs, each ticked once Jude has it
 // (projectInterview, functions/project-interview.js). What she gathers goes in the form (BoldProjectForm,
 // projects-register.js), which shows once it's all there, to check, finish and propose. Filling in the form instead is
 // one click away, either way, with everything kept; ?mode=form opens on it.
@@ -30,7 +30,7 @@
     },
     open: function(d){ open(d); input.focus(); }, gone: function(){ start(); }, busy: function(){ return talking; }, say: function(m){ status.textContent = m; } });
 
-  // What it needs, in the order Sofya asks for it: by its level.
+  // What it needs, in the order Jude asks for it: by its level.
   function needs(d){
     var one = function(label, has){ return [label, !!has]; }, some = ' <small>(optional)</small>';
     return [one('A title', d.title)]
@@ -39,7 +39,7 @@
       .concat(d.level === 'project' || d.level === 'pan' ? [one('Its open problem', d.problem_id), one('Its moonshots' + some, d.parent_ids.length)] : [])
       .concat(d.level === 'moonshot' ? [one('Its northstars', d.parent_ids.length)] : []);
   }
-  // What Sofya gathers is there (as the server's project-interview.js complete()).
+  // What Jude gathers is there (as the server's project-interview.js complete()).
   function complete(d){ return !!d.title && (d.level === 'project' ? !BoldPitch.issue(d.pitch, true) : !!d.abstract); }
   function drawNeeds(){
     el('pgChecks').innerHTML = needs(F.read()).map(function(n){ return '<li class="' + (n[1] ? 'is-done' : '') + '"><span>' + n[0] + '</span></li>'; }).join('');
@@ -51,7 +51,7 @@
     input.title = userId && !canWrite ? BOLD.cannotReason('projects', 'edit') : '';
     el('pgRestart').hidden = turns.length < 2;
     el('pgRestart').disabled = el('pgSwitch').disabled = talking;
-    // The form is what's sent with the next message, and what Sofya fills in: not while she answers.
+    // The form is what's sent with the next message, and what Jude fills in: not while she answers.
     review.inert = talking;
     Array.prototype.forEach.call(document.querySelectorAll('input[name="pfLevel"]'), function(r){ r.disabled = talking; });
   }
@@ -82,7 +82,7 @@
     done = false; opening(); drafts.set(null); status.textContent = '';
     applyMode(); controls();
   }
-  // Picking one up: the conversation as it was, and what Sofya had gathered, in the form.
+  // Picking one up: the conversation as it was, and what Jude had gathered, in the form.
   function open(d){
     if (!d || talking) return;
     F.fill(d.draft || {});
@@ -100,7 +100,7 @@
   form.addEventListener('input', edited);
   form.addEventListener('change', edited);
   form.addEventListener('click', function(){ setTimeout(edited, 0); });   // a keyword added or removed
-  // Its level changed, here or by the + menu (the address): Sofya opens for that level, and what she needs changes.
+  // Its level changed, here or by the + menu (the address): Jude opens for that level, and what she needs changes.
   function levelChanged(){
     if (turns.length < 2) opening(); else { done = complete(F.read()); drafts.soon(); }
     applyMode(); controls();
@@ -131,7 +131,7 @@
     }).catch(function(err){
       if (generation !== epoch) return;
       turns.pop(); log.settle();
-      // Sofya failing or slow: the form, with what she has gathered so far, is one click away.
+      // Jude failing or slow: the form, with what she has gathered so far, is one click away.
       if (err && err.code === 'functions/invalid-argument') log.note(err.message);
       else { console.error('[BOLD Lab] project interview failed', err); el('pgBusy').hidden = false; }
       input.value = q;

@@ -1,4 +1,4 @@
-// What Sofya is told, prompt by prompt (2026-12-18): Sofya › Prompts (prompts.html) lists them, each with its page
+// What Jude is told, prompt by prompt (2026-12-18): Jude › Prompts (prompts.html) lists them, each with its page
 // (prompt.html?prompt=<key>). Their words are content: each is a skill (skills/<key>: its `body`), changed on a branch
 // of the site as any skill, with its history; functions/prompts.js reads them from there. Here, for each: what it's
 // for, the gaps BOLD.OS fills in (`gaps`, {{name}} in the text) and those it can't do without (`needs`).
@@ -18,17 +18,17 @@
   var SHAPE = 'The JSON it must answer with, which the page reads.';
   var LIST = [
     { key: 'home-letter', group: 'Home page', title: 'The home letter', what: 'Writes everyone’s letter for the home page, each morning.', plain: true },
-    { key: 'talking-to-bold', group: 'Home page', title: 'Talking to Sofya', what: 'Answers on the home page. What Sofya knows, and Its tools, are added after it.', plain: true },
-    { key: 'sofya-report', group: 'Home page', title: 'Reporting a bug or asking for a feature', what: 'Added to Talking to Sofya while someone reports a bug or asks for a feature.',
+    { key: 'talking-to-bold', group: 'Home page', title: 'Talking to Jude', what: 'Answers on the home page. What Jude knows, and Its tools, are added after it.', plain: true },
+    { key: 'sofya-report', group: 'Home page', title: 'Reporting a bug or asking for a feature', what: 'Added to Talking to Jude while someone reports a bug or asks for a feature.',
       gaps: { bug: 'Whether it’s a bug; a feature request otherwise.' }, needs: [] },
     { key: 'sofya-report-card', group: 'Home page', title: 'The card for a bug or a feature', what: 'Turns that conversation into a card for BOLD OS’s board.',
       gaps: { bug: 'Whether it’s a bug; a feature request otherwise.', answer_shape: SHAPE }, needs: ['answer_shape'] },
-    { key: 'sofya-knowledge', group: 'Everywhere people talk to it', title: 'What Sofya knows', what: 'How it speaks about BOLD, and when it gives its opinion: on the home page and where it’s tagged.', gaps: {}, needs: [] },
+    { key: 'sofya-knowledge', group: 'Everywhere people talk to it', title: 'What Jude knows', what: 'How it speaks about BOLD, and when it gives its opinion: on the home page and where it’s tagged.', gaps: {}, needs: [] },
     { key: 'sofya-tools', group: 'Everywhere people talk to it', title: 'Its tools', what: 'How it looks things up, and asks before it changes anything: wherever people talk to it.',
       gaps: { person: 'Who it’s talking to.' }, needs: ['person'] },
     { key: 'sofya-tagged', group: 'Everywhere people talk to it', title: 'When it’s tagged', what: 'Answers in a conversation, a comment or a card where someone tagged it. Claude, GPT and Gemini are told this too.',
       gaps: { agent: 'Which agent it is.', person: 'Who tagged it.', where: 'Where: a conversation, a comment, a card.', replied: 'Whether they replied to it, rather than tagged it.', short: 'Whether the answer has to be short, plain text.',
-        outside: 'Whether it’s an agent from outside BOLD, which can only answer.', knowledge: 'What Sofya knows, the prompt.', tools: 'Its tools, the prompt.' }, needs: ['agent', 'person', 'where', 'knowledge', 'tools'] },
+        outside: 'Whether it’s an agent from outside BOLD, which can only answer.', knowledge: 'What Jude knows, the prompt.', tools: 'Its tools, the prompt.' }, needs: ['agent', 'person', 'where', 'knowledge', 'tools'] },
     { key: 'sofya-one-liner', group: 'Projects and problems', title: 'A project’s one-liner', what: 'Proposes the one-liner of a project that has none, and talks it through on the project’s page.',
       gaps: { project: 'The project’s title and pitch, and its one-liner now.', talking: 'Whether it’s in conversation; proposing one by itself otherwise.', has_one: 'Whether the project has one already.', max_characters: 'The longest it can be.', answer_shape: SHAPE },
       needs: ['project', 'answer_shape'] },
@@ -89,7 +89,7 @@
     (function walk(n){ n.kids.forEach(function(k){ if (typeof k === 'string') return; all[k.name] = true; if (!k.block) filled[k.name] = true; walk(k); }); })(root);
     return { all: all, filled: filled };
   }
-  // What's wrong with a prompt's text, in words, or '': what would stop Sofya working, not whether it's any good.
+  // What's wrong with a prompt's text, in words, or '': what would stop Jude working, not whether it's any good.
   function issue(key, text){
     var p = of(key), t = String(text || '').trim();
     if (!p) return '';

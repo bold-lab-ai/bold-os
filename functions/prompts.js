@@ -1,9 +1,9 @@
 'use strict';
-// Sofya's prompts, as they are on the site (Sofya › Prompts; prompt-list.js says what each is): skills/<key>, its `body`.
-// Whatever asks Sofya for something reads its words here as it asks, so an accepted change is used within a minute.
+// Jude's prompts, as they are on the site (Jude › Prompts; prompt-list.js says what each is): skills/<key>, its `body`.
+// Whatever asks Jude for something reads its words here as it asks, so an accepted change is used within a minute.
 // prompts/<key>.md is only what each starts as: a prompt that isn't on the site yet is put there from it, once (never over
 // one that is), and it stands in, with an error logged, for one that can't be read or couldn't work (prompt-list.js
-// issue: a PI can write to a skill without a branch), so Sofya is never left without one. Change a prompt on its page, not here.
+// issue: a PI can write to a skill without a branch), so Jude is never left without one. Change a prompt on its page, not here.
 const fs = require('fs');
 const path = require('path');
 const { LIST, of, issue } = require('./prompt-list');

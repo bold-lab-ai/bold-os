@@ -31,7 +31,7 @@ test('reviewing counts: a change, a project or a paper, not what BOLD.OS accepte
     discussion: [{ id: 'm', body: 'hi', authorEmail: 'cy@x.io', replies: [{ id: 'r', body: 'yes', authorEmail: 'ana@x.io' }] }] }), ['project ana@x.io', 'review ben@x.io', 'comment cy@x.io', 'comment ana@x.io']);
 });
 
-test('private, hidden, declined, copied and Sofya’s own aren’t counted', () => {
+test('private, hidden, declined, copied and Jude’s own aren’t counted', () => {
   assert.deepStrictEqual(kinds('conversations/c', { private: true, source: 'site', createdBy: 'ana@x.io' }), []);
   assert.deepStrictEqual(kinds('conversations/c', { private: false, source: 'comment', createdBy: 'ana@x.io' }), [], 'a copy of a card');
   assert.deepStrictEqual(kinds('conversations/c/messages/m', { source: 'site', createdBy: 'ana@x.io' }, { private: true }), []);

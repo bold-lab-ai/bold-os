@@ -1,12 +1,12 @@
 ---
 title: "BOLD Lab"
 css: "index"
-styles: ["pages/projects", "sofya-chat"]
+styles: ["pages/projects", "jude-chat"]
 public: true
 hiddenChrome: true
 noFooter: true
 sdk: ["functions"]
-scripts: ["join-common.js", "onboarding-common.js", "markdown.js", "mentions.js", "md-field.js", "effort.js", "sofya-chat.js", "letter-due.js", "pages/index.js"]
+scripts: ["join-common.js", "onboarding-common.js", "markdown.js", "mentions.js", "md-field.js", "effort.js", "jude-chat.js", "letter-due.js", "pages/index.js"]
 permalink: "index.html"
 ---
 <script>/* The home: the letter for whoever's signed in (index.js), from the first paint on the last sign-in's hint. */ if (BOLD.authHint()) document.body.classList.add('is-home-feed');</script>
@@ -30,8 +30,8 @@ permalink: "index.html"
   <div class="home-top">
   <!-- The letter (index.js): what matters to them now, in a few sentences, each part a way in. -->
   <article class="home-letter" id="homeLetter" data-monitor="page:home-letter" aria-live="polite"></article>
-  <!-- Talking to Sofya (sofya-chat.js; index.js): open under the letter while Sofya writes the letters; #ask shows it as a preview otherwise. -->
-  <section class="home-ask ha-box is-open" id="homeAskBox" aria-label="Talk to Sofya" hidden></section>
+  <!-- Talking to Jude (jude-chat.js; index.js): open under the letter while Jude writes the letters; #ask shows it as a preview otherwise. -->
+  <section class="home-ask ha-box is-open" id="homeAskBox" aria-label="Talk to Jude" hidden></section>
   </div>
     <aside class="home-side side-col" aria-label="For you, and the lab">
       <section class="home-box side-box" id="homeWeek" hidden></section>

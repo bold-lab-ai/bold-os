@@ -9,7 +9,7 @@
 // Once all have one, where each goes on the map is worked out from them (places.js placesOf), kept in meta/embeddingPlaces
 // { from, json: { thing: [x, y] }, maps: { perplexity: { thing: [x, y, z] } }, at }.
 //
-// It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Sofya's server may be logged for
+// It waits for a PI or admin to start it once (embedNow, on Network): what's sent to Jude's server may be logged for
 // training (sofya.js). meta/embeddings { on, state: working | done | failed, model, things, left, error, at, doneAt, by } says how it stands.
 const crypto = require('crypto');
 

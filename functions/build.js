@@ -397,12 +397,12 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     try {
       run = await runOf(req);
       if (req.method !== 'POST' || !model || model.off || model.paths.indexOf(m[2]) < 0) throw no(404, 'No such model.');
-      if (model.paid && (((await dayRef().get()).data() || {}).paid || 0) >= (await limits()).paidTokensADay) throw no(400, model.name + ' has reached today’s limit for the lab: choose Sofya.');
+      if (model.paid && (((await dayRef().get()).data() || {}).paid || 0) >= (await limits()).paidTokensADay) throw no(400, model.name + ' has reached today’s limit for the lab: choose Jude.');
     } catch (err){
       res.status(err.status || 500).json({ error: { type: 'invalid_request_error', message: err.status ? err.message : 'It didn’t work.' } });
       return;
     }
-    // Sofya: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
+    // Jude: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
     const level = m[1] === 'sofya' ? effortFor(req.body, run.s.effort) : '';
     const extra = m[1] === 'sofya' ? Object.assign(require('./sofya').effortFor(level), req.body && req.body.stream ? { stream_options: Object.assign({}, req.body.stream_options, { include_usage: true }) } : {}) : {};
     let to;
@@ -433,11 +433,11 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
       res.on('close', () => { up.destroy(); done(); });
       up.end(body);
     });
-    // What each Sofya step cost: the effort sent, how long, and its tokens (thinking among them), as its server says.
+    // What each Jude step cost: the effort sent, how long, and its tokens (thinking among them), as its server says.
     // No content: only numbers.
     if (level) {
       const num = (k) => { const all = seen.match(new RegExp('"' + k + '"\\s*:\\s*(\\d+)', 'g')) || []; return all.length ? Number(all[all.length - 1].replace(/\D+/g, '')) : null; };
-      logger.info('buildModel: a Sofya step', { run: run.id, effort: level, sent: JSON.parse(body.toString()).reasoning_effort || (level === 'off' ? 'off' : ''), ms: Date.now() - t0,
+      logger.info('buildModel: a Jude step', { run: run.id, effort: level, sent: JSON.parse(body.toString()).reasoning_effort || (level === 'off' ? 'off' : ''), ms: Date.now() - t0,
         thinking: num('reasoning_tokens'), out: num('completion_tokens'), in: num('prompt_tokens') });
     }
     if (model.paid){

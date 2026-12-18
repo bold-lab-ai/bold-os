@@ -1,5 +1,5 @@
-// Writing the pitch of a project that has none yet, by talking it through with Sofya, on its page (project.js, Write it
-// as a pitch), as proposing a project is (projects-register-talk.js; what they share: guided-talk.js). Sofya starts from
+// Writing the pitch of a project that has none yet, by talking it through with Jude, on its page (project.js, Write it
+// as a pitch), as proposing a project is (projects-register-talk.js; what they share: guided-talk.js). Jude starts from
 // the project's abstract, if it has one (projectInterview with `project`, functions/project-interview.js writePitch).
 // Beside the conversation, the five parts, each ticked once written; under it, once they all are, their boxes, to check
 // and save. The boxes alone are one click away, either way, with everything kept. Kept as a private draft, the
@@ -62,7 +62,7 @@ window.BoldPitchTalk = (function(){
       at['switch'].title = canTalk ? '' : BOLD.cannotReason('projects', 'edit');
       at.input.disabled = at.send.disabled = at.restart.disabled = talking || !canTalk;
       at.restart.hidden = turns.length < 2;
-      // What's sent with the next message, and what Sofya fills in: not while she answers.
+      // What's sent with the next message, and what Jude fills in: not while she answers.
       at.review.inert = talking;
     }
     function toReview(focus){

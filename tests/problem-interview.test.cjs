@@ -1,5 +1,5 @@
 // Adding a problem with BOLD-LLM (functions/problem-interview.js): the conversation it's sent, the draft it may
-// return, and one turn against a stand-in Sofya.
+// return, and one turn against a stand-in Jude.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../functions/problem-interview');

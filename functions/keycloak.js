@@ -1,4 +1,4 @@
-// Sofya's chat (chat.bold-lab.ai, Open WebUI) using BOLD.OS's MCP as whoever is signed in there (2026-11-12): it sends
+// Jude's chat (chat.bold-lab.ai, Open WebUI) using BOLD.OS's MCP as whoever is signed in there (2026-11-12): it sends
 // each person's own Keycloak access token (the lab's realm bold, client open-webui) instead of a BOLD.OS token,
 // so no one's token is kept on that server. BOLD.OS checks it against the realm's published keys, its issuer, that it
 // was issued to that client and hasn't expired, and takes the email it vouches for (functions/api.js authorize).
@@ -17,7 +17,7 @@ const looksLikeJwt = (s) => /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.t
 // Pure: the person a verified token's claims name → { email, name }, or throws (the reason).
 function personOf(claims){
   const client = claims.azp || (Array.isArray(claims.aud) ? claims.aud.find((a) => CLIENTS.indexOf(a) >= 0) : claims.aud);
-  if (CLIENTS.indexOf(client) < 0) throw new Error('not issued to Sofya’s chat');
+  if (CLIENTS.indexOf(client) < 0) throw new Error('not issued to Jude’s chat');
   if (claims.email_verified === false) throw new Error('its email isn’t verified');
   const email = String(claims.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error('no email in it');

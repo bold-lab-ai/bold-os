@@ -1,8 +1,8 @@
 'use strict';
 
-// Where BOLD.OS's own models answer: for completions (Sofya: letters, answers, interviews, builds; sofya.js, build.js)
+// Where BOLD.OS's own models answer: for completions (Jude: letters, answers, interviews, builds; sofya.js, build.js)
 // and for embeddings (where things go on Network's Graph; embeddings.js). Each one's address, model and key, set by PIs and admins in
-// Settings › BOLD Agent (settings-endpoints.js); until then KINDS' own, Sofya's server. The key for that server is Sofya's, among
+// Settings › BOLD Agent (settings-endpoints.js); until then KINDS' own, Jude's server. The key for that server is Jude's, among
 // the API keys (api-keys.js, ownKey); one is kept here only for another server.
 // apiKeys/{completions,embeddings} (firestore.rules: no client reads or writes it): { url, model, enc, last4, by, at };
 // enc: the key, sealed as the lab's others are (api-keys.js). It never comes back, only its last four characters.
@@ -45,7 +45,7 @@ module.exports = function({ db, secret, ownKey, HttpsError, logger, ask = post, 
   const doc = (kind) => db.collection('apiKeys').doc(kind);
   const bad = (msg) => new HttpsError('invalid-argument', msg);
   const saved = async (kind) => { const s = await doc(kind).get(); return (s.exists && s.data()) || null; };
-  // Sofya's key goes to Sofya's server only.
+  // Jude's key goes to Jude's server only.
   const keyOf = async (kind, s) => s && s.enc ? open(master(secret()), s.enc, kind) : new URL((s || KINDS[kind]).url).origin === OWN ? await ownKey() : '';
 
   // What's asked now → { url, model, key }.
@@ -66,7 +66,7 @@ module.exports = function({ db, secret, ownKey, HttpsError, logger, ask = post, 
     if (!/^[\x21-\x7e]{1,200}$/.test(model)) throw bad('Which model? Its name as the server has it, like ' + K.model + '.');
     if (key && !/^[\x21-\x7e]{8,400}$/.test(key)) throw bad('That doesn’t look like an API key.');
     const next = { url: a.url, model, by, at: now() }, origin = new URL(a.url).origin;
-    if (key && origin === OWN) throw bad('That’s Sofya’s server: its key goes under API keys.');
+    if (key && origin === OWN) throw bad('That’s Jude’s server: its key goes under API keys.');
     if (key) {
       const m = master(secret());
       if (!m) throw new HttpsError('failed-precondition', 'Keys can’t be saved yet: the server’s API_KEYS_SECRET isn’t set.');

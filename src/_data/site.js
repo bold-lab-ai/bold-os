@@ -90,13 +90,13 @@ export default {
       { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
-    // Sofya, BOLD's own AI (under Agents until 2026-12-18).
-    { label: 'Sofya', href: 'sofya.html', area: 'conversations', links: [
+    // Jude, BOLD's own AI (under Agents until 2026-12-18).
+    { label: 'Jude', href: 'jude.html', area: 'conversations', links: [
       // Talking to it, and the past ones (private conversations).
-      { label: 'Chat', href: 'sofya.html', area: 'conversations' },
+      { label: 'Chat', href: 'jude.html', area: 'conversations' },
       // What it's told (functions/prompt-list.js): each prompt is a skill, on a page of its own.
       { label: 'Prompts', href: 'prompts.html', area: 'skills' },
-      { label: 'Experiments', href: 'sofya-experiments.html', area: 'agents' },
+      { label: 'Experiments', href: 'jude-experiments.html', area: 'agents' },
       // What it runs on, and how to use it from your own tools (BOLD LLM until 2026-12-18; a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
       { label: 'API', href: 'bold-llm.html', area: 'agents' },
     ] },

@@ -144,7 +144,7 @@
   BOLD.onAccess(moreHint);
   moreHint();
 
-  // For talking it through with Sofya (projects-register-talk.js): the form as a draft (functions/project-interview.js's
+  // For talking it through with Jude (projects-register-talk.js): the form as a draft (functions/project-interview.js's
   // shape), filled in from one, and what to do once it's proposed (`proposed`).
   var api = window.BoldProjectForm = {
     level: levelNow,

@@ -1,5 +1,5 @@
-// Adding a problem by talking to Sofya (problem-new.html): the home page's conversation (bold.css .ha-*), and beside
-// it what the Problem Bank needs, each ticked once Sofya has it from what they said (problemInterview,
+// Adding a problem by talking to Jude (problem-new.html): the home page's conversation (bold.css .ha-*), and beside
+// it what the Problem Bank needs, each ticked once Jude has it from what they said (problemInterview,
 // functions/problem-interview.js). Once it has all it needs, Check and edit shows what it gathered as fields, to
 // change and save through benchmarkRegistry's create, with the person as its definer.
 (function(){
@@ -8,7 +8,7 @@
   var esc = BOLD.escapeHtml;
   var OPENING = 'Describe the problem you’d like to add: what you want to solve, and why it matters to you.';
   var categories = BoldProblemCategory;
-  // What the Problem Bank needs, in the order Sofya asks for it: by the problem's category (problem-category.js).
+  // What the Problem Bank needs, in the order Jude asks for it: by the problem's category (problem-category.js).
   // An open question is defined by what inspired it alone.
   var DESCRIBED = [['significance', 'Why it matters'], ['difficulties', 'What makes it hard'], ['existing_solutions', 'Where the frontier is']];
   function needs(){
@@ -29,8 +29,8 @@
   var review = el('pbReview'), save = el('pbReviewSave'), familyGraph = null, familySelection = null;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var userId = null, epoch = 0, canWrite = false, ready = false, talking = false, saving = false;
-  // Two ways compared (functions/problem-trial.js): talking with Sofya ('chat') or the form ('form'), one per person,
-  // either can switch. Each attempt sends only signals: started, switched, a turn, Sofya failing, saved.
+  // Two ways compared (functions/problem-trial.js): talking with Jude ('chat') or the form ('form'), one per person,
+  // either can switch. Each attempt sends only signals: started, switched, a turn, Jude failing, saved.
   var mode = 'chat', attempt = null, lastBold = null, SOFYA_WAIT = 180000;
   function trial(data){
     if (!attempt) return Promise.resolve(null);
@@ -50,7 +50,7 @@
 
   function call(name, data){ return firebase.app().functions('europe-west2').httpsCallable(name, { timeout: 130000 })(data).then(function(r){ return r.data; }); }
 
-  // What it has so far, ticked; Save problem once Sofya says it's complete.
+  // What it has so far, ticked; Save problem once Jude says it's complete.
   function has(k){
     if (k === 'links') return !!(draft.parent_ids.length || draft.related_ids.length || draft.project_ids.length);
     return !!draft[k];
@@ -79,7 +79,7 @@
     });
   }
 
-  /* ---------- Check and edit: what Sofya gathered, as fields ---------- */
+  /* ---------- Check and edit: what Jude gathered, as fields ---------- */
   // Projects to link: stepping stones (northstars and moonshots are in the family tree).
   function stones(){
     var objectives = familyGraph ? familyGraph.objectives.map(function(o){ return o.id; }) : [];
@@ -115,7 +115,7 @@
     el('pbChatPart').hidden = form; el('pbNeedsPart').hidden = form;
     document.querySelector('.pb-talk').classList.toggle('is-form', form);
     el('pbReviewHead').textContent = form ? 'Describe the problem' : 'Check and edit';
-    el('pbReviewHint').textContent = form ? 'Fill in each field; the optional ones can wait.' : 'What Sofya gathered from the conversation. Change anything, or keep talking to Sofya above.';
+    el('pbReviewHint').textContent = form ? 'Fill in each field; the optional ones can wait.' : 'What Jude gathered from the conversation. Change anything, or keep talking to Jude above.';
     el('pbSwitch').textContent = form ? 'Talk it through with ' + BOLD.agents.name('sofya') + ' instead' : 'Fill in the form instead';
     el('pbSwitch').hidden = !userId;
     if (form && review.hidden) showReview(false);
@@ -163,7 +163,7 @@
   }
 
   /* ---------- drafts: kept, listed, picked up ---------- */
-  // Picking one up: the conversation as it was, what Sofya had gathered, and Check and edit if it was done.
+  // Picking one up: the conversation as it was, what Jude had gathered, and Check and edit if it was done.
   function open(d){
     if (!d || talking || saving) return;
     start();
@@ -232,7 +232,7 @@
       if (generation !== epoch) return;
       turns.pop();
       log.settle();
-      // Sofya failing or slow: the form, with what it has gathered so far, is one click away.
+      // Jude failing or slow: the form, with what it has gathered so far, is one click away.
       var mine = err && (err.code === 'functions/invalid-argument');
       if (mine) log.note(err.message);
       else { el('pbBusy').hidden = false; trial({ event: 'sofya_error' }); }
@@ -246,7 +246,7 @@
   input.addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
   el('pbRestart').addEventListener('click', function(){ if (!talking && !saving) { start(); input.focus(); } });
 
-  // Saving: what Sofya gathered, as the form saved it, the person as its definer.
+  // Saving: what Jude gathered, as the form saved it, the person as its definer.
   review.addEventListener('submit', async function(e){
     e.preventDefault();
     if ((mode === 'chat' && !done) || saving || !me) return;

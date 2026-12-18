@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const HL = require('../functions/home-letter.js');
 const { chatMessages, toolText, MODEL } = require('../functions/bold-llm.js');
 
-test('BOLD LLM is Claude Sonnet 5.5 until Sofya runs', () => {
+test('BOLD LLM is Claude Sonnet 5.5 until Jude runs', () => {
   assert.strictEqual(MODEL, 'claude-sonnet-5-5');
 });
 

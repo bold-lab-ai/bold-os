@@ -1,5 +1,5 @@
 'use strict';
-// Sofya's trial: whether it would speak unasked (functions/sofya-watch.js).
+// Jude's trial: whether it would speak unasked (functions/sofya-watch.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const W = require('../functions/sofya-watch.js');
@@ -52,7 +52,7 @@ test('no page behind it, or no reason, or not JSON: quiet, or failed', async () 
   assert.equal(rec(await run(base(), [{ tool: 'search' }, Object.assign({}, yes, { evidence: ['https://elsewhere.example/'] })])).state, 'quiet');
   assert.equal(rec(await run(base(), ['Hm, well.'])).state, 'failed');
 });
-test('a reply already there: Sofya still judges it, seeing it', async () => {
+test('a reply already there: Jude still judges it, seeing it', async () => {
   const s = await run(base({ 'conversations/p/messages/a': { body: 'Ask Pat', name: 'Bo', createdBy: 'bo@x.com', at: 4 } }), [{ speak: false, why: 'Answered.' }]);
   assert.equal(rec(s).state, 'quiet'); assert.equal(s.asked.length, 1); assert.match(s.asked[0].messages[1].content, /Ask Pat/);
 });
@@ -61,7 +61,7 @@ test('never lined up: off, private, Internal Review, an agent tagged, by an agen
   await none(base({ 'settings/sofyaWatch': { on: false } }));
   await none(base({ 'conversations/p': post({ private: true }) }));
   await none(base({ 'conversations/p': post({ from: { on: 'review/b/c' } }) }));
-  await none(base({ 'conversations/p': post({ body: '@[Sofya](agent:sofya) where do I ask?' }) }));
+  await none(base({ 'conversations/p': post({ body: '@[Jude](agent:sofya) where do I ask?' }) }));
   await none(base({ 'conversations/p': post({ viaAgent: true }) }));
   await none(base({ 'conversations/p': post({ source: 'slack' }) }));
   await none(base(), { levels: { conversations: 'internal' } });
@@ -84,7 +84,7 @@ test('no daily limit: the 41st of a day is judged too', async () => {
   for (let i = 0; i < 40; i++) docs['sofyaWatch/x' + i] = { judgedAt: 1e9 - 1000, state: 'quiet', why: 'No.' };
   assert.equal((await run(docs, [{ speak: false }])).asked.length, 1);
 });
-test('a person replying later is noted, whatever Sofya decided', async () => {
+test('a person replying later is noted, whatever Jude decided', async () => {
   const s = await run(base(), [{ speak: false, why: 'No.' }]);
   await s.api.message('p', 'm', null, { body: 'Ask Pat', name: 'Bo', createdBy: 'bo@x.com', source: 'site', at: 9 });
   assert.equal(rec(s).answered.name, 'Bo');
@@ -120,7 +120,7 @@ test('its own thread never comes up in its search', async () => {
   const got = s.asked[1].messages.filter((m) => m.role === 'tool')[0].content;
   assert.match(got, /Another/); assert.doesNotMatch(got, /Itself/);
 });
-test('what’s said to Sofya isn’t on it: the first answer to its message, or on a card while it builds it', async () => {
+test('what’s said to Jude isn’t on it: the first answer to its message, or on a card while it builds it', async () => {
   const s = setUp(base({ 'conversations/p/messages/s': { body: 'Hello', createdBy: '', source: 'agent', agent: 'sofya', at: 6 }, 'conversations/p/messages/a': { body: 'And what else is there?', name: 'Bo', createdBy: 'bo@x.com', source: 'site', parent: 's', at: 7 } }), [quiet]);
   await s.api.message('p', 'a', null, s.docs['conversations/p/messages/a']);
   assert.equal(s.docs['sofyaWatch/m-p-a'], undefined); assert.equal(s.asked.length, 0);

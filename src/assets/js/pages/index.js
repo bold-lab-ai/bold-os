@@ -258,7 +258,7 @@
       // Who wrote it, always: the rules (the lab's choice, or BOLD LLM couldn't).
       '<p class="hl-by">Written by the rules' + (state.letterChoice === 'bold' ? '. BOLD LLM couldn’t write today’s.' : '.') + '</p>');
   }
-  // While BOLD LLM writes their letter, one line: "Sofya is writing today's letter · " and what it's doing (made up, the
+  // While BOLD LLM writes their letter, one line: "Jude is writing today's letter · " and what it's doing (made up, the
   // lab's; another, at random, every 5 to 9 seconds), a wave of bold running along it, then the seconds so far.
   var VERBS = ['Reading what waits on you', 'Counting GPU hours', 'Checking your calendar', 'Consulting the BOLDiquette',
     'Skimming Conversations', 'Following the deadlines', 'Weighing what matters', 'Finding the bold bits',
@@ -401,12 +401,12 @@
   }
   function drawSides(){ drawSubmitting(); drawDone(); drawEvents(); drawWeek(); drawProjects(); drawInbox(); drawSteps(); drawStarters(); }
 
-  // ---- Talking to Sofya ----
-  // Under the letter, open: a dialog with Sofya (BOLD LLM): they write (Markdown, md-field.js), it answers, as Markdown.
+  // ---- Talking to Jude ----
+  // Under the letter, open: a dialog with Jude (BOLD LLM): they write (Markdown, md-field.js), it answers, as Markdown.
   // On for everyone while BOLD LLM writes the letters (state.chatOn: the lab's choice), answered by homeLetter 'ask'
   // (functions/bold-llm.js) with the conversation so far. Otherwise hidden; #ask in the address shows it in this
   // browser as a preview (localStorage boldHomeAsk; #ask-off hides it), whose answer says BOLD LLM isn't on for them
-  // and offers a search. The talk itself is the Chat page's too (sofya-chat.js).
+  // and offers a search. The talk itself is the Chat page's too (jude-chat.js).
   var mountAsk = function(){}, drawStarters = function(){};
   (function(){
     var box = document.getElementById('homeAskBox');
@@ -419,12 +419,12 @@
     } catch (e){}
     var mounted = false;
     // A fault in the box never takes the letter with it (mountAsk runs in the letter's own setup).
-    mountAsk = function(){ if (!mounted) { mounted = true; try { mount(); } catch (e){ console.error('[BOLD Lab] Talking to Sofya failed', e); box.hidden = true; } } };
+    mountAsk = function(){ if (!mounted) { mounted = true; try { mount(); } catch (e){ console.error('[BOLD Lab] Talking to Jude failed', e); box.hidden = true; } } };
     if (on) mountAsk();
     function mount(){
       box.hidden = false;
-      var chat = BoldSofyaChat.mount(box, { keep: 'boldHomeAsk', user: function(){ return user; }, on: function(){ return state.chatOn; }, mine: function(){ return state.mine; },
-        note: function(id){ return 'Kept in <a href="sofya.html?c=' + encodeURIComponent(id) + '">your chats with ' + esc(BOLD.agents.name('sofya')) + '</a>: only you see it'; } });
+      var chat = BoldJudeChat.mount(box, { keep: 'boldHomeAsk', user: function(){ return user; }, on: function(){ return state.chatOn; }, mine: function(){ return state.mine; },
+        note: function(id){ return 'Kept in <a href="jude.html?c=' + encodeURIComponent(id) + '">your chats with ' + esc(BOLD.agents.name('sofya')) + '</a>: only you see it'; } });
       drawStarters = chat.drawStarters;
     }
   })();
@@ -470,7 +470,7 @@
     fromServer(db.collection('settings').doc('homeLetter')).then(function(lab){
       if (asked !== mine) return;
       var x = lab.exists ? lab.data() : {};
-      var first = BoldSofyaChat.firstOf(x);
+      var first = BoldJudeChat.firstOf(x);
       var c = first === 'sofya' || first === 'claude' ? 'bold' : 'rules';
       state.letterFirst = first;
       state.chatOn = c === 'bold';

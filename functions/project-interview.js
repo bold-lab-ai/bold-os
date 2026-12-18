@@ -1,5 +1,5 @@
-// Proposing a project by talking it through with Sofya (functions/sofya.js), as adding a problem is
-// (problem-interview.js, whose turns it shares): the person describes the project, Sofya asks what's missing, one
+// Proposing a project by talking it through with Jude (functions/sofya.js), as adding a problem is
+// (problem-interview.js, whose turns it shares): the person describes the project, Jude asks what's missing, one
 // thing at a time, and keeps a draft of its title, pitch (project-pitch.js: a stepping stone's; anything else has one
 // abstract), keywords, open problem and what it's part of (research-map.js). projects-register.html ticks each off,
 // then fills in the form with it, which is what's proposed. A project already there from before the pitch has only
@@ -25,7 +25,7 @@ function shapeOf(level){
 // Pure: the five parts of a pitch, as a prompt lists them.
 const pitchParts = () => pitchModel.PIECES.map((p) => '  - ' + p.key + ' (' + p.label + ', about ' + p.words + ' words, never over ' + pitchModel.MAX_CHARS + ' characters): ' + p.ask).join('\n');
 
-// Pure: the system prompt (Sofya › Prompts, sofya-project: `text`), with what the lab already has to link to.
+// Pure: the system prompt (Jude › Prompts, sofya-project: `text`), with what the lab already has to link to.
 function systemPrompt({ objectives, problems, keywords }, level, text){
   const s = shapeOf(level), list = (rows, f) => rows.length ? rows.map(f).join('\n') : '(none yet)';
   const lab = [];
@@ -67,7 +67,7 @@ function cleanDraft(d, level, lab){
     connection: s.up ? cut(d.connection, CONNECTION) : ''
   };
 }
-// Pure: whether what Sofya gathers is there (its links can be chosen in the form).
+// Pure: whether what Jude gathers is there (its links can be chosen in the form).
 function complete(d){
   return !!d.title && (shapeOf(d.level).pitch ? !pitchModel.issue(d.pitch, true) : !!d.abstract);
 }
@@ -99,7 +99,7 @@ function oneLinerPrompt(project, talking, text){
     answer_shape: talking ? '{ "reply": what you say to them next, "draft": { "one_liner": "…" } }' : '{ "one_liner": "…" }',
     project: JSON.stringify(Object.assign({ title: cut(p.title, TITLE), abstract: cut(p.abstract, ABSTRACT) }, current ? { current } : {})) });
 }
-// Pure: what Sofya proposes a one-liner from, for a project that has none: its title and pitch (or abstract). Null when
+// Pure: what Jude proposes a one-liner from, for a project that has none: its title and pitch (or abstract). Null when
 // there's nothing to propose: it has one, nothing is written yet, or it's a pan-project, which is private (only when asked).
 function oneLinerSource(card){
   if (!card || card.oneLiner || card.projectKind === 'pan') return null;

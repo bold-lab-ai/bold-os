@@ -1,4 +1,4 @@
-// Prompts (prompts.html): what Sofya is told, each prompt by where it's used (prompt-list.js: functions/prompt-list.js).
+// Prompts (prompts.html): what Jude is told, each prompt by where it's used (prompt-list.js: functions/prompt-list.js).
 // Each is a skill (skills/<key>), opened on its own page (prompt.html?prompt=<key>, pages/skill.js), where a change is
 // proposed. A row: its name, when it last changed and the changes proposed to it, and what it's for. The search looks
 // in their words too.

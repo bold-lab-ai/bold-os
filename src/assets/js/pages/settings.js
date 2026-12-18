@@ -49,8 +49,8 @@
   // lab's API keys.
   // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
   var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['sign-in', 'Sign-in'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
-  // And there, the lab's API keys for Sofya, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
-  // So are Sofya's and the embeddings' endpoints (settings-endpoints.js).
+  // And there, the lab's API keys for Jude, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  // So are Jude's and the embeddings' endpoints (settings-endpoints.js).
   var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null, signEl = null, signTab = null;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
@@ -92,7 +92,7 @@
       '<p class="proj-meta">Each letter covers what changed since that person’s last one (London time). Someone opening their page with no letter from the last day gets one written then.</p>' +
       REFRESHES.map(function(r){
         return '<label class="jn-check"><input type="radio" name="st-refresh" value="' + r[0] + '"' + (every === r[0] ? ' checked' : '') + (letterBusy || !on ? ' disabled' : '') +
-          (!on ? ' title="Only while Claude or Sofya writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
+          (!on ? ' title="Only while Claude or Jude writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
       }).join('') +
       (letterLab.updatedBy ? '<p class="proj-meta">Set by ' + esc(letterLab.updatedBy) + ', ' + esc(new Date(letterLab.updatedAt || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) + '.</p>' : '') +
       '</fieldset></div>';
@@ -113,7 +113,7 @@
     if (i < 0 || j < 0 || j >= l.length) return;
     l.splice(i, 1); l.splice(j, 0, w);
     var models = modelsOf(l), before = modelsOf(ladderOf(was));
-    var name = { sofya: 'Sofya (logged for training)', claude: 'Anthropic (Claude)' };
+    var name = { sofya: 'Jude (logged for training)', claude: 'Anthropic (Claude)' };
     var sameUse = JSON.stringify(models) === JSON.stringify(before);
     var go = function(){
       letterBusy = true; letterError = ''; letterLab = Object.assign({}, was, { ladder: l }); drawLetter();
@@ -126,7 +126,7 @@
     BOLD.confirmAction({ always: true, go: 'Change it', title: models.length ? 'Change who writes the home letters?' : 'Go back to rule-based letters?',
       effects: models.length ? ['For everyone on BOLD.OS in the last 30 days, at the hours below and when they talk to BOLD: send what they can see of their day to ' +
           models.map(function(m, k){ return (k ? 'if that fails, ' : '') + name[m]; }).join(', then '), 'If none can, their page shows the rule-based letter']
-        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: 'Sofya', claude: 'Anthropic' }[m]; }).join(' or ')] })
+        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: 'Jude', claude: 'Anthropic' }[m]; }).join(' or ')] })
       .then(function(ok){ if (ok) go(); else drawLetter(); });
   }
   document.addEventListener('click', function(e){

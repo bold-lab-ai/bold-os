@@ -80,7 +80,7 @@
     S.access(function(ok){ if (mine === signIns) { fullWrite = ok; render(); } });
     unsubscribe = db.collection('skills').onSnapshot(function(snap){
       loading.hidden = true;
-      skills = snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name && !BoldPrompts.of(x.name); })   // Sofya's prompts: Prompts (pages/prompts.js)
+      skills = snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name && !BoldPrompts.of(x.name); })   // Jude's prompts: Prompts (pages/prompts.js)
        
         .sort(function(a, b){ return (a.title || a.name).localeCompare(b.title || b.name); });
       render();

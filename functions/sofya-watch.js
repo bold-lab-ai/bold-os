@@ -1,8 +1,8 @@
 'use strict';
 
-// Unprompted Replies (2026-12-11): Sofya reads what's new on BOLD.OS and decides whether it would reply, though nobody asked.
+// Unprompted Replies (2026-12-11): Jude reads what's new on BOLD.OS and decides whether it would reply, though nobody asked.
 // It posts nothing. Every decision is kept and voted on (assets/js/sofya-watch.js, experiment-sofya.html) by whoever may
-// edit Agents (BOLD-internal and above): first blind, "Should Sofya reply here?", then, shown what it decided, its reply up
+// edit Agents (BOLD-internal and above): first blind, "Should Jude reply here?", then, shown what it decided, its reply up
 // or down. Off until a PI or admin starts it there (settings/sofyaWatch.on).
 // What it reads: new messages in open conversations, comments on the BOLDiquette and the guides, and new projects, where all
 // of BOLD sees them; never a private conversation or Internal Review, nor what's said to it (an answer to its message, or
@@ -15,7 +15,7 @@
 // and comment, title, name, by, excerpt, at, past, tries, state: 'waiting' | 'judging' | 'spoke' | 'quiet' | 'failed', reason, why, evidence, answer, judgedAt, answered: { name, at } (a
 // person replied later), marks: { uid: { should: 'yes' | 'no', rating: '' | 'up' | 'down', name, at } }: each person's
 // vote, theirs alone }.
-const Sofya = require('./sofya');
+const Jude = require('./sofya');
 const Agents = require('./agent-list');
 const T = require('./agent-tags');
 
@@ -27,8 +27,8 @@ const NOT = ['my_items'];
 const FINDS = { boldiquette: 'boldiquette', guides: 'guides', skills: 'skills', projects: 'projects', conversations: 'conversations', problems: 'problem-bank', events: '' };
 const REASONS = ['question', 'overlap', 'mistake'];
 
-// An experiment: while its decisions are voted on, what Sofya is told here (Sofya › Prompts, sofya-unprompted: locked there) and how it reads (pages cut at TOOL_CHARS, no
-// `part` of a page) stay as they are, or the votes aren't on the same thing. What Sofya is told where people talk to it is
+// An experiment: while its decisions are voted on, what Jude is told here (Jude › Prompts, sofya-unprompted: locked there) and how it reads (pages cut at TOOL_CHARS, no
+// `part` of a page) stay as they are, or the votes aren't on the same thing. What Jude is told where people talk to it is
 // agent-actions.js's, apart from this (2026-12-14).
 const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);
 const byHand = (d) => !d.viaAgent && !(d.byAgent && d.byAgent.agent !== 'own');
@@ -71,7 +71,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
   const drop = async (field, value) => { for (const d of (await col().where(field, '==', value).get()).docs) await d.ref.delete(); };
   const idOf = (pid, mid) => 'm-' + pid + '-' + (mid || 'post');
 
-  // Judged now, once however often the trigger fires: every one, kept whatever Sofya decides (a failure too), as all are
+  // Judged now, once however often the trigger fires: every one, kept whatever Jude decides (a failure too), as all are
   // voted on.
   async function lineUp(id, rec){
     const made = await col().doc(id).create(Object.assign({ state: 'judging', marks: {} }, rec)).then(() => true, (err) => { if (err.code !== 6) throw err; return false; });
@@ -88,7 +88,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
   const areaOf = (col, slug) => col === 'handbook' ? 'boldiquette' : guideArea(slug);
   const commentId = (col, slug, id) => 'c-' + col + '-' + slug + '-' + id;
 
-  // Whether a message is said to Sofya, which answers it anyway: the first answer to a message of its, or on a card while
+  // Whether a message is said to Jude, which answers it anyway: the first answer to a message of its, or on a card while
   // it's building it. all: the conversation's messages, [{ id, … }].
   async function toSofya(p, mid, d, all){
     const parent = mid && all.filter((x) => x.id === d.parent)[0];
@@ -108,7 +108,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     if (before || !(await on())) return;
     const p = mid ? (await db.collection('conversations').doc(pid).get()).data() : after;
     if (!p) return;
-    // A person answering later, whatever Sofya decided (a sign it needed an answer).
+    // A person answering later, whatever Jude decided (a sign it needed an answer).
     if (mid && person(after)) for (const d of (await col().where('pid', '==', pid).get()).docs) {
       const r = d.data();
       if (!r.answered && r.by !== String(after.createdBy).toLowerCase()) await d.ref.update({ answered: { name: String(after.name || ''), at: now() } });
@@ -167,7 +167,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
   }
 
   async function ask(text, own, at){
-    const sofya = Sofya({ endpoint: sofyaEndpoint, post });
+    const sofya = Jude({ endpoint: sofyaEndpoint, post });
     let read = '';
     const tools = [];
     for (const t of readingTools()) if (NOT.indexOf(t.name) < 0 && (t.name === 'read_page' || await labWide(t.pageOf({})))) tools.push(asItWas(t));
@@ -187,7 +187,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
       } catch (err){ return 'Error: ' + String((err && err.message) || err); }
     };
     const said = await sofya.chat(await prompts.get('sofya-unprompted'), [{ role: 'user', content: 'Written on ' + new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }) + '.\n\n' + noEmails(text) }], tools, run, ROUNDS, 'low');
-    return verdict(Sofya.jsonOf(said), read, SITE_URL, own);
+    return verdict(Jude.jsonOf(said), read, SITE_URL, own);
   }
 
   async function judge(id, r){
@@ -242,7 +242,7 @@ module.exports = function({ db, onDocumentWritten, onCall, onSchedule, HttpsErro
     await Promise.all(Array.from({ length: LANES }, async () => { while (now() - t0 < BUDGET_MS && await on()) { const x = list.shift(); if (!x) return; await judge(...x); } }));
   }
   const data = (e) => [e.data.before && e.data.before.exists ? e.data.before.data() : null, e.data.after && e.data.after.exists ? e.data.after.data() : null];
-  // A few at a time, so Sofya isn't flooded.
+  // A few at a time, so Jude isn't flooded.
   const opts = (document) => ({ document, secrets, timeoutSeconds: 300, memory: '512MiB', concurrency: 1, maxInstances: 3 });
   const onSofyaWatchMessage = onDocumentWritten(opts('conversations/{pid}/messages/{mid}'), (e) => message(e.params.pid, e.params.mid, ...data(e)));
   const onSofyaWatchConversation = onDocumentWritten(opts('conversations/{pid}'), (e) => conversation(e.params.pid, ...data(e)));
