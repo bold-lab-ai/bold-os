@@ -39,8 +39,8 @@
     var name = o.owner.name || 'the owner', mine = o.owner.slackId === me, off = BOLD.can('conversations', 'view') ? '' : BOLD.cannotReason('conversations', 'view');
     panel = document.createElement('form');
     panel.className = 'mn-list mn-ask'; panel.noValidate = true;
-    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Ask about this page');
-    panel.innerHTML = '<div class="mn-title">Ask about this page</div><p class="mn-note">' + (mine ? 'You own it.' : '<a href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">' + esc(name) + '</a> owns it. Jude may know already.') + '</p>' +
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'I have a question');
+    panel.innerHTML = '<div class="mn-title">I have a question</div><p class="mn-note">' + (mine ? 'You own it.' : '<a href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '">' + esc(name) + '</a> owns it. Jude may know already.') + '</p>' +
       '<textarea class="no-tags" rows="3" maxlength="3500" aria-label="Your question" placeholder="Your question…"></textarea>' +
       '<div class="mn-ask-go"><button type="submit" class="btn-box is-primary"' + (off ? ' disabled title="' + esc(off) + '"' : '') + '>Ask Jude</button>' +
       (mine ? '' : '<button type="button" class="btn-box mn-slack">Message ' + esc(name.split(' ')[0]) + ' on Slack</button>') + '</div>';
