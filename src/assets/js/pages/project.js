@@ -350,7 +350,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
         : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
             (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
     }
-    return '<section class="pj-pitch-piece pj-one-liner' + (v && editing !== 'oneLiner' ? ' is-quote' : '') + '" aria-label="Headline"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'headline') + '\u200B' : '') + '<span class="pj-line-name">Headline</span></h3><div class="pj-pitch-text">' + body + '</div></section>';
+    return '<section class="pj-pitch-piece pj-one-liner" aria-label="Headline"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'headline') : '') + 'Headline</h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
   // Why Jude can't propose one, or ''.
   function sofyaOff(){

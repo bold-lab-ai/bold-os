@@ -551,7 +551,6 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
 .pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
 /* Its one-liner, quoted: the pitch's text in italic, a tenth in from each side, its opening mark hung outside it. */
-.is-quote .pj-line-name{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
 .pj-one-liner .pj-line{position:relative; margin:0 10%; font-style:italic; font-size:16.5px; line-height:1.6; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
 .pj-line::before, .pj-line-close{font-size:36px; line-height:0;}
 .pj-line::before{content:'\201C'; position:absolute; right:100%; top:20px; margin-right:7px;}
