@@ -332,23 +332,29 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (b) b.focus({ preventScroll: true });
   }
 
-  // Its one-liner, above the pitch: what you'd say of it, should it be in the news. Written by whoever edits the
+  // Its one-liner: what you'd say of it, should it be in the news. Above the title, as a newspaper's kicker, once it has
+  // one (kickerHtml), and edited there; until then, above the pitch. Written by whoever edits the
   // project, alone or talking it through with Jude (project-one-liner-talk.js). Until it has one, Jude's proposal
   // shows, as a message of hers (bold.css .ha-*), greyed, for an editor to accept, change or replace (functions/index.js proposedOneLiner).
+  function kickerHtml(){
+    if (!card.oneLiner) return '';
+    return editing === 'oneLiner' ? '<div class="pj-kicker is-editing"><div id="oneLinerTalk"></div></div>'
+      : '<p class="pj-kicker">' + esc(card.oneLiner) + editButton('oneLiner', 'one-liner') + '</p>';
+  }
   function oneLinerHtml(){
-    var off = canEdit() ? '' : NOT_EDITOR, v = card.oneLiner, body, why = sofyaOff();
+    if (card.oneLiner) return '';
+    var off = canEdit() ? '' : NOT_EDITOR, body, why = sofyaOff();
     var button = function(attrs, label, no){ return '<button class="btn-text" type="button"' + attrs + (no ? ' disabled title="' + esc(no) + '"' : '') + '>' + label + '</button>'; };
     if (editing === 'oneLiner') {
       body = '<div id="oneLinerTalk"></div>';   // project-one-liner-talk.js
     } else {
-      var sofya = esc(BOLD.agents.name('sofya')), prop = v ? null : oneLinerProposal();
-      body = v ? '<p class="pj-line">' + esc(v) + '</p>'
-        : prop && prop.text ? '<div class="ha-msg ha-bold pj-line-proposed"><p class="ha-who">' + sofya + ' proposes</p><div class="ha-text"><p>' + esc(prop.text) + '</p></div></div><p class="pj-line-ask">' +
+      var sofya = esc(BOLD.agents.name('sofya')), prop = oneLinerProposal();
+      body = prop && prop.text ? '<div class="ha-msg ha-bold pj-line-proposed"><p class="ha-who">' + sofya + ' proposes</p><div class="ha-text"><p>' + esc(prop.text) + '</p></div></div><p class="pj-line-ask">' +
             button(' data-line="accept"', 'Accept', off) + button(' data-line="chat"', 'Chat about it', off || why) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p><div class="field-error" id="oneLinerError" hidden></div>'
         : '<p class="pj-line-ask"><span class="detail-muted">' + (prop && prop.busy ? sofya + ' is writing a proposal\u2026' : 'None yet') + '</span>' +
             (prop && prop.busy ? '' : button(' data-line="chat"', 'Ask ' + sofya + ' for one', off || why)) + button(' data-edit="oneLiner"', 'Write it yourself', off) + '</p>';
     }
-    return '<section class="pj-pitch-piece pj-one-liner"><h3 class="pj-pitch-h">' + (v && editing !== 'oneLiner' ? editButton('oneLiner', 'one-liner') : '') + 'One-liner</h3><div class="pj-pitch-text">' + body + '</div></section>';
+    return '<section class="pj-pitch-piece pj-one-liner"><h3 class="pj-pitch-h">One-liner</h3><div class="pj-pitch-text">' + body + '</div></section>';
   }
   // Why Jude can't propose one, or ''.
   function sofyaOff(){
@@ -496,8 +502,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (tab === 'work' && wsLoaded && !hasBoard()) tab = 'overview';
     if (tab === 'work' && !wsLoaded) tab = 'overview', workWanted = true;
     if (workWanted && wsLoaded) { workWanted = false; if (hasBoard()) tab = 'work'; }
-    // The title, edited in place (Edit beside it).
-    var title = (editing === 'title'
+    // The title, edited in place (Edit beside it), under its one-liner.
+    var title = kickerHtml() + (editing === 'title'
       ? '<div class="detail-title-edit"><input type="text" id="fieldInput" maxlength="300" value="' + esc(card.title || '') + '" aria-label="Title">' + saveCancelHtml('fieldSave') + '</div>'
       : '<h2>' + esc(card.title) + editButton('title') + '</h2>');
     // Its keywords, as pills under the title (each opens the Projects list filtered by it).
