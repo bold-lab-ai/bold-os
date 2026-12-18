@@ -5099,7 +5099,12 @@ async function syncWorkspace(id, changes){
     // Its own Excalidraw room (whiteboard.js), made once.
     if (!ws.whiteboardUrl) patch.whiteboardUrl = whiteboard.newRoom();
     // Kept even if Google or GitHub fails below, so trying again picks them up.
-    if (meeting !== undefined) patch.meeting = meeting;
+    // Its map is written whole: save()'s set+merge deep-merges a map, keeping a subfield the form left out (its own link, its end).
+    // On its own, and a set (not an update), so it also works when there's no meeting yet (a project's first one).
+    if (meeting !== undefined) {
+      if (meeting === null) patch.meeting = meeting;
+      else { await wsRef.set({ meeting }, { mergeFields: ['meeting'] }); ws.meeting = meeting; }
+    }
     if (repo !== undefined) patch.repo = repo;
     // Slides and notes: left out if whoever registered it chose so; Set up makes them.
     if (changes.docs !== undefined) patch.noDocs = changes.docs === false;
