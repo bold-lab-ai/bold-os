@@ -594,7 +594,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp .btn.btn-primary:hover:not(:disabled){background:var(--accent-hover); border-color:var(--accent-hover); color:var(--on-fill);}
 .lp .btn.btn-primary:disabled{background:var(--surface); color:var(--muted); border-color:var(--line);}
 /* the parts */
-.lp-part{position:relative; margin:0 0 60px;}
+.lp-part{position:relative; margin:0 0 36px;}
 .lp-head{display:flex; align-items:baseline; gap:12px; margin:0 0 6px;}
 .lp-n, .lp-h{font-family:var(--serif); font-weight:600; line-height:1.25;}
 .lp-n{position:absolute; right:calc(100% + 20px); color:var(--muted);}
