@@ -119,8 +119,11 @@ function cannotDecide(b, email, full, group){
 // A branch nobody decides is accepted by itself (2026-11-24, as a project's proposal is): AUTO_DAYS after it was
 // opened (or marked ready), or after its last commit if that's later, so a change made late still gets its week.
 const AUTO_DAYS = 7, DAY = 86400000;
-// Pure: when branch b is accepted by itself (ms), or 0 if it isn't open.
+// One that changes any of Sofya's prompts never is (2026-12-18): what Sofya tells everyone changes only when someone accepts it.
+const touchesPrompt = (b) => ((b && b.pages) || []).some((p) => /^skills\//.test(p) && !!promptList.of(p.slice(7)));
+// Pure: when branch b is accepted by itself (ms), or 0 if it isn't open, or never is.
 function dueAt(b){
+  if (touchesPrompt(b)) return 0;
   if (!b || b.status !== 'open') return 0;
   return Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + AUTO_DAYS * DAY;
 }

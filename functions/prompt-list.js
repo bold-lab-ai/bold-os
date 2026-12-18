@@ -1,4 +1,4 @@
-// What Sofya is told, prompt by prompt (2026-12-18): Agents › Prompts (prompts.html) lists them, each with its page
+// What Sofya is told, prompt by prompt (2026-12-18): Sofya › Prompts (prompts.html) lists them, each with its page
 // (prompt.html?prompt=<key>). Their words are content: each is a skill (skills/<key>: its `body`), changed on a branch
 // of the site as any skill, with its history; functions/prompts.js reads them from there. Here, for each: what it's
 // for, the gaps BOLD.OS fills in (`gaps`, {{name}} in the text) and those it can't do without (`needs`).

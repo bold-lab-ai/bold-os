@@ -19,3 +19,10 @@ test('only an open branch is ever due', () => {
   for (const status of ['draft', 'accepted', 'declined', 'withdrawn']) assert.equal(B.isDue(Object.assign({}, b, {status}), 100 * DAY), false, status);
   assert.equal(B.isDue(null, 100 * DAY), false);
 });
+
+test('one that changes a prompt of Sofya’s is never accepted by itself', () => {
+  const b = {status: 'open', at: 0, editedAt: 0};
+  assert.equal(B.dueAt(Object.assign({pages: ['skills/sofya-one-liner']}, b)), 0);
+  assert.equal(B.isDue(Object.assign({pages: ['guides/x', 'skills/home-letter']}, b), 100 * DAY), false);
+  assert.equal(B.isDue(Object.assign({pages: ['skills/bold-presenting']}, b), 100 * DAY), true);
+});

@@ -25,7 +25,7 @@ function shapeOf(level){
 // Pure: the five parts of a pitch, as a prompt lists them.
 const pitchParts = () => pitchModel.PIECES.map((p) => '  - ' + p.key + ' (' + p.label + ', about ' + p.words + ' words, never over ' + pitchModel.MAX_CHARS + ' characters): ' + p.ask).join('\n');
 
-// Pure: the system prompt (Agents › Prompts, sofya-project: `text`), with what the lab already has to link to.
+// Pure: the system prompt (Sofya › Prompts, sofya-project: `text`), with what the lab already has to link to.
 function systemPrompt({ objectives, problems, keywords }, level, text){
   const s = shapeOf(level), list = (rows, f) => rows.length ? rows.map(f).join('\n') : '(none yet)';
   const lab = [];

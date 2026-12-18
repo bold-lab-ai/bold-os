@@ -2044,8 +2044,8 @@ exports.onBranchWritten = onDocumentWritten({ document: 'branches/{id}', secrets
     await askReviewer();
     await sendEvent(token, { key: 'proposals', emails: (await staff()).filter((e) => e !== reviewer), excludeEmail: author,
       headline: '🔔 ' + tag + who + ' proposed ' + link + pagesText((after.pages || []).length) + '. ' + (reviewer ? slackText(after.reviewer.name || 'Someone') + ' is asked to review it; anyone' : 'Anyone') +
-        ' BOLD-internal who hasn’t committed to it accepts or declines it' + ((after.pages || []).some((p) => /^handbook\//.test(p)) ? ' (for the BOLDiquette, a PI or admin)' : '') + '; with no decision it’s accepted by itself on ' +
-        new Date(branchLib.dueAt(after)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + '.' });
+        ' BOLD-internal who hasn’t committed to it accepts or declines it' + ((after.pages || []).some((p) => /^handbook\//.test(p)) ? ' (for the BOLDiquette, a PI or admin)' : '') + '' + (branchLib.dueAt(after) ? '; with no decision it’s accepted by itself on ' +
+        new Date(branchLib.dueAt(after)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) : '; it waits until someone does') + '.' });
     return;
   }
   if (before.status === 'open' && after.status !== 'open') {
@@ -10538,7 +10538,7 @@ exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTr
 // Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
 const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
 const sofyaEndpoint = () => endpoints.endpoint('completions');
-// What Sofya is told, as it is on Agents › Prompts (functions/prompts.js).
+// What Sofya is told, as it is on Sofya › Prompts (functions/prompts.js).
 const prompts = require('./prompts')({ db, logger });
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);

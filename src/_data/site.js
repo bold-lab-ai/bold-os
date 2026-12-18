@@ -90,16 +90,21 @@ export default {
       { label: 'Partnerships', href: 'partnerships.html', area: 'partnerships' },
       { label: 'Requests', href: 'join-requests.html', area: 'requests' },
     ] },
+    // Sofya, BOLD's own AI (under Agents until 2026-12-18).
+    { label: 'Sofya', href: 'sofya.html', area: 'conversations', links: [
+      // Talking to it, and the past ones (private conversations).
+      { label: 'Chat', href: 'sofya.html', area: 'conversations' },
+      // What it's told (functions/prompt-list.js): each prompt is a skill, on a page of its own.
+      { label: 'Prompts', href: 'prompts.html', area: 'skills' },
+      // What it runs on, how to use it elsewhere, and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
+      { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
+    ] },
     // Each agent's token and what it did are on its page (agent.html, from People › Personal agents); Activity is every agent's calls together.
     { label: 'Agents', href: 'tools.html', area: 'agents', links: [
       // The MCP server: how to connect, and its tools (tools.html; tokens are made on the profile).
       { label: 'MCP server', href: 'tools.html', area: 'tools' },
       { label: 'Activity', href: 'agents.html', area: 'agents' },
       { label: 'Skills', href: 'skills.html', area: 'skills' },
-      // What Sofya is told (functions/prompt-list.js): each prompt is a skill, on a page of its own.
-      { label: 'Prompts', href: 'prompts.html', area: 'skills' },
-      // Sofya and its experiments (a guide until 2026-12-11: guide.html?guide=bold-llm comes here).
-      { label: 'BOLD LLM', href: 'bold-llm.html', area: 'agents' },
     ], separatorAfter: true },
     // The other lists go after the entry they name (`after`; How to, without one) by themselves.
     { label: 'How to', links: [], list: 'guides' },

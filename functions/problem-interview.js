@@ -31,7 +31,7 @@ const SCHEMA = {
 };
 
 const SHAPE = '{ "reply": what you say to them next, "ready": true or false, "draft": { "category": "", "title": "", "significance": "", "difficulties": "", "existing_solutions": "", "inspiration": "", "collaborators": "", "project_ids": [], "parent_ids": [], "related_ids": [] } }';
-// Pure: the system prompt (Agents › Prompts, sofya-problem: `text`), with what the lab already has to link to.
+// Pure: the system prompt (Sofya › Prompts, sofya-problem: `text`), with what the lab already has to link to.
 function systemPrompt({ objectives, problems, projects }, text){
   const list = (rows, f) => rows.length ? rows.map(f).join('\n') : '(none yet)';
   return render(text || seed('sofya-problem'), { answer_shape: SHAPE, objectives: list(objectives, (o) => o.id + ': ' + o.title + ' (' + o.kind + ')'),

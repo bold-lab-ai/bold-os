@@ -55,7 +55,7 @@ function detailsOf(args, names){
 const noEmails = (s) => String(s).replace(/[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi, '[email]');
 const text = (out) => noEmails(fitted(out, OUT_CHARS));
 
-// What Sofya is told about its tools, wherever it is (Agents › Prompts, sofya-tools: `text`). `name`: its person's. What
+// What Sofya is told about its tools, wherever it is (Sofya › Prompts, sofya-tools: `text`). `name`: its person's. What
 // it's told of what it knows is sofya-knowledge, where people talk to it: not in its experiment (sofya-watch.js).
 const guidance = (name, text) => render(text || seed('sofya-tools'), { person: name || 'the person you’re talking to' });
 

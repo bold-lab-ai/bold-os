@@ -1,0 +1,31 @@
+---
+area: "conversations"
+title: "Chat with Sofya | BOLD Lab"
+description: "Talk to Sofya, BOLD’s own AI, and pick up where you left off."
+css: "skill"
+styles: ["sofya-chat"]
+sdk: ["firestore", "functions"]
+scripts: ["markdown.js", "effort.js", "sofya-chat.js", "pages/sofya.js"]
+permalink: "sofya.html"
+nav: "sofya.html"
+---
+<div class="hero">
+  <h1>Chat</h1>
+  <p class="hero-note">Sofya is BOLD&rsquo;s own AI. It sees what you can see on BOLD.OS, and asks you before it changes anything. Only you see your chats here; what you write is logged for training.</p>
+</div>
+
+<main class="sofya-page">
+  <div class="side-cols">
+    <aside class="side-col" aria-label="Your chats">
+      <section class="side-box">
+        <h2 class="side-box-title">Your chats</h2>
+        <ul class="sofya-past" id="sofyaPast"></ul>
+        <button type="button" class="btn-text sofya-more" id="sofyaMore" hidden></button>
+      </section>
+    </aside>
+    <div class="sofya-talk">
+      <p class="sofya-msg" id="sofyaMsg" role="status">Loading&hellip;</p>
+      <section class="home-ask ha-box is-open" id="sofyaBox" aria-label="Talk to Sofya" hidden></section>
+    </div>
+  </div>
+</main>

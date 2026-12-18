@@ -1,4 +1,4 @@
-// The home page's talk with Sofya (index.js): the starters, a bug report, and the card it ends in.
+// The home page's talk with Sofya (index.js, sofya-chat.js): the starters, a bug report, and the card it ends in.
 const {test}=require('node:test'); const assert=require('node:assert/strict');
 const fs=require('fs'),vm=require('vm'),{parseHTML}=require('linkedom');
 const html=fs.readFileSync(require.resolve('../src/pages/index.html'),'utf8'); const js=fs.readFileSync(require.resolve('../src/assets/js/pages/index.js'),'utf8');
@@ -14,6 +14,7 @@ const ctx={document,window,console,setInterval,clearInterval,setTimeout,Event:wi
 ctx.window.matchMedia=ctx.matchMedia;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(require.resolve('../src/assets/js/effort.js'),'utf8')+'\nthis.BoldEffort=BoldEffort;',ctx);
+vm.runInContext(fs.readFileSync(require.resolve('../src/assets/js/sofya-chat.js'),'utf8')+'\nthis.BoldSofyaChat=window.BoldSofyaChat;',ctx);
 vm.runInContext('var esc=String, state={chatOn:true, mine:{owner:[{title:"World models"}]}}, user={email:"a@b.c",displayName:"A"};\n'+part+'\nmountAsk(); this.drawStarters=drawStarters;',ctx);
 test('a starter about BOLD.OS starts a report that ends in a card on its board', async () => {
  const $=(s)=>document.querySelector(s), tick=async(n)=>{ for(let i=0;i<n;i++) await new Promise(r=>setTimeout(r,0)); };

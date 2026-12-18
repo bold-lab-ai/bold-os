@@ -184,7 +184,7 @@ module.exports = function(ctx){
     // Its preferred reviewer, asked to review it (branchMeta checks they may decide it).
     if (a.reviewer) await act(who, 'branchMeta', { id: r.id, reviewer: String(a.reviewer) });
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
-      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
+      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit (one of Sofya’s prompts never is: it waits).' };
   }
   // Withdraw, accept or decline a proposed change (a branch), by its id (proposal_id).
   async function decideBranchAs(who, a){

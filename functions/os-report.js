@@ -16,7 +16,7 @@ const INTENTS = {
 };
 function intentOf(x){ return Object.prototype.hasOwnProperty.call(INTENTS, x) ? x : ''; }
 
-// Added to the talking-to-bold prompt while they're reporting (Agents › Prompts, sofya-report: `text`).
+// Added to the talking-to-bold prompt while they're reporting (Sofya › Prompts, sofya-report: `text`).
 function guidance(intent, text){
   return intentOf(intent) ? '\n\n' + render(text || seed('sofya-report'), { bug: intent === 'bug' }) : '';
 }

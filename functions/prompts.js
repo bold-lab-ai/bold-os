@@ -1,5 +1,5 @@
 'use strict';
-// Sofya's prompts, as they are on the site (Agents › Prompts; prompt-list.js says what each is): skills/<key>, its `body`.
+// Sofya's prompts, as they are on the site (Sofya › Prompts; prompt-list.js says what each is): skills/<key>, its `body`.
 // Whatever asks Sofya for something reads its words here as it asks, so an accepted change is used within a minute.
 // prompts/<key>.md is only what each starts as: a prompt that isn't on the site yet is put there from it, once (never over
 // one that is), and it stands in, with an error logged, for one that can't be read or couldn't work (prompt-list.js

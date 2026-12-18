@@ -27,7 +27,7 @@ const NOT = ['my_items'];
 const FINDS = { boldiquette: 'boldiquette', guides: 'guides', skills: 'skills', projects: 'projects', conversations: 'conversations', problems: 'problem-bank', events: '' };
 const REASONS = ['question', 'overlap', 'mistake'];
 
-// An experiment: while its decisions are voted on, what Sofya is told here (Agents › Prompts, sofya-unprompted: locked there) and how it reads (pages cut at TOOL_CHARS, no
+// An experiment: while its decisions are voted on, what Sofya is told here (Sofya › Prompts, sofya-unprompted: locked there) and how it reads (pages cut at TOOL_CHARS, no
 // `part` of a page) stay as they are, or the votes aren't on the same thing. What Sofya is told where people talk to it is
 // agent-actions.js's, apart from this (2026-12-14).
 const ms = (t) => (t && t.toMillis ? t.toMillis() : Number(t) || 0);

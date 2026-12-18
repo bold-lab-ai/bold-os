@@ -75,7 +75,7 @@ function failure(a, err){
   if (/\b429\b|rate limit|quota/i.test(m)) return a.name + ' is over its limit for now.';
   return a.name + ' couldn’t answer.';
 }
-// text: { tagged, knowledge, tools }, as on Agents › Prompts (sofya-tagged, sofya-knowledge, sofya-tools).
+// text: { tagged, knowledge, tools }, as on Sofya › Prompts (sofya-tagged, sofya-knowledge, sofya-tools).
 function systemOf(a, o, text){
   const t = Object.assign({ tagged: seed('sofya-tagged'), knowledge: seed('sofya-knowledge'), tools: seed('sofya-tools') }, text);
   return render(t.tagged, { agent: a.name, person: o.by, where: o.where, replied: !!o.replied, short: !!o.short, outside: !!a.external, knowledge: t.knowledge, tools: guidance(o.by, t.tools) });

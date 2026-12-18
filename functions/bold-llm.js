@@ -6,7 +6,7 @@
 // (settings/homeLetter.refresh; 04:00 London by
 // default) into homeLetters/{email}, from inputs
 // read as them (letterInputs in functions/api.js: only what they may see); the home page shows it, or the
-// rule-based one. The prompts are content, on Agents › Prompts (functions/prompts.js).
+// rule-based one. The prompts are content, on Sofya › Prompts (functions/prompts.js).
 // homeLetter (callable): 'write', today's letter now if there's none yet; 'ask', an answer in Talking to
 // BOLD, which may read more through the agents' reading tools, as the person.
 'use strict';
