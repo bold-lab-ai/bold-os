@@ -6,7 +6,7 @@
 //   settings/pageOwners: { owners, updatedAt, updatedBy }; settings/pageOwnerPulls: { from }, the first look at them
 const O = require('./page-owners');
 const REPO = 'bold-os', WAIT = 8000;
-const PAGE = /^page:[a-z0-9-]{1,80}\.html$/, SLACK_ID = /^U[A-Z0-9]{2,20}$/;
+const PAGE = /^page:[a-z0-9-]{1,80}\.html$/, SLACK_ID = /^U[A-Z0-9]{2,20}$/, MAX = 10;
 
 module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchLib, isFullWrite, githubApp, org, siteUrl, deliver, fetchImpl }){
   const ref = db.collection('settings').doc('pageOwners');
@@ -26,18 +26,22 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     const full = await isFullWrite(email);
     return branchLib.cannotDecide({ status: 'open', pages, contributors }, email, full, full ? 'exec' : await access.groupFor(email));
   }
-  // pages: [{ key, area }] → [{ email, name, slackId, pages: [key] }], each once. Someone who has left BOLD is passed
-  // over for whoever owns the set.
+  // pages: [{ key, area }] → [{ email, name, slackId, pages: [key] }], each once: all of a page's owners. Those who have
+  // left BOLD are passed over, for whoever owns the set if nobody's left.
   async function ownersOf(owners, pages){
     const people = {}, out = [];
     for (const p of pages){
-      for (const { owner } of O.chain(owners, p.key, p.area)){
-        if (!(owner.slackId in people)) people[owner.slackId] = await personOf(owner.slackId);
-        const who = people[owner.slackId];
-        if (!who) continue;
-        const had = out.find((x) => x.email === who.email);
-        if (had) { if (had.pages.indexOf(p.key) < 0) had.pages.push(p.key); } else out.push(Object.assign({}, who, { pages: [p.key] }));
-        break;
+      for (const level of O.chain(owners, p.key, p.area)){
+        let any = false;
+        for (const { slackId } of level.owners){
+          if (!(slackId in people)) people[slackId] = await personOf(slackId);
+          const who = people[slackId];
+          if (!who) continue;
+          any = true;
+          const had = out.find((x) => x.email === who.email);
+          if (had) { if (had.pages.indexOf(p.key) < 0) had.pages.push(p.key); } else out.push(Object.assign({}, who, { pages: [p.key] }));
+        }
+        if (any) break;
       }
     }
     return out;
@@ -72,34 +76,42 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
     const [collection, slug] = key.split('/'), page = branchLib.pageKey(collection, slug);
     return page === key && (await db.doc(page).get()).exists ? [page] : null;
   }
-  // Sets who owns `key` (slackId '': nobody of its own, its set's then) → { before, owner }. Throws { code, message }.
-  // full: a PI or admin, who sets any; anyone else hands over or gives up what's their own. claim: `by` becomes the
-  // owner of a page that has none of its own (or whose owner has left BOLD).
-  async function set(key, slackId, by, { full = true, claim = false } = {}){
+  // Sets who owns `key`, all of them (slackIds; none: nobody of its own, its set's then) → { added, had, owners }: who's
+  // new, and who had it before ([{ email, name, slackId }]). Throws { code, message }.
+  // full: a PI or admin, who sets any; anyone else only where they're one of its own owners. claim: `by` becomes an
+  // owner of a page, beside its own if it has any.
+  async function set(key, slackIds, by, { full = true, claim = false, area = '' } = {}){
     const no = (code, message) => Object.assign(new Error(message), { code });
     const pages = await pagesUnder(String(key || ''));
     if (!pages || (claim && (key === O.SITE || /^set:/.test(key)))) throw no('not-found', 'That page isn’t there.');
-    let who = null;
-    if (claim || slackId) {
-      who = claim ? await personAt(by) : SLACK_ID.test(slackId) ? await personOf(slackId) : null;
-      if (!who) throw no('failed-precondition', claim ? 'You aren’t on People yet: ask a PI or admin.' : 'They aren’t in BOLD.');
-      const why = await cannotReview(who.email, pages, []);
-      if (why && claim) throw no('permission-denied', 'You can’t own it, as you couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
-      if (why) throw no('failed-precondition', (who.name || 'They') + ' can’t own it, as they couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
-    }
+    const ids = (slackIds || []).map(String).filter((x, i, all) => all.indexOf(x) === i);
+    if (ids.length > MAX) throw no('invalid-argument', 'A page has ' + MAX + ' owners at most.');
     const r = await db.runTransaction(async (tx) => {
-      const s = await tx.get(ref), owners = Object.assign({}, (s.exists && s.data().owners) || {}), before = owners[key] || null;
-      const had = before && (claim || !full) ? await personOf(before.slackId) : null;
-      if (claim && had && had.email !== by) throw no('failed-precondition', (had.name || 'Someone') + ' owns it already: they, or a PI or admin, can hand it over on Page owners.');
-      if (!claim && !full && !(had && had.email === by)) throw no('permission-denied', 'Only its own owner, PIs and admins can change who owns it.');
-      if (who) owners[key] = { slackId: who.slackId, name: who.name }; else delete owners[key];
+      const s = await tx.get(ref), owners = Object.assign({}, (s.exists && s.data().owners) || {}), was = O.own(owners, key);
+      const had = await ownersOf(owners, [{ key, area }]), mine = (await Promise.all(was.map((o) => personOf(o.slackId)))).filter(Boolean);
+      if (!claim && !full && !mine.some((p) => p.email === by)) throw no('permission-denied', 'Only its own owners, PIs and admins can change who owns it.');
+      const me = claim ? await personAt(by) : null;
+      if (claim && !me) throw no('failed-precondition', 'You aren’t on People yet: ask a PI or admin.');
+      const next = claim ? mine.filter((p) => p.email !== by).concat([me]) : [], added = [];
+      if (next.length > MAX) throw no('failed-precondition', 'It has ' + MAX + ' owners already.');
+      if (!claim) for (const id of ids){
+        const who = SLACK_ID.test(id) ? await personOf(id) : null;
+        if (who) next.push(who); else if (!was.some((o) => o.slackId === id)) throw no('failed-precondition', 'They aren’t in BOLD.');
+      }
+      for (const who of next){
+        if (mine.some((p) => p.email === who.email)) continue;
+        const why = await cannotReview(who.email, pages, []);
+        if (why) throw no(claim ? 'permission-denied' : 'failed-precondition', (claim ? 'You can’t own it, as you' : (who.name || 'They') + ' can’t own it, as they') + ' couldn’t review it: ' + why.charAt(0).toLowerCase() + why.slice(1));
+        added.push(who);
+      }
+      if (next.length) owners[key] = next.map((p) => ({ slackId: p.slackId, name: p.name })); else delete owners[key];
       tx.set(ref, { owners, updatedAt: Date.now(), updatedBy: by });
-      return { before, owners };
+      return { added, had, owners };
     });
     // What's open already is asked about too.
     for (const d of (await db.collection('branches').where('status', 'in', ['open', 'draft']).get()).docs)
       await sync(d.id, r.owners).catch((err) => logger.warn('page owners: an open change’s owners couldn’t be set', { id: d.id, error: String((err && err.message) || err) }));
-    return { before: r.before, owner: who, owners: r.owners };
+    return r;
   }
 
   async function siteFiles(){
@@ -150,5 +162,5 @@ module.exports = function pageOwnerJobs({ db, logger, access, accessLib, branchL
       } catch (err) { logger.warn('page owners: a pull request’s owners couldn’t be asked', { number: p.number, error: String((err && err.message) || err) }); }
     }
   }
-  return { read, personOf, forBranch, sync, set, pulls };
+  return { read, ownersOf, personAt, forBranch, sync, set, pulls };
 };

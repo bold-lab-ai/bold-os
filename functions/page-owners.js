@@ -2,10 +2,11 @@
 // the pages (assets/js/page-owners.js, copied there by eleventy.config.js). Plain ES5, no dependencies: BoldOwners in a
 // page, require('./page-owners') in functions.
 //
-// settings/pageOwners.owners is { <key>: { slackId, name } }, a key being a page's, a set of pages' (set:<area>, the
-// rows of Who can do what) or the whole site's (site). A page without an owner of its own has its set's, and a set
-// without one the site's, if there is one: none is set by default, and a page is nobody's until it's claimed or given. Whoever owns a page is asked to review every
-// proposed change to it, and every pull request that changes its files.
+// settings/pageOwners.owners is { <key>: [{ slackId, name }] }, a key being a page's, a set of pages' (set:<area>, the
+// rows of Who can do what) or the whole site's (site). A page without owners of its own has its set's, and a set
+// without any the site's, if there are: none are set by default, and a page is nobody's until it's claimed or given.
+// Whoever owns a page, all of them alike, is asked to review every proposed change to it, and every pull request that
+// changes its files, and gets the questions asked about it.
 (function(root, make){
   if (typeof module === 'object' && module.exports) module.exports = make();
   else root.BoldOwners = make();
@@ -19,13 +20,17 @@
   function fileKey(file){ return DOCS[file] || 'page:' + file; }
   function has(o, k){ return Object.prototype.hasOwnProperty.call(o || {}, k); }
 
-  // Pure: a page's key and area → who may own it, nearest first: [{ key, owner }].
+  // Pure: a key's own owners, [{ slackId, name }].
+  function own(owners, key){ var x = has(owners, key) ? owners[key] : null; return (Array.isArray(x) ? x : x ? [x] : []).filter(function(o){ return o && o.slackId; }); }
+  // Pure: a page's key and area → who may own it, nearest first: [{ key, owners }].
   function chain(owners, key, area){
-    return [key, setKey(area), SITE].filter(function(k, i, all){ return all.indexOf(k) === i && has(owners, k) && owners[k] && owners[k].slackId; })
-      .map(function(k){ return { key: k, owner: owners[k] }; });
+    return [key, setKey(area), SITE].filter(function(k, i, all){ return all.indexOf(k) === i && own(owners, k).length; })
+      .map(function(k){ return { key: k, owners: own(owners, k) }; });
   }
-  // Pure: whose it is: { key (where it's set), owner }, or null.
-  function ownerOf(owners, key, area){ return chain(owners, key, area)[0] || null; }
+  // Pure: whose it is: { key (where it's set), owners }, or null.
+  function ownersOf(owners, key, area){ return chain(owners, key, area)[0] || null; }
+  // Pure: ['Ana', 'Bo', 'Cy'] → 'Ana, Bo and Cy'.
+  function names(list){ return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
 
   // Pages that show one thing, which one being in the address.
   var ONE = /^(project|problem|event|series|session|talk|guide|skill|prompt|tool|person|agent|gpu-server|service-desk-card|experiment|proposal)\.html$/;
@@ -54,5 +59,5 @@
     });
     return out;
   }
-  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, ONE: ONE, pageAt: pageAt, chain: chain, ownerOf: ownerOf, pagesOfFiles: pagesOfFiles };
+  return { SITE: SITE, DOCS: DOCS, setKey: setKey, fileKey: fileKey, ONE: ONE, pageAt: pageAt, own: own, names: names, chain: chain, ownersOf: ownersOf, pagesOfFiles: pagesOfFiles };
 });

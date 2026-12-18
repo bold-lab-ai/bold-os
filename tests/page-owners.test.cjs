@@ -5,16 +5,16 @@ const O = require('../functions/page-owners');
 const B = require('../functions/branches');
 const accessLib = require('../functions/access');
 const Jobs = require('../functions/page-owner-jobs');
-const P = (id) => ({ slackId: id, name: id });
+const P = (...ids) => ids.map((id) => ({ slackId: id, name: id }));
 
-test('a page has its own owner, or its section’s, or the site’s', () => {
+test('a page has its own owners, or its section’s, or the site’s', () => {
   const o = { site: P('UANN'), 'set:guides': P('UBOB'), 'guides/latex': P('UCAT') };
-  assert.equal(O.ownerOf(o, 'guides/latex', 'guides').owner.name, 'UCAT');
-  assert.equal(O.ownerOf(o, 'guides/slurm', 'guides').owner.name, 'UBOB');
-  assert.equal(O.ownerOf(o, 'page:events.html', 'events').owner.name, 'UANN');
-  assert.equal(O.ownerOf(o, 'page:index.html', '').key, 'site');
-  assert.equal(O.ownerOf({}, 'page:index.html', ''), null);
-  assert.equal(O.ownerOf({}, 'constructor', ''), null);
+  assert.equal(O.ownersOf(o, 'guides/latex', 'guides').owners[0].name, 'UCAT');
+  assert.equal(O.ownersOf(o, 'guides/slurm', 'guides').owners[0].name, 'UBOB');
+  assert.equal(O.ownersOf(o, 'page:events.html', 'events').owners[0].name, 'UANN');
+  assert.equal(O.ownersOf(o, 'page:index.html', '').key, 'site');
+  assert.equal(O.ownersOf({}, 'page:index.html', ''), null);
+  assert.equal(O.ownersOf({}, 'constructor', ''), null);
   assert.equal(O.fileKey('boldiquette.html'), 'handbook/boldiquette');
 });
 
@@ -52,17 +52,18 @@ const PEOPLE = { 'people/1': { slackId: 'UPI', email: 'pi@x', name: 'Pi' }, 'peo
   'people/3': { slackId: 'UBOB', email: 'bob@x', name: 'Bob' }, 'people/4': { slackId: 'UPAN', email: 'pan@x', name: 'Pan' } };
 
 test('a proposed change’s reviewers are its pages’ owners, once each, never who committed to it or can’t decide it', async () => {
-  const f = fake({ ...PEOPLE, 'settings/pageOwners': { owners: { site: P('UANN'), 'skills/a': P('UBOB'), 'skills/gone': P('UGONE') } } });
+  const f = fake({ ...PEOPLE, 'settings/pageOwners': { owners: { site: P('UANN'), 'skills/a': P('UBOB'), 'skills/gone': P('UGONE'), 'skills/two': P('UANN', 'UBOB', 'UPI') } } });
   const of = async (pages, by) => (await f.j.forBranch({ pages, contributors: by })).map((x) => [x.name, x.pages]);
   assert.deepEqual(await of(['guides/x', 'skills/a', 'guides/y'], ['pi@x']), [['Ann', ['guides/x', 'guides/y']], ['Bob', ['skills/a']]]);
   assert.deepEqual(await of(['skills/a'], ['bob@x']), [], 'their own change');
+  assert.deepEqual(await of(['skills/two'], ['bob@x']), [['Ann', ['skills/two']], ['Pi', ['skills/two']]], 'every owner but who made it');
   assert.deepEqual(await of(['skills/gone'], ['pi@x']), [['Ann', ['skills/gone']]], 'the owner has left: the next one');
   assert.deepEqual(await of(['handbook/boldiquette'], ['bob@x']), [], 'the BOLDiquette takes a PI or admin');
 });
 
 test('setting an owner: someone who can review it, a page that’s there; what’s open is theirs to review too', async () => {
   const f = fake({ ...PEOPLE, 'guides/x': { title: 'X' }, 'branches/b1': { status: 'open', pages: ['guides/x'], contributors: ['bob@x'] }, 'branches/b2': { status: 'accepted', pages: ['guides/x'], contributors: ['bob@x'] } });
-  const no = (key, id, re) => assert.rejects(f.j.set(key, id, 'pi@x'), re);
+  const no = (key, id, re) => assert.rejects(f.j.set(key, id ? [id] : [], 'pi@x'), re);
   await no('guides/nope', 'UANN', /isn’t there/);
   await no('set:nope', 'UANN', /isn’t there/);
   await no('page:boldiquette.html', 'UPI', /isn’t there/);
@@ -70,13 +71,13 @@ test('setting an owner: someone who can review it, a page that’s there; what�
   await no('guides/x', 'UPAN', /couldn’t review it/);
   await no('set:boldiquette', 'UANN', /couldn’t review it/);
   await no('guides/x', 'UGONE', /aren’t in BOLD/);
-  await f.j.set('set:guides', 'UANN', 'pi@x');
+  await f.j.set('set:guides', ['UANN'], 'pi@x');
   assert.deepEqual(f.docs['branches/b1'].owners.map((x) => x.name), ['Ann']);
   assert.equal(f.docs['branches/b2'].owners, undefined);
-  await f.j.set('set:guides', '', 'pi@x');
+  await f.j.set('set:guides', [], 'pi@x');
   assert.deepEqual(f.docs['branches/b1'].owners, []);
-  await f.j.set('site', 'UANN', 'pi@x');
-  await f.j.set('site', '', 'pi@x');
+  await f.j.set('site', ['UANN'], 'pi@x');
+  await f.j.set('site', [], 'pi@x');
   assert.deepEqual(f.docs['settings/pageOwners'].owners, {}, 'nobody, as it starts');
 });
 
@@ -101,22 +102,25 @@ test('a new pull request’s owners are asked on GitHub, once; without an accoun
 
 test('claiming: a page with no owner of its own, by someone who could review it; its own owner hands it over', async () => {
   const f = fake({ ...PEOPLE, 'guides/x': {}, 'settings/pageOwners': { owners: { site: P('UPI'), 'guides/x': P('UGONE') } } }), no = (p, re) => assert.rejects(p, re);
-  const claim = (key, by) => f.j.set(key, '', by, { full: false, claim: true }), hand = (key, id, by) => f.j.set(key, id, by, { full: false });
+  const claim = (key, by) => f.j.set(key, [], by, { full: false, claim: true }), hand = (key, ids, by) => f.j.set(key, ids, by, { full: false });
   await no(claim('page:people.html', 'pan@x'), /You can’t own it/);
   await no(claim('handbook/boldiquette', 'ann@x'), /isn’t there|can’t own it/);
   await no(claim('set:guides', 'ann@x'), /isn’t there/);
   await no(claim('site', 'ann@x'), /isn’t there/);
   await claim('page:people.html', 'ann@x');
   await claim('guides/x', 'ann@x');   // its owner has left
-  const of = (k) => (f.docs['settings/pageOwners'].owners[k] || {}).name;
+  const of = (k) => (f.docs['settings/pageOwners'].owners[k] || []).map((o) => o.name).join();
   assert.equal(of('page:people.html'), 'Ann'); assert.equal(of('guides/x'), 'Ann');
-  await no(claim('page:people.html', 'bob@x'), /Ann owns it already/);
-  await no(hand('page:people.html', 'UBOB', 'bob@x'), /Only its own owner/);
-  await no(hand('page:events.html', 'UBOB', 'bob@x'), /Only its own owner/);
-  await hand('page:people.html', 'UBOB', 'ann@x');
-  assert.equal(of('page:people.html'), 'Bob');
-  await hand('page:people.html', '', 'bob@x');
-  assert.equal(of('page:people.html'), undefined);
+  await no(hand('page:people.html', ['UBOB'], 'bob@x'), /Only its own owners/);
+  await no(hand('page:events.html', ['UBOB'], 'bob@x'), /Only its own owner/);
+  const r = await claim('page:people.html', 'bob@x');
+  assert.equal(of('page:people.html'), 'Ann,Bob', 'beside whoever owns it');
+  assert.deepEqual([r.added.map((p) => p.name), r.had.map((p) => p.name)], [['Bob'], ['Ann']]);
+  assert.deepEqual((await claim('page:people.html', 'bob@x')).added, [], 'once');
+  await hand('page:people.html', ['UBOB', 'UPI'], 'bob@x');
+  assert.equal(of('page:people.html'), 'Bob,Pi');
+  await hand('page:people.html', [], 'bob@x');
+  assert.equal(of('page:people.html'), '');
 });
 
 test('the page at an address: a document’s own, a page of the site’s, or none where a thing has people of its own', () => {

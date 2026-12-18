@@ -19,3 +19,5 @@ main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px
 .proj-msg{font-family:var(--sans); font-size:14px; color:var(--muted); margin-top:24px;}
 @media (max-width:560px){ .ow-row{grid-template-columns:minmax(0, 1fr) minmax(0, 42%);} }
 .ow-in{font:inherit; width:100%; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:6px 8px;}
+.ow-draft{margin:0 0 6px;}
+.ow-edit .ow-none{margin:0 0 6px;}

@@ -1,13 +1,13 @@
 // Page owners (owners.html): every page of BOLD.OS, by its section (the rows of Who can do what), and who's responsible
 // for it (page-owners.js: functions/page-owners.js). The pages are the site's own (page-files.json, made by the build)
 // and those kept in Firestore: guides, skills, Jude's prompts, tools and the items of the lists. PIs and admins change
-// who owns one, as does its own owner, to hand it over or give it up (the pageOwner function, which tells them).
+// who owns one, as do its own owners (the pageOwner function, which tells whoever's new); a page can have several.
 (function(){
   var esc = BOLD.escapeHtml, O = window.BoldOwners;
   var root = document.getElementById('owners'), search = document.getElementById('owSearch'), whoIn = document.getElementById('owWho');
   if (!root || !BOLD.getAuth()) return;
   var db = firebase.firestore(BOLD.getApp());
-  var owners = null, pages = null, docs = {}, people = null, editing = '', busy = false, error = '', q = '', who = '', me = '';
+  var owners = null, pages = null, docs = {}, people = null, draft = [], editing = '', busy = false, error = '', q = '', who = '', me = '';
 
   var LISTS = BoldCollections.all.filter(function(d){ return d.own; });
   // What's kept in Firestore: its collection, its area, its page's address and what it's called.
@@ -41,31 +41,35 @@
 
   function ownerCell(key, area, title){
     if (editing === key) {
-      var cur = (owners[key] || {}).slackId, up = key === O.SITE ? null : O.ownerOf(Object.assign({}, owners, nothing(key)), key, area);
-      return '<div class="ow-edit event-form"><select class="ow-in" aria-label="Who owns ' + esc(title) + '"' + (people ? '' : ' disabled') + '>' +
-        (people ? BoldPeopleSelect.options(people, cur, up ? up.owner.name + ' (' + (up.key === O.SITE ? 'BOLD.OS’s' : 'its section’s') + ' owner)' : 'No owner') : '<option>Loading…</option>') + '</select>' +
+      var up = key === O.SITE ? null : O.ownersOf(Object.assign({}, owners, nothing(key)), key, area);
+      return '<div class="ow-edit event-form">' + (draft.length ? '<ul class="ow-draft">' + draft.map(function(p){
+          return '<li>' + esc(p.name || 'Someone') + ' <button type="button" class="btn-text ow-drop" data-id="' + esc(p.slackId) + '" aria-label="Take ' + esc(p.name || 'them') + ' off"' + (busy ? ' disabled' : '') + '>×</button></li>'; }).join('') + '</ul>'
+        : '<p class="ow-none">' + (up ? esc(O.names(up.owners.map(nameOf))) + ' (' + (up.key === O.SITE ? 'BOLD.OS’s' : 'its section’s') + ' ' + (up.owners.length > 1 ? 'owners' : 'owner') + ')' : 'No owner') + '</p>') +
+        '<select class="ow-in" aria-label="Add an owner of ' + esc(title) + '"' + (people && !busy ? '' : ' disabled') + '>' +
+        (people ? BoldPeopleSelect.options(people.filter(function(p){ return !draft.some(function(x){ return x.slackId === p.id; }); }), '', draft.length ? 'Add another owner' : 'Add an owner') : '<option>Loading…</option>') + '</select>' +
         '<p class="ev-error" role="alert"' + (error ? '' : ' hidden') + '>' + esc(error) + '</p>' +
         '<div class="event-form-actions"><button type="button" class="ev-save ow-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel ow-cancel">Cancel</button></div></div>';
     }
-    var o = O.ownerOf(owners, key, area), own = o && o.key === key;
-    return (o ? '<a class="ow-name' + (own ? '' : ' is-set') + '" href="person.html?id=' + encodeURIComponent(o.owner.slackId) + '"' + (own ? '' : ' title="' + (o.key === O.SITE ? 'BOLD.OS’s owner' : 'Its section’s owner') + '"') + '>' + esc(o.owner.name || 'Someone') + '</a>'
+    var o = O.ownersOf(owners, key, area), own = o && o.key === key;
+    return (o ? o.owners.map(function(p){ return '<a class="ow-name' + (own ? '' : ' is-set') + '" href="person.html?id=' + encodeURIComponent(p.slackId) + '"' + (own ? '' : ' title="' + (o.key === O.SITE ? 'Owns BOLD.OS' : 'Owns its section') + '"') + '>' + esc(nameOf(p)) + '</a>'; }).join(', ')
       : '<span class="ow-none">No owner</span>') +
-      BOLD.pencilButton(' data-key="' + esc(key) + '"', BOLD.isFullWrite() || (own && o.owner.slackId === me) ? '' : 'Only its own owner, PIs and admins can change who owns it', 'who owns ' + title, 'ow-pick');
+      BOLD.pencilButton(' data-key="' + esc(key) + '"', BOLD.isFullWrite() || (own && o.owners.some(function(p){ return p.slackId === me; })) ? '' : 'Only its own owners, PIs and admins can change who owns it', 'who owns ' + title, 'ow-pick');
   }
+  function nameOf(p){ return p.name || 'Someone'; }
   function nothing(key){ var o = {}; o[key] = null; return o; }
 
   function render(){
     if (!owners || !pages) return;
     var all = rows(), names = {}, groups = {}, order = [];
     all.forEach(function(r){
-      r.owner = O.ownerOf(owners, r.key, r.area);
-      if (r.owner) names[r.owner.owner.slackId] = r.owner.owner.name;
+      r.owner = O.ownersOf(owners, r.key, r.area);
+      if (r.owner) r.owner.owners.forEach(function(p){ names[p.slackId] = nameOf(p); });
     });
     var opts = '<option value="">All owners</option>' + Object.keys(names).sort(function(a, b){ return names[a].localeCompare(names[b]); })
       .map(function(id){ return '<option value="' + esc(id) + '">' + esc(names[id]) + '</option>'; }).join('') + (all.some(function(r){ return !r.owner; }) ? '<option value="none">No owner</option>' : '');
     if (whoIn.innerHTML !== opts) { whoIn.innerHTML = opts; whoIn.value = who; if (whoIn.value !== who) { who = ''; whoIn.value = ''; } }
     all.forEach(function(r){
-      if (who && (who === 'none' ? r.owner : !r.owner || r.owner.owner.slackId !== who)) return;
+      if (who && (who === 'none' ? r.owner : !r.owner || !r.owner.owners.some(function(p){ return p.slackId === who; }))) return;
       if (q && (r.title + ' ' + r.kind + ' ' + areaName(r.area)).toLowerCase().indexOf(q) < 0) return;
       if (!groups[r.area]) { groups[r.area] = []; order.push(r.area); }
       groups[r.area].push(r);
@@ -88,25 +92,34 @@
     return r ? '“' + r.title + '”' : 'a page';
   }
   function save(){
-    var key = editing, id = (root.querySelector('.ow-in') || {}).value || '', title = titleOf(key), p = (people || []).filter(function(x){ return x.id === id; })[0];
-    if (id === ((owners[key] || {}).slackId || '')) { editing = ''; render(); return; }
-    BOLD.confirmAction({ title: p ? 'Make ' + p.name + ' the owner of ' + title + '?' : 'Take its own owner off ' + title + '?', go: 'Save', effects: (p ? ['Notify ' + p.name + ', here and on Slack'] : [])
-      .concat(p ? ['Ask them to review the proposed changes to it that are open, and every one from now on', 'Ask them to review each new pull request that changes it, on GitHub'] : ['Leave it to whoever owns its section, or BOLD.OS, if anyone does']) }).then(function(ok){
+    var key = editing, title = titleOf(key), was = O.own(owners, key), to = draft.slice(), id = function(p){ return p.slackId; };
+    var added = to.filter(function(p){ return was.map(id).indexOf(p.slackId) < 0; }), gone = was.filter(function(p){ return to.map(id).indexOf(p.slackId) < 0; });
+    if (!added.length && !gone.length) { editing = ''; render(); return; }
+    var names = O.names(added.map(nameOf));
+    BOLD.confirmAction({ title: 'Change who owns ' + title + '?', go: 'Save', effects: (added.length ? ['Notify ' + names + ', here and on Slack',
+      'Ask them to review the proposed changes to it that are open, and every one from now on', 'Ask them to review each new pull request that changes it, on GitHub'] : [])
+      .concat(gone.length ? ['Stop asking ' + O.names(gone.map(nameOf)) + ' to review changes to it'] : []) }).then(function(ok){
       if (!ok) return;
       busy = true; error = ''; render();
-      firebase.app().functions('europe-west2').httpsCallable('pageOwner')({ key: key, slackId: id, title: title }).then(function(){ busy = false; editing = ''; render(); }, function(err){
+      firebase.app().functions('europe-west2').httpsCallable('pageOwner')({ key: key, slackIds: to.map(id), title: title }).then(function(){ busy = false; editing = ''; render(); }, function(err){
         busy = false; error = (err && err.message) || 'Couldn’t save — try again.'; render();
-        var s = root.querySelector('.ow-in'); if (s) s.value = id;
       });
     });
   }
+  root.addEventListener('change', function(e){
+    if (!e.target.classList.contains('ow-in') || !e.target.value) return;
+    var p = people.filter(function(x){ return x.id === e.target.value; })[0];
+    if (p) draft.push({ slackId: p.id, name: p.name });
+    error = ''; render(); root.querySelector('.ow-in').focus();
+  });
   root.addEventListener('click', function(e){
     var b = e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.classList.contains('ow-pick')) {
-      editing = b.dataset.key; error = ''; render();
+      editing = b.dataset.key; draft = O.own(owners, editing).slice(); error = ''; render();
       BoldPeopleSelect.load().then(function(list){ people = list; render(); var s = root.querySelector('.ow-in'); if (s) s.focus(); }, function(){ error = 'Couldn’t load people — try again.'; render(); });
-    } else if (b.classList.contains('ow-cancel')) { editing = ''; render(); }
+    } else if (b.classList.contains('ow-drop')) { draft = draft.filter(function(p){ return p.slackId !== b.dataset.id; }); error = ''; render(); root.querySelector('.ow-in').focus(); }
+    else if (b.classList.contains('ow-cancel')) { editing = ''; render(); }
     else if (b.classList.contains('ow-save')) save();
   });
   search.addEventListener('input', function(){ q = search.value.trim().toLowerCase(); render(); });
