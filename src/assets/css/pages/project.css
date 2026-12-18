@@ -572,7 +572,7 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 /* Research tab (pages/project-research.js): the project as a living paper. A paper's masthead and a strip with where
    the work stands; numbered parts, the number in the margin, each part's tools on its heading's right; the problem as a
    definition with its verifier's card; the results as a table each row of which reruns. Colours are the site's roles. */
-.lp{margin-top:28px; max-width:var(--content-max);}
+.lp{margin-top:0; max-width:var(--content-max);}
 .lp-k{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
 .lp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
 /* the masthead */
