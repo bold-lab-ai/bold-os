@@ -647,6 +647,9 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
 .lp-table td .btn-text{font-size:12.5px;}
 .lp-table tr.is-empty td{padding:14px 0; font-family:var(--serif); font-size:17px; color:var(--muted);}
+/* every list's last line: "+ New …", as Invite someone; its form opens in its place */
+.lp .lp-new.btn-text{font-family:var(--sans); font-size:13px; border-bottom:0;}
+.lp-add-form .btn{flex:none;}
 /* 3 Benchmarks: the list's last line, pick a registered verifier or add a new one */
 .lp-bench-add{margin-top:4px;}
 .lp-bench-add .lp-add-form{flex-wrap:wrap;}

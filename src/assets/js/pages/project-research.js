@@ -80,9 +80,10 @@
     return '<section class="lp-part" aria-labelledby="lp-' + key + '"><div class="lp-head"><span class="lp-n" aria-hidden="true">' + n + '</span>' +
       '<h3 class="lp-h" id="lp-' + key + '">' + esc(title) + '</h3>' + toolsHtml(key, extra) + '</div>' + body + '</section>';
   }
-  // + Add baseline, + Add experiment: for its people, PIs and admins (o.canAdd), greyed out with why for anyone else.
-  function addButton(kind, label, o){
-    return '<button type="button" class="btn btn-primary lp-add" data-add="' + kind + '"' + (o.canAdd ? '' : ' disabled title="' + esc(o.whyNot || '') + '"') + '>+ ' + label + '</button>';
+  // A list's last line, as Invite someone (project-invite.js): "+ New …", opening its form in its place; greyed out, with
+  // why, for whoever can't add.
+  function newButton(kind, label, o){
+    return '<button type="button" class="btn-text lp-new" data-add="' + kind + '"' + (o.canAdd ? '' : ' disabled title="' + esc(o.whyNot || '') + '"') + '>+ ' + label + '</button>';
   }
   function formHtml(kind, label){
     if (adding !== kind) return '';
@@ -112,11 +113,11 @@
   // Baselines' and References' lists: one numbering, as a paper's (baselines first, the rest of its references after).
   function offset(kind){ return kind === 'related' ? (lists.baselines || []).length : 0; }
   function addRefHtml(kind, o){
-    if (!o.canAdd) return '';
-    return '<li class="lp-ref-add"><span class="lp-ref-n">+</span><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
-      '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(adding === kind ? draft.url || '' : '') + '">' +
-      '<button type="submit" class="btn btn-primary"' + (saving && adding === kind ? ' disabled' : '') + '>' + (saving && adding === kind ? 'Adding\u2026' : 'Add') + '</button></form>' +
-      (formError && adding === kind ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
+    if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add"><span class="lp-ref-n"></span>' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) + '</li>';
+    return '<li class="lp-ref-add"><span class="lp-ref-n"></span><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
+      '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(draft.url || '') + '">' +
+      '<button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button><button type="button" class="btn" data-cancel>Cancel</button></form>' +
+      (formError ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
   }
   function refsHtml(kind, empty, o){
     var list = lists[kind], at0 = offset(kind);
@@ -170,20 +171,20 @@
     return { list: list, waiting: waiting || lists.benchmarks === null, seen: seen };
   }
   function addBenchmarkHtml(o, seen){
-    if (!o.canAdd) return '';
+    if (adding !== 'benchmarks' || !o.canAdd) return '<div class="lp-bench-add">' + newButton('benchmarks', 'New benchmark', o) + '</div>';
     var choices = (catalogue || []).filter(function(c){ return !seen[c.id]; });
     var pick = catalogue === null ? '<span class="lp-note-s">Loading the verifiers\u2026</span>'
       : !choices.length ? '<span class="lp-note-s">No other verifier registered yet.</span>'
       : '<select name="benchmark" class="lp-pick" aria-label="A verifier"><option value="">Pick a verifier\u2026</option>' + choices.map(function(c){
           return '<option value="' + esc(c.id) + '"' + (draft.benchmark === c.id ? ' selected' : '') + '>' + esc(c.title + ' v' + c.version + ' \u00b7 ' + (c.problem_title || '')) + '</option>';
-        }).join('') + '</select><button type="submit" class="btn btn-primary"' + (saving && adding === 'benchmarks' ? ' disabled' : '') + '>' + (saving && adding === 'benchmarks' ? 'Adding\u2026' : 'Add') + '</button>';
+        }).join('') + '</select><button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button>';
     return '<div class="lp-bench-add"><form class="lp-form lp-add-form" data-form="benchmarks" novalidate>' + pick +
-      '<a class="lp-new-verifier" href="problems.html">or add a new one in the Problem Bank</a></form>' +
-      (formError && adding === 'benchmarks' ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</div>';
+      '<button type="button" class="btn" data-cancel>Cancel</button><a class="lp-new-verifier" href="problems.html">or add a new one in the Problem Bank</a></form>' +
+      (formError ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</div>';
   }
   function benchmarksHtml(ids, o, redraw){
     var b = benchmarkList(ids);
-    if (o.canAdd) loadCatalogue(redraw);
+    if (o.canAdd && adding === 'benchmarks') loadCatalogue(redraw);
     var body = !b.list.length ? (b.waiting ? '<p class="lp-note">Loading\u2026</p>' : '<p class="lp-empty">No benchmarks yet: its problem\u2019s verifiers are listed here, and any you pick.</p>') :
       b.list.map(function(x, i){
         return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
@@ -206,7 +207,7 @@
           (x.setup ? '<p class="lp-exp-setup"><span class="lp-k">Setup</span> ' + esc(x.setup) + '</p>' : '') +
           '<p class="lp-exp-runs">No runs yet.</p></article>';
       }).join('');
-    return body + formHtml('experiments', 'Add a diagnostic experiment');
+    return body + (adding === 'experiments' && o.canAdd ? formHtml('experiments', 'New diagnostic experiment') : '<div class="lp-bench-add">' + newButton('experiments', 'New experiment', o) + '</div>');
   }
 
   // 1 Problem: each problem as a definition, and its verifier as a small card.
@@ -242,7 +243,7 @@
         : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
       part(2, 'baselines', 'Baselines', refsHtml('baselines', 'No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.', o)) +
       part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids, o, redraw)) +
-      part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o), addButton('experiments', 'Add experiment', o)) +
+      part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o)) +
       part(5, 'related', 'References', refsHtml('related', 'No other references yet: any paper this work builds on or answers that isn\u2019t a baseline.', o)) +
       (o.acks ? part(6, 'acknowledgments', 'Acknowledgments', '<div class="lp-acks">' + o.acks() + '</div>') : '') +
       '</article>';
@@ -252,7 +253,7 @@
   function wire(panel, o, redraw){
     panel.querySelectorAll('[data-add]').forEach(function(b){ b.addEventListener('click', function(){
       adding = b.getAttribute('data-add'); draft = {}; formError = ''; redraw();
-      var f = panel.querySelector('.lp-form input, .lp-form textarea'); if (f) f.focus();
+      var f = panel.querySelector('.lp-form input, .lp-form select, .lp-form textarea'); if (f) f.focus();
     }); });
     panel.querySelectorAll('.lp-form').forEach(function(form){
       form.addEventListener('input', function(e){ if (e.target.name) { if (adding !== form.getAttribute('data-form')) { adding = form.getAttribute('data-form'); } draft[e.target.name] = e.target.value; } });
