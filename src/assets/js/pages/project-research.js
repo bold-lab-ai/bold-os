@@ -73,15 +73,12 @@
   // ---------- the parts ----------
   function toolsHtml(key, extra){
     return '<div class="lp-tools">' + TOOLS[key].map(function(t){
-      return '<button type="button" class="lp-tool" data-tool="' + t.key + '"' + SOON + '><span class="lp-tool-run" aria-hidden="true">\u25B6</span>' + esc(t.name) + '</button>';
+      return '<button type="button" class="lp-tool" data-tool="' + t.key + '" disabled title="' + esc(t.what) + ' Not built yet."><span class="lp-tool-run" aria-hidden="true">\u25B6</span>' + esc(t.name) + '</button>';
     }).join('') + (extra || '') + '</div>';
-  }
-  function toolNotes(key){
-    return TOOLS[key].length ? '<ul class="lp-notes">' + TOOLS[key].map(function(t){ return '<li><b>' + esc(t.name) + '</b> ' + esc(t.what) + '</li>'; }).join('') + '</ul>' : '';
   }
   function part(n, key, title, body, extra){
     return '<section class="lp-part" aria-labelledby="lp-' + key + '"><div class="lp-head"><span class="lp-n" aria-hidden="true">' + n + '</span>' +
-      '<h3 class="lp-h" id="lp-' + key + '">' + esc(title) + '</h3>' + toolsHtml(key, extra) + '</div>' + toolNotes(key) + body + '</section>';
+      '<h3 class="lp-h" id="lp-' + key + '">' + esc(title) + '</h3>' + toolsHtml(key, extra) + '</div>' + body + '</section>';
   }
   // + Add baseline, + Add experiment: for its people, PIs and admins (o.canAdd), greyed out with why for anyone else.
   function addButton(kind, label, o){
@@ -156,9 +153,9 @@
       var e = b.v.evaluator || {};
       return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">4.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
           '<a href="' + esc(problemUrl(b.id, 'releases') + '&release=' + encodeURIComponent(b.v.id)) + '">' + esc(b.v.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(e.version || '?')) + '</span></h4>' +
-          '<button type="button" class="lp-tool" data-tool="autobaselines"' + SOON + '><span class="lp-tool-run" aria-hidden="true">\u25B6</span>AutoBaselines</button></div>' +
+          '<button type="button" class="lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet."><span class="lp-tool-run" aria-hidden="true">\u25B6</span>AutoBaselines</button></div>' +
         (b.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(b.problem) + '</p>' : '') + resultsHtml() + '</article>';
-    }).join('') + '<p class="lp-notes"><b>AutoBaselines</b> ' + esc(AUTOBASELINES) + '</p>';
+    }).join('');
   }
   // 4 Diagnostic experiments: bespoke to the method, each its kind, question and setup.
   function kindName(k){ var x = KINDS.filter(function(y){ return y[0] === k; })[0]; return x ? x[1] : ''; }
@@ -183,7 +180,7 @@
     var r = versions[0], e = r.evaluator || {};
     return '<div class="lp-verifier"><span class="lp-k">Verifier</span>' +
       '<a class="lp-verifier-name" href="' + esc(problemUrl(id, 'releases') + '&release=' + encodeURIComponent(r.id)) + '">' + esc(r.title || 'Verifier') + '</a>' +
-      '<span class="lp-tag">v' + esc(String(e.version || '?')) + '</span><span class="lp-tag' + (r.approval ? ' is-ok' : '') + '">' + esc(STAGES[r.stage] || r.stage || '') + (r.approval ? ', approved' : '') + '</span>' +
+      '<span class="lp-tag">v' + esc(String(e.version || '?')) + '</span><span>' + esc(STAGES[r.stage] || r.stage || '') + (r.approval ? ', approved' : '') + '</span>' +
       (e.repository ? '<a href="' + esc(e.repository) + '" target="_blank" rel="noopener">Repository</a>' : '') +
       (versions.length > 1 ? '<a href="' + esc(problemUrl(id, 'releases')) + '">' + (versions.length - 1) + (versions.length === 2 ? ' older version' : ' older versions') + '</a>' : '') + '</div>';
   }
