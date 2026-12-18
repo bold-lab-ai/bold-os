@@ -131,6 +131,7 @@
       '<p class="event-series">Who can see it: ' + esc(E.visibleText(x.visibleTo)) + '</p>' +
       (x.inviteGroup && x.inviteGroup !== 'none' ? '<p class="event-series">Google Calendar ' + (x.hidden ? 'will invite ' : 'invites ') + esc(E.inviteText(x.inviteGroup)) + (x.hidden ? ', once it’s released' : '') + '.</p>' : '') +
       seriesLine() +
+      (x.slack && x.slack.permalink ? '<p class="event-series">On Slack: <a href="' + esc(x.slack.permalink) + '" target="_blank" rel="noopener">the thread</a> — its replies keep this up to date.</p>' : '') +
       paragraphs(x.description) +
       controls() + (links && !projectsEl ? links.lineHtml() : '');
     // A series' page lists them in its Projects tab instead.

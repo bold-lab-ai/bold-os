@@ -1175,6 +1175,7 @@ async function mayAddBoard(email, board){
 function slashMilestones(ws){ return ((ws && ws.work) || {}).milestones || []; }
 async function handleSlashCommand(token, body){
   if (body.command === '/meeting') return handleMeetingCommand(token, body);
+  if (body.command === '/event') return handleEventCommand(token, body);
   const c = SLASH_CARDS[body.command];
   const say = (text) => ({ response_type: 'ephemeral', text });
   if (!c) return say('BOLD.OS doesn’t know ' + body.command + '.');
@@ -1395,6 +1396,8 @@ async function addCardFromSlack(token, payload){
 // lab's Google account (functions/slack-meeting.js), Google emailing the invitations, and tell whoever
 // sent it, to them alone. For anyone signed in to BOLD.OS once.
 const slackMeeting = require('./slack-meeting');
+// /event (below): an event from a Slack message, read by BOLD's own LLM, previewed and created.
+const slackEvent = require('./slack-event');
 // A channel's members to invite → { emails, names, others }, or null when BOLD OS can't see them.
 async function meetingInvitees(token, channelId){
   const ids = await groupChannelMemberIds(token, channelId);
@@ -1425,6 +1428,98 @@ async function handleMeetingCommand(token, body){
     channelId: body.channel_id, channelName: shown, names: who.names, others: who.others, now: Date.now() }));
   if (!opened.ok) { logger.warn('Opening the meeting form failed', { error: opened.error, details: opened.response_metadata }); return say('Couldn’t open the form — try again.'); }
   return {};
+}
+
+// ---------- /event: an event from a Slack message (2026-12-17) ----------
+// Typed in a channel, the announcement is read by BOLD's own LLM into a title, all-day dates (the year
+// guessed when it isn't given), a place, a description and a kind — an existing recurring event, so it
+// sits under it, or a one-off. The preview, opened at once (onEventDraft fills it in), is the go-ahead:
+// whoever confirms it fixes what the reading got wrong. The event is made released, inviting
+// BOLD-internal and above (its Calendar side is functions/series.js syncOccurrence, which keeps the
+// invitation in line as it changes), on probation, and linked to the Slack thread. For whoever can edit
+// Events (BOLD-internal and above), signed in to BOLD.OS.
+// The lab's recurring events (eventSeries of kind 'editions') → [{ id, title }].
+async function editionsSeries(){
+  const snap = await db.collection('eventSeries').where('kind', '==', 'editions').get();
+  return snap.docs.map((d) => ({ id: d.id, title: String(d.data().title || d.id) })).filter((s) => s.title)
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+async function handleEventCommand(token, body){
+  const say = (text) => ({ response_type: 'ephemeral', text });
+  const email = await emailForSlackId(body.user_id);
+  if (!email) return say('Sign in to BOLD.OS once first, so it knows who you are: ' + SITE_URL);
+  if (!(await access.can(email, 'events', 'edit'))) return say('/event is for whoever can edit Events (BOLD-internal and above; BOLDiquette › Who can do what).');
+  const text = String(body.text || '').trim();
+  if (!text) return say('Put the announcement after /event, so it can read it: /event <what you announced>.');
+  if (!body.channel_id) return say('/event puts the event’s link in the channel it’s in: type it in one.');
+  const person = (await db.collection('people').doc(String(body.user_id)).get()).data() || {};
+  const meta = { email, slackId: String(body.user_id), name: person.name || email.split('@')[0],
+    channel: String(body.channel_id), channelName: String(body.channel_name || ''), threadTs: String(body.thread_ts || '') };
+  const reading = slackEvent.previewView({ p: { description: text, kind: 'other', visible: 'internal' }, series: await editionsSeries(), meta, reading: true });
+  const opened = await slackFetch(token, 'views.open', { trigger_id: body.trigger_id, view: reading });
+  if (!opened.ok || !opened.view) { logger.warn('Opening the event preview failed', { error: opened.error }); return say('Couldn’t open the preview — try again.'); }
+  // Reading it takes a moment (onEventDraft), more than Slack waits for the command: queued, not done here.
+  await db.collection('eventDrafts').add({ viewId: opened.view.id, text, channel: meta.channel, channelName: meta.channelName, threadTs: meta.threadTs,
+    slackId: meta.slackId, email, name: meta.name, at: Date.now() });
+  return {};
+}
+// The event's slug: its title and first day, a number on when one is taken (never breaking an existing one).
+async function uniqueEventSlug(title, startDate){
+  const base = (collectionsLib.slugify(title) || 'event') + '-' + String(startDate || 'date');
+  let id = base, n = 2;
+  while (await db.collection('events').doc(id).get().then((s) => s.exists, () => true)) id = base + '-' + (n++);
+  return id;
+}
+// The preview sent: checked (what to fix goes back to the form), then the event is made. A reply in the
+// thread says where it is and links it back; whoever made it replying there updates it (eventThreadUpdate).
+async function handleEventSubmit(token, payload){
+  const v = payload.view;
+  const meta = JSON.parse(v.private_metadata || '{}');
+  const series = await editionsSeries();
+  const f = slackEvent.viewFrom(v.state && v.state.values, series);
+  if (f.errors) return { response_action: 'errors', errors: f.errors };
+  const seriesDoc = series.some((s) => s.id === f.kind) ? (await db.collection('eventSeries').doc(f.kind).get()).data() : null;
+  const now = Date.now();
+  const id = await uniqueEventSlug(f.title, f.startDate);
+  const data = {
+    title: f.title, startDate: f.startDate, endDate: f.endDate, place: f.place,
+    description: f.description,
+    inviteGroup: 'internal', visibleTo: seriesDoc ? (seriesDoc.visibleTo || 'internal') : f.visible,
+    hidden: false, probation: { at: now, by: meta.name || meta.email.split('@')[0], why: 'Added from Slack with /event' },
+    createdAt: now, createdBy: meta.email, updatedAt: now, updatedBy: meta.email, slug: id,
+  };
+  if (seriesDoc) { data.series = f.kind; if (/^[a-z0-9-]+\.html$/.test(seriesDoc.page || '')) data.page = seriesDoc.page + '?edition=' + id; }
+  await db.collection('events').doc(id).create(data);
+  const url = SITE_URL + (data.page ? data.page.split('?')[0] + (data.series ? '?edition=' + encodeURIComponent(id) : '') : 'event.html?event=' + encodeURIComponent(id));
+  const post = await slackFetch(token, 'chat.postMessage', Object.assign({ channel: meta.channel, unfurl_links: false,
+    text: '📅 ' + slackText(f.title) + ' is on BOLD.OS: ' + linkedTitle('the event', url) + ' · ' + slackEvent.whenText(f.startDate, f.endDate) +
+      ' · invites BOLD-internal and above. Reply here with more, and it updates.' },
+    meta.threadTs ? { thread_ts: meta.threadTs } : {}));
+  if (post.ok && post.ts) {
+    const perm = await slackGet(token, 'chat.getPermalink', { channel: post.channel || meta.channel, message_ts: post.ts });
+    await db.collection('events').doc(id).update({ slack: { channel: post.channel || meta.channel, ts: post.ts, permalink: perm.permalink || '', by: meta.slackId }, updatedAt: now, updatedBy: meta.email })
+      .catch((err) => logger.warn('Linking the event to its Slack thread failed', { id, error: String(err && err.message || err) }));
+    await db.collection('eventThreads').doc(post.ts).set({ slug: id, by: meta.slackId })
+      .catch((err) => logger.warn('Indexing the event’s Slack thread failed', { id, error: String(err && err.message || err) }));
+  }
+  return null;
+}
+// A reply in the Slack thread of an event made with /event, by whoever made it: its text joins the
+// event's description (the agenda, or more), so the Calendar invitation updates with it — "(Agenda TBC)"
+// goes. Nobody else's reply does: their offers to help stay in the thread, attached to the event.
+async function eventThreadUpdate(e){
+  if (!e || e.type !== 'message' || e.subtype || e.bot_id || !e.user || !e.thread_ts || e.thread_ts === e.ts) return;
+  const d = (await db.collection('eventThreads').doc(String(e.thread_ts)).get()).data();
+  if (!d) return;
+  const ev = (await db.collection('events').doc(String(d.slug)).get()).data();
+  if (!ev || String(ev.slack && ev.slack.by || '').toLowerCase() !== String(e.user).toLowerCase()) return;
+  const text = String(e.text || '').trim().slice(0, 2000);
+  if (!text) return;
+  const old = String(ev.description || '').split('\n').filter((l) => l.trim() !== slackEvent.AGENDA_TBC).join('\n').trim();
+  const up = { description: ((old ? old + '\n\n' : '') + text).slice(0, 5000), updatedAt: Date.now() };
+  const email = await emailForSlackId(e.user);
+  if (email) up.updatedBy = email;
+  await db.collection('events').doc(String(d.slug)).update(up);
 }
 // The form's buttons. Suggest a time: says it's looking, then queues meetingSuggestions/{id} (reading everyone's
 // calendars takes longer than Slack waits) for onMeetingSuggest. A suggestion: When set to it.
@@ -1557,6 +1652,7 @@ async function changeMeeting(email, d){
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingSubmit(token, payload);
+  if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === slackEvent.CALLBACK) return handleEventSubmit(token, payload);
   if (payload.type === 'block_actions' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingAction(token, payload);
   // Take it to the BOLD OS, a message shortcut (functions/slack-thread.js).
   if (payload.type === 'message_action' && payload.callback_id === 'send_to_conversations') return conversationsSlack.handleShortcut(payload);
@@ -3458,6 +3554,9 @@ exports.slackEvents = onRequest(
     if (body.type === 'event_callback' && body.event && body.event.type === 'message'){
       try { await conversationsSlack.nudgeMoved(token, body.event); }
       catch (err){ logger.error('nudgeMoved threw', { channel: body.event.channel, error: String(err) }); }
+      // A reply in the thread of an event made with /event, by whoever made it: it updates the event.
+      try { await eventThreadUpdate(body.event); }
+      catch (err){ logger.error('eventThreadUpdate threw', { channel: body.event.channel, error: String(err) }); }
       res.status(200).send('');
       return;
     }
@@ -10538,6 +10637,30 @@ exports.reviewMcpChange = require('./reviewer')({ db, onDocumentWritten: plainTr
 // Where Sofya and the embedding model answer: address, model and key (Settings › BOLD Agent, functions/endpoints.js).
 const endpoints = require('./endpoints')({ db, secret: () => API_KEYS_SECRET.value(), ownKey: () => apiKeys.keyFor('sofya', () => BOLD_LLM_KEY.value()), HttpsError, logger });
 const sofyaEndpoint = () => endpoints.endpoint('completions');
+const Sofya = require('./sofya');
+const eventLlm = Sofya({ endpoint: sofyaEndpoint });
+// /event's preview (handleEventCommand): BOLD's own LLM reads the announcement into the event's fields
+// (title, all-day dates with the year guessed, place, description, kind), and fills in the preview that
+// was opened at once (views.update). When it can't read it, the preview keeps the announcement's words.
+exports.onEventDraft = onDocumentCreated({ document: 'eventDrafts/{id}', secrets: [SLACK_BOT_TOKEN, BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (event) => {
+  const d = event.data && event.data.data();
+  if (!d || d.doneAt) return;
+  const token = SLACK_BOT_TOKEN.value(), today = slackEvent.todayIso(Date.now()), series = await editionsSeries();
+  let p;
+  try {
+    const prompt = slackEvent.parsePrompt({ text: d.text, today, series });
+    const r = await eventLlm.complete({ max_tokens: 2000, messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }],
+      chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } });
+    p = slackEvent.normalize(Sofya.jsonOf(Sofya.said(r.message)), { series, today });
+  } catch (err){
+    logger.warn('Reading an event from Slack failed', { id: event.params.id, error: String(err && err.message || err) });
+    p = slackEvent.normalize({}, { series, today });
+    p.description = String(d.text || '').trim().slice(0, 5000);
+  }
+  const meta = { email: d.email, slackId: d.slackId, name: d.name, channel: d.channel, channelName: d.channelName, threadTs: d.threadTs };
+  const upd = await slackFetch(token, 'views.update', { view_id: d.viewId, view: slackEvent.previewView({ p, series, meta }) });
+  await event.data.ref.set({ doneAt: Date.now(), ok: !!upd.ok, error: upd.ok ? '' : String(upd.error || '').slice(0, 200) }, { merge: true });
+});
 exports.modelEndpoints = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 120 }, async (request) => {
   const email = callerEmail(request);
   if (!(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Only PIs and admins see and change the models’ endpoints.');
