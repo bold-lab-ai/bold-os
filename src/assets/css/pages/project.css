@@ -521,6 +521,10 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-side .detail-grid dd > .detail-val{flex:1 1 96px;}
 .pj-side .detail-grid dd .detail-act, .pj-side .detail-grid dd .detail-act .btn-text{font-size:12.5px; line-height:17.5px;}
 .pj-side .detail-or{margin:0 3px; font-size:12px;}
+/* every pencil on the page the same: grey, dark as its row is pointed at */
+#projectBody .pencil-edit:not(:disabled){color:var(--muted);}
+#projectBody :is(.detail-head h2, .detail-keywords, .pj-pitch-piece, .detail-grid dd, .detail-abstract):hover .pencil-edit:not(:disabled),
+#projectBody .pencil-edit:not(:disabled):is(:hover, :focus-visible){color:var(--link);}
 /* a pencil no taller than its line, so it doesn't stretch the row */
 .pj-side .pencil-edit{margin-block:-6px;}
 .pj-side .team-list li{grid-template-columns:minmax(0, 1fr) auto; column-gap:6px;}
