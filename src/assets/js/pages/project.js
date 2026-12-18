@@ -1660,14 +1660,13 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     var namesMatter = compiled.text !== compileAs(ackNameStyle === 'full' ? 'initials' : 'full').text;
     var without = compiled.authorsWithoutFunding.filter(function(n){ return unread.indexOf(n) === -1; });
     var latex = ackFormat === 'latex';
-    var tab = function(attr, val, on, label){ return '<button type="button" class="mdf-tab' + (on ? ' is-current' : '') + '" ' + attr + '="' + val + '" role="tab" aria-selected="' + on + '">' + label + '</button>'; };
-    // Plain text | LaTeX: tabs on the box, as Write | Preview on a message; the references only with LaTeX.
-    var boxHtml = compiled.hasAcks
-      ? '<div class="ack-tabs"><div class="mdf-tabs" role="tablist" aria-label="Format">' + tab('data-ack-fmt', 'text', !latex, 'Plain text') + tab('data-ack-fmt', 'latex', latex, 'LaTeX') + '</div>' +
-          (namesMatter ? '<div class="mdf-tabs ack-names" role="tablist" aria-label="Authors named by">' + tab('data-ack-names', 'initials', ackNameStyle === 'initials', 'Initials') + tab('data-ack-names', 'full', ackNameStyle === 'full', 'Full names') + '</div>' : '') + '</div>' +
-        '<div' + (latex ? '' : ' class="ack-prose"') + '>' + BOLD.copyBoxHtml(latex ? compiled.latex : compiled.text) + '</div>' +
-        (latex && compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
-      : '<p class="ack-note">Nothing to acknowledge yet.</p>';
+    // Read as any part of the pitch; LaTeX, to copy into the paper with its references, a click away.
+    var to = function(attr, val, label){ return '<button type="button" class="btn-text" ' + attr + '="' + val + '">' + label + '</button>'; };
+    var boxHtml = !compiled.hasAcks ? '<span class="detail-muted">Nothing to acknowledge yet</span>'
+      : (latex ? BOLD.copyBoxHtml(compiled.latex) + (compiled.bibtex ? '<p class="ack-note">Add to your references:</p>' + BOLD.copyBoxHtml(compiled.bibtex) : '')
+        : '<div class="abstract-render">' + esc(compiled.text) + '</div>') +
+        '<p class="ack-as">' + (latex ? to('data-ack-fmt', 'text', 'Show as text') : to('data-ack-fmt', 'latex', 'Show as LaTeX')) +
+          (namesMatter ? (ackNameStyle === 'full' ? to('data-ack-names', 'initials', 'Authors by initials') : to('data-ack-names', 'full', 'Authors by full name')) : '') + '</p>';
     var missingHtml = (unread.length ? '<p class="ack-missing">Incomplete: couldn\u2019t read the funding of ' + unread.map(esc).join(', ') + '. Reload the page to try again.</p>' : '') +
       (without.length ? '<p class="ack-missing">No funding of their own added by: ' + without.map(esc).join(', ') +
         ' (<a href="partnerships.html">Partnerships</a>).</p>' : '');
