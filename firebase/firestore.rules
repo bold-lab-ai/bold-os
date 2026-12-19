@@ -1157,6 +1157,15 @@ service cloud.firestore {
         && id is string && id.size() <= 180 && id.matches('^[^/]+$')
         && exists(/databases/$(database)/documents/conversationTopics/$(id));
     }
+    // Change topic (conversations-forum.js, Change topic): its starter (or whoever brought it in), a PI or an admin,
+    // to a topic that exists (existsAfter: one created in the same write, as a new post's).
+    function changesTopic() {
+      let d = request.resource.data;
+      return (starterOf(resource.data).lower() == email().lower() || hasFullWrite())
+        && d.diff(resource.data).affectedKeys().hasOnly(['topicId'])
+        && d.topicId is string && d.topicId.size() <= 180 && d.topicId.matches('^[^/]+$')
+        && existsAfter(/databases/$(database)/documents/conversationTopics/$(d.topicId));
+    }
     match /conversations/{pid} {
       allow read: if seesConversation(resource.data);
       // One that isn't there yet, to whoever sees Conversations: a card watches for its own (card-talk.js).
@@ -1172,7 +1181,7 @@ service cloud.firestore {
         && (!('project' in request.resource.data) || (request.resource.data.project is string && request.resource.data.project.size() <= 80
           && seesProject(request.resource.data.project) && request.resource.data.get('projectTitle', '') is string && request.resource.data.get('projectTitle', '').size() <= 300))
         && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200;
-      allow update: if may('conversations', 'edit') && seesConversation(resource.data) && (onlyMyVote() || changesWhoReads() || editsMyText() || pinsConversation());
+      allow update: if may('conversations', 'edit') && seesConversation(resource.data) && (onlyMyVote() || changesWhoReads() || editsMyText() || pinsConversation() || changesTopic());
       allow delete: if may('conversations', 'edit') && seesConversation(resource.data) && (resource.data.createdBy == email().lower() || hasFullWrite());
       // Invitations (conversations-forum.js Invite; slack-thread.js onConversationInvite tells them): by whoever reads
       // it, to people who can: an open one's anyone, a private one's readers.

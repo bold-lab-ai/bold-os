@@ -171,6 +171,11 @@ function conversationTopicPicker(host){
       else if (!pending) selected = '';
       draw();
     },
+    // Pre-select one that's there (the dialog's current topic): whether it was.
+    select: function(id){
+      if (!topics.some(function(t){ return t.id === id; })) return false;
+      choose(id); return true;
+    },
     selection: function(){
       return pending ? { topicId: selected, newTopic: { name: pending.name, icon: pending.icon } } : { topicId: selected };
     },
@@ -189,8 +194,9 @@ conversationTopicPicker.watch = function(update, fail){
     update(topics.sort(function(a,b){ return a.name.localeCompare(b.name); }));
   }, fail);
 };
-// When moving a guide comment into Conversations, choose its topic before confirming the move.
-conversationTopicPicker.prompt = function(){
+// When moving a guide comment into Conversations, choose its topic before confirming the move; when changing one
+// already there, its topic starts chosen (opts.current).
+conversationTopicPicker.prompt = function(opts){
   return new Promise(function(resolve){
     var dialog = document.createElement('dialog');
     dialog.className = 'confirm-dialog';
@@ -199,7 +205,11 @@ conversationTopicPicker.prompt = function(){
       '<p class="ev-error" role="alert" hidden></p><div class="confirm-actions">' +
       '<button type="button" class="btn-box" data-cancel>Cancel</button><button type="button" class="btn-box is-primary" data-continue>Continue</button></div>';
     var picker = conversationTopicPicker(dialog.querySelector('.bs-topic-slot'));
-    var stop = conversationTopicPicker.watch(picker.update, function(){
+    var current = opts && opts.current || '', picked = false;
+    var stop = conversationTopicPicker.watch(function(items){
+      picker.update(items);
+      if (!picked && current) picked = picker.select(current);
+    }, function(){
       var error = dialog.querySelector('.ev-error'); error.textContent = 'Couldn’t load topics.'; error.hidden = false;
     });
     function finish(id){ stop(); dialog.close(); dialog.remove(); resolve(id); }
