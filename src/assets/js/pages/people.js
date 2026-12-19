@@ -83,7 +83,10 @@
   function visible(m){ return !m.test || (me && String(m.testOf || '').toLowerCase() === String(me).toLowerCase()); }
 
   function render(){
-    if (!members) return;
+    if (!members && view() !== 'workload') return;
+    var bar = document.querySelector('.pp-bar');
+    if (bar) bar.hidden = view() === 'workload';
+    if (view() === 'workload') { if (window.PeopleWorkload) PeopleWorkload.mount(root); return; }
     var q = search.value.trim().toLowerCase();
     if (view() === 'agents') { drawTheirs(q); return; }
     var shown = members.filter(visible).filter(function(m){
@@ -109,11 +112,11 @@
     BOLD.photo.mountMany(root.querySelectorAll('.member-photo[data-id]'));
   }
 
-  // The tab: By role (people.html, #by-role) or By group (#by-group).
-  function view(){ return location.hash === '#by-group' ? 'group' : location.hash === '#agents' ? 'agents' : 'role'; }
+  // The tab: By role (people.html, #by-role), By group (#by-group), Personal agents (#agents) or Workload (#workload).
+  function view(){ return location.hash === '#by-group' ? 'group' : location.hash === '#agents' ? 'agents' : location.hash === '#workload' ? 'workload' : 'role'; }
   function drawTabs(){
     Array.prototype.forEach.call(document.querySelectorAll('#ppTabs .guide-tab'), function(a){
-      var on = a.getAttribute('href') === { group: '#by-group', agents: '#agents', role: '#by-role' }[view()];
+      var on = a.getAttribute('href') === { group: '#by-group', agents: '#agents', workload: '#workload', role: '#by-role' }[view()];
       a.classList.toggle('is-current', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });

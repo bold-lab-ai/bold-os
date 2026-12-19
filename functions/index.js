@@ -1649,6 +1649,7 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'meeting-summaries': 'Weekly project progress & meeting summaries',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -10683,6 +10684,49 @@ exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
 exports.onBuildTalk = build.onBuildTalk;
+
+// Automatic project work tracking, token telemetry, cross-project workload (% FTE),
+// and grounded weekly meeting summaries (functions/work-tracking.js, docs/WORK-TRACKING.md).
+const workTracking = require('./work-tracking').createWorkTracking({
+  db, HttpsError, logger, isFullWrite, requireSeesProject, githubApp, GITHUB_ORG,
+  sofyaEndpoint, claudeKey, prompts, pilotSlack, SLACK_BOT_TOKEN, PILOTS, projectPageUrl
+});
+exports.workTelemetryHeartbeat = onRequest(
+  { invoker: 'public', timeoutSeconds: 30, memory: '256MiB' },
+  (req, res) => workTracking.handleHeartbeat(req, res)
+);
+exports.workTelemetryToken = onCall(
+  { timeoutSeconds: 30 },
+  async (request) => workTracking.handleTokenAction(callerEmail(request), request.data || {})
+);
+exports.projectProgress = onCall(
+  { secrets: [GITHUB_APP, BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET, SLACK_BOT_TOKEN], timeoutSeconds: 300, memory: '512MiB' },
+  async (request) => workTracking.handleProjectProgress(callerEmail(request), request.data || {})
+);
+exports.memberWorkload = onCall(
+  { timeoutSeconds: 60 },
+  async (request) => workTracking.handleMemberWorkload(callerEmail(request), request.data || {})
+);
+exports.workloadSettings = onCall(
+  { timeoutSeconds: 30 },
+  async (request) => workTracking.handleWorkloadSettings(callerEmail(request), request.data || {})
+);
+exports.syncProjectGithubMetrics = onSchedule(
+  { schedule: '15 */2 * * *', timeZone: 'Europe/London', secrets: [GITHUB_APP], timeoutSeconds: 540, memory: '512MiB' },
+  async () => { await workTracking.syncAllActiveProjectsGithub(); }
+);
+exports.syncCentralTokenUsage = onSchedule(
+  { schedule: '30 * * * *', timeZone: 'Europe/London', timeoutSeconds: 120, memory: '256MiB' },
+  async () => { await workTracking.syncCentralTokenUsage(); }
+);
+exports.computeWorkloadRollups = onSchedule(
+  { schedule: '45 * * * *', timeZone: 'Europe/London', timeoutSeconds: 540, memory: '512MiB' },
+  async () => { await workTracking.computeRollupsForWeek(); }
+);
+exports.generateScheduledMeetingSummaries = onSchedule(
+  { schedule: '0 * * * *', timeZone: 'Europe/London', secrets: [GITHUB_APP, BOLD_LLM_KEY, ANTHROPIC_API_KEY, API_KEYS_SECRET], timeoutSeconds: 540, memory: '512MiB' },
+  async () => { await workTracking.generateDueSummaries(); }
+);
 
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Jude, thinking off. What it may link to is read as the person, through the

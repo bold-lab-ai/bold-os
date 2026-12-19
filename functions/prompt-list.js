@@ -41,6 +41,8 @@
       needs: ['pitch_parts', 'answer_shape', 'project'] },
     { key: 'sofya-problem', group: 'Projects and problems', title: 'Adding a problem', what: 'Helps someone add an open problem to the Problem Bank, by conversation.',
       gaps: { answer_shape: SHAPE, objectives: 'The northstars and moonshots.', problems: 'The problems already there.', projects: 'The projects.' }, needs: ['answer_shape', 'objectives', 'problems', 'projects'] },
+    { key: 'sofya-meeting-summary', group: 'Projects and problems', title: 'Weekly project meeting summary', what: 'Summarises what the team and each member did on a project this week, ready to present in the weekly meeting.',
+      gaps: { project: 'The project’s title.', week: 'The ISO week key (e.g. 2026-W51).', answer_shape: SHAPE }, needs: ['project', 'week', 'answer_shape'] },
     { key: 'sofya-build', group: 'Building BOLD.OS', title: 'Building a card', what: 'Builds a change to BOLD.OS from a card, with the people who asked for it.', gaps: {}, needs: [] },
     { key: 'sofya-unprompted', group: 'Experiments', title: 'Unprompted Replies', what: 'Decides whether to speak when nobody asked.', gaps: {}, needs: [],
       locked: 'It stays as it is while Jude’s decisions are voted on, or the votes wouldn’t be on the same thing.' }

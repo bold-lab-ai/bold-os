@@ -702,6 +702,18 @@ service cloud.firestore {
         allow read: if seesProject(cardId);
         allow write: if false;
       }
+      // Automatic weekly work metrics & meeting summaries (functions/work-tracking.js): server-written only.
+      match /weeklyMetrics/{weekKey} {
+        allow read: if seesProject(cardId);
+        allow write: if false;
+      }
+      match /summaries/{weekKey} {
+        allow read: if seesProject(cardId);
+        allow write: if false;
+      }
+      match /githubDaily/{day} {
+        allow read, write: if false;
+      }
       function validPresentation(d) {
         return d.keys().hasOnly(['title', 'type', 'date', 'presenter', 'occasion', 'slidesUrl', 'recordingUrl', 'by', 'at', 'byAgent', 'agentEdit']) &&
           d.get('type', '') in ['', 'research-talk', 'pitch', 'keynote'] &&
@@ -1446,6 +1458,23 @@ service cloud.firestore {
     // Hashed GPU reporter keys (functions/gpu-servers.js): server only, never readable by clients.
     match /gpuTokens/{tokenId} {
       allow read, write: if false;
+    }
+    // Automatic work tracking & workload telemetry (functions/work-tracking.js):
+    // tokens and raw heartbeats are server-only; cross-project memberWeeklyMetrics are readable
+    // only by the person themselves, their listed supervisors, PIs, and admins.
+    match /workTokens/{tokenId} {
+      allow read, write: if false;
+    }
+    match /workTelemetryRaw/{docId} {
+      allow read, write: if false;
+    }
+    match /memberWeeklyMetrics/{docId} {
+      allow read: if isSignedIn() && (
+        hasFullWrite() ||
+        resource.data.email == email().lower() ||
+        email().lower() in resource.data.get('supervisors', [])
+      );
+      allow write: if false;
     }
 
     match /{document=**} {
