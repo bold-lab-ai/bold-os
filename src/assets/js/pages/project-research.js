@@ -113,8 +113,8 @@
   // Baselines' and References' lists: one numbering, as a paper's (baselines first, the rest of its references after).
   function offset(kind){ return kind === 'related' ? (lists.baselines || []).length : 0; }
   function addRefHtml(kind, o){
-    if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add"><span class="lp-ref-n"></span>' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) + '</li>';
-    return '<li class="lp-ref-add"><span class="lp-ref-n"></span><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
+    if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add">' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) + '</li>';
+    return '<li class="lp-ref-add"><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
       '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(draft.url || '') + '">' +
       '<button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button><button type="button" class="btn" data-cancel>Cancel</button></form>' +
       (formError ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
