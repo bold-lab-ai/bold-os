@@ -239,7 +239,7 @@
         : '<div class="lp-bench-add lp-new-row"><span class="lp-or">No problem yet.</span><a class="btn-text lp-new" href="problems.html">+ Choose a problem</a><span class="lp-or">or</span><a class="btn-text lp-new" href="problem-new.html">+ New problem</a></div>') +
       part(2, 'baselines', 'Baselines', refsHtml('baselines', o)) +
       part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids, o, redraw)) +
-      part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o)) +
+      part(4, 'diagnostics', 'Diagnostic experiments and ablations', diagnosticsHtml(o)) +
       part(5, 'related', 'References', refsHtml('related', o)) +
       (o.acks ? part(6, 'acknowledgments', 'Acknowledgments', '<div class="lp-acks">' + o.acks() + '</div>') : '') +
       '</article>';
