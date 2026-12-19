@@ -702,6 +702,63 @@ service cloud.firestore {
         allow read: if seesProject(cardId);
         allow write: if false;
       }
+      // Live synchronized meeting slideshow (functions/live-deck.js, functions/live-slides.js):
+      // liveDeck/state holds active presenter & slideIndex; liveViewers/{email} holds live room presence;
+      // deckSlides/{id} holds member-authored Markdown/image slides and notes for a week.
+      function validLiveDeckState(d) {
+        return d.keys().hasOnly(['active', 'mode', 'weekKey', 'slideIndex', 'presenter', 'upNext', 'timerEndsAt', 'updatedAt']) &&
+          d.active is bool &&
+          d.mode in ['project', 'pan'] &&
+          d.weekKey is string && d.weekKey.size() <= 20 &&
+          d.slideIndex is int && d.slideIndex >= 0 && d.slideIndex <= 200 &&
+          d.presenter is map && d.presenter.keys().hasOnly(['email', 'name']) &&
+          d.presenter.email is string && d.presenter.email.size() <= 200 &&
+          d.presenter.name is string && d.presenter.name.size() <= 200 &&
+          (d.get('upNext', null) == null || (
+            d.upNext is map && d.upNext.keys().hasOnly(['email', 'name', 'slideIndex']) &&
+            d.upNext.email is string && d.upNext.email.size() <= 200 &&
+            d.upNext.name is string && d.upNext.name.size() <= 200 &&
+            d.upNext.slideIndex is int && d.upNext.slideIndex >= 0 && d.upNext.slideIndex <= 200
+          )) &&
+          d.get('timerEndsAt', 0) is number &&
+          d.updatedAt is number;
+      }
+      function validLiveViewer(d) {
+        return d.keys().hasOnly(['email', 'name', 'at']) &&
+          d.email == email().lower() &&
+          d.name is string && d.name.size() <= 200 &&
+          d.at is number;
+      }
+      function validDeckSlide(d) {
+        return d.keys().hasOnly(['weekKey', 'kind', 'forEmail', 'title', 'body', 'order', 'by', 'at', 'updatedAt']) &&
+          d.weekKey is string && d.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+          d.kind in ['member_note', 'custom_slide'] &&
+          d.get('forEmail', '') is string && d.get('forEmail', '').size() <= 200 &&
+          d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
+          d.body is string && d.body.size() <= 20000 &&
+          d.order is number &&
+          d.by is map && d.by.keys().hasOnly(['email', 'name']) &&
+          d.by.email is string && d.by.name is string &&
+          d.at is number && d.updatedAt is number;
+      }
+      match /liveDeck/{docId} {
+        allow read: if seesProject(cardId);
+        allow create, update: if docId == 'state' && may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validLiveDeckState(request.resource.data);
+        allow delete: if false;
+      }
+      match /liveViewers/{viewerEmail} {
+        allow read: if seesProject(cardId);
+        allow create, update: if isSignedIn() && seesProject(cardId) && viewerEmail == email().lower() && validLiveViewer(request.resource.data);
+        allow delete: if isSignedIn() && (viewerEmail == email().lower() || hasFullWrite());
+      }
+      match /deckSlides/{slideId} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) &&
+          request.resource.data.by.email == email().lower() && validDeckSlide(request.resource.data);
+        allow update: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) &&
+          request.resource.data.by == resource.data.by && validDeckSlide(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email().lower());
+      }
       function validPresentation(d) {
         return d.keys().hasOnly(['title', 'type', 'date', 'presenter', 'occasion', 'slidesUrl', 'recordingUrl', 'by', 'at', 'byAgent', 'agentEdit']) &&
           d.get('type', '') in ['', 'research-talk', 'pitch', 'keynote'] &&

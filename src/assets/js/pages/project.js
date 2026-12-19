@@ -38,6 +38,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // wsSure, commitmentsSure: as the server has them, not only this browser's copy (bold.js keepCopy): before acting on them.
   var wsSure = false, commitmentsSure = false;
   var ws = null, wsLoaded = false, wsUnsub = null, wsBusy = false, wsMsg = '', wsKey = '';
+  var liveDeck = null, liveDeckUnsub = null; // projectWorkspaces/{pid}/liveDeck/state (for live banner & Meetings row)
   var commitments = {}, commitmentsLoaded = false, commitmentsError = false, commitmentsUnsub = null;
   var forum = null;   // the Conversations tab's forum (conversations-forum.js), kept across redraws
   // Its presentations, projectWorkspaces/{id}/presentations, newest first.
@@ -279,7 +280,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Research: the project as a living paper (pages/project-research.js).
   // Activity: everything that happened to it, newest first (pages/project-activity.js).
-  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['activity', 'Activity']];
+  // Slides: real-time synced online meeting slides with presenter handoff (pages/project-live-slides.js).
+  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['slides', 'Slides'], ['activity', 'Activity']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -499,6 +501,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
+    // Live synchronized online meeting slides (pages/project-live-slides.js).
+    slides: function(){ return wsKey ? '<div id="slidesMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
     conversations: function(){ return withSide(wsKey ? '<div id="talkMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'); }
   };
@@ -571,6 +575,16 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     html += '</div>' + title + '</div>';
     // What Join, Leave, a role's change and the rest said.
     if (wsMsg) html += '<p class="detail-hint">' + wsMsg + '</p>';
+    if (liveDeck && liveDeck.active && tab !== 'slides') {
+      var upNextMe = liveDeck.upNext && me && me.email && String(liveDeck.upNext.email || '').toLowerCase() === me.email.toLowerCase();
+      html += '<div class="' + (upNextMe ? 'ls-upnext-banner' : 'ls-live-banner') + '" style="margin-bottom:14px">' +
+        '<span>' + (upNextMe
+          ? '<strong>You’re up next to present!</strong> ' + esc((liveDeck.presenter && liveDeck.presenter.name) || 'Someone') + ' is on the slide before yours.'
+          : '<span class="ls-live-dot" style="margin-right:6px"></span><strong>Live meeting slides in progress</strong> · Presenting: ' + esc((liveDeck.presenter && liveDeck.presenter.name) || 'Member')) +
+        '</span>' +
+        '<a class="btn-box is-primary" href="#id=' + encodeURIComponent(projectId) + (boardId ? '&board=' + encodeURIComponent(boardId) : '') + '&tab=slides&present=1" id="pjJoinLiveSlides">Join live slides</a>' +
+      '</div>';
+    }
     html += setupPanelHtml();
     html += '<div class="tabs" role="tablist" aria-label="Project">' + tabs().map(function(t){
       var on = t[0] === tab;
@@ -584,7 +598,23 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
     if (tab !== 'activity' && window.ProjectActivity) ProjectActivity.stop();
+    if (tab !== 'slides' && window.ProjectLiveSlides) ProjectLiveSlides.stop();
     if (tab !== 'research' && window.ProjectResearch) ProjectResearch.stop();
+    if (tab === 'slides' && wsKey && window.ProjectLiveSlides) {
+      ProjectLiveSlides.mount(el('slidesMount'), { db: db, me: me, pid: wsKey, cardId: projectId, boardId: boardId, title: card.title || 'Project' });
+    }
+    var openSlidesHash = '#id=' + encodeURIComponent(projectId) + (boardId ? '&board=' + encodeURIComponent(boardId) : '') + '&tab=slides&present=1';
+    if (el('pjJoinLiveSlides')) el('pjJoinLiveSlides').addEventListener('click', function(e){
+      e.preventDefault();
+      try { history.replaceState(null, '', location.pathname + location.search + openSlidesHash); } catch (err){}
+      setTab('slides');
+    });
+    var openLiveLink = el('projectBody').querySelector('[data-open-live-slides]');
+    if (openLiveLink) openLiveLink.addEventListener('click', function(e){
+      e.preventDefault();
+      try { history.replaceState(null, '', location.pathname + location.search + openSlidesHash); } catch (err){}
+      setTab('slides');
+    });
     if (tab === 'research' && window.ProjectResearch) ProjectResearch.wire(el('projectPanel'), researchOpts(), function(){ if (tab === 'research') render(); });
     if (acksWanted && tab === 'research' && el('lp-acknowledgments')) { acksWanted = false; el('lp-acknowledgments').scrollIntoView({ block: 'start' }); }
     if (tab === 'work') {
@@ -759,6 +789,10 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       meetingEntryHtml(m) + suggestHtml() + (m ? '<button class="btn-text danger" type="button" id="meetingRemove">Remove the meeting</button>' : ''), 'meetingSave');
     // Slides and notes: the ones BOLD.OS makes, or the project's own (#151), each with Edit.
     var own = ' <span class="detail-muted">\u00b7 your own</span>';
+    var liveSlidesUrl = '#id=' + encodeURIComponent(projectId) + (boardId ? '&board=' + encodeURIComponent(boardId) : '') + '&tab=slides&present=1';
+    var liveSlidesVal = '<a href="' + liveSlidesUrl + '" data-open-live-slides="1">' +
+      (liveDeck && liveDeck.active ? 'Join live slides (' + esc((liveDeck.presenter && liveDeck.presenter.name) || 'Live') + ')' : 'Open BOLD.OS live slides') + '</a>';
+    html += row('Live slides', liveSlidesVal);
     html += editableRow('deck', 'Slides', deck ? openLink(deck) + (ws.ownDeckUrl ? own : '') : state + (ws && ws.noDocs ? skipped('docs') : '') + retry, '', linkEntryHtml('deck'), 'linkSave');
     html += editableRow('notes', 'Meeting notes', notes ? openLink(notes) + (ws.ownNotesUrl ? own : '') : failed ? missing() : state, '', linkEntryHtml('notes'), 'linkSave');
     // Its whiteboard: the Excalidraw room BOLD.OS made for it (whiteboard.js), or its own.
@@ -1555,6 +1589,14 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     stopTalks();
     wsKey = key;
     if (commitmentsUnsub) commitmentsUnsub();
+    if (liveDeckUnsub) { liveDeckUnsub(); liveDeckUnsub = null; }
+    liveDeck = null;
+    liveDeckUnsub = db.collection('projectWorkspaces').doc(key).collection('liveDeck').doc('state').onSnapshot(function(snap){
+      var next = snap.exists ? snap.data() : null;
+      var same = JSON.stringify(next) === JSON.stringify(liveDeck);
+      liveDeck = next;
+      if (!same && card && !editing && tab !== 'slides') render();
+    }, function(){});
     commitments = {}; commitmentsLoaded = false; commitmentsError = false; commitmentsSure = wsSure = false;
     commitmentsUnsub = db.collection('projectWorkspaces').doc(key).collection('commitments').onSnapshot({ includeMetadataChanges: true }, function(snap){
       var same = commitmentsLoaded && !snap.docChanges().length;
@@ -2101,6 +2143,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (wsUnsub) { wsUnsub(); wsUnsub = null; wsKey = ''; }
       stopTalks();
       if (commitmentsUnsub) commitmentsUnsub();
+      if (liveDeckUnsub) { liveDeckUnsub(); liveDeckUnsub = null; liveDeck = null; }
       commitmentsUnsub = null; commitments = {}; commitmentsLoaded = false; commitmentsError = false;
       return cacheClear();
     }
