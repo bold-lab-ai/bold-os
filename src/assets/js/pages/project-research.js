@@ -1,7 +1,7 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
-// lab notebook, set as a Distill article. Numbered parts (its title is the page's own, above): 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
-// with (projectWorkspaces/{pid}/baselines; Scout for baselines); 3 Benchmarks, one a verifier of its problem, each its results,
-// a row a baseline, and Run benchmark to run them all on it, Run all for every one (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
+// lab notebook, set as a Distill article. Numbered parts (its title is the page's own, above): 1 Problem; 2 Baselines, the papers it's compared
+// with (projectWorkspaces/{pid}/baselines; + New baseline or Scout for baselines); 3 Benchmarks, one a verifier of its problem, each its results,
+// a row AutoAstra and one a baseline, and Run benchmark to run them all on it, Run all for every one (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
 // (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
 // numbering with the baselines; 6 Acknowledgments, the text of what paid for it (the page's own: o.acks; what's ticked is in its right bar). Its people, PIs and admins
 // add baselines, references and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules).
@@ -13,12 +13,14 @@
   var SOON = ' disabled title="Not built yet"';
   // Each part's tools (placeholders until built): what each does, in a line.
   var TOOLS = {
-    problem: [{ key: 'autoastra', name: 'AutoAstra', what: 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against its verifier.' }],
+    problem: [],
     related: [],
-    baselines: [{ key: 'scout', name: 'Scout for baselines', what: 'Looks for the papers this work should be compared with, and the baselines AutoKaggle identified for its problem, and adds them here.' }],
-    benchmarks: [{ key: 'runall', name: 'Run all', what: 'Runs every baseline on every benchmark, each scored by its verifier.' }], diagnostics: [], acknowledgments: []
+    baselines: [],
+    benchmarks: [{ key: 'runall', name: 'Run all', what: 'Runs AutoAstra and every baseline on every benchmark, each scored by its verifier.' }], diagnostics: [], acknowledgments: []
   };
-  var RUN_BENCHMARK = 'Runs every baseline on this benchmark, scored by its verifier.';
+  var RUN_BENCHMARK = 'Runs AutoAstra and every baseline on this benchmark, scored by its verifier.';
+  var SCOUT = 'Looks for the papers this work should be compared with, and the baselines AutoKaggle identified for its problem, and adds them here.';
+  var AUTOASTRA = 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against this verifier.';
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
   // What a baseline and an experiment have (firestore.rules validBaseline, validExperiment): key, label, max length, kind.
   var FIELDS = {
@@ -102,7 +104,9 @@
   // Baselines' and References' lists: one numbering, as a paper's (baselines first, the rest of its references after).
   function offset(kind){ return kind === 'related' ? (lists.baselines || []).length : 0; }
   function addRefHtml(kind, o){
-    if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add">' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) + '</li>';
+    // Baselines: + New baseline, or Scout for baselines (both add to it; Scout greyed out until built).
+    if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add lp-new-row">' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) +
+      (kind === 'baselines' ? '<span class="lp-or">or</span><button type="button" class="btn-text lp-new" data-tool="scout" disabled title="' + esc(SCOUT) + ' Not built yet.">Scout for baselines</button>' : '') + '</li>';
     return '<li class="lp-ref-add"><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
       '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(draft.url || '') + '">' +
       '<button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button><button type="button" class="btn" data-cancel>Cancel</button></form>' +
@@ -125,9 +129,12 @@
       return '<tr><td><span class="lp-ref-n">[' + (offset('baselines') + i + 1) + ']</span> ' + esc(refLabel(b)) + '</td><td class="is-num">\u2014</td><td></td><td></td>' +
         '<td><button type="button" class="btn-text"' + SOON + '>Reproduce</button></td></tr>';
     }).join('');
-    return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th scope="col">Baseline</th><th scope="col" class="is-num">Score</th>' +
+    // AutoAstra, an AutoResearch baseline, attempts it too: its row first.
+    var astra = '<tr class="lp-astra"><td title="' + esc(AUTOASTRA) + '">AutoAstra <span class="lp-tag">AutoResearch</span></td><td class="is-num">\u2014</td><td></td><td></td>' +
+      '<td><button type="button" class="btn-text"' + SOON + '>Run</button></td></tr>';
+    return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th scope="col">Method</th><th scope="col" class="is-num">Score</th>' +
       '<th scope="col">When</th><th scope="col">Provenance</th><th scope="col"><span class="lp-sr">Rerun</span></th></tr></thead>' +
-      '<tbody>' + (rows || '<tr class="is-empty"><td colspan="5">No baselines to run yet: add them in 2 Baselines.</td></tr>') + '</tbody></table></div>';
+      '<tbody>' + astra + rows + '</tbody></table></div>';
   }
   // 3 Benchmarks: a list of verifiers: its problems' (the latest version of each) and those picked for it
   // (projectWorkspaces/{pid}/benchmarks), each its results and Run benchmark; at the list's end, pick another from those
