@@ -1,6 +1,6 @@
 /* GPU servers monitoring page (gpu-servers.html). Uses bold.css colour roles only
    so light and dark themes remain balanced and high-contrast. */
-#gpuMsg[hidden], #gpuViews[hidden], #gpuClear[hidden], #gpuKeysPanel[hidden]{display:none;}
+#gpuMsg[hidden], #gpuViews[hidden], #gpuJobsView[hidden], #gpuClear[hidden], #gpuKeysPanel[hidden]{display:none;}
 
 main{font-family:var(--sans); font-size:16px; line-height:1.55; max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
 main button{font-family:inherit;}
@@ -72,12 +72,13 @@ main .btn-text{
 main .btn-text:hover{text-decoration-color:currentColor;}
 /* ---------- search and filters ---------- */
 .filters{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:20px;}
-.filters input[type="search"], .filters select{
+.filters input[type="search"], .filters input[type="text"], .filters select{
   font-family:var(--sans); font-size:14px; color:var(--ink);
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;
 }
-.filters input[type="search"]{flex:1 1 240px; min-width:0;}
-.filters select{flex:0 1 200px; min-width:0; max-width:100%;}
+.filters input[type="search"]{flex:1 1 220px; min-width:0;}
+.filters select{flex:0 1 180px; min-width:0; max-width:100%;}
+.filters .gpu-user-input{flex:0 1 140px; min-width:0; max-width:100%;}
 .filters [hidden]{display:none;}
 /* ---------- tabs (same as the Collaboration Week page's) ---------- */
 .tabs{display:flex; gap:28px; border-bottom:1px solid var(--line); margin-top:20px;}
@@ -150,11 +151,52 @@ main .btn-text.is-danger{color:var(--danger-text);}
 .gpu-tile.is-free{border-color:var(--success-line); background:var(--success-bg); color:var(--success-text);}
 .gpu-tile.is-busy{border-color:var(--line); background:var(--surface);}
 .gpu-tile.is-overloaded{border-color:var(--danger-line); background:var(--danger-bg); color:var(--danger-text);}
+.gpu-tile.is-mine{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--surface));}
 .gpu-tile-id{font-weight:600; font-size:10.5px; letter-spacing:0.03em;}
 .gpu-tile-bar{width:100%; height:4px; background:color-mix(in srgb, var(--ink) 12%, transparent); overflow:hidden;}
 .gpu-tile-fill{display:block; height:100%; background:currentColor;}
 .gpu-tile.is-busy .gpu-tile-fill{background:var(--accent);}
+.gpu-tile.is-mine .gpu-tile-fill{background:var(--accent);}
 .gpu-tile-pct{font-size:10.5px;}
+
+/* ---------- tier pill, active jobs & copyable SSH commands ---------- */
+.gpu-tier-pill{
+  display:inline-block; font-size:11px; font-weight:600; letter-spacing:0.04em; text-transform:uppercase;
+  padding:1px 6px; border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--wash); color:var(--ink-soft); vertical-align:middle;
+}
+.gpu-job-mine{color:var(--link); font-weight:600;}
+.gpu-job-cell{white-space:normal; min-width:160px;}
+.gpu-job-chip{display:inline-block; margin-right:8px; font-size:12.5px; color:var(--ink-soft);}
+.gpu-job-chip strong{color:var(--ink); font-weight:600;}
+.gpu-job-chip.is-mine strong, .gpu-job-chip.is-mine{color:var(--link);}
+.gpu-jobs-sub{margin-top:12px; padding-top:10px; border-top:1px solid var(--rule);}
+.gpu-jobs-sub-head{
+  font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);
+  margin:0 0 6px;
+}
+.gpu-cmds{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;}
+.gpu-copy-btn{
+  font-family:var(--sans); font-size:12px; font-weight:500; color:var(--ink-soft);
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:2px 8px; cursor:pointer; white-space:nowrap;
+}
+.gpu-copy-btn:hover{border-color:var(--accent); color:var(--link);}
+.gpu-copy-btn.is-danger{color:var(--danger-text);}
+.gpu-copy-btn.is-danger:hover{border-color:var(--danger-text); background:var(--danger-bg);}
+.gpu-copy-btn.is-copied{border-color:var(--success-line); color:var(--success-text); background:var(--success-bg);}
+.gpu-quick-launch{
+  margin-top:10px; padding-top:10px; border-top:1px solid var(--rule);
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-size:13px; color:var(--ink-soft);
+}
+.gpu-quick-launch code{font-size:12px;}
+.gpu-jobs-view{margin-top:14px;}
+.gpu-jobs-bar{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;
+  margin-bottom:10px; font-size:13.5px; color:var(--muted);
+}
+.gpu-jobs-bar label{display:inline-flex; align-items:center; gap:6px; color:var(--ink); cursor:pointer;}
+.gpu-jobs-bar input{width:auto;}
 
 /* ---------- expandable details ---------- */
 .gpu-details{margin-top:10px;}
@@ -206,6 +248,7 @@ main .btn-text.is-danger{color:var(--danger-text);}
 .gpu-cell.is-free{background:var(--success-text);}
 .gpu-cell.is-busy{background:var(--accent);}
 .gpu-cell.is-overloaded{background:var(--danger-text);}
+.gpu-cell.is-mine{background:var(--link); box-shadow:0 0 0 1.5px var(--paper), 0 0 0 3px var(--link);}
 .gpu-cell.is-off{background:none; border:1px solid var(--line);}
 .gpu-line[open] .gpu-line-sum{border-bottom:1px dashed var(--rule);}
 .gpu-line-body{padding:4px 0 14px 16px;}
@@ -268,7 +311,7 @@ main .btn-text.is-danger{color:var(--danger-text);}
   .proj-views[data-view="grid"] .gpu-list{grid-template-columns:1fr;}
 }
 /* ---------- one server (gpu-server.html): the list's parts without what's about all of them ---------- */
-.is-one .gpu-summary, .is-one .actions, .is-one .filters, .is-one .tabs{display:none;}
+.is-one .gpu-summary, .is-one .actions, .is-one .filters, .is-one .tabs, .is-one #gpuJobsView{display:none;}
 .is-one .gpu-list li{border:none;}
 .is-one .gpu-name{display:none;}
 #gpuOneProbation{max-width:var(--article-max);}

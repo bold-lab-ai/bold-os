@@ -1390,6 +1390,8 @@ service cloud.firestore {
           && d.get('hostname', '') is string && d.get('hostname', '').size() <= 160
           && d.get('location', '') is string && d.get('location', '').size() <= 120
           && d.get('cluster', '') is string && d.get('cluster', '').matches('^[a-z0-9-]{0,60}$')
+          && d.get('tier', '') is string && d.get('tier', '').size() <= 40
+          && d.get('sharedHomeGroup', '') is string && d.get('sharedHomeGroup', '').matches('^[A-Za-z0-9._-]{0,60}$')
           && d.get('staleMinutes', 10) is int && d.get('staleMinutes', 10) >= 1 && d.get('staleMinutes', 10) <= 1440
           && d.get('overloadPct', 90) is int && d.get('overloadPct', 90) >= 50 && d.get('overloadPct', 90) <= 100
           && d.get('maintenance', false) is bool
@@ -1401,8 +1403,8 @@ service cloud.firestore {
       // Added as everything on a list is (listItems, functions/list-items.js), on probation.
       allow create: if false;
       allow update: if may('gpu-servers', 'edit')
-        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'cluster', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'createdAt', 'createdBy', 'probation', 'updatedBy', 'updatedAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'hostname', 'location', 'cluster', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'hostname', 'location', 'cluster', 'tier', 'sharedHomeGroup', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'createdAt', 'createdBy', 'probation', 'updatedBy', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'hostname', 'location', 'cluster', 'tier', 'sharedHomeGroup', 'gpuModel', 'expectedGpus', 'vramPerGpuGb', 'staleMinutes', 'overloadPct', 'maintenance', 'maintenanceNote', 'notes', 'telemetry', 'updatedBy', 'updatedAt'])
         && validGpuServer(request.resource.data)
         && (!('telemetry' in request.resource.data.diff(resource.data).affectedKeys())
           || (request.resource.data.telemetry is map

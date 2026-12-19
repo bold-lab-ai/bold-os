@@ -122,6 +122,13 @@ test('validateServer validates fields and derives slug ID', () => {
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, cluster: 'flair' }).data.cluster, 'flair');
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8 }).data.cluster, '');
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, cluster: 'Not one' }).ok, false);
+  // Optional tier and shared /home group.
+  const tiered = M.validateServer({ name: 'Node', gpuModel: 'A40', expectedGpus: 8, tier: 'a40', sharedHomeGroup: 'shared-home' });
+  assert.strictEqual(tiered.ok, true);
+  assert.strictEqual(tiered.data.tier, 'a40');
+  assert.strictEqual(tiered.data.sharedHomeGroup, 'shared-home');
+  assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'A40', expectedGpus: 8, tier: 'x'.repeat(41) }).ok, false);
+  assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'A40', expectedGpus: 8, sharedHomeGroup: 'bad group!' }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', id: 'BAD ID!', gpuModel: 'H100', expectedGpus: 8 }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 0 }).ok, false);
   assert.strictEqual(M.validateServer({ name: 'Node', gpuModel: 'H100', expectedGpus: 8, overloadPct: 20 }).ok, false);
@@ -283,10 +290,15 @@ test('gpuHeartbeat validates auth, scope, payload, rate limit, and preserves adm
   const scoped = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Scoped', serverId: 'bold-h100-01' });
   const cluster = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Cluster', serverId: '' });
 
-  // Non-POST rejected
+  // Non-GET/POST rejected
   let res = makeRes();
-  await svc.handleHeartbeat({ method: 'GET', headers: {} }, res);
+  await svc.handleHeartbeat({ method: 'PUT', headers: {} }, res);
   assert.strictEqual(res.statusCode, 405);
+
+  // Unauthenticated GET rejected
+  res = makeRes();
+  await svc.handleHeartbeat({ method: 'GET', headers: {} }, res);
+  assert.strictEqual(res.statusCode, 401);
 
   // Missing token rejected
   res = makeRes();
@@ -369,4 +381,136 @@ test('gpuHeartbeat rate limit holds under parallel heartbeats', async () => {
   assert.strictEqual(results.filter((c) => c === 200).length, 12);
   assert.strictEqual(results.filter((c) => c === 429).length, 18);
   assert.strictEqual(db.store.get('gpuTokens/' + key.id).count, 12);
+});
+
+test('aggregateJobs groups multi-GPU containers, keeps bare processes distinct, and filters cleanly', () => {
+  const mkJobGpu = (index, jobs) => ({
+    index, name: 'NVIDIA A40', utilPct: jobs.length ? 75 : 0, memUsedMb: jobs.length ? 20000 : 256,
+    memTotalMb: 49152, tempC: 60, processes: jobs.length, jobs,
+  });
+  const s1 = M.evaluateServer({
+    id: 'node-01', name: 'Node 01', hostname: 'node-01.internal', cluster: 'demo', tier: 'a40',
+    gpuModel: 'NVIDIA A40', expectedGpus: 4,
+    telemetry: {
+      reportedAt: NOW - 10_000, source: 'agent', agentStatus: 'ok',
+      gpus: [
+        mkJobGpu(0, [{ pid: 100, user: 'alice', container: 'alice_train', uptime: 'About 2 hours ago', memMb: 18000 }]),
+        mkJobGpu(1, [{ pid: 101, user: 'alice', container: 'alice_train', uptime: 'About 2 hours ago', memMb: 18000 }]),
+        mkJobGpu(2, [{ pid: 200, user: 'bob', container: '', uptime: '', memMb: 12000 }]),
+        mkJobGpu(3, []),
+      ],
+    },
+  }, NOW);
+  const jobs = plain(M.aggregateJobs([s1]));
+  assert.strictEqual(jobs.length, 2);
+  assert.strictEqual(jobs[0].container, 'alice_train');
+  assert.strictEqual(jobs[0].gpusLabel, '0–1');
+  assert.strictEqual(jobs[0].totalMemMb, 36000);
+  assert.strictEqual(jobs[0].uptime, '~2 hours');
+  assert.strictEqual(jobs[1].isBare, true);
+  assert.strictEqual(jobs[1].user, 'bob');
+  assert.strictEqual(jobs[1].gpusLabel, '2');
+
+  assert.strictEqual(M.aggregateJobs([s1], { user: 'alice' }).length, 1);
+  assert.strictEqual(M.filterServers([s1], { query: 'alice_train' }).length, 1);
+  assert.strictEqual(M.filterServers([s1], { tier: 'a40', cluster: 'demo' }).length, 1);
+  assert.strictEqual(M.filterServers([s1], { tier: 'h100' }).length, 0);
+});
+
+test('findFreeGpus prefers smaller adequate GPUs first and collapses shared /home sync targets', () => {
+  const mkNode = (id, name, tier, vramMb, freeCount, totalCount, group) => M.evaluateServer({
+    id, name, hostname: id + '.internal', cluster: 'lab', tier, sharedHomeGroup: group || '',
+    gpuModel: 'GPU-' + Math.round(vramMb / 1024) + 'G', expectedGpus: totalCount,
+    telemetry: {
+      reportedAt: NOW - 10_000, source: 'agent', agentStatus: 'ok',
+      gpus: Array.from({ length: totalCount }, (_, i) => ({
+        index: i, name: 'GPU', utilPct: i < freeCount ? 0 : 80,
+        memUsedMb: i < freeCount ? 256 : Math.round(vramMb * 0.7), memTotalMb: vramMb,
+        tempC: 40, processes: i < freeCount ? 0 : 1,
+      })),
+    },
+  }, NOW);
+
+  const fleet = [
+    mkNode('big-1', 'Big 1', 'a100', 81920, 4, 8, 'shared-nfs'),
+    mkNode('mid-1', 'Mid 1', 'a40', 49152, 2, 8, 'shared-nfs'),
+    mkNode('mid-2', 'Mid 2', 'l40s', 49152, 6, 8, ''),
+    mkNode('small-1', 'Small 1', 'works', 12288, 2, 4, ''),
+  ];
+
+  // Need 2 GPUs with no VRAM minimum -> prefers cheapest adequate tier (works 12 GB) first.
+  const any2 = plain(M.findFreeGpus(fleet, { cluster: 'lab', need: 2, limit: 4 }));
+  assert.strictEqual(any2.satisfied, true);
+  assert.deepStrictEqual(any2.candidates.map((c) => c.serverId), ['small-1', 'mid-2', 'mid-1', 'big-1']);
+  assert.strictEqual(any2.candidates[0].deviceArg, '0,1');
+  // shared-nfs (mid-1 + big-1) collapses to one representative host in syncTargets.
+  assert.strictEqual(any2.syncTargets.groups.length, 1);
+  assert.strictEqual(any2.syncTargets.groups[0].group, 'shared-nfs');
+  assert.strictEqual(any2.syncTargets.hosts.length, 3);
+
+  // Need 2 GPUs with >= 40 GB VRAM -> skips small-1 (12 GB), picks mid-2 (6 free) before mid-1 (2 free).
+  const vram40 = plain(M.findFreeGpus(fleet, { cluster: 'lab', need: 2, minVramGb: 40, limit: 2 }));
+  assert.deepStrictEqual(vram40.candidates.map((c) => c.serverId), ['mid-2', 'mid-1']);
+
+  // Need 3 GPUs on tier a40 -> not satisfied (mid-1 only has 2 free).
+  const none = plain(M.findFreeGpus(fleet, { cluster: 'lab', tier: 'a40', need: 3 }));
+  assert.strictEqual(none.satisfied, false);
+  assert.strictEqual(none.candidates.length, 0);
+});
+
+test('gpuHeartbeat supports per-GPU jobs, hostname matching, and authenticated GET discovery', async () => {
+  const db = makeFakeDb();
+  const svc = gpuFn.createGpuServers({
+    db,
+    HttpsError: FakeHttpsError,
+    access: { async requireAccess(){} },
+    now: () => NOW,
+  });
+
+  await db.collection('gpuServers').doc('node-01').set({
+    name: 'Node 01', hostname: 'node-01.example.org', cluster: 'alpha', tier: 'a40', sharedHomeGroup: 'nfs',
+    gpuModel: 'NVIDIA A40', expectedGpus: 8,
+  });
+  await db.collection('gpuServers').doc('node-02').set({
+    name: 'Node 02', hostname: 'node-02.example.org', cluster: 'beta', tier: 'h100',
+    gpuModel: 'NVIDIA H100', expectedGpus: 8,
+  });
+
+  const clusterKey = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'Fleet', serverId: '' });
+  const scopedKey = await svc.handleTokenAction('pi@example.com', { action: 'create', label: 'One', serverId: 'node-01' });
+
+  // GET discovery with cluster filter returns only that cluster's servers.
+  let res = makeRes();
+  await svc.handleHeartbeat({ method: 'GET', headers: { authorization: 'Bearer ' + clusterKey.token }, query: { cluster: 'alpha' } }, res);
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(res.body.servers.length, 1);
+  assert.strictEqual(res.body.servers[0].id, 'node-01');
+  assert.strictEqual(res.body.servers[0].hostname, 'node-01.example.org');
+
+  // Scoped key GET returns only its own server.
+  res = makeRes();
+  await svc.handleHeartbeat({ method: 'GET', headers: { authorization: 'Bearer ' + scopedKey.token }, query: {} }, res);
+  assert.strictEqual(res.statusCode, 200);
+  assert.deepStrictEqual(res.body.servers.map((s) => s.id), ['node-01']);
+
+  // POST matched by hostname (without matching serverId) records sanitized per-GPU jobs.
+  res = makeRes();
+  await svc.handleHeartbeat({
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + clusterKey.token },
+    body: {
+      hostname: 'node-01.example.org',
+      gpus: [{
+        index: 0, name: 'NVIDIA A40', utilPct: 70, memUsedMb: 24000, memTotalMb: 49152, tempC: 62, processes: 0,
+        jobs: [{ pid: 1234, user: 'alice', container: 'alice_run', uptime: 'About 1 hour ago', memMb: 24000 }],
+      }],
+    },
+  }, res);
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(res.body.serverId, 'node-01');
+  const saved = db.store.get('gpuServers/node-01');
+  assert.strictEqual(saved.telemetry.gpus[0].processes, 1);
+  assert.strictEqual(saved.telemetry.gpus[0].jobs.length, 1);
+  assert.strictEqual(saved.telemetry.gpus[0].jobs[0].user, 'alice');
+  assert.strictEqual(saved.telemetry.gpus[0].jobs[0].container, 'alice_run');
 });
