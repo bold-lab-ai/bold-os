@@ -20,6 +20,7 @@ const KINDS = [
     { id: 'page-question', label: 'Questions about a page I own', features: ['page-question'] },
     { id: 'page-owner', label: 'Being made the owner of a page, or someone claiming one of mine', features: ['page-owner'] },
     { id: 'rota', label: 'Group meeting slots offered to me, or asked to swap', features: ['rota-offers', 'rota-swaps'] },
+    { id: 'meeting-up-next', label: 'Being up next to present in a live project meeting', features: ['meeting-up-next'] },
     { id: 'setup', label: 'My projects and problems missing something', features: ['project-setup', 'problem-verifier'], was: 'proj-people-mine' },
     { id: 'organise', label: 'Event series I organise: one to release, or an edition due', features: ['series-added', 'series-due'], was: 'events' },
     { id: 'probation', label: 'Someone objecting to what I added to a list', features: ['probation-objected'] },

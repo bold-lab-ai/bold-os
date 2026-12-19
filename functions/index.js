@@ -1649,6 +1649,7 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'meeting-up-next': 'Alerting the next presenter (“you are next”) in live project meetings',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -10683,6 +10684,24 @@ exports.buildSession = build.buildSession;
 exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
 exports.onBuildTalk = build.onBuildTalk;
+
+// Live synchronized meeting slides (functions/live-slides.js, functions/live-deck.js):
+// real-time presenter handoff, 5-min Pan deck aggregation, and deduplicated "you are next" alerts.
+const liveSlides = require('./live-slides').createLiveSlides({
+  db, HttpsError, isFullWrite, requireSeesProject, deliver
+});
+exports.projectLiveDeck = onCall(
+  { timeoutSeconds: 60 },
+  async (request) => liveSlides.handleProjectLiveDeck(callerEmail(request), request.data || {})
+);
+exports.onLiveDeckState = plainTriggers.onDocumentWritten(
+  { document: 'projectWorkspaces/{pid}/liveDeck/state', secrets: [SLACK_BOT_TOKEN] },
+  async (event) => {
+    const before = event.data && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after.exists ? event.data.after.data() : null;
+    await liveSlides.handleLiveDeckStateWritten(event.params.pid, before, after);
+  }
+);
 
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Jude, thinking off. What it may link to is read as the person, through the
