@@ -119,10 +119,10 @@
       '<button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button><button type="button" class="btn" data-cancel>Cancel</button></form>' +
       (formError ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
   }
-  function refsHtml(kind, empty, o){
+  function refsHtml(kind, o){
     var list = lists[kind], at0 = offset(kind);
     if (list === null) return '<p class="lp-note">Loading\u2026</p>';
-    return (list.length ? '' : '<p class="lp-empty">' + empty + '</p>') +
+    return '' +   // empty: only its + New row
       '<ol class="lp-refs">' + list.map(function(b, i){
         var at = refAt(b);
         return '<li><span class="lp-ref-n">[' + (at0 + i + 1) + ']</span><div class="lp-ref"><a class="lp-ref-title" href="' + esc(b.url || '#') + '" target="_blank" rel="noopener">' + esc(refLabel(b)) + '</a>' +
@@ -185,7 +185,7 @@
   function benchmarksHtml(ids, o, redraw){
     var b = benchmarkList(ids);
     if (o.canAdd && adding === 'benchmarks') loadCatalogue(redraw);
-    var body = !b.list.length ? (b.waiting ? '<p class="lp-note">Loading\u2026</p>' : '<p class="lp-empty">No benchmarks yet: its problem\u2019s verifiers are listed here, and any you pick.</p>') :
+    var body = !b.list.length ? (b.waiting ? '<p class="lp-note">Loading\u2026</p>' : '') :
       b.list.map(function(x, i){
         return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
             '<a href="' + esc(problemUrl(x.problemId, 'releases') + '&release=' + encodeURIComponent(x.rel)) + '">' + esc(x.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(x.version || '?')) + '</span></h4>' +
@@ -199,7 +199,7 @@
   function kindName(k){ var x = KINDS.filter(function(y){ return y[0] === k; })[0]; return x ? x[1] : ''; }
   function diagnosticsHtml(o){
     var list = lists.experiments;
-    var body = list === null ? '<p class="lp-note">Loading\u2026</p>' : !list.length ? '<p class="lp-empty">No diagnostic experiments yet: the ones bespoke to this method, to understand how it behaves (a scaling law, an ablation, an analysis).</p>' :
+    var body = list === null ? '<p class="lp-note">Loading\u2026</p>' : !list.length ? '' :
       list.map(function(x, i){
         return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">4.' + (i + 1) + '</span><h4 class="lp-exp-title">' + esc(x.title) +
             (kindName(x.kind) ? ' <span class="lp-tag">' + esc(kindName(x.kind)) + '</span>' : '') + '</h4>' + removeButton('experiments', x, o) + '</div>' +
@@ -240,11 +240,11 @@
     follow(o.db, o.pid, redraw);
     return '<article class="lp">' + mastHtml(card) +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
-        : '<p class="lp-empty">Not attached to a problem yet: choose one in Overview \u203a Details \u203a Part of, or <a href="problems.html">find one in the Problem Bank</a>.</p>') +
-      part(2, 'baselines', 'Baselines', refsHtml('baselines', 'No baselines yet: the papers this work is compared with. Each becomes a row in every benchmark\u2019s results.', o)) +
+        : '<p class="lp-empty"><a href="problems.html">Choose a problem</a> or <a href="problem-new.html">create a new one</a>.</p>') +
+      part(2, 'baselines', 'Baselines', refsHtml('baselines', o)) +
       part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids, o, redraw)) +
       part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o)) +
-      part(5, 'related', 'References', refsHtml('related', 'No other references yet: any paper this work builds on or answers that isn\u2019t a baseline.', o)) +
+      part(5, 'related', 'References', refsHtml('related', o)) +
       (o.acks ? part(6, 'acknowledgments', 'Acknowledgments', '<div class="lp-acks">' + o.acks() + '</div>') : '') +
       '</article>';
   }
