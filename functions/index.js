@@ -10771,6 +10771,44 @@ async function proposedOneLiner(email, pid){
     return { oneLiner: text };
   });
 }
+// Scout for baselines, Scout for related work (functions/research-scout.js), from a project's Research tab: by whoever adds
+// to it (its people, PIs and admins), for that project, from what's saved (never what a page sends). Jude writes the
+// searches, the server runs them on arXiv and OpenReview, Jude picks from what came back. → { suggestions, searched }:
+// the page shows them to add or not; nothing is saved here.
+exports.researchScout = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET], timeoutSeconds: 180, memory: '512MiB' }, async (request) => {
+  const email = callerEmail(request), d = request.data || {}, pid = String(d.pid || ''), kind = d.kind === 'related' ? 'related' : d.kind === 'baselines' ? 'baselines' : '';
+  if (!kind) throw new HttpsError('invalid-argument', 'Scout for what?');
+  if (!/^[\w-]{1,80}$/.test(pid)) throw new HttpsError('invalid-argument', 'Which project?');
+  await access.requireAccess(email, 'projects', 'edit');
+  const wsRef = db.collection('projectWorkspaces').doc(pid), ws = (await wsRef.get()).data();
+  if (!ws) throw new HttpsError('not-found', 'That project has no workspace yet.');
+  if ((ws.members || []).map(lowerEmail).indexOf(email) < 0 && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'Join the project to scout for it.');
+  const card = (await (ws.boardId ? db.collection('boards').doc(ws.boardId).collection('cards') : db.collection('projects')).doc(ws.cardId || pid).get()).data() || {};
+  const problemId = (card.problems || [])[0] || card.openProblemId || '';
+  const [problem, baselines, related] = await Promise.all([
+    /^ak-[a-f0-9]{24}$/.test(problemId) ? db.collection('problemBank').doc(problemId).get().then((x) => x.data() || null) : null,
+    wsRef.collection('baselines').get(), wsRef.collection('related').get()]);
+  const have = baselines.docs.concat(related.docs).map((x) => String(x.data().url || '')).filter(Boolean);
+  const project = { title: card.title, headline: card.oneLiner, pitch: pitchModel.has(card.pitch) ? pitchModel.text(card.pitch) : card.abstractText,
+    problem: problem ? { title: problem.title, objective: problem.objective } : null };
+  // The paper indexes, asked as a plain client (nothing about the person or the lab in the request).
+  const fetchText = async (url) => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': 'BOLD.OS research scout' } });
+      if (!r.ok) throw new Error(url.split('/')[2] + ' said ' + r.status);
+      return await r.text();
+    } finally { clearTimeout(timer); }
+  };
+  const sofya = require('./sofya');
+  try {
+    return await require('./research-scout').scout(kind, project, have, { complete: sofyaForProblems.complete, said: sofya.said, jsonOf: sofya.jsonOf, fetchText },
+      { search: await prompts.get('sofya-scout-search'), pick: await prompts.get('sofya-scout-pick') });
+  } catch (err) {
+    logger.warn('Scouting failed', { pid, kind, error: String(err.message).slice(0, 300) });
+    throw new HttpsError('unavailable', 'Jude couldn\u2019t scout just now. Try again in a moment.');
+  }
+});
 exports.projectInterview = onCall({ secrets: [BOLD_LLM_KEY, API_KEYS_SECRET, ...agentApi.toolSecrets], timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const email = callerEmail(request), d = request.data || {};
   if (d.propose) return proposedOneLiner(email, String((d.project || {}).id || ''));

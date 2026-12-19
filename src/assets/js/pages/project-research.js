@@ -19,8 +19,10 @@
     benchmarks: [{ key: 'runall', name: 'Run all', what: 'Runs AutoAstra and every baseline on every benchmark, each scored by its verifier.' }], diagnostics: [], acknowledgments: []
   };
   var RUN_BENCHMARK = 'Runs AutoAstra and every baseline on this benchmark, scored by its verifier.';
-  var SCOUT = 'Looks for the papers this work should be compared with, and the baselines AutoKaggle identified for its problem, and adds them here.';
-  var SCOUT_RELATED = 'Looks for the papers this work builds on or answers, beyond its baselines, and adds them here.';
+  // Scout (functions/research-scout.js, researchScout): Jude's picks from arXiv and OpenReview, to add or not, by kind.
+  var SCOUT = { baselines: 'Jude searches arXiv and OpenReview (NeurIPS, ICLR, ICML) for the papers this work should be compared with, and suggests the best: you add the ones you want.',
+    related: 'Jude searches arXiv and OpenReview (NeurIPS, ICLR, ICML) for the papers this work builds on or answers, beyond its baselines, and suggests the best: you add the ones you want.' };
+  var scouts = {};   // kind → { busy, error, list: [{ url, title, authors, year, venue, why }], searched: [] }
   var AUTOASTRA = 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against this verifier.';
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
   // What a baseline and an experiment have (firestore.rules validBaseline, validExperiment): key, label, max length, kind.
@@ -108,12 +110,31 @@
     // + New baseline or Scout for baselines; + New reference or Scout for related work (both add to it; Scout greyed out until built).
     if (adding !== kind || !o.canAdd) return '<li class="lp-ref-add lp-new-row">' + newButton(kind, kind === 'baselines' ? 'New baseline' : 'New reference', o) +
       '<span class="lp-or">or</span>' + (kind === 'baselines'
-        ? '<button type="button" class="btn-text lp-new" data-tool="scout" disabled title="' + esc(SCOUT) + ' Not built yet.">Scout for baselines</button>'
-        : '<button type="button" class="btn-text lp-new" data-tool="scout-related" disabled title="' + esc(SCOUT_RELATED) + ' Not built yet.">Scout for related work</button>') + '</li>';
+        ? scoutButton('baselines', 'Scout for baselines', o) : scoutButton('related', 'Scout for related work', o)) + '</li>';
     return '<li class="lp-ref-add"><form class="lp-form lp-add-form" data-form="' + kind + '" novalidate>' +
       '<input type="url" name="url" maxlength="2000" required placeholder="Paste a paper\u2019s link: arXiv, DOI, OpenReview\u2026" aria-label="Link to the paper" value="' + esc(draft.url || '') + '">' +
       '<button type="submit" class="btn btn-primary"' + (saving ? ' disabled' : '') + '>' + (saving ? 'Adding\u2026' : 'Add') + '</button><button type="button" class="btn" data-cancel>Cancel</button></form>' +
       (formError ? '<p class="ev-error">' + esc(formError) + '</p>' : '') + '</li>';
+  }
+  function scoutButton(kind, label, o){
+    var sc = scouts[kind] || {};
+    return '<button type="button" class="btn-text lp-new" data-scout="' + kind + '"' + (!o.canAdd ? ' disabled title="' + esc(o.whyNot || '') + '"' : sc.busy ? ' disabled' : ' title="' + esc(SCOUT[kind]) + '"') + '>' +
+      (sc.busy ? 'Jude is scouting\u2026' : label) + '</button>';
+  }
+  // Jude's picks, under the list: each its title (linked), where and when, why; Add puts it in the list, Dismiss takes it away.
+  function scoutHtml(kind, o){
+    var sc = scouts[kind];
+    if (!sc || sc.busy) return '';
+    var err = sc.error ? '<p class="lp-scout-note is-error">' + esc(sc.error) + '</p>' : '';
+    if (!sc.list) return err;
+    var head = '<p class="lp-scout-note">' + (sc.list.length ? 'Jude suggests' : 'Jude found nothing new to suggest') + (sc.searched && sc.searched.length ? ', from searching ' + sc.searched.map(function(q){ return '\u201c' + esc(q) + '\u201d'; }).join(', ') : '') +
+      '. <button type="button" class="btn-text" data-scout-close="' + kind + '">Close</button></p>';
+    return '<div class="lp-scout">' + err + head + (sc.list.length ? '<ul class="lp-scout-list">' + sc.list.map(function(p, i){
+      return '<li><div class="lp-ref"><a class="lp-ref-title" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a>' +
+        '<span class="lp-ref-cite">' + esc([p.authors, p.venue, p.year && String(p.venue || '').indexOf(p.year) < 0 ? p.year : ''].filter(Boolean).join(' \u00b7 ')) + '</span>' + (p.why ? '<p class="lp-scout-why">' + esc(p.why) + '</p>' : '') + '</div>' +
+        '<span class="lp-scout-acts"><button type="button" class="btn btn-primary" data-scout-add="' + kind + ':' + i + '"' + (o.canAdd ? '' : ' disabled') + '>Add</button>' +
+        '<button type="button" class="btn" data-scout-dismiss="' + kind + ':' + i + '">Dismiss</button></span></li>';
+    }).join('') + '</ul>' : '') + '</div>';
   }
   function refsHtml(kind, o){
     var list = lists[kind], at0 = offset(kind);
@@ -123,7 +144,7 @@
         var at = refAt(b);
         return '<li><span class="lp-ref-n">[' + (at0 + i + 1) + ']</span><div class="lp-ref"><a class="lp-ref-title" href="' + esc(b.url || '#') + '" target="_blank" rel="noopener">' + esc(refLabel(b)) + '</a>' +
           (b.title && at ? '<span class="lp-ref-cite">' + esc(at) + '</span>' : '') + '</div>' + removeButton(kind, b, o) + '</li>';
-      }).join('') + addRefHtml(kind, o) + '</ol>';
+      }).join('') + addRefHtml(kind, o) + '</ol>' + scoutHtml(kind, o);
   }
 
   // A results table: a row a baseline, each its score, the verifier version, when, what made it, and Reproduce.
@@ -285,6 +306,39 @@
         }).then(function(){ saving = false; redraw(); });
       });
     });
+    // Scout: asked first (its searches leave BOLD.OS), then Jude's picks under the list.
+    panel.querySelectorAll('[data-scout]').forEach(function(b){ b.addEventListener('click', function(){
+      var kind = b.getAttribute('data-scout');
+      BOLD.confirmAction({ always: true, title: kind === 'baselines' ? 'Scout for baselines?' : 'Scout for related work?', go: 'Scout', effects: [
+        'Jude writes a few searches from this project\u2019s title, headline, pitch and problem',
+        'Search arXiv and OpenReview with them: those searches leave BOLD.OS',
+        'Show Jude\u2019s picks here, each with why: nothing is added until you add it'] }).then(function(ok){
+        if (!ok) return;
+        scouts[kind] = { busy: true }; redraw();
+        firebase.app().functions('europe-west2').httpsCallable('researchScout', { timeout: 200000 })({ pid: o.pid, kind: kind }).then(function(r){
+          scouts[kind] = { list: (r.data && r.data.suggestions) || [], searched: (r.data && r.data.searched) || [] };
+        }, function(err){
+          console.error('[BOLD Lab] scouting failed', err);
+          scouts[kind] = { error: (err && err.message) || 'Jude couldn\u2019t scout just now. Try again in a moment.' };
+        }).then(redraw);
+      });
+    }); });
+    panel.querySelectorAll('[data-scout-close]').forEach(function(b){ b.addEventListener('click', function(){ delete scouts[b.getAttribute('data-scout-close')]; redraw(); }); });
+    panel.querySelectorAll('[data-scout-dismiss]').forEach(function(b){ b.addEventListener('click', function(){
+      var kv = b.getAttribute('data-scout-dismiss').split(':'), sc = scouts[kv[0]];
+      if (sc && sc.list) { sc.list.splice(Number(kv[1]), 1); redraw(); }
+    }); });
+    panel.querySelectorAll('[data-scout-add]').forEach(function(b){ b.addEventListener('click', function(){
+      var kv = b.getAttribute('data-scout-add').split(':'), kind = kv[0], sc = scouts[kind], p = sc && sc.list && sc.list[Number(kv[1])];
+      if (!p) return;
+      b.disabled = true;
+      var rec = { url: p.url, title: String(p.title || '').slice(0, 300), authors: String(p.authors || '').slice(0, 300), note: String(p.why || '').slice(0, 2000),
+        by: { email: String(o.me || '').toLowerCase(), name: o.myName || '' }, at: Date.now() };
+      if (/^\d{4}$/.test(p.year || '')) rec.year = p.year;
+      o.db.collection('projectWorkspaces').doc(o.pid).collection(kind).add(rec).then(function(){
+        var i = sc.list.indexOf(p); if (i >= 0) sc.list.splice(i, 1);
+      }, function(err){ console.error('[BOLD Lab] adding a suggestion failed', err); sc.error = 'It wasn\u2019t added: ' + ((err && err.message) || 'try again') + '.'; }).then(redraw);
+    }); });
     panel.querySelectorAll('[data-remove]').forEach(function(b){ b.addEventListener('click', function(){
       var kv = b.getAttribute('data-remove').split(':'), x = (lists[kv[0]] || []).filter(function(y){ return y.id === kv[1]; })[0];
       if (!x) return;

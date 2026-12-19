@@ -651,6 +651,15 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-new-row{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px;}
 .lp-or{font-family:var(--sans); font-size:13px; color:var(--muted);}
 .lp-add-form .btn{flex:none;}
+/* Scout's suggestions, under the list: Jude's picks, each with why, Add and Dismiss */
+.lp-scout{margin-top:14px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+.lp-scout-note{margin:0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-scout-note.is-error{color:var(--danger-text);}
+.lp-scout .lp-scout-note .btn-text{font-size:13px; border-bottom:0;}
+.lp-scout-list{list-style:none; margin:8px 0 0; padding:0;}
+.lp-scout-list li{display:flex; align-items:flex-start; gap:14px; padding:10px 0; border-top:1px solid var(--line);}
+.lp-scout-why{margin:4px 0 0; font-size:15px; line-height:1.5; color:var(--ink-soft);}
+.lp-scout-acts{flex:none; display:flex; gap:6px;}
 /* 3 Benchmarks: the list's last line, pick a registered verifier or add a new one */
 .lp-bench-add{margin-top:0;}
 .lp-bench-add .lp-add-form{flex-wrap:wrap;}
