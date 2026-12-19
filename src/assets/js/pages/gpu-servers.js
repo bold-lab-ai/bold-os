@@ -14,6 +14,7 @@
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
 
   var VIEW_KEY = 'boldGpuServers:view';
+  var USER_KEY = 'boldGpuServers:user';
   var HEARTBEAT_URL = 'https://europe-west2-' + ((window.BOLD_CONFIG && window.BOLD_CONFIG.projectId) || 'bold-d7ff2') + '.cloudfunctions.net/gpuHeartbeat';
   var callToken = function(data){
     return firebase.app().functions('europe-west2').httpsCallable('gpuServerToken')(data).then(function(r){ return r.data; });
@@ -24,17 +25,21 @@
   var was = null;   // one someone objected to, to fix and add again (?again=)
   var clusters = [], toCluster = new URLSearchParams(location.search).get('cluster') || '';   // the clusters a server can be in; ?cluster=<id>#new adds one to it
   var rawServers = null, me = null, canEdit = false, unsub = null, tickTimer = null, busy = false;
-  var activeTab = 'all', q = '', modelFilter = '';
+  var activeTab = 'all', q = '', modelFilter = '', clusterFilter = (!only && location.hash !== '#new') ? toCluster : '', tierFilter = '';
+  var myUser = '', onlyMyJobs = false;
+  try { myUser = (localStorage.getItem(USER_KEY) || '').trim(); } catch (e){}
   var openIds = {};        // servers expanded in the List view
   var editingId = null;     // null | 'new' | '<serverId>' | 'manual:<serverId>'
   var keysResetForm = false, keysOpen = false, keysList = null, keysError = '', createdToken = null, keysBusy = false;
 
-  var msg = el('gpuMsg'), views = el('gpuViews'), listEl = el('gpuList');
+  var msg = el('gpuMsg'), views = el('gpuViews'), listEl = el('gpuList'), jobsView = el('gpuJobsView');
   var formSlot = el('gpuForm'), keysPanel = el('gpuKeysPanel');
   var addBtn = el('gpuNewBtn'), keysBtn = el('gpuKeysBtn');
-  var searchInput = el('gpuSearch'), modelSelect = el('gpuModelFilter'), clearBtn = el('gpuClear');
+  var searchInput = el('gpuSearch'), clusterSelect = el('gpuClusterFilter'), tierSelect = el('gpuTierFilter');
+  var modelSelect = el('gpuModelFilter'), myUserInput = el('gpuMyUser'), clearBtn = el('gpuClear');
   var issuesCard = el('sumIssuesCard');
   var tabs = Array.prototype.slice.call(main.querySelectorAll('.tab'));
+  if (myUserInput && myUser) myUserInput.value = myUser;
 
   function editDeniedReason(){
     return BOLD.cannotReason ? BOLD.cannotReason('gpu-servers', 'edit') : 'Needs GPU servers’ Edit (BOLDiquette › Who can do what).';
@@ -53,6 +58,35 @@
   function evaluateAll(){
     var now = Date.now();
     return (rawServers || []).map(function(s){ return M.evaluateServer(s, now); });
+  }
+
+  function shQuote(s){ return "'" + String(s || '').replace(/'/g, "'\\''") + "'"; }
+  function sshHostOf(s){ return (s && (s.hostname || s.id)) || ''; }
+  function isMineUser(u){ return !!(myUser && u && String(u).toLowerCase() === myUser.toLowerCase()); }
+  function gpuHasMine(g){ return !!(myUser && M.gpuJobs(g).some(function(j){ return isMineUser(j.user); })); }
+  function clusterTitleOf(id){
+    if (!id) return '';
+    var c = clusters.filter(function(x){ return x.id === id; })[0];
+    return (c && c.title) || id;
+  }
+  function copyBtnHtml(label, cmd, cls){
+    return '<button type="button" class="gpu-copy-btn' + (cls ? ' ' + cls : '') + '" data-copy="' + esc(cmd) + '" title="' + esc(cmd) + '">' + esc(label) + '</button>';
+  }
+  function jobCommandsHtml(job){
+    var host = job.hostname || job.serverId;
+    if (!host) return '—';
+    if (job.isBare || !job.container) {
+      return '<span class="gpu-cmds">' + copyBtnHtml('SSH', 'ssh ' + host) + '</span>';
+    }
+    var cname = shQuote(job.container);
+    var logsCmd = 'ssh ' + host + ' "docker logs --follow ' + cname + '"';
+    var execCmd = 'ssh -t ' + host + ' "docker exec -it ' + cname + ' bash"';
+    var stopCmd = 'ssh ' + host + ' "docker stop ' + cname + '"';
+    return '<span class="gpu-cmds">' +
+      copyBtnHtml('Logs', logsCmd) +
+      copyBtnHtml('Shell', execCmd) +
+      copyBtnHtml('Stop', stopCmd, 'is-danger') +
+    '</span>';
   }
 
   function updateSummary(fleet){
@@ -87,6 +121,40 @@
       return '<option value="' + esc(m.model) + '"' + sel + '>' + esc(m.model) + ' (' + m.free + '/' + m.total + ' free)</option>';
     }).join('');
     if (modelSelect.innerHTML !== opts) modelSelect.innerHTML = opts;
+
+    if (clusterSelect) {
+      var hasClusters = fleet.byCluster && fleet.byCluster.length > 0;
+      clusterSelect.hidden = !hasClusters && !clusterFilter;
+      var copts = '<option value="">All clusters</option>' + (fleet.byCluster || []).map(function(c){
+        var sel = clusterFilter.toLowerCase() === c.cluster.toLowerCase() ? ' selected' : '';
+        return '<option value="' + esc(c.cluster) + '"' + sel + '>' + esc(clusterTitleOf(c.cluster)) + ' (' + c.free + '/' + c.total + ' free)</option>';
+      }).join('');
+      if (clusterSelect.innerHTML !== copts) clusterSelect.innerHTML = copts;
+    }
+
+    if (tierSelect) {
+      var hasTiers = fleet.byTier && fleet.byTier.length > 0;
+      tierSelect.hidden = !hasTiers && !tierFilter;
+      var topts = '<option value="">All tiers</option>' + (fleet.byTier || []).map(function(t){
+        var sel = tierFilter.toLowerCase() === t.tier.toLowerCase() ? ' selected' : '';
+        return '<option value="' + esc(t.tier) + '"' + sel + '>' + esc(t.tier) + ' (' + t.free + '/' + t.total + ' free)</option>';
+      }).join('');
+      if (tierSelect.innerHTML !== topts) tierSelect.innerHTML = topts;
+    }
+  }
+
+  function gpuJobSummaryText(g){
+    var jobs = M.gpuJobs(g);
+    if (!jobs.length) {
+      var n = M.gpuProcessCount(g);
+      return n ? n + ' job' + (n === 1 ? '' : 's') : '';
+    }
+    return jobs.map(function(j){
+      var who = j.user || ('pid ' + j.pid);
+      var what = j.container || 'bare';
+      var up = M.stripAgo(j.uptime);
+      return who + ' (' + what + (up ? ', ' + up : '') + ')';
+    }).join('; ');
   }
 
   function gpuStripHtml(e){
@@ -95,12 +163,14 @@
       var pct = Math.round(M.gpuMemPct(g));
       var util = Math.round(Number(g.utilPct || 0));
       var tone = M.gpuTone(g, e.overloadPct);
+      var mine = gpuHasMine(g);
       var fill = Math.max(pct, util);
+      var jobTxt = gpuJobSummaryText(g);
       var tip = 'GPU ' + g.index + (g.name ? ' · ' + g.name : '') +
         ' · Util ' + util + '% · VRAM ' + M.formatGb((g.memUsedMb || 0) / 1024) + '/' + M.formatGb((g.memTotalMb || 0) / 1024) +
         (g.tempC ? ' · ' + g.tempC + '°C' : '') +
-        (g.processes ? ' · ' + g.processes + ' job' + (g.processes === 1 ? '' : 's') : '');
-      return '<div class="gpu-tile is-' + tone + '" title="' + esc(tip) + '">' +
+        (jobTxt ? ' · ' + jobTxt : '');
+      return '<div class="gpu-tile is-' + tone + (mine ? ' is-mine' : '') + '" title="' + esc(tip) + '">' +
         '<span class="gpu-tile-id">G' + esc(String(g.index)) + '</span>' +
         '<span class="gpu-tile-bar"><span class="gpu-tile-fill" style="width:' + Math.min(100, Math.max(0, fill)) + '%"></span></span>' +
         '<span class="gpu-tile-pct">' + (tone === 'free' ? 'free' : pct + '%') + '</span>' +
@@ -113,6 +183,60 @@
     return body ? '<details class="gpu-details"><summary>Details</summary><div class="gpu-details-body">' + body + '</div></details>' : '';
   }
 
+  function gpuJobsCellHtml(g){
+    var jobs = M.gpuJobs(g);
+    if (!jobs.length) {
+      var n = M.gpuProcessCount(g);
+      return n ? esc(n + ' process' + (n === 1 ? '' : 'es')) : '—';
+    }
+    return jobs.map(function(j){
+      var who = j.user || ('pid ' + j.pid);
+      var what = j.container || 'bare';
+      var up = M.stripAgo(j.uptime);
+      var mem = j.memMb ? M.formatGb(j.memMb / 1024) : '';
+      var meta = [what, up, mem].filter(Boolean).join(', ');
+      return '<span class="gpu-job-chip' + (isMineUser(j.user) ? ' is-mine' : '') + '"><strong>' + esc(who) + '</strong>' +
+        (meta ? ' · ' + esc(meta) : '') + '</span>';
+    }).join('');
+  }
+
+  function serverJobsHtml(e){
+    var jobs = M.aggregateJobs([e]);
+    if (!jobs.length) return '';
+    return '<div class="gpu-jobs-sub">' +
+      '<p class="gpu-jobs-sub-head">Active jobs (' + jobs.length + ')</p>' +
+      '<div class="gpu-table-wrap"><table class="gpu-table"><thead><tr>' +
+        '<th>Job</th><th>User</th><th>GPUs</th><th>VRAM</th><th>Uptime</th><th>Commands</th>' +
+      '</tr></thead><tbody>' + jobs.map(function(j){
+        var mineCls = isMineUser(j.user) ? ' class="gpu-job-mine"' : '';
+        return '<tr>' +
+          '<td' + mineCls + '><code>' + esc(j.label) + '</code></td>' +
+          '<td' + mineCls + '>' + esc(j.user || '—') + '</td>' +
+          '<td>' + esc(j.gpusLabel || '—') + '</td>' +
+          '<td>' + esc(j.totalMemMb ? M.formatGb(j.totalMemMb / 1024) : '—') + '</td>' +
+          '<td>' + esc(j.uptime || '—') + '</td>' +
+          '<td>' + jobCommandsHtml(j) + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+
+  function quickLaunchHtml(e){
+    if (!e.online || !e.gpusFree) return '';
+    var freeIdx = (e.gpus || []).filter(function(g){ return M.isGpuFree(g); }).map(function(g){ return g.index; });
+    if (!freeIdx.length) return '';
+    var host = sshHostOf(e.server);
+    var devFlag = '--gpus "device=' + freeIdx[0] + '"';
+    var allDevFlag = freeIdx.length > 1 ? '--gpus "device=' + freeIdx.join(',') + '"' : '';
+    var rsyncCmd = host ? 'rsync -az -e ssh ./ ' + host + ':~/project/' : '';
+    return '<div class="gpu-quick-launch">' +
+      '<span>Free GPUs: <strong>' + esc(M.compactGpuIndices(freeIdx)) + '</strong></span>' +
+      copyBtnHtml('Copy 1 GPU flag', devFlag) +
+      (allDevFlag ? copyBtnHtml('Copy all (' + freeIdx.length + ')', allDevFlag) : '') +
+      (rsyncCmd ? copyBtnHtml('Copy rsync', rsyncCmd) : '') +
+      (e.sharedHomeGroup ? '<span class="proj-meta">Shared /home: <code>' + esc(e.sharedHomeGroup) + '</code></span>' : '') +
+    '</div>';
+  }
+
   function detailsBodyHtml(e){
     var s = e.server;
     var hasGpus = e.gpus.length > 0;
@@ -123,7 +247,7 @@
     var body = '';
     if (hasGpus) {
       body += '<div class="gpu-table-wrap"><table class="gpu-table"><thead><tr>' +
-        '<th>GPU</th><th>Model</th><th>Util</th><th>VRAM</th><th>Temp</th><th>Power</th><th>Jobs</th>' +
+        '<th>GPU</th><th>Model</th><th>Util</th><th>VRAM</th><th>Temp</th><th>Power</th><th>Active jobs</th>' +
       '</tr></thead><tbody>' + e.gpus.map(function(g){
         var pct = Math.round(M.gpuMemPct(g));
         var power = g.powerW !== undefined ? Math.round(g.powerW) + (g.powerLimitW ? '/' + Math.round(g.powerLimitW) + 'W' : 'W') : '—';
@@ -134,9 +258,11 @@
           '<td>' + esc(M.formatGb((g.memUsedMb || 0) / 1024)) + ' / ' + esc(M.formatGb((g.memTotalMb || 0) / 1024)) + ' (' + pct + '%)</td>' +
           '<td>' + (g.tempC ? Math.round(g.tempC) + '°C' : '—') + '</td>' +
           '<td>' + esc(power) + '</td>' +
-          '<td>' + esc(String(g.processes || 0)) + '</td>' +
+          '<td class="gpu-job-cell">' + gpuJobsCellHtml(g) + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
+      body += serverJobsHtml(e);
+      body += quickLaunchHtml(e);
     }
     if (hasHost) {
       var h = e.host;
@@ -159,8 +285,11 @@
   function serverRowHtml(e){
     var s = e.server;
     var sub = [esc(e.gpuModel) + ' × ' + e.gpusTotal];
+    if (s.tier) sub.push('<span class="gpu-tier-pill">' + esc(s.tier) + '</span>');
+    if (s.cluster) sub.push(esc(clusterTitleOf(s.cluster)));
     if (s.location) sub.push(esc(s.location));
     if (s.hostname) sub.push('<code>' + esc(s.hostname) + '</code>');
+    if (s.sharedHomeGroup) sub.push('shared /home: <code>' + esc(s.sharedHomeGroup) + '</code>');
     sub.push('id: <code>' + esc(e.id) + '</code>');
 
     var vramTone = e.vramPct >= e.overloadPct ? 'danger' : e.vramPct >= 70 ? 'warn' : 'success';
@@ -221,8 +350,10 @@
     var cells = e.online && e.gpus.length
       ? e.gpus.map(function(g){
           var tone = M.gpuTone(g, e.overloadPct);
-          var tip = 'GPU ' + g.index + ' · ' + (tone === 'free' ? 'free' : Math.round(Number(g.utilPct || 0)) + '% util, ' + Math.round(M.gpuMemPct(g)) + '% VRAM');
-          return '<span class="gpu-cell is-' + tone + '" title="' + esc(tip) + '"></span>';
+          var mine = gpuHasMine(g);
+          var jobTxt = gpuJobSummaryText(g);
+          var tip = 'GPU ' + g.index + ' · ' + (tone === 'free' ? 'free' : Math.round(Number(g.utilPct || 0)) + '% util, ' + Math.round(M.gpuMemPct(g)) + '% VRAM') + (jobTxt ? ' · ' + jobTxt : '');
+          return '<span class="gpu-cell is-' + tone + (mine ? ' is-mine' : '') + '" title="' + esc(tip) + '"></span>';
         })
       : [];
     for (var i = cells.length; i < e.gpusTotal; i++) cells.push('<span class="gpu-cell is-off" title="No data"></span>');
@@ -232,10 +363,11 @@
   function serverLineHtml(e){
     var seen = e.reportedAt ? M.formatAge(e.ageMs) + ' ago' : '—';
     var reason = e.reasons.join(' · ');
+    var tierBadge = e.tier ? ' <span class="gpu-tier-pill">' + esc(e.tier) + '</span>' : '';
     return '<details class="gpu-line is-' + e.tone + '" data-id="' + esc(e.id) + '"' + (openIds[e.id] ? ' open' : '') + '>' +
       '<summary class="gpu-line-sum">' +
         '<span class="gpu-line-name"><span class="gpu-dot is-' + e.tone + '" title="' + esc(e.label + (reason ? ': ' + reason : '')) + '"></span>' +
-          '<strong>' + esc(e.name) + '</strong>' + probationBadge(e) + '</span>' +
+          '<strong>' + esc(e.name) + '</strong>' + tierBadge + probationBadge(e) + '</span>' +
         '<span class="gpu-line-model">' + esc(e.gpuModel) + ' × ' + e.gpusTotal + '</span>' +
         gpuCellsHtml(e) +
         '<span class="gpu-line-num" title="GPUs free">' + (e.online ? e.gpusFree + '/' + e.gpusTotal : '—') + '</span>' +
@@ -245,7 +377,7 @@
       '<div class="gpu-line-body">' +
         '<p class="gpu-reason' + (e.tone === 'danger' ? ' is-danger' : e.tone === 'warn' ? ' is-warn' : '') + '">' +
           '<span class="gpu-badge is-' + e.tone + '">' + esc(e.label) + '</span> ' + esc(reason) + '</p>' +
-        '<p class="gpu-sub">' + [e.server.location ? esc(e.server.location) : '', e.server.hostname ? '<code>' + esc(e.server.hostname) + '</code>' : '', 'id: <code>' + esc(e.id) + '</code>'].filter(Boolean).join(' · ') + '</p>' +
+        '<p class="gpu-sub">' + [e.server.cluster ? esc(clusterTitleOf(e.server.cluster)) : '', e.server.location ? esc(e.server.location) : '', e.server.hostname ? '<code>' + esc(e.server.hostname) + '</code>' : '', e.server.sharedHomeGroup ? 'shared /home: <code>' + esc(e.server.sharedHomeGroup) + '</code>' : '', 'id: <code>' + esc(e.id) + '</code>'].filter(Boolean).join(' · ') + '</p>' +
         detailsBodyHtml(e) +
         controlsHtml(e) +
       '</div>' +
@@ -265,6 +397,10 @@
       '</div>' +
       '<div class="gpu-form-grid">' +
         '<label>Cluster<select class="gf-cluster"><option value="">None</option>' + clusters.map(function(c){ return '<option value="' + esc(c.id) + '"' + (c.id === (s ? s.cluster : toCluster) ? ' selected' : '') + '>' + esc(c.title) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Tier<span class="event-form-hint">Optional group within the cluster (e.g. works, a40, a100, l40s).</span>' +
+          '<input type="text" class="gf-tier no-tags no-emoji" maxlength="40" placeholder="e.g. a40" value="' + esc(s ? s.tier || '' : '') + '"></label>' +
+      '</div>' +
+      '<div class="gpu-form-grid">' +
         '<label>GPU model<input type="text" class="gf-model no-tags" maxlength="80" placeholder="e.g. NVIDIA H100 80GB" value="' + esc(s ? s.gpuModel : '') + '"></label>' +
         '<label>Location<input type="text" class="gf-location no-tags" maxlength="120" placeholder="e.g. Oxford" value="' + esc(s ? s.location || '' : '') + '"></label>' +
       '</div>' +
@@ -275,14 +411,19 @@
       '</div>' +
       '<div class="gpu-form-grid">' +
         '<label>Hostname / SSH address<input type="text" class="gf-host no-tags no-emoji" maxlength="160" spellcheck="false" placeholder="e.g. gpu01.bold.ucl.ac.uk" value="' + esc(s ? s.hostname || '' : '') + '"></label>' +
-        '<label>Offline after (minutes)<span class="event-form-hint">Flag offline if no heartbeat arrives within this window.</span>' +
-          '<input type="number" class="gf-stale" min="1" max="1440" value="' + esc(String(s ? s.staleMinutes || M.DEFAULT_STALE_MINUTES : M.DEFAULT_STALE_MINUTES)) + '"></label>' +
+        '<label>Shared /home group<span class="event-form-hint">Nodes with the same group share /home so rsync only needs one of them.</span>' +
+          '<input type="text" class="gf-home-group no-tags no-emoji" maxlength="60" spellcheck="false" placeholder="e.g. shared-home" value="' + esc(s ? s.sharedHomeGroup || '' : '') + '"></label>' +
       '</div>' +
       '<div class="gpu-form-grid">' +
+        '<label>Offline after (minutes)<span class="event-form-hint">Flag offline if no heartbeat arrives within this window.</span>' +
+          '<input type="number" class="gf-stale" min="1" max="1440" value="' + esc(String(s ? s.staleMinutes || M.DEFAULT_STALE_MINUTES : M.DEFAULT_STALE_MINUTES)) + '"></label>' +
         '<label>Overload threshold (%)<span class="event-form-hint">Flag overloaded when average GPU util or VRAM reaches this %.</span>' +
           '<input type="number" class="gf-overload" min="50" max="100" value="' + esc(String(s ? s.overloadPct || M.DEFAULT_OVERLOAD_PCT : M.DEFAULT_OVERLOAD_PCT)) + '"></label>' +
+      '</div>' +
+      '<div class="gpu-form-grid">' +
         '<label>Maintenance note<span class="event-form-hint">Optional reason shown when maintenance mode is on.</span>' +
           '<input type="text" class="gf-maint-note no-tags" maxlength="300" placeholder="e.g. Driver upgrade until Friday" value="' + esc(s ? s.maintenanceNote || '' : '') + '"></label>' +
+        '<div></div>' +
       '</div>' +
       '<label class="gpu-check"><input type="checkbox" class="gf-maint"' + (s && s.maintenance ? ' checked' : '') + '> Maintenance mode (planned downtime)</label>' +
       '<label>Notes<span class="event-form-hint">Access instructions, Slurm partition, quotas, or quirks (Markdown supported).</span>' +
@@ -335,10 +476,17 @@
 
     var revealHtml = '';
     if (createdToken) {
-      var sid = createdToken.serverId || '<server-id>';
-      var snippet = '# Save in /etc/default/bold-gpu-report (chmod 600) or export in cron:\n' +
-        'export BOLD_GPU_TOKEN="' + createdToken.token + '"\n' +
-        'python3 scripts/gpu-report.py --server-id ' + sid + ' --url "' + HEARTBEAT_URL + '" --once';
+      var sid = createdToken.serverId;
+      var snippet = sid
+        ? '# Save in ~/.config/bold-gpu-report.env (chmod 600) or export in cron:\n' +
+          'export BOLD_GPU_TOKEN="' + createdToken.token + '"\n' +
+          'python3 scripts/gpu-report.py --server-id ' + sid + ' --url "' + HEARTBEAT_URL + '" --once'
+        : '# Save in ~/.config/bold-gpu-report.env (chmod 600) on a login/head node.\n' +
+          'export BOLD_GPU_TOKEN="' + createdToken.token + '"\n' +
+          '# Centralized SSH collector (reads registered servers for <cluster-id> from BOLD.OS):\n' +
+          'python3 scripts/gpu-report.py --cluster <cluster-id> --url "' + HEARTBEAT_URL + '" --once\n' +
+          '# Or single-host mode on one GPU server:\n' +
+          'python3 scripts/gpu-report.py --server-id <server-id> --url "' + HEARTBEAT_URL + '" --once';
       revealHtml = '<div class="gpu-token-reveal">' +
         '<p><strong>Copy this reporter key now — it will not be shown again.</strong></p>' +
         BOLD.copyBoxHtml(snippet) +
@@ -366,7 +514,7 @@
 
     keysPanel.innerHTML = '<div class="gpu-keys-box">' +
       '<div class="gpu-keys-head"><h2>Reporter keys &amp; setup</h2><button type="button" class="btn-text gk-close">Close</button></div>' +
-      '<p class="event-form-hint">Run <code>scripts/gpu-report.py</code> via cron (every minute) or systemd on each GPU host to push live nvidia-smi telemetry to <code>' + esc(HEARTBEAT_URL) + '</code>.</p>' +
+      '<p class="event-form-hint">Run <code>scripts/gpu-report.py</code> via cron (every minute) or systemd either on each GPU host (<code>--server-id</code>) or centrally on a cluster login node (<code>--cluster &lt;id&gt;</code>, which fetches registered hostnames from BOLD.OS and polls them over SSH) to push live telemetry to <code>' + esc(HEARTBEAT_URL) + '</code>.</p>' +
       revealHtml +
       '<div class="gpu-form-grid">' +
         '<label>Key label<input type="text" class="gk-label no-tags" maxlength="80" placeholder="e.g. UCL cluster or bold-h100-01"></label>' +
@@ -396,6 +544,35 @@
     });
   }
 
+  function renderJobsTab(evaluated){
+    if (!jobsView) return;
+    var allJobs = M.aggregateJobs(evaluated, { cluster: clusterFilter, tier: tierFilter, query: q });
+    var jobs = onlyMyJobs && myUser
+      ? allJobs.filter(function(j){ return isMineUser(j.user); })
+      : allJobs;
+    var mineCount = myUser ? allJobs.filter(function(j){ return isMineUser(j.user); }).length : 0;
+    var toggleHtml = myUser
+      ? '<label><input type="checkbox" class="gj-mine-only"' + (onlyMyJobs ? ' checked' : '') + '> My jobs only (<code>' + esc(myUser) + '</code>: ' + mineCount + ')</label>'
+      : '<span>Enter your Unix username above to highlight or filter your jobs.</span>';
+    var tableHtml = jobs.length
+      ? '<div class="gpu-table-wrap"><table class="gpu-table"><thead><tr>' +
+          '<th>Job</th><th>User</th><th>Server &amp; GPUs</th><th>VRAM</th><th>Uptime</th><th>Commands</th>' +
+        '</tr></thead><tbody>' + jobs.map(function(j){
+          var mineCls = isMineUser(j.user) ? ' class="gpu-job-mine"' : '';
+          var tierTag = j.tier ? ' <span class="gpu-tier-pill">' + esc(j.tier) + '</span>' : '';
+          return '<tr>' +
+            '<td' + mineCls + '><code>' + esc(j.label) + '</code></td>' +
+            '<td' + mineCls + '>' + esc(j.user || '—') + '</td>' +
+            '<td><a href="gpu-server.html?id=' + encodeURIComponent(j.serverId) + '">' + esc(j.serverName) + '</a>' + tierTag + ' · GPU ' + esc(j.gpusLabel || '—') + '</td>' +
+            '<td>' + esc(j.totalMemMb ? M.formatGb(j.totalMemMb / 1024) : '—') + '</td>' +
+            '<td>' + esc(j.uptime || '—') + '</td>' +
+            '<td>' + jobCommandsHtml(j) + '</td>' +
+          '</tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<p class="proj-empty">' + (onlyMyJobs && myUser ? 'No running jobs found for ' + esc(myUser) + '.' : 'No active jobs reported right now.') + '</p>';
+    jobsView.innerHTML = '<div class="gpu-jobs-bar"><span>' + jobs.length + ' active job' + (jobs.length === 1 ? '' : 's') + '</span>' + toggleHtml + '</div>' + tableHtml;
+  }
+
   // live: a redraw for new telemetry or the clock (not something the viewer did). It updates
   // the summary and counts but leaves an open form, and the reporter keys panel, as they are.
   function render(live){
@@ -407,6 +584,7 @@
       msg.hidden = false;
       msg.innerHTML = 'Loading&hellip;';
       views.hidden = true;
+      if (jobsView) jobsView.hidden = true;
       formSlot.innerHTML = '';
       return;
     }
@@ -416,13 +594,17 @@
     var fleet = M.summarizeFleet(evaluated);
     updateSummary(fleet);
 
-    var byFilter = M.filterServers(evaluated, { tab: 'all', model: modelFilter, query: q });
-    el('cntAll').textContent = byFilter.length || (q || modelFilter ? '0' : '');
-    el('cntIssues').textContent = byFilter.filter(function(e){ return e.isIssue; }).length || (q || modelFilter ? '0' : '');
-    el('cntAvailable').textContent = byFilter.filter(function(e){ return e.online && e.gpusFree > 0; }).length || (q || modelFilter ? '0' : '');
-    el('cntOverloaded').textContent = byFilter.filter(function(e){ return e.status === 'overloaded'; }).length || (q || modelFilter ? '0' : '');
-    el('cntOffline').textContent = byFilter.filter(function(e){ return e.status === 'offline' || e.status === 'fault' || e.status === 'awaiting'; }).length || (q || modelFilter ? '0' : '');
-    clearBtn.hidden = !(q || modelFilter);
+    var filterOpts = { tab: 'all', model: modelFilter, cluster: clusterFilter, tier: tierFilter, query: q };
+    var hasFilter = !!(q || modelFilter || clusterFilter || tierFilter);
+    var byFilter = M.filterServers(evaluated, filterOpts);
+    var jobsFiltered = M.aggregateJobs(evaluated, { cluster: clusterFilter, tier: tierFilter, query: q });
+    el('cntAll').textContent = byFilter.length || (hasFilter ? '0' : '');
+    el('cntIssues').textContent = byFilter.filter(function(e){ return e.isIssue; }).length || (hasFilter ? '0' : '');
+    el('cntAvailable').textContent = byFilter.filter(function(e){ return e.online && e.gpusFree > 0; }).length || (hasFilter ? '0' : '');
+    el('cntOverloaded').textContent = byFilter.filter(function(e){ return e.status === 'overloaded'; }).length || (hasFilter ? '0' : '');
+    el('cntOffline').textContent = byFilter.filter(function(e){ return e.status === 'offline' || e.status === 'fault' || e.status === 'awaiting'; }).length || (hasFilter ? '0' : '');
+    if (el('cntJobs')) el('cntJobs').textContent = jobsFiltered.length || (hasFilter ? '0' : '');
+    clearBtn.hidden = !hasFilter;
 
     if (live && editingId && main.querySelector('.gpu-form')) return;   // not before it's drawn: a link to #new opens it as the servers load
     formSlot.innerHTML = editingId === 'new' ? BoldLists.objectionHtml(was) + serverFormHtml(null) : '';
@@ -431,15 +613,24 @@
       msg.hidden = false;
       msg.textContent = 'No GPU servers registered yet.';
       views.hidden = true;
+      if (jobsView) jobsView.hidden = true;
       listEl.innerHTML = '';
       return;
     }
 
-    var shown = M.filterServers(evaluated, { tab: activeTab, model: modelFilter, query: q });
+    if (activeTab === 'jobs') {
+      msg.hidden = true;
+      views.hidden = true;
+      if (jobsView) { jobsView.hidden = false; renderJobsTab(evaluated); }
+      return;
+    }
+    if (jobsView) jobsView.hidden = true;
+
+    var shown = M.filterServers(evaluated, Object.assign({}, filterOpts, { tab: activeTab }));
     msg.hidden = true;
     views.hidden = false;
     if (!shown.length) {
-      var empty = q || modelFilter
+      var empty = hasFilter
         ? 'No servers match these filters.'
         : activeTab === 'issues' ? 'No offline or overloaded servers.'
         : 'No servers in this view.';
@@ -492,6 +683,8 @@
       hostname: box.querySelector('.gf-host').value,
       location: box.querySelector('.gf-location').value,
       cluster: box.querySelector('.gf-cluster').value,
+      tier: box.querySelector('.gf-tier') ? box.querySelector('.gf-tier').value : '',
+      sharedHomeGroup: box.querySelector('.gf-home-group') ? box.querySelector('.gf-home-group').value : '',
       gpuModel: box.querySelector('.gf-model').value,
       expectedGpus: box.querySelector('.gf-gpus').value,
       vramPerGpuGb: box.querySelector('.gf-vram').value,
@@ -617,7 +810,7 @@
 
   /* ---------- tabs & filters ---------- */
   function setTab(tab){
-    var valid = ['all', 'issues', 'available', 'overloaded', 'offline'];
+    var valid = ['all', 'issues', 'available', 'overloaded', 'offline', 'jobs'];
     if (valid.indexOf(tab) === -1) tab = 'all';
     activeTab = tab;
     tabs.forEach(function(t){
@@ -650,10 +843,20 @@
   });
 
   searchInput.addEventListener('input', function(){ q = searchInput.value.trim(); render(); });
+  if (clusterSelect) clusterSelect.addEventListener('change', function(){ clusterFilter = clusterSelect.value; render(); });
+  if (tierSelect) tierSelect.addEventListener('change', function(){ tierFilter = tierSelect.value; render(); });
   modelSelect.addEventListener('change', function(){ modelFilter = modelSelect.value; render(); });
+  if (myUserInput) myUserInput.addEventListener('input', function(){
+    myUser = myUserInput.value.trim();
+    if (!myUser) onlyMyJobs = false;
+    try { if (myUser) localStorage.setItem(USER_KEY, myUser); else localStorage.removeItem(USER_KEY); } catch (e){}
+    render();
+  });
   clearBtn.addEventListener('click', function(){
-    q = ''; modelFilter = '';
+    q = ''; modelFilter = ''; clusterFilter = ''; tierFilter = '';
     searchInput.value = ''; modelSelect.value = '';
+    if (clusterSelect) clusterSelect.value = '';
+    if (tierSelect) tierSelect.value = '';
     render();
   });
 
@@ -750,12 +953,31 @@
       return;
     }
     var gmSave = t.closest && t.closest('.gm-save');
-    if (gmSave) { saveManualStatus(gmSave.getAttribute('data-id')); }
+    if (gmSave) { saveManualStatus(gmSave.getAttribute('data-id')); return; }
+    var copyBtn = t.closest && t.closest('.gpu-copy-btn');
+    if (copyBtn) {
+      var cmd = copyBtn.getAttribute('data-copy') || '';
+      var done = function(){
+        var prev = copyBtn.textContent;
+        copyBtn.textContent = 'Copied';
+        copyBtn.classList.add('is-copied');
+        setTimeout(function(){ copyBtn.textContent = prev; copyBtn.classList.remove('is-copied'); }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(cmd).then(done, function(){});
+      }
+    }
+  });
+  main.addEventListener('change', function(e){
+    if (e.target && e.target.classList && e.target.classList.contains('gj-mine-only')) {
+      onlyMyJobs = !!e.target.checked;
+      render();
+    }
   });
 
   /* ---------- live watch & periodic staleness refresh ---------- */
   var initialHash = (location.hash || '').slice(1);
-  if (!only && ['issues', 'available', 'overloaded', 'offline'].indexOf(initialHash) !== -1) setTab(initialHash);
+  if (!only && ['issues', 'available', 'overloaded', 'offline', 'jobs'].indexOf(initialHash) !== -1) setTab(initialHash);
 
   function loadClusters(){
     BoldLists.get(db, BoldCollections.get('clusters')).then(function(rows){
@@ -778,9 +1000,9 @@
     render();
     unsub = db.collection('gpuServers').onSnapshot(function(snap){
       rawServers = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); });
-      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'new'].indexOf(initialHash) === -1) openIds[initialHash] = true;
+      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'jobs', 'new'].indexOf(initialHash) === -1) openIds[initialHash] = true;
       render(true);
-      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'new'].indexOf(initialHash) === -1) {
+      if (initialHash && ['all', 'issues', 'available', 'overloaded', 'offline', 'jobs', 'new'].indexOf(initialHash) === -1) {
         var node = document.getElementById(initialHash);
         if (node) node.scrollIntoView({ block: 'center' });
         initialHash = '';

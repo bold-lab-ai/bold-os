@@ -534,12 +534,31 @@ module.exports = function(deps){
     },
     {
       name: 'list_gpu_servers',
-      description: 'Live status and available GPU capacity across the lab’s GPU servers (GPU servers page): online, offline, overloaded, or maintenance hosts, free GPUs, free VRAM, and per-GPU utilization.',
+      description: 'Live status, available GPU capacity, per-GPU utilization, and active jobs across the lab’s GPU servers (GPU servers page): filter by status, cluster, tier, or search query.',
       inputSchema: { type: 'object', properties: {
         status: { type: 'string', enum: ['all', 'issues', 'available', 'overloaded', 'offline'], description: 'Filter by status view.' },
-        query: { type: 'string', description: 'Words in the server name, GPU model, or location.' },
+        cluster: { type: 'string', description: 'Filter by cluster ID (e.g. a cluster slug from Clusters).' },
+        tier: { type: 'string', description: 'Filter by server tier (e.g. works, a40, a100, l40s).' },
+        query: { type: 'string', description: 'Words in the server name, GPU model, location, tier, user, or container.' },
+        include_gpus: { type: 'boolean', description: 'Include per-GPU status and active jobs (default: true).' },
       } },
       run: listGpuServers,
+    },
+    {
+      name: 'find_free_gpus',
+      description: 'Find candidate free GPUs across online lab GPU servers (passive discovery; does not reserve GPUs). Prefers smaller adequate GPUs/tiers first and returns exact GPU indices, SSH hostnames, and shared /home sync groups.',
+      inputSchema: { type: 'object', properties: {
+        cluster: { type: 'string', description: 'Limit to a cluster ID.' },
+        tier: { type: 'string', description: 'Limit to a server tier (e.g. works, a40, a100, l40s).' },
+        server_id: { type: 'string', description: 'Limit to a single server ID or hostname.' },
+        need: { type: 'integer', description: 'Number of free GPUs needed on the same node (default: 1).' },
+        min_vram_gb: { type: 'number', description: 'Minimum total VRAM per GPU in GB.' },
+        gpu_indices: { type: 'string', description: 'Comma-separated GPU indices to consider (e.g. "0,1").' },
+        limit: { type: 'integer', description: 'Maximum candidate nodes to return (default: 5).' },
+        exhaustive: { type: 'boolean', description: 'Return all free GPUs on each matching node instead of slicing to `need`.' },
+        query: { type: 'string', description: 'Words matching the server name, GPU model, or notes.' },
+      } },
+      run: findFreeGpus,
     },
     {
       name: 'list_partnerships',
@@ -565,7 +584,7 @@ module.exports = function(deps){
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
   const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
-    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
+    calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', find_free_gpus: 'gpu-servers', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
   async function mayView(who, page, permission = 'view'){
@@ -618,30 +637,128 @@ module.exports = function(deps){
     const snap = await db.collection('gpuServers').get();
     const evaluated = snap.docs.map((d) => M.evaluateServer(Object.assign({}, d.data(), { id: d.id }), now));
     const tab = String(a.status || 'all').trim().toLowerCase();
+    const includeGpus = a.include_gpus !== false && String(a.include_gpus || '').toLowerCase() !== 'false';
     const r1 = (n) => Math.round(n * 10) / 10;
-    const rows = M.filterServers(evaluated, { tab, query: a.query || '' }).map((e) => ({
-      id: e.id,
-      name: e.name,
-      cluster: e.server.cluster || '',
-      location: e.server.location || '',
-      gpu_model: e.gpuModel,
-      status: e.status,
-      label: e.label,
-      reasons: e.reasons,
-      online: e.online,
-      is_issue: e.isIssue,
-      gpus_total: e.gpusTotal,
-      gpus_free: e.gpusFree,
-      vram_free_gb: r1(e.vramFreeGb),
-      vram_total_gb: r1(e.vramTotalGb),
-      vram_used_pct: e.online ? e.vramPct : 0,
-      avg_util_pct: e.online ? e.avgUtilPct : 0,
-      max_temp_c: e.online ? e.maxTempC : 0,
-      reported_at: e.reportedAt || null,
-      notes: e.server.notes || '',
-      url: url('gpu-server.html?id=' + encodeURIComponent(e.id)),
+    const filtered = M.filterServers(evaluated, {
+      tab,
+      cluster: a.cluster || '',
+      tier: a.tier || '',
+      query: a.query || '',
+    });
+    const rows = filtered.map((e) => {
+      const row = {
+        id: e.id,
+        name: e.name,
+        hostname: e.hostname || '',
+        cluster: e.cluster || '',
+        tier: e.tier || '',
+        shared_home_group: e.sharedHomeGroup || '',
+        location: e.server.location || '',
+        gpu_model: e.gpuModel,
+        status: e.status,
+        label: e.label,
+        reasons: e.reasons,
+        online: e.online,
+        is_issue: e.isIssue,
+        gpus_total: e.gpusTotal,
+        gpus_free: e.gpusFree,
+        vram_free_gb: r1(e.vramFreeGb),
+        vram_total_gb: r1(e.vramTotalGb),
+        vram_used_pct: e.online ? e.vramPct : 0,
+        avg_util_pct: e.online ? e.avgUtilPct : 0,
+        max_temp_c: e.online ? e.maxTempC : 0,
+        reported_at: e.reportedAt || null,
+        notes: e.server.notes || '',
+        url: url('gpu-server.html?id=' + encodeURIComponent(e.id)),
+      };
+      if (includeGpus && e.online) {
+        row.gpus = (e.gpus || []).map((g) => {
+          const item = {
+            index: g.index,
+            name: g.name || e.gpuModel,
+            free: M.isGpuFree(g),
+            util_pct: Math.round(Number(g.utilPct || 0)),
+            mem_used_mb: Math.round(Number(g.memUsedMb || 0)),
+            mem_total_mb: Math.round(Number(g.memTotalMb || 0)),
+            temp_c: Math.round(Number(g.tempC || 0)),
+            processes: M.gpuProcessCount(g),
+          };
+          const jobs = M.gpuJobs(g);
+          if (jobs.length) {
+            item.jobs = jobs.map((j) => ({
+              user: j.user || '',
+              container: j.container || '',
+              uptime: M.stripAgo(j.uptime || ''),
+              mem_mb: Math.round(Number(j.memMb || 0)),
+            }));
+          }
+          return item;
+        });
+      }
+      return row;
+    });
+    const jobs = M.aggregateJobs(filtered).map((j) => ({
+      server_id: j.serverId,
+      server_name: j.serverName,
+      hostname: j.hostname,
+      tier: j.tier,
+      container: j.container,
+      is_bare: j.isBare,
+      user: j.user,
+      gpus: j.gpuIndices,
+      gpus_label: j.gpusLabel,
+      total_mem_mb: j.totalMemMb,
+      uptime: j.uptime,
     }));
-    return { total: rows.length, servers: rows };
+    return { total: rows.length, active_jobs: jobs, servers: rows };
+  }
+
+  async function findFreeGpus(who, a){
+    const M = require('./gpu-model');
+    const now = Date.now();
+    const snap = await db.collection('gpuServers').get();
+    const evaluated = snap.docs.map((d) => M.evaluateServer(Object.assign({}, d.data(), { id: d.id }), now));
+    const rawIndices = a.gpu_indices;
+    const gpuIndices = Array.isArray(rawIndices)
+      ? rawIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0)
+      : (rawIndices ? String(rawIndices).split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 0) : null);
+    const out = M.findFreeGpus(evaluated, {
+      cluster: a.cluster || '',
+      tier: a.tier || '',
+      serverId: a.server_id || '',
+      need: a.need ? Number(a.need) : 1,
+      minVramGb: a.min_vram_gb !== undefined && a.min_vram_gb !== '' ? Number(a.min_vram_gb) : null,
+      gpuIndices: gpuIndices && gpuIndices.length ? gpuIndices : null,
+      limit: a.limit ? Number(a.limit) : 5,
+      exhaustive: a.exhaustive === true || String(a.exhaustive || '').toLowerCase() === 'true',
+      query: a.query || '',
+    });
+    return {
+      satisfied: out.satisfied,
+      scoped_servers: out.scopedServers,
+      total_matching: out.totalMatching,
+      candidates: out.candidates.map((c) => ({
+        server_id: c.serverId,
+        name: c.name,
+        hostname: c.hostname,
+        cluster: c.cluster,
+        tier: c.tier,
+        shared_home_group: c.sharedHomeGroup,
+        gpu_model: c.gpuModel,
+        free_gpus_total: c.freeGpusTotal,
+        device_arg: c.deviceArg,
+        gpus: c.gpus.map((g) => ({
+          index: g.index,
+          name: g.name,
+          util_pct: g.utilPct,
+          mem_used_mb: g.memUsedMb,
+          mem_total_mb: g.memTotalMb,
+          temp_c: g.tempC,
+        })),
+        url: url('gpu-server.html?id=' + encodeURIComponent(c.serverId)),
+      })),
+      sync_targets: out.syncTargets,
+    };
   }
 
   // The page's own model (functions/partnerships-model.js, shared with partnerships.html and project.html).

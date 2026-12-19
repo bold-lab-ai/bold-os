@@ -38,10 +38,17 @@
   <div id="gpuForm"></div>
 
   <div class="filters" role="search">
-    <input type="search" id="gpuSearch" placeholder="Search servers" aria-label="Search GPU servers" autocomplete="off">
+    <input type="search" id="gpuSearch" placeholder="Search servers, users, containers&hellip;" aria-label="Search GPU servers" autocomplete="off">
+    <select id="gpuClusterFilter" aria-label="Filter by cluster" hidden>
+      <option value="">All clusters</option>
+    </select>
+    <select id="gpuTierFilter" aria-label="Filter by tier" hidden>
+      <option value="">All tiers</option>
+    </select>
     <select id="gpuModelFilter" aria-label="Filter by GPU model">
       <option value="">All GPU models</option>
     </select>
+    <input type="text" id="gpuMyUser" class="gpu-user-input no-tags no-emoji" placeholder="My Unix user" aria-label="Highlight your cluster username" spellcheck="false" autocomplete="off">
     <button type="button" class="btn-text" id="gpuClear" hidden>Clear filters</button>
   </div>
 
@@ -51,12 +58,14 @@
     <button class="tab" type="button" data-tab="available" role="tab" aria-selected="false" tabindex="-1">Available<span class="proj-count" id="cntAvailable"></span></button>
     <button class="tab" type="button" data-tab="overloaded" role="tab" aria-selected="false" tabindex="-1">Overloaded<span class="proj-count" id="cntOverloaded"></span></button>
     <button class="tab" type="button" data-tab="offline" role="tab" aria-selected="false" tabindex="-1">Offline<span class="proj-count" id="cntOffline"></span></button>
+    <button class="tab" type="button" data-tab="jobs" role="tab" aria-selected="false" tabindex="-1">Active jobs<span class="proj-count" id="cntJobs"></span></button>
   </div>
 
   <p class="proj-msg" id="gpuMsg">Loading&hellip;</p>
   <div class="proj-views" id="gpuViews" data-view="list" hidden>
     <ul class="proj-list gpu-list" id="gpuList"></ul>
   </div>
+  <div id="gpuJobsView" class="gpu-jobs-view" hidden></div>
   <div id="gpuRemoved"></div>
 
 </main>
