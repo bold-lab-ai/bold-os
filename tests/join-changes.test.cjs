@@ -58,22 +58,22 @@ test('the email lists the changes, then the note, and carries the link', () => {
   assert.match(joinChangesEmail(req(), 'Fix the dates', 'L', 'Inviter', {}).body, /decide\.\n\nThey say:\n {2}Fix the dates/);
 });
 
-test('the main-supervisor tick is kept on the request, false when absent or not a tick', () => {
+test('the main supervisor is a name (kept, trimmed, absent when none), and why-join too', () => {
   const { normalizeJoinRequest } = require('../functions/index.js')._internal;
   const base = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'PhD student', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01' };
-  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { mainSupervisor: true })).request.mainSupervisor, true);
-  assert.strictEqual(normalizeJoinRequest(base).request.mainSupervisor, false);
-  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { mainSupervisor: 'yes' })).request.mainSupervisor, false);
+  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { mainSupervisor: '  Prof. Pat  ' })).request.mainSupervisor, 'Prof. Pat');
+  assert.strictEqual(normalizeJoinRequest(base).request.mainSupervisor, '');
+  assert.strictEqual(normalizeJoinRequest(Object.assign({}, base, { whyJoin: '  To work on RL  ' })).request.whyJoin, 'To work on RL');
 });
 
-test('the tick is one of the answers: it shows in the view and as a line, and is kept when proposing other changes', () => {
-  const q = req({ role: 'Visitor', mainSupervisor: true });
-  assert.strictEqual(joinChangesView(q).mainSupervisor, true);
-  // Kept, not proposed, when the proposed answers leave it as it is (the inviter’s form has no tick).
+test('the main supervisor is one of the answers: it shows in the view and as a line, and is kept when proposing other changes', () => {
+  const q = req({ role: 'Visitor', mainSupervisor: 'Prof. Pat' });
+  assert.strictEqual(joinChangesView(q).mainSupervisor, 'Prof. Pat');
+  // Kept, not proposed, when the proposed answers leave it as it is.
   assert.deepStrictEqual(joinChangesProposed(q, Object.assign(joinChangesView(q), { role: 'Postdoc' })), { role: 'Postdoc' });
-  // Changed: a line, yes → no.
-  assert.deepStrictEqual(joinChangesProposed(q, Object.assign(joinChangesView(q), { role: 'Postdoc', mainSupervisor: false })), { role: 'Postdoc', mainSupervisor: false });
-  assert.ok(joinChangesLines(q, { mainSupervisor: false }).includes('Main supervisor: yes → no'));
+  // Changed: a line, Prof. Pat → —.
+  assert.deepStrictEqual(joinChangesProposed(q, Object.assign(joinChangesView(q), { role: 'Postdoc', mainSupervisor: '' })), { role: 'Postdoc', mainSupervisor: '' });
+  assert.ok(joinChangesLines(q, { mainSupervisor: '' }).includes('Main supervisor: Prof. Pat → —'));
 });
 
 test('the applicant sees their answers, the proposed ones and the note, never the key or who decided anything else', () => {

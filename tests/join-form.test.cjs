@@ -32,16 +32,21 @@ test('the profile’s form (no name, email or inviter box): its point of contact
   assert.deepStrictEqual(fields(d), ['jn-contact-pick', 'jn-booking']);
 });
 
-test('the join form asks if the point of contact is their main supervisor', () => {
+test('the join form has a Main supervisor box (a name, for students) and asks why they want to join', () => {
   const opt = { roles: J.ROLES, pillars: J.PILLARS };
-  // join.html (withIdentity): the sentence under the field, and the tick, checked when the record says so.
-  const join = J.fieldsHtml({ mainSupervisor: true }, opt, { withIdentity: true });
+  // join.html (withIdentity): the sentence under the point of contact, and the two boxes.
+  const join = J.fieldsHtml({ mainSupervisor: 'Prof. Pat', whyJoin: 'To work on RL' }, opt, { withIdentity: true });
   assert.ok(join.includes('If your main supervisor is already in BOLD, please choose them as your point of contact.'), 'the sentence');
-  assert.ok(join.includes('<input type="checkbox" class="jn-main-sup" checked>'), 'the tick, checked');
-  assert.ok(J.fieldsHtml({}, opt, { withIdentity: true }).includes('<input type="checkbox" class="jn-main-sup">'), 'the tick, unchecked');
-  // Not on the profile’s form (no withIdentity) or the inviter’s proposed-changes form (noInviter).
-  assert.ok(!J.fieldsHtml({}, opt, { people: [] }).includes('jn-main-sup'));
-  assert.ok(!J.fieldsHtml({}, opt, { withIdentity: true, noInviter: true }).includes('jn-main-sup'));
+  assert.ok(join.includes('class="jn-main-sup" maxlength="120" value="Prof. Pat"'), 'the main supervisor, filled');
+  assert.ok(join.includes('Can be a PI outside BOLD'), 'the main supervisor can be non-BOLD');
+  assert.ok(join.includes('class="jn-why-join"'), 'the why-join box');
+  assert.ok(join.includes('value="To work on RL"'), 'why-join, filled');
+  // No tick any more, and both boxes on the profile’s form and the inviter’s proposed-changes form too.
+  assert.ok(!/<input type="checkbox" class="jn-main-sup"/.test(join), 'no tick');
+  const profile = J.fieldsHtml({}, opt, { people: [] });
+  assert.ok(profile.includes('jn-main-sup') && profile.includes('jn-why-join'), 'on the profile’s form');
+  const proposing = J.fieldsHtml({}, opt, { withIdentity: true, noInviter: true });
+  assert.ok(proposing.includes('jn-main-sup') && proposing.includes('jn-why-join'), 'on the proposed-changes form');
 });
 
 test('Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {

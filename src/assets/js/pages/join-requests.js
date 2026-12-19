@@ -55,8 +55,8 @@
     var ch = open && r.changes ? r.changes.status : '';
     var mark = ch === 'asked' ? ' <span class="type-badge jr-mark is-asked" title="Waiting for them to accept or adjust the changes proposed">Changes proposed</span>'
       : ch === 'made' ? ' <span class="type-badge jr-mark is-made" title="They sent it again after the changes proposed: it’s back with whoever decides it">Changed</span>' : '';
-    // The join form's tick: their point of contact is their main supervisor (2026-12-18).
-    var mainSup = r.mainSupervisor ? ' <span class="type-badge jr-mark" title="They ticked that their point of contact is their main supervisor">Main supervisor</span>' : '';
+    // Their main supervisor (their name) is their point of contact: shown at a glance (2026-12-18).
+    var mainSup = BoldJoin.mainSupIsContact(r) ? ' <span class="type-badge jr-mark" title="They named their point of contact as their main supervisor">Main supervisor</span>' : '';
     return '<li id="r-' + esc(r.id) + '"' + (ch ? ' class="jr-has-changes is-' + ch + '"' : '') + '>' + who(r.name, r.email, 'proj-title') + mark + mainSup +
       '<span class="proj-meta">' + esc([r.email, r.role, r.institution].filter(Boolean).join(' · ')) + ' · asked ' + when(r.at) + '</span>' + status +
       (toConfirm(r) ? '<p class="proj-meta">They say you invited them.</p>' : '') +
@@ -226,7 +226,8 @@
     if (!form || !asking) return;
     var d = BoldJoin.read(form);
     asking.answers = { name: d.name, email: d.email, links: d.links, institution: d.institution, role: d.role, interests: d.interests, basedIn: d.basedIn,
-      pronouns: d.pronouns, feedback: d.feedback, startDate: d.startDate, endDate: d.endDate, listOnWebsite: d.listOnWebsite, pillars: d.pillars };
+      pronouns: d.pronouns, feedback: d.feedback, startDate: d.startDate, endDate: d.endDate, listOnWebsite: d.listOnWebsite,
+      mainSupervisor: d.mainSupervisor, whyJoin: d.whyJoin, pillars: d.pillars };
     asking.note = (form.querySelector('.jr-changes-note') || {}).value || '';
   }
   main.addEventListener('input', keepAsking);

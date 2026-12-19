@@ -38,6 +38,9 @@ window.BoldJoin = (function(){
     return CATEGORIES.some(function(c){ return c[0] === m.category; }) ? m.category : 'pan';
   }
   function groupBadge(g){ return '<span class="type-badge pp-' + g + '">' + esc(categoryLabel(g)) + '</span>'; }
+  // A request's main supervisor (their name, join-common.js's Main supervisor box) is their
+  // point of contact: to see it at a glance on the request (join-requests.js, factsHtml).
+  function mainSupIsContact(d){ d = d || {}; return !!d.mainSupervisor && !!d.contact && String(d.mainSupervisor).trim().toLowerCase() === String(d.contact).trim().toLowerCase(); }
   // A group's whole section of the BOLDiquette's Who is BOLD (the part's Markdown, `body`):
   // what's under its heading up to the next heading, dedented, or '' if it has none. The
   // terms someone accepts to ask for that group (group-request.html).
@@ -132,13 +135,16 @@ window.BoldJoin = (function(){
       }).join('') + (v.role && opt.roles.indexOf(v.role) === -1 ? '<option selected>' + esc(v.role) + '</option>' : '') + '</select></label>' +
       (o.withIdentity ? '' : contactHtml(v, o.people)) +
       // join.html only: their point of contact, who invited them, picked from the roster as they
-      // type (join.js); they decide the request. Their main supervisor (2026-12-18): a tick that
-      // says the point of contact is it, to see at a glance on the request.
+      // type (join.js); they decide the request. Their main supervisor: a name (a PI outside BOLD
+      // too), so a request shows whether their point of contact is it, at a glance.
       (o.withIdentity && !o.noInviter ? '<label>BOLD supervisor, mentor or point of contact (they invited you, and approve your request)' +
         '<input type="text" class="jn-inviter" maxlength="120" placeholder="Start typing their name, then choose them from the list" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list">' +
         '<span class="event-form-hint">If your main supervisor is already in BOLD, please choose them as your point of contact.</span></label>' +
-        '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' +
-        '<label class="jn-check"><input type="checkbox" class="jn-main-sup"' + (v.mainSupervisor ? ' checked' : '') + '> This is my main supervisor</label>' : '') +
+        '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' : '') +
+      '<label>Main supervisor' +
+        '<span class="event-form-hint">For students. Can be a PI outside BOLD.</span>' +
+        '<input type="text" class="jn-main-sup" maxlength="120" value="' + esc(v.mainSupervisor || '') + '" placeholder="e.g. Prof. Jane Smith"></label>' +
+      t('jn-why-join', 'Why do you want to join BOLD?', v.whyJoin, 'A sentence or two', 500) +
       '<div class="jn-dates">' + t('jn-start', 'Start date', v.startDate, '', 10, 'date') +
         t('jn-end', 'End date (not needed for PIs, adjuncts, alumni and collaborators)', v.endDate, '', 10, 'date') + '</div>' +
       '<label class="jn-check"><input type="checkbox" class="jn-list"' + (v.listOnWebsite ? ' checked' : '') + '> List ' + (o.other ? 'them' : 'me') + ' on the BOLD website</label>') +
@@ -163,6 +169,8 @@ window.BoldJoin = (function(){
     links: { at: '.jn-links', sets: ['links'] },
     role: { at: '.jn-role', sets: ['role'], bad: 'jn-role' },
     contact: { at: '.jn-contact-pick, .jn-contact', sets: ['contact', 'contactEmail', 'inviterEmail'], bad: 'jn-contact-pick' },
+    mainSupervisor: { at: '.jn-main-sup', sets: ['mainSupervisor'] },
+    whyJoin: { at: '.jn-why-join', sets: ['whyJoin'] },
     dates: { at: '.jn-dates', sets: ['startDate', 'endDate'], bad: 'jn-end' },
     website: { at: '.jn-list', sets: ['listOnWebsite'] },
     interests: { at: '.jn-interests', sets: ['interests'], bad: 'jn-interests' },
@@ -203,6 +211,7 @@ window.BoldJoin = (function(){
       interests: v('.jn-interests'), basedIn: v('.jn-based'), startDate: v('.jn-start'), endDate: v('.jn-end'),
       pronouns: v('.jn-pronouns'), bookingUrl: v('.jn-booking'), feedback: (el.querySelector('.jn-feedback input:checked') || {}).value || '',
       listOnWebsite: !!(el.querySelector('.jn-list') || {}).checked,
+      mainSupervisor: v('.jn-main-sup'), whyJoin: v('.jn-why-join'),
       pillars: Array.prototype.map.call(el.querySelectorAll('.jn-pillars input:checked'), function(i){ return i.value; }),
     };
     var pick = el.querySelector('.jn-contact-pick');
@@ -214,9 +223,6 @@ window.BoldJoin = (function(){
     if (el.querySelector('.jn-name')) { out.name = v('.jn-name'); out.email = v('.jn-email').toLowerCase(); }
     // join.html: the point of contact is who invited them.
     if (el.querySelector('.jn-inviter')) { out.invitedBy = v('.jn-inviter-id'); out.inviterTyped = v('.jn-inviter'); out.contact = out.invitedBy ? out.inviterTyped : ''; }
-    // The tick that the point of contact is their main supervisor (join.html; not on the profile's form).
-    var ms = el.querySelector('.jn-main-sup');
-    if (ms) out.mainSupervisor = !!ms.checked;
     // inviterEmail is not part of the record: member-details.js sends it to setMyInviter.
     return out;
   }
@@ -285,7 +291,9 @@ window.BoldJoin = (function(){
     return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
         row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
         row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
-      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || '') + (d.mainSupervisor ? ' <span class="acct-handle">main supervisor</span>' : ''), 'contact') +
+      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || '') + (mainSupIsContact(d) ? ' <span class="acct-handle">main supervisor</span>' : ''), 'contact') +
+        row('Main supervisor', esc(d.mainSupervisor || ''), 'mainSupervisor') +
+        row('Why you want to join BOLD', esc(d.whyJoin || ''), 'whyJoin') +
         // Since 2026-10-26 the point of contact is who invited them: one row, then.
         row('Invited by', d.invitedBy && d.invitedBy.name && !(d.contactEmail && d.contactEmail === d.invitedBy.email) ? esc(d.invitedBy.name) + ' <span class="acct-handle">' +
           ({ confirmed: 'confirmed', denied: 'says they didn’t' }[d.invitedBy.status] || 'not confirmed yet') + '</span>' : '') +
@@ -296,5 +304,5 @@ window.BoldJoin = (function(){
         row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : '', 'booking'));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, editorHtml: editorHtml, STAFF_ROWS: STAFF_ROWS, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, mainSupIsContact: mainSupIsContact, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, editorHtml: editorHtml, STAFF_ROWS: STAFF_ROWS, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
 })();
