@@ -1,4 +1,6 @@
 /* Projects, and the pages that share its styles; what every list looks like is in list.css, which they load first. */
+/* A project's title is the row's lead: bolder than the shared list title. */
+#projects .proj-title{font-weight:700;}
 .proj-keywords{display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:8px;}
 .kw-tag{
   font-family:var(--sans); font-size:12px; color:var(--ink-soft); background:var(--wash);
