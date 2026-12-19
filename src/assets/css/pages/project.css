@@ -581,9 +581,6 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp a:hover{border-bottom-color:var(--ink);}
 .lp-tag{display:inline-block; margin-left:6px; padding:0 7px; font-family:var(--sans); font-size:11.5px; font-style:normal; font-weight:400; line-height:1.7; vertical-align:middle;
   color:var(--muted); border:1px solid var(--line); border-radius:999px;}
-/* the masthead: the headline as the subtitle */
-.lp-mast{margin:0 0 36px;}
-.lp-abstract{margin:0; max-width:34em; font-family:var(--serif); font-size:21px; font-weight:400; line-height:1.45; color:var(--ink-soft);}
 /* buttons: the site's own (.btn, .btn-primary), at the size Conversations gives them beside its search (conversations.css) */
 .lp .btn{font-size:13px; line-height:1.5; padding:5px 12px;}
 .lp .btn.btn-primary{background:var(--accent); color:var(--on-fill); border-color:var(--accent);}

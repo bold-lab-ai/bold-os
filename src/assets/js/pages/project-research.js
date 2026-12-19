@@ -1,5 +1,5 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
-// lab notebook, set as a Distill article. Its masthead (its headline; its title is the page's own, above); then numbered parts: 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
+// lab notebook, set as a Distill article. Numbered parts (its title is the page's own, above): 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
 // with (projectWorkspaces/{pid}/baselines; AutoBaselines); 3 Benchmarks, one a verifier of its problem, each its results,
 // a row a baseline, and AutoBaselines to run them all on it (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
 // (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
@@ -58,12 +58,6 @@
   }
   function problemUrl(id, tab){ return 'problem.html?problem=' + encodeURIComponent(id) + (tab ? '#tab=' + tab : ''); }
   function day(t){ return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
-
-  // ---------- the masthead and where it stands ----------
-  // As a Distill article's: its headline as the subtitle (its title is the page's own, above).
-  function mastHtml(card){
-    return card.oneLiner ? '<header class="lp-mast"><p class="lp-abstract">' + esc(card.oneLiner) + '</p></header>' : '';
-  }
 
   // ---------- the parts ----------
   function toolsHtml(key, extra){
@@ -233,7 +227,7 @@
     ((rmap && rmap.problems) || []).forEach(function(p){ titles[p.id] = p.title; });
     load(ids, redraw);
     follow(o.db, o.pid, redraw);
-    return '<article class="lp">' + mastHtml(card) +
+    return '<article class="lp">' +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
         : '<div class="lp-bench-add lp-new-row"><span class="lp-or">No problem yet.</span><a class="btn-text lp-new" href="problems.html">+ Choose a problem</a><span class="lp-or">or</span><a class="btn-text lp-new" href="problem-new.html">+ New problem</a></div>') +
       part(2, 'baselines', 'Baselines', refsHtml('baselines', o)) +
