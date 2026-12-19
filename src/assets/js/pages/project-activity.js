@@ -29,24 +29,25 @@
     return out;
   }
 
+  // As Agents' activity (agents.js): the date, and the time but for what has only a day.
   function when(x){
     var d = new Date(x.at);
-    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + (x.day ? '' : ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + (x.day ? '' : ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
   }
 
-  // The tab: `o` { db, pid, card, talks, redraw }.
+  // The tab, drawn as Agents' activity is (bold.css .ag-log): when, what in bold, who under it. `o` { db, pid, card, talks, redraw }.
   function html(o){
     follow(o.db, o.pid, o.redraw);
     var all = logged.concat(fromRecords(o.card, o.talks)).sort(function(a, b){ return b.at - a.at; });
     var out = '<div class="pa">';
-    if (!loaded) out += '<p class="detail-muted">Loading…</p>';
-    else if (failed) out += '<p class="detail-muted">The activity didn’t load. Reload the page to try again.</p>';
-    if (all.length) out += '<ol class="pa-list">' + all.map(function(x){
-      return '<li><span class="pa-when">' + esc(when(x)) + '</span><span class="pa-what">' + (x.byName ? '<strong>' + esc(x.byName) + '</strong> ' + esc(x.text.charAt(0).toLowerCase() + x.text.slice(1)) : esc(x.text)) +
-        (x.agent ? ' <span class="badge">AI</span>' : '') + '</span></li>';
-    }).join('') + '</ol>';
-    else if (loaded) out += '<p class="detail-muted">Nothing yet.</p>';
-    return out + '<p class="detail-muted pa-note">Changes are recorded from 18 December 2026; before then, only registration, the proposal and presentations.</p></div>';
+    if (!loaded) out += '<p class="proj-msg">Loading\u2026</p>';
+    else if (failed) out += '<p class="proj-msg">The activity didn\u2019t load. Reload the page to try again.</p>';
+    if (all.length) out += '<ul class="ag-log">' + all.map(function(x){
+      return '<li><span class="ag-when">' + esc(when(x)) + '</span><span class="ag-what"><strong>' + esc(x.text) + '</strong>' +
+        (x.byName || x.agent ? '<span class="ag-who">' + esc(x.byName || 'Someone') + (x.agent ? ' <span class="mention-ai">AI</span>' : '') + '</span>' : '') + '</span></li>';
+    }).join('') + '</ul>';
+    else if (loaded) out += '<p class="proj-msg">Nothing yet.</p>';
+    return out + '<p class="pa-note">Changes are recorded from 18 December 2026; before then, only registration, the proposal and presentations.</p></div>';
   }
 
   window.ProjectActivity = { html: html, stop: stop };

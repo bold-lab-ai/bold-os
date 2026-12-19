@@ -1521,3 +1521,14 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .li-again{display:inline-block; margin-top:8px; font-family:var(--sans); font-size:13px;}
 .li-objecting{margin-top:12px;}
 .li-objection{margin:0 0 14px;}
+
+/* A log, one thing a line: when on the left, what in bold, who under it (.ag-log). Agents' activity (agents.html,
+   agent.html) and a project's Activity tab (pages/project-activity.js). */
+.ag-log{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
+.ag-log li{display:flex; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
+.ag-when{flex:0 0 150px; color:var(--muted);}
+.ag-what{min-width:0; overflow-wrap:anywhere;}
+@media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
+.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
+.ag-who a{color:inherit;}
+

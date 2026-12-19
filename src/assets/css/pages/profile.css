@@ -342,20 +342,13 @@ a.btn-box{text-decoration:none; display:inline-block;}
 #stKeys > div > .event-form, #stEndpoints .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}
 
-/* An agent's page (agent.html): what it may do and its token, then its log, one call a line. */
+/* An agent's page (agent.html): what it may do and its token, then its log, one call a line (.ag-log: bold.css). */
 .ag-facts{display:grid; grid-template-columns:max-content 1fr; gap:6px 20px; margin:0 0 28px; font-family:var(--sans); font-size:14px;}
 .ag-facts dt{color:var(--muted);}
 .ag-facts dd{margin:0;}
 .ag-facts code, .ag-what code{font-size:12.5px; color:var(--ink-soft);}
 .ag-head{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 8px;}
-.ag-log{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
-.ag-log li{display:flex; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
-.ag-when{flex:0 0 150px; color:var(--muted);}
-.ag-what{min-width:0; overflow-wrap:anywhere;}
 #agentName .type-badge{vertical-align:middle; font-size:12px;}
-@media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
 /* Agents › Activity (agents.html): Everyone's · Yours, and whose agent made each call. */
 .ag-whose{margin:0 0 14px; font-family:var(--sans); font-size:14px; color:var(--muted);}
 .ag-whose a.is-current{color:var(--ink); font-weight:600; text-decoration:none;}
-.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
-.ag-who a{color:inherit;}
