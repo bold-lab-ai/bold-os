@@ -1,7 +1,7 @@
 // A project's Research tab (2026-12-18): the project as a living paper, the AI paper of 2027: written as a paper, run as a
 // lab notebook, set as a Distill article. Numbered parts (its title is the page's own, above): 1 Problem (AutoAstra); 2 Baselines, the papers it's compared
-// with (projectWorkspaces/{pid}/baselines; AutoBaselines); 3 Benchmarks, one a verifier of its problem, each its results,
-// a row a baseline, and AutoBaselines to run them all on it (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
+// with (projectWorkspaces/{pid}/baselines; Scout for baselines); 3 Benchmarks, one a verifier of its problem, each its results,
+// a row a baseline, and Run benchmark to run them all on it, Run all for every one (and those picked for it: projectWorkspaces/{pid}/benchmarks); 4 Diagnostic experiments, bespoke to the method
 // (projectWorkspaces/{pid}/experiments); 5 References, any other paper it cites (projectWorkspaces/{pid}/related), one
 // numbering with the baselines; 6 Acknowledgments, the text of what paid for it (the page's own: o.acks; what's ticked is in its right bar). Its people, PIs and admins
 // add baselines, references and experiments; whoever added one, its people, PIs and admins remove it (firestore.rules).
@@ -15,10 +15,10 @@
   var TOOLS = {
     problem: [{ key: 'autoastra', name: 'AutoAstra', what: 'An AutoResearch baseline, from the AutoAstra project: it attempts the problem against its verifier.' }],
     related: [],
-    baselines: [{ key: 'autobaselines', name: 'AutoBaselines', what: 'Runs every baseline on every benchmark, scored by its verifier: those below and the ones AutoKaggle identified.' }],
-    benchmarks: [], diagnostics: [], acknowledgments: []
+    baselines: [{ key: 'scout', name: 'Scout for baselines', what: 'Looks for the papers this work should be compared with, and the baselines AutoKaggle identified for its problem, and adds them here.' }],
+    benchmarks: [{ key: 'runall', name: 'Run all', what: 'Runs every baseline on every benchmark, each scored by its verifier.' }], diagnostics: [], acknowledgments: []
   };
-  var AUTOBASELINES = 'Runs every baseline on a benchmark, scored by its verifier: those above and the ones AutoKaggle identified.';
+  var RUN_BENCHMARK = 'Runs every baseline on this benchmark, scored by its verifier.';
   var KINDS = [['scaling', 'Scaling law'], ['ablation', 'Ablation'], ['analysis', 'Analysis'], ['other', 'Other']];
   // What a baseline and an experiment have (firestore.rules validBaseline, validExperiment): key, label, max length, kind.
   var FIELDS = {
@@ -130,7 +130,7 @@
       '<tbody>' + (rows || '<tr class="is-empty"><td colspan="5">No baselines to run yet: add them in 2 Baselines.</td></tr>') + '</tbody></table></div>';
   }
   // 3 Benchmarks: a list of verifiers: its problems' (the latest version of each) and those picked for it
-  // (projectWorkspaces/{pid}/benchmarks), each its results and AutoBaselines; at the list's end, pick another from those
+  // (projectWorkspaces/{pid}/benchmarks), each its results and Run benchmark; at the list's end, pick another from those
   // registered (benchmarkRegistry benchmark_catalogue), or add a new one in the Problem Bank.
   var catalogue = null, catalogueLoading = false;
   function loadCatalogue(redraw){
@@ -178,8 +178,8 @@
       b.list.map(function(x, i){
         return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
             '<a href="' + esc(problemUrl(x.problemId, 'releases') + '&release=' + encodeURIComponent(x.rel)) + '">' + esc(x.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(x.version || '?')) + '</span></h4>' +
-            '<button type="button" class="btn lp-tool" data-tool="autobaselines" disabled title="' + esc(AUTOBASELINES) + ' Not built yet.">AutoBaselines</button>' +
-            (x.picked ? removeButton('benchmarks', x.picked, o) : '') + '</div>' +
+            (x.picked ? removeButton('benchmarks', x.picked, o) : '') +
+            '<button type="button" class="btn lp-tool" data-tool="run-benchmark" disabled title="' + esc(RUN_BENCHMARK) + ' Not built yet.">Run benchmark</button></div>' +
           (x.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(x.problem) + '</p>' : '') + resultsHtml() + '</article>';
       }).join('');
     return body + addBenchmarkHtml(o, b.seen);
