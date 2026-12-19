@@ -2,9 +2,10 @@
 area: "people"
 title: "Person | BOLD Lab"
 description: "A member of BOLD."
-sdk: ["firestore"]
+sdk: ["firestore", "functions"]
+styles: ["work-tracking"]
 css: "profile"
-scripts: ["join-common.js", "local-time.js", "project-fields.js", "connections.js", "project-roles.js", "pages/person.js"]
+scripts: ["join-common.js", "local-time.js", "project-fields.js", "connections.js", "project-roles.js", "work-metrics.js", "work-charts.js", "pages/profile-workload.js", "pages/person.js"]
 permalink: "person.html"
 nav: "people.html"
 ---
@@ -22,6 +23,7 @@ nav: "people.html"
     <a class="guide-tab" href="#details">Details</a>
     <a class="guide-tab" href="#studies" hidden>Studies</a>
     <a class="guide-tab" href="#projects">Projects</a>
+    <a class="guide-tab" href="#workload">Workload</a>
     <a class="guide-tab" href="#connections">Connections</a>
   </nav>
   <section class="profile-panel" id="details">
@@ -32,6 +34,9 @@ nav: "people.html"
   </section>
   <section class="profile-panel" id="projects" hidden>
     <div id="personProjects"><p class="proj-msg">Loading&hellip;</p></div>
+  </section>
+  <section class="profile-panel" id="workload" hidden>
+    <div id="personWorkload"><p class="proj-msg">Loading&hellip;</p></div>
   </section>
   <section class="profile-panel" id="connections" hidden>
     <div id="connectionsBody"></div>

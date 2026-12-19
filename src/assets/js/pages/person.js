@@ -97,7 +97,8 @@
     drawDetails();
   });
 
-  var TABS = ['details', 'studies', 'projects', 'connections'];
+  var TABS = ['details', 'studies', 'projects', 'workload', 'connections'];
+  var workloadDrawn = false;
   function showTab(){
     var want = location.hash.slice(1);
     if (TABS.indexOf(want) === -1 || (want === 'studies' && document.querySelector('#personTabs [href="#studies"]').hidden)) want = 'details';
@@ -110,6 +111,10 @@
     if (want === 'connections' && personEmail && !drawn) {
       drawn = true;
       BoldConnections.mountPerson(document.getElementById('connectionsBody'), personEmail, viewer);
+    }
+    if (want === 'workload' && personEmail && !workloadDrawn && window.ProfileWorkload) {
+      workloadDrawn = true;
+      ProfileWorkload.mountPerson(document.getElementById('personWorkload'), personEmail);
     }
   }
   window.addEventListener('hashchange', showTab);

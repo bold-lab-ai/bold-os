@@ -3,8 +3,9 @@ area: "people"
 title: "People | BOLD Lab"
 description: "Who is in BOLD."
 sdk: ["firestore", "functions"]
+styles: ["work-tracking"]
 css: "profile"
-scripts: ["join-common.js", "onboarding-common.js", "project-health.js", "pages/people.js"]
+scripts: ["join-common.js", "onboarding-common.js", "project-health.js", "work-metrics.js", "work-charts.js", "pages/people-workload.js", "pages/people.js"]
 permalink: "people.html"
 nav: "people.html"
 ---
@@ -18,6 +19,7 @@ nav: "people.html"
     <a class="guide-tab is-current" href="#by-role" aria-current="page">By role</a>
     <a class="guide-tab" href="#by-group">By group</a>
     <a class="guide-tab" href="#agents">Personal agents</a>
+    <a class="guide-tab" href="#workload">Workload</a>
   </nav>
   <div class="pp-bar">
     <div class="pp-filter"><input type="search" id="ppSearch" placeholder="Search by name, institution or interest" aria-label="Search people" autocomplete="off"></div>

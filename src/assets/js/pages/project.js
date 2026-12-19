@@ -279,7 +279,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Research: the project as a living paper (pages/project-research.js).
   // Activity: everything that happened to it, newest first (pages/project-activity.js).
-  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['activity', 'Activity']];
+  // Progress: automatic weekly GitHub/token/meeting metrics, histograms, and meeting summaries (pages/project-progress.js).
+  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['progress', 'Progress'], ['activity', 'Activity']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -499,6 +500,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
+    // Automatic weekly progress & presentable meeting summary (pages/project-progress.js).
+    progress: function(){ return wsKey ? '<div id="progressMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
     conversations: function(){ return withSide(wsKey ? '<div id="talkMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'); }
   };
@@ -584,7 +587,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // Off the board, its back link is the page's own again (a card's says back to the project: project-work.js).
     if (tab !== 'work' && window.ProjectWork && ProjectWork.stop) ProjectWork.stop();
     if (tab !== 'activity' && window.ProjectActivity) ProjectActivity.stop();
+    if (tab !== 'progress' && window.ProjectProgress) ProjectProgress.stop();
     if (tab !== 'research' && window.ProjectResearch) ProjectResearch.stop();
+    if (tab === 'progress' && wsKey && window.ProjectProgress) ProjectProgress.mount(el('progressMount'), { pid: wsKey, title: card.title || 'Project' });
     if (tab === 'research' && window.ProjectResearch) ProjectResearch.wire(el('projectPanel'), researchOpts(), function(){ if (tab === 'research') render(); });
     if (acksWanted && tab === 'research' && el('lp-acknowledgments')) { acksWanted = false; el('lp-acknowledgments').scrollIntoView({ block: 'start' }); }
     if (tab === 'work') {

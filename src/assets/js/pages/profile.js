@@ -521,8 +521,13 @@
   // Your details, Studies (PhD and Master students; pages/studies.js shows its tab),
   // Projects, Connections (connections.js, drawn the first time it's shown), Linked
   // accounts, Agents (pages/profile-api.js) and Settings (pages/profile-notify.js: notifications), one shown at a time; the #hash names it.
-  var TABS = ['details', 'studies', 'projects', 'connections', 'linked-accounts', 'agents', 'settings'];
-  var connectionsFor = '', connectionsUser = null;
+  var TABS = ['details', 'studies', 'projects', 'workload', 'connections', 'linked-accounts', 'agents', 'settings'];
+  var connectionsFor = '', connectionsUser = null, workloadMounted = false;
+  function drawWorkload(){
+    if (workloadMounted || !connectionsUser || !window.ProfileWorkload) return;
+    workloadMounted = true;
+    ProfileWorkload.mountSelf(el('workloadBody'));
+  }
   function drawConnections(){
     // connections.js loads after this script.
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', drawConnections); return; }
@@ -542,6 +547,7 @@
     if (TABS.indexOf(want) === -1) want = TABS[0];
     TABS.forEach(function(id){ el(id).hidden = id !== want; });
     if (want === 'connections') drawConnections();
+    if (want === 'workload') drawWorkload();
     Array.prototype.forEach.call(document.querySelectorAll('#profileTabs .guide-tab'), function(a){
       var on = a.getAttribute('href') === '#' + want;
       a.classList.toggle('is-current', on);
@@ -553,5 +559,5 @@
 
   // Last, so everything above is defined if the user is already known.
   BOLD.onUser(renderProfile);
-  BOLD.onUser(function(u){ connectionsUser = u; if (!el('connections').hidden) drawConnections(); });
+  BOLD.onUser(function(u){ connectionsUser = u; if (!el('connections').hidden) drawConnections(); if (!el('workload').hidden) drawWorkload(); });
 })();
