@@ -235,7 +235,7 @@
     follow(o.db, o.pid, redraw);
     return '<article class="lp">' + mastHtml(card) +
       part(1, 'problem', 'Problem', ids.length ? ids.map(function(id){ return problemHtml(id, titles); }).join('')
-        : '<div class="lp-bench-add lp-new-row"><a class="btn-text lp-new" href="problems.html">+ Choose a problem</a><span class="lp-or">or</span><a class="btn-text lp-new" href="problem-new.html">+ New problem</a></div>') +
+        : '<div class="lp-bench-add lp-new-row"><span class="lp-or">No problem yet.</span><a class="btn-text lp-new" href="problems.html">+ Choose a problem</a><span class="lp-or">or</span><a class="btn-text lp-new" href="problem-new.html">+ New problem</a></div>') +
       part(2, 'baselines', 'Baselines', refsHtml('baselines', o)) +
       part(3, 'benchmarks', 'Benchmarks', benchmarksHtml(ids, o, redraw)) +
       part(4, 'diagnostics', 'Diagnostic experiments', diagnosticsHtml(o)) +
