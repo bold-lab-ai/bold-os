@@ -179,7 +179,7 @@
         return '<article class="lp-exp"><div class="lp-exp-head"><span class="lp-exp-n">3.' + (i + 1) + '</span><h4 class="lp-exp-title">' +
             '<a href="' + esc(problemUrl(x.problemId, 'releases') + '&release=' + encodeURIComponent(x.rel)) + '">' + esc(x.title || 'Verifier') + '</a> <span class="lp-tag">v' + esc(String(x.version || '?')) + '</span></h4>' +
             (x.picked ? removeButton('benchmarks', x.picked, o) : '') +
-            '<button type="button" class="btn lp-tool" data-tool="run-benchmark" disabled title="' + esc(RUN_BENCHMARK) + ' Not built yet.">Run benchmark</button></div>' +
+            '<button type="button" class="btn-text lp-item-act" data-tool="run-benchmark" disabled title="' + esc(RUN_BENCHMARK) + ' Not built yet.">Run benchmark</button></div>' +
           (x.problem ? '<p class="lp-exp-q"><span class="lp-k">Verifies</span> ' + esc(x.problem) + '</p>' : '') + resultsHtml() + '</article>';
       }).join('');
     return body + addBenchmarkHtml(o, b.seen);
