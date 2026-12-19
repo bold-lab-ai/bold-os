@@ -1,0 +1,95 @@
+/* Workspace uses the project page itself as a continuous writing surface. */
+.lib{container-type:inline-size; color:var(--ink-soft); font:14px/1.45 var(--sans); padding:16px 0 32px;}
+.lib-bar,.lib-controls,.lib-private,.lib-find,.lib-menu button,.lib-item,.lib-row,.lib-add,.lib-add button,.lib-new summary,.lib-bar .btn-text{display:flex; align-items:center;}
+.lib-bar,.lib-controls{gap:16px; flex-wrap:wrap;}
+.lib-bar{padding-bottom:8px;}
+.lib-private,.lib-controls>span:first-child{display:flex; align-items:center; gap:7px; flex-wrap:wrap;}
+.lib-private{border-left:1px solid var(--line); padding-left:15px; font-size:13px;}
+.lib-private svg{width:14px;}
+.lib-icon{width:17px; height:17px; flex:none; vertical-align:middle;}
+.lib-spacer{flex:1;}
+.lib .btn-text{font:inherit; color:var(--link); gap:7px;}
+.lib .btn-text:hover{text-decoration:underline;}
+.lib [data-do=home]{font-weight:600;}
+.lib-new{position:relative; flex:none;}
+.lib-new summary{list-style:none; gap:4px; justify-content:center; height:29px; width:29px; cursor:pointer; color:var(--ink-soft);}
+.lib-new summary::-webkit-details-marker{display:none;}
+.lib-new summary:hover,.lib-new[open] summary,.lib-toggle:hover,.lib-inline-edit:hover{background:var(--wash); color:var(--ink);}
+.lib-primary summary{height:34px; width:auto; padding:0 13px; font-weight:600; background:var(--accent); color:var(--on-fill);}
+.lib-primary summary:hover,.lib-primary[open] summary{background:var(--accent-hover); color:var(--on-fill);}
+.lib-menu{position:absolute; right:0; top:calc(100% + 5px); min-width:208px; max-height:min(370px,60vh); overflow:auto; background:var(--surface); border:1px solid var(--line); padding:5px; box-shadow:var(--shadow); z-index:5;}
+.lib-up .lib-menu{top:auto; bottom:calc(100% + 5px);}
+.lib-menu button,.lib-item,.lib-toggle,.lib-inline-edit,.lib-heading h3 button,.lib-add button{cursor:pointer; color:inherit; background:none; text-align:left; border:0; font:inherit;}
+.lib-menu button{width:100%; padding:8px 10px; gap:10px;}
+.lib-menu button[data-new=doc],.lib-menu button[data-new=file]{border-top:1px solid var(--line);}
+.lib-menu button:hover,.lib-item:hover,.lib-add button:hover{background:var(--wash);}
+.lib-status:not(:empty){margin:0 0 14px; color:var(--ink-soft);}
+.lib-find{gap:7px; border-bottom:1px solid var(--line); padding:5px 0;}
+.lib-find input{background:none; border:none; min-width:0; width:145px; padding:0; color:var(--ink); font:inherit;}
+.lib-find:focus-within{border-color:var(--accent);}
+.lib-find input:focus{outline:none;}
+.lib-results{margin-top:18px;}
+.lib-row{padding-left:min(calc(20px * var(--depth)),30%); gap:3px; min-width:0;}
+.lib-row+.lib-heading{margin-top:19px;}
+.lib-heading{margin:10px 0 4px;}
+.lib article .lib-heading h3{font:600 25px/1.3 var(--serif); margin:0; letter-spacing:-.01em; min-width:0;}
+.lib-heading h3 button{padding:2px 6px 3px; overflow-wrap:anywhere; line-height:inherit;}
+.lib-heading h3 button:hover{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px;}
+.lib-line{margin:0 9px; flex:1; border-top:1px solid var(--line);}
+.lib-toggle,.lib-indent{width:20px; flex:none;}
+.lib-toggle,.lib-inline-edit{display:grid; place-items:center; height:28px; padding:0;}
+.lib-toggle .lib-icon{width:14px; height:14px;}
+.lib-toggle[aria-expanded=true] svg{transform:rotate(90deg);}
+.lib-inline-edit,.lib-tail{width:29px; flex:none;}
+.lib-inline-edit .lib-icon{width:15px;}
+.lib-item{flex:1; min-width:0; font:15px/1.3 var(--sans); padding:8px; gap:11px; color:var(--ink);}
+.lib-item .lib-icon{height:19px; width:19px;}
+.lib-name{min-width:0; overflow-wrap:anywhere; flex:1;}
+.lib-name small{display:block; margin-top:3px; color:var(--ink-soft);}
+.lib-type{font:13px/1.3 var(--sans); color:var(--muted);}
+.lib-doc{color:var(--teal);}
+.lib-slides,.lib-folder{color:var(--brown);}
+.lib-sheet,.lib-file{color:var(--green);}
+.lib-link{color:var(--plum);}
+.lib article{min-width:0; overflow-wrap:anywhere;}
+.lib article>h3{font:600 32px/1.16 var(--serif); letter-spacing:-.015em; margin:22px 0 6px; color:var(--ink);}
+.lib article>.lib-controls{margin:18px 0;}
+.lib article p{margin:14px 0;}
+.lib-meta{font:13px/1.5 var(--sans); color:var(--muted);}
+.lib-add{gap:10px; flex-wrap:wrap; margin-top:20px; border-top:1px solid var(--line); padding-top:10px;}
+.lib-add button{padding:7px; gap:5px;}
+.lib-add svg{width:15px;}
+.lib-outline:empty{display:none;}
+.lib-note .lib-body{margin:0; padding:0 8px; min-width:0; flex:1; border:none;}
+.lib-note .lib-body p{margin:7px 0;}
+.lib-body{margin:22px 0 0; padding:5px 0; border-top:1px solid var(--rule); font:18px/1.55 var(--serif); color:var(--ink-soft);}
+.lib-body :is(h3,h4,h5,h6){font:600 22px/1.25 var(--serif); margin:22px 0 8px; color:var(--ink);}
+.lib-body :is(ul,ol){padding-left:22px;}
+.lib-body table{width:100%; font:14px/1.5 var(--sans); border-collapse:collapse;}
+.lib-body :is(td,th){padding:8px 10px; border-bottom:1px solid var(--line); text-align:left;}
+.lib-body th{background:var(--paper);}
+.lib-body .md-table{overflow:auto;}
+.lib article .lib-children,.lib-form{margin-top:22px;}
+.lib-form{display:grid; gap:16px; grid-template-columns:minmax(0,1fr);}
+.lib-form :is(input,textarea,select),.lib-range{display:block; width:100%; border:1px solid var(--line); padding:9px; background:var(--surface); color:var(--ink); font:15px/1.4 var(--sans); margin-top:4px;}
+.lib-form textarea{resize:vertical; min-height:235px; font:17px/1.5 var(--serif);}
+.lib-form textarea[hidden]{display:none;}
+.lib-form [data-do=remove]{color:var(--danger-text);}
+.lib-range{display:inline-block; width:145px;}
+.lib-preview{white-space:pre-wrap; overflow:auto; max-height:65vh; font-size:13px;}
+.lib-form select{max-width:100%;}
+.lib article>.lib-body{margin-bottom:22px;}
+@container (max-width:610px){
+  .lib-bar,.lib-controls{gap:10px;}
+  .lib-private{font-size:0; padding-left:8px; gap:0;}
+  .lib-find input{width:112px;}
+  .lib-row{padding-left:min(calc(12px * var(--depth)),16%);}
+  .lib-tail{width:5px;}
+  .lib-type{font-size:12px;}
+  .lib-add{gap:0;}
+}
+@container (max-width:390px){
+  .lib-find{order:5; width:100%;}
+  .lib-find input{flex:1;}
+  .lib-type{display:none;}
+}

@@ -1,0 +1,44 @@
+/* Partnerships (partnerships.html): on Projects' styles (projects.css: hero, actions, filters, tabs,
+   rows, grid, Join-style button); only what's its own is here. bold.css colour roles only. */
+#ptMsg[hidden], #ptViews[hidden], #ptClear[hidden]{display:none;}
+.hero-note{margin:10px 0 0; font-family:var(--sans); font-size:15px; color:var(--muted); max-width:var(--article-max);}
+
+/* Status: a traffic-light dot, in the tabs and on each row's meta line. */
+.tl-dot{display:inline-block; width:8px; height:8px; border-radius:50%; flex:none; background:var(--muted);}
+.tl-dot.is-active{background:var(--success-text);}
+.tl-dot.is-discussion{background:var(--warn-text);}
+.tl-dot.is-inactive{background:var(--danger-text);}
+.tab{display:inline-flex; align-items:center; gap:6px;}
+.tabs{overflow-x:auto;}
+.pt-status{display:inline-flex; align-items:center; gap:5px;}
+
+/* My funding: pressed. */
+.pt-mine-btn[aria-pressed="true"]{background:var(--accent); color:var(--on-fill); border-color:var(--accent);}
+.pt-mine-btn[aria-pressed="true"] .proj-count{color:var(--on-fill); opacity:.85;}
+
+/* Rows: an inactive one greyed; Notes and the acknowledgment folded under the meta lines. */
+.pt-list li.is-inactive .proj-title{color:var(--muted);}
+.pt-list li > .proj-main{flex:1 1 auto;}
+.pt-folds{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin-top:6px;}
+.pt-notes summary{cursor:pointer; font-size:13px; color:var(--link); display:inline-block; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;}
+.pt-notes summary:hover{text-decoration-color:currentColor;}
+.pt-notes[open]{flex-basis:100%;}
+.pt-notes-body{margin-top:6px; padding:8px 12px; background:var(--wash); border-left:2px solid var(--line); font-size:14px; color:var(--ink-soft);}
+.pt-notes-body p:first-child{margin-top:0;}
+.pt-notes-body p:last-child{margin-bottom:0;}
+.pt-signup-err{color:var(--danger-text);}
+.pt-signup-btn.is-signed{background:var(--success-bg); color:var(--success-text); border-color:var(--success-line);}
+.pt-signup-btn.is-signed:hover{background:none; color:var(--danger-text); border-color:var(--danger-line);}
+.pt-controls{display:flex; gap:14px;}
+main .btn-text:disabled{color:var(--muted); text-decoration:none; opacity:.55; cursor:default;}
+main .btn-text.is-danger{color:var(--danger-text);}
+.proj-views[data-view="grid"] .pt-list li.pt-editing{grid-column:1 / -1; padding:0; border:none;}
+.pt-list li.pt-editing{display:block;}
+
+/* ---------- adding and editing ---------- */
+.pt-form{margin:18px 0; padding:18px 20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);}
+.pt-form-grid{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 12px;}
+.pt-form .event-form-hint{display:block; font-size:12.5px; color:var(--muted); font-weight:400; margin:2px 0 4px;}
+.pt-form select{width:100%; font-family:var(--sans); font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
+.pt-ack-fields[hidden], .pf-person-hint[hidden]{display:none !important;}
+@media (max-width:620px){ .pt-form-grid{grid-template-columns:1fr;} }
