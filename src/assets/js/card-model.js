@@ -46,7 +46,8 @@
   // ---- The abstract field: limit, counter, LaTeX rendering, and the editor ----
   // Abstract text may contain LaTeX ($inline$ / $$block$$, plain-text-typed
   // by whoever filled the field in — see the Edit-fields modal) — render
-  // those spans with KaTeX, everything else as plain escaped text. A
+  // those spans with KaTeX, everything else as plain escaped text, its web
+  // addresses as links. A
   // single regex pass, block delimiters checked first so "$$" is never
   // mistaken for two empty inline formulas. KaTeX's own output is safe
   // HTML (no user string reaches the DOM unescaped outside of it), and a
@@ -59,11 +60,24 @@
     return 'Characters remaining: ' + (ABSTRACT_MAX_CHARS - length);
   }
 
-  // Plain text of an abstract, escaped, with its images (![alt](https://…), #193) shown.
+  // A web address in an abstract is a link (opens in a new tab), a sentence's closing
+  // punctuation kept out of the link, as elsewhere on the site.
+  var URL_TAIL = /[.,;:!?)\]]+$/;
+  function urlHtml(u){
+    var tail = URL_TAIL.exec(u), core = tail ? u.slice(0, -tail[0].length) : u, e = BOLD.escapeHtml(core);
+    return '<a href="' + e + '" target="_blank" rel="noopener">' + e + '</a>' + (tail ? BOLD.escapeHtml(tail[0]) : '');
+  }
+  // Plain text of an abstract, escaped, its images (![alt](https://…), #193) shown, and its
+  // web addresses as links — a URL someone typed in it is meant to be clicked, not just read.
   function abstractPlain(text){
     var out = '', last = 0, m, re = new RegExp(BOLD.IMAGE.source, 'g');
-    while ((m = re.exec(text))){ out += BOLD.escapeHtml(text.slice(last, m.index)) + BOLD.imageHtml(m[1], m[2]); last = re.lastIndex; }
-    return out + BOLD.escapeHtml(text.slice(last));
+    var chunk = function(raw){
+      var parts = String(raw == null ? '' : raw).split(/(https?:\/\/[^\s<>"']+)/), s = '';
+      parts.forEach(function(p, i){ s += (i % 2 === 0) ? BOLD.escapeHtml(p) : urlHtml(p); });
+      return s;
+    };
+    while ((m = re.exec(text))){ out += chunk(text.slice(last, m.index)) + BOLD.imageHtml(m[1], m[2]); last = re.lastIndex; }
+    return out + chunk(text.slice(last));
   }
   // Easter egg (eggs.js): \\bold is the wordmark, drawn as the masthead's (bold.css .katex .bold-mark).
   var BOLD_MACROS = { '\\bold': '\\htmlClass{bold-mark}{\\text{\\textbf{BOLD}}\\htmlClass{bold-dot}{\\text{.}}\\text{OS}}' };
@@ -78,10 +92,16 @@
       out += abstractPlain(text.slice(lastIndex, m.index));
       var isBlock = m[1] !== undefined;
       var src = isBlock ? m[1] : m[2];
-      try {
-        out += katex.renderToString(src, { throwOnError: false, displayMode: isBlock, macros: BOLD_MACROS, trust: function(c){ return c.command === '\\htmlClass' && /^bold-(mark|dot)$/.test(c.class); } });
-      } catch (err){
-        out += BOLD.escapeHtml(m[0]);
+      // A "formula" that is just a web address is a link, not maths.
+      var addr = String(src).trim();
+      if (/^https?:\/\/\S+$/i.test(addr)) {
+        out += urlHtml(addr);
+      } else {
+        try {
+          out += katex.renderToString(src, { throwOnError: false, displayMode: isBlock, macros: BOLD_MACROS, trust: function(c){ return c.command === '\\htmlClass' && /^bold-(mark|dot)$/.test(c.class); } });
+        } catch (err){
+          out += BOLD.escapeHtml(m[0]);
+        }
       }
       lastIndex = re.lastIndex;
     }
