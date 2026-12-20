@@ -17,7 +17,7 @@
 <div class="masthead">
   <div class="masthead-left"><div class="masthead-brand"><a class="wordmark" href="#"><strong>BOLD</strong><span>.</span>OS</a><div class="masthead-sub">Internal</div></div></div>
   <div class="masthead-right">
-    <div class="mast-search"><form class="ms-form"><input class="ms-input" type="search" placeholder="Search BOLD.OS"><span class="ms-key">/</span></form></div>
+    <div class="mast-search"><form class="ms-form"><div class="ms-field"><span class="ms-chip"><span class="ms-chip-label">Projects</span><button class="ms-chip-x" type="button" aria-label="Remove section filter">&times;</button></span><div class="ms-input-wrap"><div class="ms-ghost"><span class="ms-ghost-typed">world</span><span class="ms-ghost-rest"> models</span></div><input class="ms-input" type="search" value="world" placeholder="Search BOLD.OS…"></div><kbd class="ms-key">/</kbd></div></form></div>
     <button class="mast-btn mast-btn-wide" type="button" title="Create"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg></button>
     <button class="mast-btn has-dot" type="button" title="Who can see this page"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/></svg></button>
     <button class="mast-btn mast-theme" type="button" aria-label="Dark theme"><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
@@ -102,7 +102,14 @@
           <li class="mast-menu-head">Create</li><li><span class="is-off">Not for you</span></li>
         </ul>
         <p class="gl-label">Search</p>
-        <ul class="ms-menu gl-static"><li class="ms-row is-active"><span class="ms-q">paper</span><span class="ms-where">in Projects</span></li><li class="ms-row"><span class="ms-q">paper</span><span class="ms-where">everywhere</span></li></ul>
+        <div class="ms-menu gl-static">
+          <div class="ms-group-head">Top matches</div>
+          <div class="ms-row is-active"><div class="ms-row-main"><span class="ms-row-title"><mark>World</mark> models</span><span class="ms-row-sub">Project · Ada Lovelace</span></div><div class="ms-row-meta"><span class="ms-badge">Project</span><span class="ms-hint">↵</span></div></div>
+          <div class="ms-row"><div class="ms-row-main"><span class="ms-row-title">Sparse <mark>world</mark> models</span><span class="ms-row-sub">How to › Research</span></div><div class="ms-row-meta"><span class="ms-badge">How to</span></div></div>
+          <div class="ms-group-head">Search</div>
+          <div class="ms-row"><div class="ms-row-main"><span class="ms-row-title">Search for “<strong>world</strong>”</span></div><div class="ms-row-meta"><span class="ms-badge">Everywhere</span></div></div>
+          <div class="ms-foot"><span><kbd>Tab</kbd> complete</span><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><code>in:</code> filter</span></div>
+        </div>
         <p class="gl-label">Tagging</p>
         <ul class="mention-list gl-static"><li class="is-active">Ada Lovelace</li><li>Alan Turing</li></ul>
       </div>

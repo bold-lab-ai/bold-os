@@ -235,14 +235,84 @@
       (broke.length ? '<p class="proj-msg">Couldn’t search ' + esc(broke.join(', ')) + '.</p>' : '');
   }
 
-  var started = false;
-  BOLD.onUser(function(user){
+  var PAGE_SIZE = 30;
+  var serverData = null;   // { results, total, hasMore, counts, partial, loadingMore } when siteSearch succeeds
+  var serverLoading = false;
+
+  function renderServer(){
+    document.getElementById('srTitle').textContent = q ? 'Results for “' + q + '”' : 'Search';
+    var keys = BoldSearch.SCOPES.map(function(s){ return s.key; });
+    var counts = (serverData && serverData.counts) || {};
+    var totalAll = serverLoading && !serverData ? null : keys.reduce(function(n, k){ return n + (counts[k] || 0); }, 0);
+    side.innerHTML = [{ key: '', label: 'Everywhere' }].concat(BoldSearch.SCOPES).map(function(s){
+      var n = serverLoading && !serverData ? null : (s.key ? (counts[s.key] || 0) : totalAll);
+      return '<a class="sr-scope' + (s.key === show ? ' is-current' : '') + '" href="' + esc(BoldSearch.href(q, s.key)) + '"' + (s.key === show ? ' aria-current="page"' : '') + '>' +
+        esc(s.label) + '<span class="sr-count">' + (n === null ? '…' : n) + '</span></a>';
+    }).join('');
+    if (!q) { list.innerHTML = '<p class="proj-msg">Type in the search box at the top.</p>'; return; }
+    var sudo = /^sudo\b/i.test(q) ? '<p class="sr-sudo">You are not in the sudoers file. This incident will be reported.</p>' : '';
+    if (serverLoading && !serverData) { list.innerHTML = sudo + '<p class="proj-msg">Searching&hellip;</p>'; return; }
+    var rows = (serverData && serverData.results) || [];
+    var partial = !!(serverData && serverData.partial);
+    list.innerHTML = sudo + (partial ? '<p class="proj-msg">Nothing has every word; these have most of them.</p>' : '') +
+      (rows.length ? '<ul class="sr-list">' + rows.map(function(it){
+        var sc = BoldSearch.scope(it.scope);
+        return '<li class="sr-item"><a class="sr-title" href="' + esc(it.href) + '">' + mark(it.title) + '</a>' +
+          '<span class="sr-where">' + (show ? '' : (sc ? esc(sc.label) + ' · ' : '')) + mark(it.where) + '</span>' +
+          (it.snippet ? '<p class="sr-text">' + mark(snippet(it.snippet)) + '</p>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="proj-msg">Nothing found' + (show ? ' in ' + esc(BoldSearch.scope(show).label) + '. <a href="' + esc(BoldSearch.href(q, '')) + '">Search everywhere</a>' : '') + '.</p>') +
+      (serverData && serverData.hasMore ? '<div class="sr-more-wrap"><button type="button" class="btn-text" id="srMore"' + (serverData.loadingMore ? ' disabled' : '') + '>' +
+        (serverData.loadingMore ? 'Loading more…' : 'Load more (' + rows.length + ' of ' + serverData.total + ')') + '</button></div>' : '');
+    var moreBtn = document.getElementById('srMore');
+    if (moreBtn) moreBtn.addEventListener('click', loadMoreServer);
+  }
+
+  function loadMoreServer(){
+    if (!serverData || !serverData.hasMore || serverData.loadingMore) return;
+    serverData.loadingMore = true;
+    renderServer();
+    firebase.app().functions('europe-west2').httpsCallable('siteSearch')({ q: q, scope: show, limit: PAGE_SIZE, offset: serverData.results.length }).then(function(r){
+      var d = r.data || {};
+      serverData.results = serverData.results.concat(d.results || []);
+      serverData.hasMore = !!d.hasMore;
+      serverData.total = typeof d.total === 'number' ? d.total : serverData.results.length;
+      serverData.loadingMore = false;
+      renderServer();
+    }, function(){
+      serverData.loadingMore = false;
+      renderServer();
+    });
+  }
+
+  function runFallbackLoaders(){
     render();
-    if (!user || started || !q) return;
-    started = true;
     Object.keys(LOAD).forEach(function(k){
       LOAD[k]().then(function(r){ items[k] = r; done[k] = true; ranked[k] = null; render(); })
         .catch(function(err){ console.error('[BOLD Search] searching ' + k + ' failed', err); items[k] = []; done[k] = true; failed[k] = true; ranked[k] = null; render(); });
     });
+  }
+
+  var started = false;
+  BOLD.onUser(function(user){
+    if (!q) { render(); return; }
+    if (!user || started) return;
+    started = true;
+    // Scalable indexed search first (`siteSearch`, O(K) Firestore reads); fall back to client loaders if not deployed yet.
+    if (firebase.functions) {
+      serverLoading = true;
+      renderServer();
+      firebase.app().functions('europe-west2').httpsCallable('siteSearch')({ q: q, scope: show, limit: PAGE_SIZE, offset: 0 }).then(function(r){
+        serverLoading = false;
+        serverData = Object.assign({ results: [], total: 0, hasMore: false, counts: {}, partial: false, loadingMore: false }, r.data || {});
+        renderServer();
+      }, function(err){
+        console.warn('[BOLD Search] siteSearch unavailable, falling back to client search', err && err.code || err);
+        serverLoading = false;
+        serverData = null;
+        runFallbackLoaders();
+      });
+    } else {
+      runFallbackLoaders();
+    }
   });
 })();
