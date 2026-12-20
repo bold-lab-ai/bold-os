@@ -100,12 +100,20 @@
       '<div class="rota-person-row"><p class="rota-person">BOLD</p>' + (controls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), controls) : '') + '</div>' +
       '<p class="rota-topic">' + esc(s.topic || 'Group discussion') + '</p></div></div></article>';
   }
+  // A slot's open offer, as the server gives it: to whoever it's for (`mine`), and to the rota's organisers.
+  function offerOn(s){ return (access && access.offers || []).filter(function(o){ return o.slotId === s.id; })[0]; }
+  function answerHtml(o){
+    return '<button type="button" class="btn-text" data-action="answerOffer" data-decision="accept" data-id="' + esc(o.id) + '">Accept</button> <button type="button" class="btn-text" data-action="answerOffer" data-decision="decline" data-id="' + esc(o.id) + '">Decline</button>';
+  }
+  // How an offer's message went, for its organisers: it's answered on the rota whatever Slack did.
+  var OFFER_SENT = { sent: 'sent on Slack too', pilot: 'in pilot, so the Slack message went to its testers only', site: 'on BOLD.OS only, as they have these Slack messages off',
+    failed: 'the Slack message failed, so it’s on BOLD.OS only', uncertain: 'the Slack message may not have arrived', queued: 'sending' };
   function slotHtml(s){
     if (isDiscussion(s)) return discussionHtml(s);
     var assigned = !!s.presenterSlackId || !!s.legacyMemberId || !!s.legacyName;
     var project = s.projectId ? projects.filter(function(p){ return p.id === s.projectId; })[0] : null;
     var m = meetings.filter(function(x){ return x.date === s.meetingId; })[0];
-    var own = mine(s), admin = access && access.admin;
+    var own = mine(s), admin = access && access.admin, offer = offerOn(s);
     var can = able(s), adminEdit = admin && assigned && !s.pendingActionId, open = !assigned && future(m) && !s.pendingActionId;
     var alreadyPresenting = access && slots.some(function(x){ return x.meetingId === s.meetingId && x.presenterSlackId === access.slackId; });
     var claimant = open && !alreadyPresenting && access && (access.registered && access.eligible || access.preview);
@@ -138,7 +146,10 @@
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head"><h3>' + esc(slotLabel(s)) + '</h3>' + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
       '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile && (s.presenterSlackId || s.legacyMemberId) ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
-      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
+      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') :
+        offer && offer.mine ? '<p class="rota-offer">Offered to you. ' + answerHtml(offer) + '</p>' :
+        (offer && admin ? '<p class="rota-offer rota-muted">Offered to ' + esc(name(offer.recipientSlackId)) + ', awaiting their answer: ' + esc(OFFER_SENT[offer.notificationState] || OFFER_SENT.queued) + '.</p>' : '') +
+        '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>') + '</div></div></article>';
   }
   // Whom a meeting's organisers have still to tell of changes they made without telling (the server's `untold`,
   // by slot number): whoever is still on the slot they were put on, and whoever was taken off one. Never themselves.
@@ -242,7 +253,9 @@
     var notice = meetingTab && access && !access.eligible ? '<p class="rota-alert">BOLD-internal members and above can present. Everyone with Events access can view released meeting details.</p>' : '';
     var pendingSwaps = access ? (access.swaps || []).filter(function(s){ return s.status === 'pending'; }) : [];
     var meetingList = (filtered.length ? visible.map(meetingHtml).join('') + more : '<p>' + (search ? 'No meetings match.' : archive ? 'No past meetings yet.' : 'No upcoming meetings.') + '</p>');
+    var offered = (access && access.offers || []).filter(function(o){ return o.mine; }).map(function(o){ return { o: o, s: slots.filter(function(s){ return s.id === o.slotId; })[0] }; }).filter(function(x){ return x.s; });
     var content = meetingTab ? notice +
+      (offered.length ? '<section class="rota-pending"><h2>Offered to you</h2><ul>' + offered.map(function(x){ var m = meetings.filter(function(y){ return y.date === x.s.meetingId; })[0]; return '<li>' + esc(fmt(m && m.onDate || x.s.meetingId) + ', ' + slotLabel(x.s)) + ' · ' + answerHtml(x.o) + '</li>'; }).join('') + '</ul></section>' : '') +
       (pendingSwaps.length ? '<section class="rota-pending"><h2>Pending swaps</h2><ul>' + pendingSwaps.map(function(s){ return '<li>' + esc(s.slotId + ' ↔ ' + s.otherSlotId) + ' · Slack: ' + esc(s.notificationState || 'queued') + (s.requesterSlackId === access.slackId ? ' <button type="button" class="btn-text" data-action="cancelSwap" data-id="' + esc(s.id) + '">Cancel request</button>' + (s.notificationState === 'failed' ? ' <button type="button" class="btn-text" data-action="retrySwap" data-id="' + esc(s.id) + '">Retry message</button>' : '') : ' · Respond in Slack') + '</li>'; }).join('') + '</ul></section>' : '') + meetingList
       : tab === 'organisers' ? organisersHtml() : infoHtml();
     body.innerHTML = '<div id="rotaPanel"></div>' + content;
@@ -367,6 +380,7 @@
     if (action === 'moreChangelog') { loadChangelog(true); return; }
     if (action === 'close') { panel = null; render(); return; }
     if (action === 'cancelSwap') { act('CancelSwap', { id: button.dataset.id }); return; }
+    if (action === 'answerOffer') { act('AnswerOffer', { id: button.dataset.id, decision: button.dataset.decision }); return; }
     if (action === 'cancelOffer') { act('CancelOffer', { id: button.dataset.pending }); return; }
     if (action === 'retrySwap') { act('RetrySwap', { id: button.dataset.id }); return; }
     if (action === 'claim') { act('Claim', { slotId: s.id }); return; }
@@ -455,7 +469,7 @@
       }
     }
     if (f.dataset.submit === 'OfferShort') {
-      BOLD.confirmAction({ title: 'Offer this slot to ' + name(data.recipientSlackId) + '?', go: 'Send offer', effects: ['Send ' + name(data.recipientSlackId) + ' a Slack message with Accept and Decline buttons'] }).then(function(ok){ if (ok) act('OfferShort', data); });
+      BOLD.confirmAction({ title: 'Offer this slot to ' + name(data.recipientSlackId) + '?', go: 'Send offer', effects: ['Tell ' + name(data.recipientSlackId) + ' on BOLD.OS and Slack, as they chose: they accept or decline it on the rota, in their To do or in Slack', 'Hold the slot for them until they answer, for up to 7 days'] }).then(function(ok){ if (ok) act('OfferShort', data); });
       return;
     }
     act(f.dataset.submit, data);

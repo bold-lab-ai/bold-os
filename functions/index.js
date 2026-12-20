@@ -6563,6 +6563,8 @@ async function requestWork(email, full, person){
       by: person(b.proposedBy && b.proposedBy.email, b.proposedBy && b.proposedBy.name), on: [], waiting: PIS_ADMINS, state: 'open' },
     { column: 'review', since: b.createdAt || 0 });
   });
+  // A rota slot offered to them, to accept or decline on the rota; one they offered, waiting on whoever it's for.
+  if (await access.can(email, 'events', 'view')) (await groupRota.offerWork(email, person)).forEach(function(x){ add(x, { column: x.column, since: x.since }); });
   return items;
 }
 
@@ -8076,9 +8078,9 @@ TRACKED.forEach((c) => { exports['history' + c.charAt(0).toUpperCase() + c.slice
 const groupRota = require('./group-rota')({
   db, admin, HttpsError, onCall, onSchedule, signedInEmail, rolesEmails,
   requireAccess: access.requireAccess, seesEvent: access.seesIt, groupFor: access.groupFor,
-  isFullWrite, viewingAs, pilotSlack, botToken: SLACK_BOT_TOKEN, logger
+  isFullWrite, viewingAs, pilotSlack, botToken: SLACK_BOT_TOKEN, logger, numberTag
 });
-Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' && k !== '_internal').forEach(k => { exports[k] = groupRota[k]; });
+Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' && k !== 'offerWork' && k !== '_internal').forEach(k => { exports[k] = groupRota[k]; });
 // ---------- Joining BOLD: requests, approval, the welcome email ----------
 // Anyone can ask to join on join.html (requestToJoin; no sign-in, since they
 // aren't in the Slack yet). The PIs and admins are told in Slack and decide on

@@ -7,7 +7,7 @@ const Moves = require('./meeting-moves');
 const Rotas = require('./rota-kinds');
 
 module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, signedInEmail,
-  rolesEmails, requireAccess, seesEvent, groupFor, isFullWrite, viewingAs, pilotSlack, botToken, logger }) {
+  rolesEmails, requireAccess, seesEvent, groupFor, isFullWrite, viewingAs, pilotSlack, botToken, logger, numberTag = async () => '' }) {
   const slots = db.collection('groupRotaSlots');
   // Several rotas (rota-kinds.js): each the page of one weekly series. A call names its rota's page
   // (`rota`; none: the group meetings'); a slot, a season and a meeting's record carry their series.
@@ -375,6 +375,33 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     if (!(await onRota(a, await offers.doc(id).get()))) error('not-found', 'Offer not found.');
     return finishOffer(id, 'cancelled', a.slackId, true);
   }
+  // Whoever a slot is offered to accepts or declines it on the rota, as with the Slack message's buttons:
+  // answered in either place, it's settled in both (finishOffer).
+  async function answerOffer(request) {
+    const a = await actor(request), d = request.data || {}, id = clean(d.id) || '_';
+    if (!['accept', 'decline'].includes(d.decision)) error('invalid-argument', 'Accept or decline.');
+    if (!(await onRota(a, await offers.doc(id).get()))) error('not-found', 'Offer not found.');
+    const out = await finishOffer(id, d.decision === 'accept' ? 'accepted' : 'declined', a.slackId);
+    const want = d.decision === 'accept' ? 'accepted' : 'declined';
+    if (out.status !== want) error('failed-precondition', SAID[out.status] || 'Already decided: ' + out.status + '.');
+    return { status: out.status };
+  }
+  // To do (index.js requestWork): a slot offered to `email` waits on them; one they offered, on whoever it's for.
+  // `person`: (email, fallback) → how To do names someone.
+  async function offerWork(email, person) {
+    const me = await db.collection('people').where('email', '==', email).limit(2).get();
+    const slackId = me.size === 1 ? me.docs[0].id : '';
+    const [toMe, byMe] = await Promise.all([slackId ? offers.where('recipientSlackId', '==', slackId).get() : { docs: [] }, offers.where('offeredBy', '==', email).get()]);
+    const open = [...toMe.docs, ...byMe.docs].filter((d, i, arr) => arr.findIndex(x => x.id === d.id) === i && d.data().status === 'pending' && now() < d.data().expiresAt);
+    return (await Promise.all(open.map(async d => {
+      const o = d.data(), slot = await slots.doc(o.slotId).get();
+      if (!slot.exists) return null;
+      const s = slot.data(), [series, m, to] = await Promise.all([slotSeries(s).catch(() => null), meetingRef(s.seriesId, s.meetingId).get(), db.collection('people').doc(o.recipientSlackId).get()]);
+      if (!series || !m.exists || !to.exists) return null;
+      return { kind: 'rota-offer', ref: d.ref.path, title: 'Present at ' + series.rota.the + ' on ' + day(when(m.data(), series).onDate) + ', slot ' + s.slotNumber + '?', url: link(s, series),
+        by: person(o.offeredBy), on: [person(clean(to.data().email).toLowerCase(), to.data().name)], state: 'pending', column: 'review', since: o.createdAt || 0 };
+    }))).filter(Boolean);
+  }
   // Slack answered and refused (or the recipient can't be reached at all): nothing
   // was posted, so the message can safely be sent again. Anything else (a lost
   // response) stays 'uncertain'.
@@ -386,15 +413,20 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     if (!reserved) return;
     try {
       const s = (await slots.doc(o.slotId).get()).data(), series = await slotSeries(s);
-      const sent = await pilotSlack(token, 'rota-offers', 'Group meeting slot offers', { emails: [await recipientEmail(o.recipientSlackId)], actionsRequired: true, requireDelivery: true, suppressPilotInbox: true,
-        text: 'A ' + series.rota.one + ' presentation slot is available for you.', blocks: [
-        { type: 'section', text: { type: 'mrkdwn', text: 'A ' + series.rota.one + ' presentation slot on ' + s.date + ' is offered to you. <' + link(s, series) + '|Review the slot>.' } },
+      const m = await meetingRef(series.id, s.meetingId).get(), on = day(m.exists ? when(m.data(), series).onDate : s.date);
+      // To their Inbox and Slack as they chose, both leading to the offer on the rota, where it's answered too:
+      // so one that Slack doesn't deliver (in pilot, turned off, refused) still reaches them.
+      const say = (await numberTag('groupRotaOffers/' + id)) + 'A ' + series.rota.one + ' presentation slot on ' + on + ' is offered to you. <' + link(s, series) + '|Accept or decline it on the rota>.';
+      const sent = await pilotSlack(token, 'rota-offers', 'Group meeting slot offers', { emails: [await recipientEmail(o.recipientSlackId)], actionsRequired: true, requireDelivery: true, respectOptOut: true,
+        text: say, blocks: [
+        { type: 'section', text: { type: 'mrkdwn', text: say } },
         { type: 'actions', elements: [
           { type: 'button', text: { type: 'plain_text', text: 'Accept' }, action_id: 'rota_offer_accept', value: id },
           { type: 'button', text: { type: 'plain_text', text: 'Decline' }, action_id: 'rota_offer_decline', value: id }
         ] }
       ] });
-      const state = sent.pilot ? 'pilot' : 'sent';
+      // 'pilot': Slack's went to the pilot's testers; 'site': none on Slack, as they turned these off there.
+      const state = sent.pilot ? 'pilot' : sent.pinged ? 'site' : 'sent';
       await nref.update({ status: state, at: now() }); await offers.doc(id).update({ notificationState: state });
     } catch (e) { const state = definite(e) ? 'failed' : 'uncertain'; await nref.update({ status: state, error: String(e).slice(0,300), at: now() }); await offers.doc(id).update({ notificationState: state }); logger.error('Rota offer delivery ' + state, { id, error: String(e) }); }
   }
@@ -532,8 +564,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return accessOf(a);
   }
   async function accessOf(a) {
-    const [ownSwaps, offeredSwaps, assigned, registered, memberships, [admins, pis], eventDocs, seasonDocs, people] = await Promise.all([
-      swaps.where('requesterSlackId', '==', a.slackId).get(), swaps.where('recipientSlackId', '==', a.slackId).get(),
+    const [ownSwaps, offeredSwaps, openOffers, assigned, registered, memberships, [admins, pis], eventDocs, seasonDocs, people] = await Promise.all([
+      swaps.where('requesterSlackId', '==', a.slackId).get(), swaps.where('recipientSlackId', '==', a.slackId).get(), offers.where('status', '==', 'pending').get(),
       allSlots(a), rotaMembers(a), allMembers(a), staff(a), seriesMeetings(a), allSeasons(a), seesPeople(a.email)
     ]);
     const byEmail = new Map(memberships.docs.map(d => [d.id, d.data()]));
@@ -548,6 +580,10 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return { slackId: a.slackId, seriesId: a.seriesId, rota: a.series.page, seriesHidden: !!a.series.hidden, registered: a.registered, eligible: a.eligible, admin: a.admin, canSeeDrafts: a.canSeeDrafts,
       people: a.people.filter(p => visibleIds.has(p.slackId)).map(p => ({ slackId: p.slackId, name: p.name, eligible: activePeople.some(x => x.slackId === p.slackId) })),
       reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
+      // This rota's open offers: to whoever one is for, to accept or decline (`mine`); to its organisers, whom it
+      // awaits and how the message went (`notificationState`: sent, pilot, site, failed, uncertain, queued).
+      offers: openOffers.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => (a.admin || a.slackId && o.recipientSlackId === a.slackId) && assigned.docs.some(d => d.id === o.slotId && d.data().seriesId === a.seriesId))
+        .map(o => ({ id: o.id, slotId: o.slotId, mine: !!a.slackId && o.recipientSlackId === a.slackId, expiresAt: o.expiresAt, ...(a.admin ? { recipientSlackId: o.recipientSlackId, notificationState: o.notificationState || 'queued' } : {}) })),
       // Their swaps on this rota: another rota's are on its own page.
       swaps: [...ownSwaps.docs, ...offeredSwaps.docs].filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i && assigned.docs.some(d => d.id === s.data().slotId && d.data().seriesId === a.seriesId)).map(s => ({ id: s.id, ...s.data() })) };
   }
@@ -727,7 +763,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     groupRotaRequestSwap: onCall({ secrets: [botToken] }, async request => { const result = await requestSwap(request); await sendSwap(result.id, botToken.value()); return { id: result.id, notificationState: (await swaps.doc(result.id).get()).data().notificationState }; }),
     groupRotaRetrySwap: onCall({ secrets: [botToken] }, retrySwap),
     groupRotaCancelSwap: onCall(cancelSwap), groupRotaOutcome: onCall(outcome),
-    groupRotaOfferShort: onCall({ secrets: [botToken] }, offerSlot), groupRotaCancelOffer: onCall(cancelOffer),
+    groupRotaOfferShort: onCall({ secrets: [botToken] }, offerSlot), groupRotaCancelOffer: onCall(cancelOffer), groupRotaAnswerOffer: onCall(answerOffer),
     groupRotaAssign: onCall({ secrets: [botToken] }, assign), groupRotaTellAssigned: onCall({ secrets: [botToken] }, tellPending), groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason), groupRotaConfigureSlot: onCall(configureSlot),
     groupRotaCreateSlot: onCall(createSlot), groupRotaDeleteSlot: onCall({ secrets: [botToken] }, deleteSlot), groupRotaDeleteMeeting: onCall(deleteMeeting),
     groupRotaReminder: onSchedule({ schedule: '0 14 * * 1', timeZone: 'Europe/London', secrets: [botToken] }, async () => remind(botToken.value())),
@@ -737,6 +773,6 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const oldOffers = await offers.where('status', '==', 'pending').where('expiresAt', '<=', now()).get();
       for (const o of oldOffers.docs) await finishOffer(o.id, 'expired', o.data().recipientSlackId);
     }),
-    slackAction, slackCommand, _internal: { upcoming, packageOf, url }
+    slackAction, slackCommand, offerWork, _internal: { upcoming, packageOf, url }
   };
 };

@@ -139,7 +139,9 @@ const denied = async (fn, r) => assert.rejects(() => fn(r));
   const offered = await rota.groupRotaOfferShort(req(boss, { slotId: 'shortOpen', recipientSlackId: 'U2' }));
   assert.equal(sends.at(-1).key, 'rota-offers');
   assert.deepEqual(sends.at(-1).emails, [two]);
-  assert.equal(sends.at(-1).suppressPilotInbox, true);
+  // An offer reaches its person's Inbox in pilot too, and Slack as they chose: it's answered on the rota as well
+  // (tests/rota-offers.emulator.cjs).
+  assert.deepEqual([sends.at(-1).suppressPilotInbox, sends.at(-1).respectOptOut], [undefined, true]);
   assert.equal((await db.collection('groupRotaSlots').doc('shortOpen').get()).data().presenterSlackId, '');
   assert.equal(await rota.slackAction({ user: { id: 'U1' }, actions: [{ action_id: 'rota_offer_accept', value: offered.id }] }), true);
   assert.equal((await db.collection('groupRotaSlots').doc('shortOpen').get()).data().presenterSlackId, '');

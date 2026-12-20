@@ -49,6 +49,7 @@
 .rota-field-button.is-missing { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 2px; }
 .rota-field-button:disabled { opacity: .6; cursor: not-allowed; }
 .rota-slot-details .rota-claim { display: inline-block; margin-top: 3px; }
+.rota-slot-details .rota-offer { margin-top: 3px; font: 400 13px/1.4 var(--sans); }
 .rota-slot-details .rota-resources { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 3px; font: 400 11.5px/1.4 var(--sans); }
 .rota-resource-arrow { font-size: .95em; }
 .rota-resource-missing { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 2px; }

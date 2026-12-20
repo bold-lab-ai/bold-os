@@ -47,7 +47,7 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaAssign' || name === 'groupRotaDeleteSlot' || name === 'groupRotaTellAssigned') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaAssign' || name === 'groupRotaDeleteSlot' || name === 'groupRotaTellAssigned' || name === 'groupRotaAnswerOffer' || name === 'groupRotaOfferShort') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
@@ -469,4 +469,42 @@ test('a change made without telling is offered on its meeting, to tell them late
   assert.doesNotMatch(none.body.innerHTML, /data-action="tellPending"/);
   const member = await page(false, false, { access: { people: controlRoster }, snapshot });
   assert.doesNotMatch(member.body.innerHTML, /data-action="tellPending"/);
+});
+
+test('a slot offered to you is answered on the rota: Accept and Decline on the slot and at the top', async () => {
+  const slot = { id: 'slot-1', meetingId: controlDay, date: controlDay, slotNumber: 1, revision: 0, outcome: 'unconfirmed', origin: 'site', presenterSlackId: '', pendingActionId: 'offer-1' };
+  const snapshot = { meetings: [{ date: controlDay, onDate: '2099-03-03', startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [], slots: [slot] };
+  const mine = await page(false, false, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: true }] }, snapshot });
+  // At the top, by the day the meeting is on; and on the slot itself, in place of Claim slot.
+  assert.match(mine.body.innerHTML, /<h2>Offered to you<\/h2><ul><li>Tuesday[^<]*2099, Slot 1 · <button[^>]*data-action="answerOffer" data-decision="accept" data-id="offer-1">Accept<\/button> <button[^>]*data-decision="decline" data-id="offer-1">Decline</);
+  assert.match(mine.body.innerHTML, /<p class="rota-offer">Offered to you\. <button[^>]*data-decision="accept"/);
+  assert.doesNotMatch(mine.body.innerHTML, /data-action="claim"/);
+  for (const decision of ['accept', 'decline']) {
+    const p = await page(false, false, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: true }] }, snapshot });
+    p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? { disabled: false, dataset: { action: 'answerOffer', id: 'offer-1', decision }, closest: () => null } : null } });
+    await new Promise(resolve => setImmediate(resolve));
+    // Their own answer: nobody is messaged, so nothing to confirm.
+    assert.equal(p.confirms.length, 0);
+    assert.deepEqual(sentTo(p, 'groupRotaAnswerOffer'), [{ id: 'offer-1', decision }]);
+  }
+  // Someone it isn't for sees an open slot held for another, with nothing to answer.
+  const other = await page(false, false, { access: { people: controlRoster, offers: [] }, snapshot });
+  assert.doesNotMatch(other.body.innerHTML, /Offered to|answerOffer/);
+});
+
+test('an organiser sees whom an offer awaits and what became of its Slack message', async () => {
+  const slot = { id: 'slot-1', meetingId: controlDay, date: controlDay, slotNumber: 1, revision: 0, outcome: 'unconfirmed', origin: 'site', presenterSlackId: '', pendingActionId: 'offer-1' };
+  const snapshot = { meetings: [{ date: controlDay, startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [], slots: [slot] };
+  const said = { sent: /Offered to Zed, awaiting their answer: sent on Slack too\./, pilot: /awaiting their answer: in pilot, so the Slack message went to its testers only\./,
+    site: /awaiting their answer: on BOLD\.OS only, as they have these Slack messages off\./, failed: /awaiting their answer: the Slack message failed, so it’s on BOLD\.OS only\./, uncertain: /the Slack message may not have arrived\./ };
+  for (const state of Object.keys(said)) {
+    const p = await page(false, true, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: false, recipientSlackId: 'U2', notificationState: state }] }, snapshot });
+    assert.match(p.body.innerHTML, said[state]);
+    assert.match(p.body.innerHTML, /data-action="cancelOffer" data-pending="offer-1">Withdraw offer</);
+    // It isn't theirs to answer.
+    assert.doesNotMatch(p.body.innerHTML, /answerOffer|Offered to you/);
+  }
+  // Offered to the organiser themselves: theirs to answer like anyone's.
+  const own = await page(false, true, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: true, recipientSlackId: 'U1', notificationState: 'pilot' }] }, snapshot });
+  assert.match(own.body.innerHTML, /<p class="rota-offer">Offered to you\. /);
 });

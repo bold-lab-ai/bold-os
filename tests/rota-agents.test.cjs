@@ -163,6 +163,16 @@ test('group_rota tells later whom a quiet change left untold, and leaves a messa
   ]);
 });
 
+test('group_rota answers a slot offered to its person, through the page’s callable', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { action: 'answer_offer', id: 'offer-1', decision: 'accept' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'answer_offer', id: 'offer-2', decision: 'decline' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAnswerOffer', payload: { id: 'offer-1', decision: 'accept' } },
+    { name: 'groupRotaAnswerOffer', payload: { id: 'offer-2', decision: 'decline', rota: READING } },
+  ]);
+});
+
 test('group_rota for the reading group names it in every call, and skips its own series', async () => {
   const t = tools(LAB);
   await t.tool('group_rota').run(who, { rota: READING, action: 'recuse', slotId: 'rg-2026-01-12-slot-1', revision: 1, reason: 'Away' });
