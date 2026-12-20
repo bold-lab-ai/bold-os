@@ -84,7 +84,7 @@ async function versions(docId, count) {
   assert.equal(saved.result.series.title, 'BOLD Reading Group');
   assert.equal((await db.doc('eventSeries/' + rg).get()).data().page, 'reading-group.html');
   const refused = await call('eventSeries', PI, { ...form, meeting: { ...series.meeting, every: 2 } });
-  assert.equal(refused.error && refused.error.message, 'Keep the rota a weekly meeting.');
+  assert.equal(refused.error && refused.error.message, 'Keep the reading group weekly, at a set day and time.');
   assert.equal((await db.doc('eventSeries/' + rg).get()).data().meeting.every, 1);
   const kept = await call('eventSeries', PI, { action: 'delete', id: rg });
   assert.equal(kept.error && kept.error.message, 'The rota series has meetings and assignments. Hide it instead.');

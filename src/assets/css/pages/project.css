@@ -455,20 +455,20 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 
 /* ---------- auto-compiled paper acknowledgments ---------- */
 .detail-acks, .ack-note{font-family:var(--sans);}
-.detail-acks{margin-top:26px;}
-.ack-tabs{display:flex; justify-content:space-between; align-items:flex-end; gap:8px 18px; flex-wrap:wrap;}
-.ack-tabs .mdf-tabs{margin:0 0 6px;}
-.ack-project-picks{display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 26px; font-size:14px; color:var(--ink);}
-.ack-project-picks label{display:inline-flex; align-items:center; gap:8px; cursor:pointer;}
-.ack-project-picks input{margin:0;}
+.ack-as{display:flex; flex-wrap:wrap; gap:4px 16px; margin:6px 0 0; font-size:13px;}
+.ack-as .btn-text{font-size:13px; color:var(--muted);}
+.ack-as .btn-text:hover, .ack-as .btn-text:focus-visible{color:var(--link);}
+.ack-project-picks{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--ink-soft);}
+.ack-project-picks label{display:flex; align-items:flex-start; line-height:18px; gap:8px; cursor:pointer;}
+.ack-project-picks .tick{margin-top:1.5px;}
+.ack-project-picks label:has(.tick:checked){color:var(--ink);}
+.ack-project-picks label.is-off .tick{opacity:.5;}
 .ack-project-picks label.is-off{color:var(--muted); cursor:default;}
-/* the plain wording is prose, not code: the reading type */
-.ack-prose .copy-box code{font-family:var(--serif); font-size:17px; line-height:1.5;}
 .ack-note{margin:10px 0 0; font-size:13px; color:var(--muted);}
 .ack-missing{margin:8px 0 0; font-size:13px; color:var(--warn-text);}
 /* Overview: what it is (a stepping stone's pitch, or its abstract) in the page's column, and its facts in a column
    outside it, as a board card's page (bold.css .side-cols; #detail as wide as the card page's, everything else in it
-   kept to the column). While a fact is edited, the facts take the column, above it. */
+   kept to the column). Is-wide: the pitch talked through with Jude, no bar. */
 .pj-overview{margin-top:26px;}
 @media (min-width:1101px){
   #detail:has(.pj-overview:not(.is-wide)){max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
@@ -477,9 +477,29 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-overview.is-wide{display:flex; flex-direction:column-reverse; max-width:var(--content-max);}
 .pj-main{min-width:0;}
 .pj-main .detail-abstract{max-width:none;}
-.pj-pitch-piece{margin:0 0 26px;}
+/* each part's title on the left of its text, level with its first line, as a note in the margin; above it where
+   there's no room for both */
+.pj-pitch-piece{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 28px; margin:0 0 26px;}
+.pj-pitch-piece .pj-pitch-h{flex:0 0 var(--hang, 144px); display:block; margin:0; line-height:1.4;}
+/* its pencil hangs on the left, so the titles keep the page's left edge */
+.pj-pitch-piece .pj-pitch-h{position:relative;}
+.pj-pitch-piece .pj-pitch-h .detail-act{position:absolute; right:100%; top:-4px;}
+.pj-pitch-piece .pj-pitch-h .detail-inline-edit{margin:0;}
+.pj-pitch-text{flex:1 1 340px; min-width:0;}
+.pj-pitch-piece:has(textarea){align-items:flex-start;}
+/* with room on the left of the page's column (more of it with the menu shut), the titles go there, out of the column,
+   and the text keeps its full width */
+@media (min-width:1380px){ .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
+@media (min-width:1220px){ .shell.is-collapsed .pj-pitch-piece{--hang:132px; column-gap:24px; margin-left:-156px;} }
+@media (max-width:560px){
+  .pj-pitch-piece .pj-pitch-h{flex-basis:100%;}
+  .pj-pitch-piece .pj-pitch-h .detail-act{position:static; margin:0 2px 0 -5px;}
+}
+/* each part is Markdown: its headings no larger than its text */
+.pitch-md{font-family:var(--serif); font-size:16.5px; line-height:1.6;}
+.pitch-md :is(h1, h2, h3, h4, h5, h6){font-size:16.5px; margin:14px 0 4px;}
 /* each part's title: the BOLDiquette's h6 (guide.css .guide-text h6), a small-caps label */
-.pj-pitch-h{display:flex; align-items:center; gap:6px; font-family:var(--sans); font-size:12px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
+.pj-pitch-h{display:flex; align-items:center; gap:6px; font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); line-height:1.25; margin:0 0 6px;}
 .pj-pitch-h .detail-act{letter-spacing:0; text-transform:none; font-weight:400;}
 .pj-pitch-piece .abstract-render{font-size:16.5px; line-height:1.6; white-space:pre-wrap; overflow-x:auto;}
 .pj-split-ask{font-family:var(--sans); font-size:13px; margin:-18px 0 28px;}
@@ -487,17 +507,173 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .pj-split .pj-old{font-size:15px; line-height:1.55; white-space:pre-wrap; color:var(--ink-soft); padding:10px 14px; border-left:2px solid var(--line); margin:0 0 18px;}
 .pj-split #pitchBoxes{margin-bottom:10px;}
 .pj-split .pb-switch .btn-text + .btn-text{margin-left:14px;}
-/* the facts, as a card page's side notes: each label a small-caps title over its value, a hairline between */
-.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; font-family:var(--sans); font-size:13px; line-height:1.45; max-width:none;}
-.pj-side .detail-grid dt{margin:0 0 4px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.pj-side .detail-grid dd{color:var(--ink-soft); padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);}
-.pj-side .detail-grid dd:last-of-type{border-bottom:none; margin-bottom:0;}
-.pj-side .detail-grid dd:has(.detail-act){padding-right:28px;}
-.pj-side .detail-grid dd .detail-act{line-height:18px;}
-.pj-overview.is-wide .pj-side{position:static;}
-.pj-overview.is-wide .pj-side .detail-grid{display:grid; grid-template-columns:150px 1fr; font-family:inherit; font-size:16px; line-height:1.55; margin-bottom:32px;}
-.pj-overview.is-wide .pj-side .detail-grid dt{font-family:var(--sans); font-size:13px; font-weight:400; letter-spacing:0; text-transform:none; margin:0;}
-.pj-overview.is-wide .pj-side .detail-grid dd{color:inherit; padding-bottom:0; margin-bottom:0; border-bottom:none;}
-.pj-overview.is-wide .pj-side .detail-grid dd:has(.detail-act){padding-right:120px;}
-.pj-overview.is-wide .pj-side .detail-grid dd .detail-act{line-height:24.8px;}
+/* Overview's right bar in sections (Details, Meetings, Team, Papers, Acknowledgments: project.js SECTIONS): every field's name over its
+   value, its actions at the end. Edited in place: the editors, at the bar's width. */
+.pj-side.side-col{gap:14px;}
+.pj-side.side-col > .side-box ~ .side-box{padding-top:14px;}
+.pj-sec{scroll-margin-top:calc(var(--mast-h) + 16px); min-width:0;}
+.pj-sec-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 6px;}
+.pj-sec-head .btn-text{font-size:12.5px; color:var(--muted);}
+.pj-sec-head .btn-text:hover, .pj-sec-head .btn-text:focus-visible{color:var(--link);}
+.pj-sec-h{margin:0; font-family:var(--sans); font-size:15px; font-weight:600; line-height:1.3; color:var(--ink);}
+.pj-side{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
+.pj-side .detail-grid{display:block; margin:0; padding:0; border-top:none; max-width:none; font-family:inherit; font-size:inherit; line-height:inherit;}
+.pj-side .detail-grid dt{margin:0; font-size:11.5px; line-height:15px; color:var(--muted);}
+.pj-side .detail-grid dd{min-width:0; margin:0 0 7px; font-size:13px; line-height:inherit; color:var(--ink-soft); overflow-wrap:anywhere;}
+.pj-side .detail-grid dd:has(> .detail-val){flex-wrap:wrap; gap:0 6px; padding-right:0;}
+.pj-side .detail-grid dd > .detail-val{flex:1 1 96px;}
+.pj-side .detail-grid dd .detail-act, .pj-side .detail-grid dd .detail-act .btn-text{font-size:12.5px; line-height:17.5px;}
+.pj-side .detail-or{margin:0 3px; font-size:12px;}
+/* every pencil on the page the same: grey, dark as its row is pointed at */
+#projectBody .pencil-edit:not(:disabled){color:var(--muted);}
+#projectBody :is(.detail-head h2, .detail-keywords, .pj-pitch-piece, .detail-grid dd, .detail-abstract):hover .pencil-edit:not(:disabled),
+#projectBody .pencil-edit:not(:disabled):is(:hover, :focus-visible){color:var(--link);}
+/* a pencil no taller than its line, so it doesn't stretch the row */
+.pj-side .pencil-edit{margin-block:-6px;}
+.pj-side .team-list li{grid-template-columns:minmax(0, 1fr) auto; column-gap:6px;}
+.pj-side .team-tools{margin:8px 0 0; font-size:12.5px;}
+.pj-side .team-tools .btn-text{font-size:12.5px;}
+.pj-side .detail-abstract-label{margin:0; font-size:11.5px; line-height:15px;}
+.pj-side .detail-abstract-label .detail-act .btn-text{font-size:12.5px;}
+.pj-side .talk-list{margin-top:4px;}
+.pj-side .talk-list li{padding:4px 0; border-bottom:none;}
+.pj-side .talk-when{font-size:12px;}
+.pj-side .talk-title{font-family:var(--sans); font-size:12.5px; line-height:1.4;}
+.pj-side .talk-actions, .pj-side .talk-actions .btn-text{font-size:12px;}
+.pj-side p{margin:0;}
+.pj-side .detail-grid dd:has(#editCancel), .pj-side .talk-edit{margin:3px 0 12px; padding:8px 0 10px; border-top:1px solid var(--accent); border-bottom:1px solid var(--line);}
+.pj-side .detail-grid .talk-edit, .pj-side .talk-list li.talk-edit{padding:8px 0 10px; border-bottom:1px solid var(--line);}
+.pj-side .detail-grid dd input:not([type=checkbox]):not([type=radio]), .pj-side .detail-grid dd select, .pj-side .detail-grid dd textarea{width:100%; min-width:0; box-sizing:border-box; font-size:13px; padding:6px 8px;}
+.pj-side .detail-grid dd .meeting-entry{gap:6px;}
+.pj-side .detail-grid dd .meeting-entry select, .pj-side .detail-grid dd .meeting-entry input{flex:1 1 100px; width:auto;}
+.pj-side .detail-hint, .pj-side .event-form-hint, .pj-side .field-hint{font-size:11.5px; line-height:1.4; margin:4px 0;}
+.pj-side .stage-fields-actions{gap:6px; margin-top:8px;}
+.pj-side .stage-fields-actions .btn{font-size:12.5px; padding:5px 12px;}
+.pj-side .field-error{font-size:12px; padding:6px 8px; margin-top:8px;}
+/* Its one-liner, quoted: the pitch's text in italic, a tenth in from each side, its opening mark hung outside it. */
+.pj-one-liner .pj-line{position:relative; margin:0 10%; font-style:italic; font-size:16.5px; line-height:1.6; color:var(--ink); text-wrap:pretty; overflow-wrap:anywhere;}
+.pj-line::before, .pj-line-close{font-size:36px; line-height:0;}
+.pj-line::before{content:'\201C'; position:absolute; right:100%; top:20px; margin-right:7px;}
+.pj-line-close{margin-left:-1px; vertical-align:-12px;}
+.pj-line em{font-style:normal;}   /* emphasis within italic */
+.pj-one-liner #oneLinerText{width:100%; box-sizing:border-box; resize:vertical; font-family:var(--serif); font-size:16.5px; line-height:1.6; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px;}
+/* proposed by Jude, not the project's yet */
+.pj-line-proposed .ha-text{font-size:16.5px; color:var(--muted);}
+.pj-line-proposed .ha-text p{margin:0;}
+.pj-line-proposed .ha-who{font-family:var(--sans);}
+.pj-line-ask{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin:0; font-family:var(--sans); font-size:13px;}
+.pj-line-proposed + .pj-line-ask{margin:8px 0 0 14px;}
+.pj-line-ask .btn-text{font-size:13px;}
+/* the acknowledgments' text, the pitch's last part */
+.pj-acks{scroll-margin-top:calc(var(--mast-h) + 16px);}
+.pj-acks .abstract-render{font-family:var(--serif);}
+.pj-acks .ack-note:first-child{margin-top:0;}
 
+/* Research tab (pages/project-research.js): the project as a living paper, set as a Distill article (distill.pub):
+   serif text at 17px with room to breathe; a part's heading in semi-bold serif, the heading's own size, with no rule; an item's title (the
+   problem, a benchmark, an experiment) an italic serif subheading; labels in small sans capitals; captions and meta in
+   small muted sans; links in the text's colour, underlined thinly; 60px between
+   parts; no boxes. */
+.lp{max-width:var(--content-max); font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink);}
+.lp-k{font-family:var(--sans); font-size:10.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted);}
+.lp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+.lp a{color:inherit; text-decoration:none; border-bottom:1px solid color-mix(in srgb, var(--ink) 30%, transparent);}
+.lp a:hover{border-bottom-color:var(--ink);}
+.lp-tag{display:inline-block; margin-left:6px; padding:0 7px; font-family:var(--sans); font-size:11.5px; font-style:normal; font-weight:400; line-height:1.7; vertical-align:middle;
+  color:var(--muted); border:1px solid var(--line); border-radius:999px;}
+/* buttons: the site's own (.btn, .btn-primary), at the size Conversations gives them beside its search (conversations.css) */
+.lp .btn{font-size:13px; line-height:1.5; padding:5px 12px;}
+.lp .btn.btn-primary{background:var(--accent); color:var(--on-fill); border-color:var(--accent);}
+.lp .btn.btn-primary:hover:not(:disabled){background:var(--accent-hover); border-color:var(--accent-hover); color:var(--on-fill);}
+.lp .btn.btn-primary:disabled{background:var(--surface); color:var(--muted); border-color:var(--line);}
+/* the parts */
+.lp-part{position:relative; margin:0 0 36px;}
+.lp-head{display:flex; align-items:baseline; gap:12px; margin:0 0 6px;}
+.lp-n, .lp-h{font-family:var(--serif); font-weight:600; line-height:1.25;}
+.lp-n{position:absolute; right:calc(100% + 20px); color:var(--muted);}
+.lp-h{margin:0; color:var(--ink);}
+.lp-tools{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; align-self:center;}
+.lp-empty, .lp-note{margin:0; font-size:17px; color:var(--muted);}
+/* an item: its title an italic serif subheading, its text the body, its meta a caption */
+.lp-def, .lp-exp{margin:0 0 32px;}
+.lp-def:last-child, .lp-exp:last-child{margin-bottom:0;}
+.lp-def-title, .lp-exp-title, .lp-exp-n{font-family:var(--serif); font-size:20px; font-style:italic; font-weight:400; line-height:1.4; color:var(--ink);}
+.lp .lp-def-title{border-bottom:0;}
+.lp .lp-def-title:hover{border-bottom:1px solid var(--ink);}
+.lp-def-text, .lp-exp-q, .lp-exp-setup{margin:8px 0 0; font-size:17px; line-height:1.6;}
+.lp-exp-q .lp-k, .lp-exp-setup .lp-k{margin-right:8px;}
+.lp-verifier{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; margin-top:10px; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-verifier .lp-k{margin-right:-4px;}
+.lp-verifier a{color:var(--ink-soft);}
+.lp-exp-head{display:flex; align-items:baseline; gap:10px;}
+.lp-exp-n{font-style:normal; color:var(--muted);}
+.lp-exp-title{margin:0 auto 0 0;}
+.lp-exp-runs{margin:10px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+/* references: Related work and Baselines, spaced, no rules */
+.lp-refs{list-style:none; margin:0; padding:0;}
+.lp-refs li{display:flex; align-items:baseline; gap:14px; padding:5px 0;}
+.lp-ref-n{flex:none; min-width:2.2em; font-family:var(--sans); font-size:13px; font-variant-numeric:tabular-nums; color:var(--muted);}
+.lp-ref{flex:1; min-width:0;}
+.lp-ref-title{font-size:17px; line-height:1.5;}
+.lp-ref-cite{display:block; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-empty + .lp-refs{margin-top:10px;}
+.lp-refs li.lp-ref-add{align-items:center; flex-wrap:wrap; padding-top:4px;}
+.lp-add-form{flex:1; display:flex; align-items:center; gap:10px; margin:0; min-width:0;}
+.lp-add-form input{flex:1; min-width:0; font-family:var(--sans); font-size:13px; color:var(--ink); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:5px 0;}
+.lp-add-form input:focus{outline:none; border-color:var(--ink);}
+.lp-ref-add .ev-error{flex-basis:100%; margin:6px 0 0; font-family:var(--sans); font-size:13px;}
+/* Remove: shown when its row is pointed at */
+.lp .lp-remove.btn-text{flex:none; font-size:12.5px; color:var(--muted); opacity:0; transition:opacity .15s ease; border-bottom:0;}   /* over .detail .btn-text:disabled's */
+.lp :is(.lp-refs li, .lp-exp):is(:hover, :focus-within) .lp-remove{opacity:1;}
+.lp :is(.lp-refs li, .lp-exp):is(:hover, :focus-within) .lp-remove:disabled{opacity:.6;}
+@media (hover:none){ .lp .lp-remove.btn-text{opacity:1;} .lp .lp-remove:disabled{opacity:.6;} }
+/* + Add experiment's form */
+.lp-form.event-form{margin-top:18px; max-width:none;}
+.lp-opt{color:var(--muted); font-weight:400;}
+.lp-select{display:block; margin-top:4px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+/* a benchmark's results, as a figure's table */
+.lp-table-wrap{overflow-x:auto; margin-top:14px;}
+.lp-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:13px; line-height:1.5; color:var(--ink-soft);}
+.lp-table th{padding:6px 10px 6px 0; text-align:left; font-size:10.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line);}
+.lp-table td{padding:7px 10px 7px 0;}
+.lp-table :is(th, td).is-num{text-align:right; font-variant-numeric:tabular-nums;}
+.lp-table td .btn-text{font-size:12.5px;}
+.lp-table :is(th, td):last-child{text-align:right; padding-right:0;}   /* Reproduce, on the actions' right edge */
+.lp-table tr.is-empty td{padding:14px 0; font-family:var(--serif); font-size:17px; color:var(--muted);}
+/* Buttons by what they act on: a part's own (its heading's right) are buttons; an item's (Run benchmark, Remove, at its
+   title's right) and a row's (Reproduce) are text, small, in the label face; adding is each list's last line. */
+.lp .lp-item-act.btn-text{flex:none; font-family:var(--sans); font-size:13px; border-bottom:0;}
+.lp .lp-item-act.btn-text:disabled{color:var(--muted); opacity:1;}
+.lp-exp-head .lp-remove{order:1;}
+.lp-exp-head .lp-item-act{order:2;}
+/* every list's last line: "+ New …", as Invite someone; its form opens in its place */
+.lp .lp-new.btn-text{font-family:var(--sans); font-size:13px; border-bottom:0;}
+.lp-new-row{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px;}
+.lp-or{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-add-form .btn{flex:none;}
+/* Scout's suggestions, under the list: Jude's picks, each with why, Add and Dismiss */
+.lp-scout{margin-top:14px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+.lp-scout-note{margin:0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-scout-note.is-error{color:var(--danger-text);}
+.lp-scout .lp-scout-note .btn-text{font-size:13px; border-bottom:0;}
+.lp-scout-list{list-style:none; margin:8px 0 0; padding:0;}
+.lp-scout-list li{display:flex; align-items:flex-start; gap:14px; padding:10px 0; border-top:1px solid var(--line);}
+.lp-scout-why{margin:4px 0 0; font-size:15px; line-height:1.5; color:var(--ink-soft);}
+.lp-scout-acts{flex:none; display:flex; gap:6px;}
+/* 3 Benchmarks: the list's last line, pick a registered verifier or add a new one */
+.lp-bench-add{margin-top:0;}
+.lp-bench-add .lp-add-form{flex-wrap:wrap;}
+.lp-pick{flex:1 1 320px; min-width:0; font-family:var(--sans); font-size:13px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:5px 8px;}
+.lp .lp-new-verifier{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-note-s{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.lp-bench-add .ev-error{margin:6px 0 0; font-family:var(--sans); font-size:13px;}
+/* 6 Acknowledgments: the text of what paid for it (project.js acksHtml; what's ticked is in the right bar) */
+.lp-acks .ack-project-picks{margin-bottom:16px; font-family:var(--sans); line-height:1.4;}
+.lp-acks .detail-acks .abstract-render{font-family:var(--serif); font-size:17px; line-height:1.6; color:var(--ink); white-space:pre-wrap;}
+.lp-acks .ack-note:first-child{margin-top:0;}
+.lp-acks .btn-text{border-bottom:0;}
+@media (max-width:1100px){ .lp-n{position:static;} }
+@media (max-width:700px){ .lp-head{flex-wrap:wrap;} }
+/* Activity tab (pages/project-activity.js): Agents' log (bold.css .ag-log), and a note on what's recorded under it. */
+.pa{max-width:var(--content-max);}
+.pa .pa-note{margin:14px 0 0; font-family:var(--sans); font-size:13px; line-height:1.5; color:var(--muted);}

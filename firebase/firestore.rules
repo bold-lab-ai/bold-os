@@ -186,11 +186,13 @@ service cloud.firestore {
       allow read: if isSignedIn() && (email().lower() == memberEmail || may('people', 'view') || may('projects', 'view'));
       allow create, update: if may('profile', 'edit') && email().lower() == memberEmail
         && request.resource.data.email == memberEmail
-        && request.resource.data.keys().hasOnly(['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'fundingSources', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'requestId', 'approvedBy', 'approvedAt', 'category', 'categoryBy', 'categoryAt', 'categoryVia', 'invitedBy', 'test', 'testOf'])
-        // categoryVia (an accepted group request), test and testOf (a test account) are the server's: kept, never set here.
+        && request.resource.data.keys().hasOnly(['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'fundingSources', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'requestId', 'approvedBy', 'approvedAt', 'category', 'categoryBy', 'categoryAt', 'categoryVia', 'invitedBy', 'test', 'testOf', 'roleBy', 'roleAt'])
+        // categoryVia (an accepted group request), test and testOf (a test account) are the server's, and roleBy and roleAt a
+        // PI's or admin's (below): kept, never set here.
         && (resource == null
           ? !('approvedBy' in request.resource.data) && !('requestId' in request.resource.data) && !('approvedAt' in request.resource.data) && !('category' in request.resource.data) && !('invitedBy' in request.resource.data)
             && !('categoryVia' in request.resource.data) && !('test' in request.resource.data) && !('testOf' in request.resource.data)
+            && !('roleBy' in request.resource.data) && !('roleAt' in request.resource.data)
           : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'fundingSources', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt']))
         && request.resource.data.name is string && request.resource.data.name.size() <= 120
         && request.resource.data.get('links', '').size() <= 500 && request.resource.data.get('interests', '').size() <= 300
@@ -206,6 +208,22 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'categoryBy', 'categoryAt', 'agentEdit'])
         && request.resource.data.category in ['exec', 'internal', 'associate', 'staff', 'pan']
         && request.resource.data.categoryBy == email();
+      // Their details, changed by a PI or admin on their page (person.html), as they'd change them on their profile: not
+      // their name, point of contact, group or approval. A new role says who set it and when.
+      allow update: if hasFullWrite()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['links', 'institution', 'role', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'bookingUrl', 'startDate', 'endDate', 'updatedAt', 'roleBy', 'roleAt', 'agentEdit'])
+        && (request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'roleBy', 'roleAt'])
+          ? request.resource.data.role is string && request.resource.data.role.size() > 0 && request.resource.data.role.size() <= 60
+            && request.resource.data.roleBy == email() && request.resource.data.roleAt is int
+          : true)
+        && request.resource.data.get('links', '').size() <= 500 && request.resource.data.get('interests', '').size() <= 300
+        && request.resource.data.get('institution', '').size() <= 120 && request.resource.data.get('basedIn', '').size() <= 120
+        && request.resource.data.get('pillars', []) is list && request.resource.data.get('pillars', []).size() <= 20
+        && request.resource.data.get('listOnWebsite', false) is bool
+        && request.resource.data.get('pronouns', '') is string && request.resource.data.get('pronouns', '').size() <= 40
+        && request.resource.data.get('bookingUrl', '') is string && request.resource.data.get('bookingUrl', '').size() <= 300
+        && request.resource.data.get('startDate', '').size() <= 10 && request.resource.data.get('endDate', '').size() <= 10
+        && request.resource.data.get('feedback', '') in ['', 'direct', 'balanced', 'gentle'];
       allow delete: if false;
     }
     // Recommendation letters (letters.html; functions/index.js "Service desk"):
@@ -332,6 +350,11 @@ service cloud.firestore {
     // admins only, the Slack invite link and the welcome email's text.
     // Who writes the lab's home letters (Settings › BOLD Agent, settings.html): BOLD LLM or the rule-based letter for
     // everyone; the lab reads it, PIs and admins set it. model: which BOLD LLM is (functions/bold-llm.js): Claude or Sofya.
+    // Who owns each page (owners.html, functions/page-owners.js): the pageOwner function writes it.
+    match /settings/pageOwners {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
     match /settings/homeLetter {
       allow read: if isSignedIn();
       // refresh: how often BOLD LLM writes them (functions/home-letter.js REFRESH).
@@ -357,6 +380,11 @@ service cloud.firestore {
         && (!('llmUrl' in request.resource.data) || (request.resource.data.llmUrl is string && request.resource.data.llmUrl.matches('https://[^\\s"<>]{1,300}')))
         && request.resource.data.autokaggleUrl is string && request.resource.data.autokaggleUrl.matches('https://[^\\s"<>]{1,300}')
         && request.resource.data.autokaggleLiteUrl is string && request.resource.data.autokaggleLiteUrl.matches('https://[^\\s"<>]{1,300}');
+    }
+    // How people sign in (Settings › Sign-in, functions/logins.js): read signed out, for the button; the signIn function writes it.
+    match /settings/signIn {
+      allow read: if true;
+      allow write: if false;
     }
     match /settings/joinForm {
       allow read: if true;
@@ -665,6 +693,11 @@ service cloud.firestore {
         return exists(ws) && email().lower() in get(ws).data.get('members', []);
       }
       // Membership and its commitment are saved together by the project callables.
+      // Its Activity (functions/project-activity.js): written by the server alone.
+      match /activity/{id} {
+        allow read: if seesProject(cardId);
+        allow write: if false;
+      }
       match /commitments/{member} {
         allow read: if seesProject(cardId);
         allow write: if false;
@@ -691,6 +724,55 @@ service cloud.firestore {
           request.resource.data.by.email == email() && validPresentation(request.resource.data);
         allow update: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) &&
           request.resource.data.by == resource.data.by && validPresentation(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+
+      // Its Research tab (pages/project-research.js): its related work, the papers it's compared with (baselines) and its
+      // diagnostic experiments.
+      // Read as the project; added by its people, PIs and admins, each as themselves; removed by them or whoever added it.
+      function byMe(d) { return d.by is map && d.by.keys().hasOnly(['email', 'name']) && d.by.email == email() && d.by.get('name', '') is string && d.by.get('name', '').size() <= 200; }
+      function shortText(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
+      function validBaseline(d) {
+        return d.keys().hasOnly(['title', 'url', 'authors', 'year', 'note', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          // A paper's link, all a new one has (the page adds it by pasting it); a title and the rest, optional.
+          d.url is string && d.url.size() <= 2000 && d.url.matches('^https://.+') && shortText(d, 'title', 300) &&
+          shortText(d, 'authors', 300) && shortText(d, 'note', 2000) &&
+          (d.get('year', '') == '' || (d.year is string && d.year.matches('[0-9]{4}'))) && d.at is number && byMe(d);
+      }
+      function validExperiment(d) {
+        // A diagnostic experiment: bespoke to the method; kind: a scaling law, an ablation, an analysis or other.
+        return d.keys().hasOnly(['title', 'kind', 'question', 'setup', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          d.get('kind', '') in ['', 'scaling', 'ablation', 'analysis', 'other'] &&
+          d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
+          shortText(d, 'question', 2000) && shortText(d, 'setup', 4000) && d.at is number && byMe(d);
+      }
+      match /baselines/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+      // Benchmarks picked for it (beyond its problems' own verifiers): a registered verifier (benchmarks/{id}), named as
+      // the catalogue names it.
+      function validBenchmark(d) {
+        return d.keys().hasOnly(['benchmark', 'problem', 'title', 'version', 'problemTitle', 'by', 'at', 'byAgent', 'agentEdit']) &&
+          d.benchmark is string && d.benchmark.matches('ak-[a-f0-9]{24}-[a-f0-9]{40}') && exists(/databases/$(database)/documents/benchmarks/$(d.benchmark)) &&
+          d.problem is string && d.problem.matches('ak-[a-f0-9]{24}') &&
+          shortText(d, 'title', 300) && shortText(d, 'problemTitle', 300) && d.version is number && d.at is number && byMe(d);
+      }
+      match /benchmarks/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBenchmark(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+      // Related work: papers it builds on but isn't compared with, each as a baseline is (its link).
+      match /related/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
+        allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+      }
+      match /experiments/{id} {
+        allow read: if seesProject(cardId);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validExperiment(request.resource.data);
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
       }
 

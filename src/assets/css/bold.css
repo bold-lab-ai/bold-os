@@ -313,9 +313,18 @@ button.nav-group-label{border:0; background:none; line-height:inherit; text-alig
   min-height:60vh; display:flex; align-items:center; justify-content:center; padding:40px var(--gutter);
 }
 #pageGate[hidden]{display:none;}
+/* Back from signing in, until it's done (bold.js signingIn): no sign-in screen meanwhile, here or on the home page. */
+.is-signing-in #pageGate{display:flex;}
+.is-signing-in #pageGate > *, .is-signing-in #homeGuestNote > *{display:none;}
+.is-signing-in #pageGate::before, .is-signing-in #homeGuestNote::before{content:'Signing you in…'; font-family:var(--sans); font-size:15px; color:var(--muted);}
 .gate-box{max-width:360px; text-align:center;}
 .gate-box h1{font-size:24px; margin:0 0 12px; font-weight:500;}
 .gate-box p{font-size:16px; color:var(--ink-soft); margin:0 0 22px; line-height:1.6;}
+.gate-other, .gate-box .gate-other{margin:12px auto 0; font-family:var(--sans); font-size:13px; color:var(--muted); text-align:center;}
+.gate-other .btn-text{margin:0 4px;}
+.gate-other[hidden], .gate-forgot[hidden]{display:none;}
+.gate-forgot{display:block; width:max-content; margin:10px auto 0; color:var(--muted); font-size:13px;}
+.gate-box .gate-error, .gate-error{margin:14px 0 0; color:var(--accent-text, var(--ink));}
 .gate-box .gate-alt{
   font-family:var(--sans); font-size:13px; font-weight:400; color:var(--muted);
   margin:26px 0 0; padding-top:20px; border-top:1px solid var(--line);
@@ -782,13 +791,14 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 .mdf-empty{color:var(--muted);}
 .mdf-line{display:block; font-family:var(--sans); font-size:12px; font-weight:400; letter-spacing:normal; text-transform:none; color:var(--muted); margin-top:4px;}
 .mdf-line .btn-text{font-size:12px;}
+.mdf-count{display:block; font-family:var(--sans); font-size:12px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums;}
 .mdf-line .mdf-file{display:none !important;}
 .md-mention{text-decoration:none; color:var(--link); background:var(--wash); border-radius:var(--radius); padding:0 3px; font-weight:600;}
 .md-mention:hover{text-decoration:underline;}
 .mention-list{position:absolute; z-index:300; margin:0; padding:4px 0; list-style:none; min-width:200px; max-width:320px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 10px 30px color-mix(in srgb, var(--shade) 16%, transparent); font-family:var(--sans); font-size:14px; color:var(--ink);}
 .mention-list li{padding:5px 12px; cursor:pointer;}
 .mention-ai{font-family:var(--sans); font-size:10px; font-weight:600; letter-spacing:.08em; color:var(--muted); border:1px solid currentColor; border-radius:var(--radius); padding:0 4px; vertical-align:1px;}
-/* Unprompted Replies (sofya-watch.js): voting on what Sofya decided. */
+/* Unprompted Replies (sofya-watch.js): voting on what Jude decided. */
 .sw-ask{margin:12px 0 0; font-family:var(--sans); font-size:14px; font-weight:600; color:var(--ink);}
 .sw-note{font-family:var(--sans); font-size:13px; color:var(--muted); margin:6px 0 0;}
 .sw-answer{margin-top:8px;}
@@ -801,6 +811,30 @@ textarea.md-field[hidden], .mdf-preview[hidden]{display:none;}
 #swTabs[hidden]{display:none;}
 .sw-score{font-family:var(--sans); font-size:17px; margin:0 0 4px;}
 .sw-switch{font-family:var(--sans); font-size:14px; color:var(--muted); margin:0 0 20px;}
+/* Rating Jude's answers (agents.js rateHtml). */
+.ag-rate{display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin:8px 0 2px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.ag-rate-set{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px;}
+.ag-rate-btn{padding:1px 8px; border:1px solid var(--line); border-radius:var(--radius); background:none; font:inherit; line-height:1.6; color:var(--ink-soft); cursor:pointer;}
+.ag-rate-btn:hover, .ag-rate-btn:focus-visible{border-color:var(--ink-soft); color:var(--ink);}
+.ag-rate-btn[aria-pressed="true"]{background:var(--ink); border-color:var(--ink); color:var(--surface);}
+.ag-fb .confirm-actions{margin-top:16px;}
+.ag-fb-others{max-height:30vh; overflow-y:auto;}
+.ag-fb-others .sw-who{margin-top:14px;}
+.ag-fb-how{font-weight:400; color:var(--muted);}
+/* What you can do with selected text (select-bar.js), and asking Jude to change it (change-request.js). */
+.sel-bar{position:absolute; z-index:110; display:flex; width:max-content; background:var(--ink); border-radius:var(--radius); box-shadow:0 6px 18px color-mix(in srgb, var(--shade) 25%, transparent);}
+.sel-bar button{display:inline-flex; align-items:center; gap:5px; padding:5px 10px; cursor:pointer; font-family:var(--sans); font-size:12.5px; white-space:nowrap; color:var(--surface); background:none; border:none;}
+.sel-bar button + button{border-left:1px solid color-mix(in srgb, var(--surface) 30%, transparent);}
+.sel-bar button:hover, .sel-bar button:focus-visible{text-decoration:underline;}
+.cr-quote{margin:0 0 8px; padding:2px 0 2px 12px; border-left:2px solid var(--line); font-family:var(--serif); font-size:15px; line-height:1.4; color:var(--ink-soft); max-height:6.5em; overflow-y:auto; white-space:pre-line; overflow-wrap:anywhere;}
+.cr-with{display:flex; gap:6px; align-items:center; margin:0 0 14px; font-size:13px; color:var(--ink-soft);}
+.cr-sent{margin:-6px 0 14px; font-size:13px; color:var(--ink-soft);}
+.cr-sent summary{cursor:pointer;}
+.cr-sent pre{max-height:200px; overflow:auto; margin:6px 0 0; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius); font-size:11.5px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere;}
+.wk-talk .md-code pre{max-height:260px; overflow:auto;}
+.cr .slack-msg-hint{margin:8px 0 0; font-size:13px;}
+.cr .confirm-actions{margin-top:16px;}
+.cr .confirm-actions a{text-decoration:none;}
 /* What an agent tagged in a message is doing (agents.js stateHtml). */
 .ag-state{margin:6px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .ag-state.is-failed{color:var(--danger-text);}
@@ -842,6 +876,12 @@ agent-action{display:block;}
 .view-btn:hover{color:var(--link);}
 .view-btn[aria-pressed="true"]{background:var(--wash); color:var(--link); font-weight:600;}
 .view-btn:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
+/* Filters, beside a search box (BOLD.filterButton): in ink while open or while any filter is set, with how many. */
+.bs-filterbtn{position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; cursor:pointer;}
+.bs-filterbtn svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linejoin:round;}
+.bs-filterbtn:hover, .bs-filterbtn[aria-expanded="true"], .bs-filterbtn.is-on{color:var(--ink); border-color:var(--ink);}
+.bs-filterbtn.is-on svg{fill:currentColor;}
+.bs-filter-n{position:absolute; top:-7px; right:-7px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box; font-family:var(--sans); font-size:10px; font-weight:600; line-height:15px; text-align:center; color:var(--surface); background:var(--ink);}
 /* ---------- connections: who did what with whom (connections.js) ----------
    Ink on paper: hairlines and rings in navy, people ringed in their group's colour
    (.pp-*), names in the reading face; the kind of a line is its pattern, not a colour. */
@@ -901,8 +941,13 @@ agent-action{display:block;}
 .cx-ctl-row > .cx-pair:first-child .cx-bar-label{min-width:44px;}
 .cx-chip-n{color:var(--muted); font-size:12px; margin-left:6px;}
 .cx-find{width:280px; max-width:100%;}
-/* Since runs right to left: today at the left, 1 August 2026 (everything) at the right. */
-.cx-since{width:280px; max-width:100%; accent-color:var(--accent); direction:rtl;}
+.cx-finder{display:flex; align-items:center; gap:8px; min-width:0;}
+.cx-finder .cx-find{min-width:0;}
+.cx-filters{display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--line); background:var(--surface);}
+.cx-filters > .btn-text{align-self:flex-start;}
+.cx-filters > .btn-text[hidden]{display:none;}
+/* Since runs as time does: 1 August 2026 (everything) at the left, today at the right. */
+.cx-since{width:280px; max-width:100%; accent-color:var(--accent);}
 .cx-since-day{font-family:var(--sans); font-size:13px; color:var(--ink-soft); min-width:92px;}
 .cx-ctl-row[hidden], .cx-pair[hidden]{display:none;}
 .cx-pair{display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; max-width:100%;}
@@ -915,6 +960,7 @@ agent-action{display:block;}
 .cx-sample{width:26px; height:8px; overflow:visible;}
 .cx-sample .cx-edge{opacity:.75; stroke-width:1.4;}
 .cx-icon{width:13px; height:13px; overflow:visible;}
+.cx-legend .cx-ring{stroke-width:1.1;}
 .cx-icon .cx-mark{fill:var(--paper); stroke:var(--ink-soft); stroke-width:1.2;}
 .cx-ring{fill:var(--paper); stroke:currentColor; stroke-width:1.6;}
 .cx-icon.pp-pan, .cx-icon.is-outside{color:var(--muted);}
@@ -943,6 +989,47 @@ agent-action{display:block;}
 .cx-more{margin-top:12px;}
 @media (max-width:600px){ .cx-row{flex-wrap:wrap; gap:2px 10px;} .cx-when{flex-basis:auto;} .cx-what{flex-basis:100%;} }
 .cx-bar-row[hidden], .view-toggle[hidden]{display:none;}
+/* Network › Graph (content-graph.js): the map, and beside it what's joined to whatever's chosen */
+.ng-shell{display:grid; grid-template-columns:minmax(0, 1fr) 290px; height:clamp(460px, 76vh, 820px); margin:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:
+  radial-gradient(circle, color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1.2px) 0 0/22px 22px var(--paper);}
+.ng-shell:fullscreen{width:100% !important; height:100%; border:0;}
+.ng-map{position:relative; min-width:0; min-height:0; overflow:hidden;}
+.ng-shell.is-deep{background-image:none;}   /* 3D has a floor of its own */
+.ng-map canvas{position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:none; user-select:none;}
+.ng-map canvas.is-dragging{cursor:grabbing !important;}
+.ng-map canvas:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
+.ng-tools{position:absolute; top:10px; right:10px; display:flex; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+.ng-tools button{min-width:34px; min-height:34px; padding:3px 10px; border:0; background:none; color:var(--ink); font:500 13px/1 var(--sans); cursor:pointer;}
+.ng-tools button + button{border-left:1px solid var(--line);}
+.ng-tools button:hover{background:var(--accent-dim);}
+.ng-tools button:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
+.ng-side{background:var(--paper); min-width:0; overflow:auto; padding:14px 16px 20px; border-left:1px solid var(--line); font-size:16px; line-height:1.35;}
+.ng-side h3{margin:2px 0 6px; font-size:21px; line-height:1.25; overflow-wrap:anywhere;}
+.ng-side h4{margin:18px 0 4px; font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink);}
+.ng-side h4 span{font-weight:400; color:var(--muted);}
+.ng-side p{margin:0 0 6px;}
+.ng-side .ng-hint{color:var(--ink-soft);}
+.ng-top{display:flex; justify-content:flex-end; gap:14px;}
+.ng-top [data-ng="back"]{margin-right:auto;}
+.ng-type{display:flex; align-items:center; gap:7px; font-family:var(--sans); font-size:13px; color:var(--ink-soft);}
+.ng-side ul{list-style:none; margin:0; padding:0;}
+.ng-side li{padding:5px 0; border-bottom:1px solid var(--rule);}
+.ng-side li button{display:flex; align-items:baseline; gap:8px; width:100%; padding:0; border:0; background:none; color:var(--link); font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere;}
+.ng-side li button span{min-width:0;}
+.ng-side li button:hover span{text-decoration:underline;}
+.ng-side li button:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+.ng-side li .proj-meta{display:block; margin-left:23px;}
+.ng-icon{flex:none; width:15px; height:15px;}
+.ng-icon.is-thing{color:var(--ink-soft);}
+.ng-icon path{fill:none; stroke:currentColor; stroke-width:.14; stroke-linecap:round; stroke-linejoin:round;}
+.ng-icon .ng-out{fill:color-mix(in srgb, currentColor 20%, var(--paper));}
+.ng-icon.is-outside .ng-out{stroke-dasharray:.35 .35;}
+.ng-side li button .ng-icon{align-self:flex-start; margin-top:3px;}
+.view-btn .ng-icon, .view-btn .ng-line{margin-right:7px; vertical-align:middle;}
+.view-btn .ng-icon{margin-top:-3px;}
+.ng-line{width:22px; height:6px; overflow:visible;}
+.ng-line path{fill:none; stroke:currentColor; stroke-width:1; stroke-linecap:round;}
+@media (max-width:899px){ .ng-shell{grid-template-columns:minmax(0, 1fr); height:auto;} .ng-map{height:62vh; min-height:340px;} .ng-side{border-left:0; border-top:1px solid var(--line); max-height:60vh;} }
 /* Network › Contributed and used (balance.js) */
 .bl-grid{fill:none; stroke:var(--line); stroke-width:1;}
 .bl-even{fill:none; stroke:var(--ink); stroke-width:1.2; opacity:.45;}
@@ -968,6 +1055,10 @@ agent-action{display:block;}
 .bl-table th, .bl-table td{padding:7px 16px 7px 0; border-bottom:1px solid var(--line); text-align:left; font-weight:400;}
 .bl-table thead th{font-family:var(--sans); font-size:13px; color:var(--muted);}
 .bl-table td{font-variant-numeric:tabular-nums;}
+.nw-tabs{display:flex; gap:28px; border-bottom:1px solid var(--line); margin:20px 0 18px; overflow-x:auto;}
+.nw-tabs .tab{flex:none; font-family:var(--sans); font-size:14px; font-weight:500; color:var(--muted); background:none; border:none; border-bottom:2px solid transparent; padding:10px 2px; cursor:pointer;}
+.nw-tabs .tab:hover{color:var(--ink);}
+.nw-tabs .tab.active{color:var(--ink); font-weight:600; border-bottom-color:var(--accent);}
 .nw-admin{margin-top:24px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center;}
 
 /* Before an action that reaches outside BOLD.OS (BOLD.confirmAction in bold.js). */
@@ -1325,10 +1416,19 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .mn-word{position:relative; pointer-events:auto;}
 .mn-word > [tabindex]{cursor:help;}
 .mn-open{font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer;}
+.mn-claim[aria-disabled]{opacity:0.6; cursor:help;}
 .mn-open:hover, .mn-open[aria-expanded="true"]{color:var(--link);}
 .mn-word > [aria-describedby]{text-decoration:underline dotted; text-underline-offset:3px;}
 .mn-tip{position:absolute; top:calc(100% + 6px); right:0; z-index:2; width:max-content; max-width:min(280px, calc(100vw - 40px)); padding:8px 10px; background:var(--ink); color:var(--surface);
   border-radius:var(--radius); font-size:12.5px; line-height:1.45; text-align:left; visibility:hidden; opacity:0; transition:opacity 0.12s;}
+/* On a phone the line is as wide as the page: its hovers keep to the right edge, not their own word's. */
+@media (max-width:640px){
+  .mn-word{position:static; flex:none; white-space:nowrap;}
+  .mn-word:has(.mn-owner){flex:0 1 auto; min-width:0;}
+  .mn-owner{display:block; overflow:hidden; text-overflow:ellipsis;}
+  .mn-long{display:none;}
+  .mn-tip{white-space:normal;}
+}
 .mn-word:hover .mn-tip, .mn-word:focus-within .mn-tip{visibility:visible; opacity:1;}
 .mn-word:has([aria-expanded="true"]) .mn-tip{visibility:hidden;}
 .mn-list{position:absolute; top:calc(100% + 8px); right:0; z-index:3; pointer-events:auto; width:min(340px, calc(100vw - 40px)); max-height:60vh; overflow:auto; background:var(--wash); border:1px solid var(--line);
@@ -1336,6 +1436,9 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .mn-title{font-family:var(--serif); font-size:18px; font-weight:600;}
 .mn-list ul{list-style:none; margin:8px 0; padding:0;}
 .mn-list li{display:flex; flex-direction:column; padding:6px 0; border-top:1px solid var(--line);}
+.mn-ask{top:calc(100% + 8px); right:var(--gutter); font-family:var(--sans);}
+.mn-ask textarea{display:block; width:100%; margin:10px 0; padding:8px 10px; font:inherit; font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); resize:vertical;}
+.mn-ask-go{display:flex; flex-wrap:wrap; gap:8px;}
 .mn-did, .mn-note{color:var(--muted); font-size:12.5px;}
 .mn-note{margin:8px 0 0;}
 
@@ -1359,7 +1462,38 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
   .side-cols{grid-template-columns:minmax(0, 1fr); gap:32px;}
   .side-col{position:static;}
 }
+/* The side column on the left instead, outside the page's column, which stays where it is (left-page, on what holds the
+   side-cols, the side-col first in it): the past chats with Jude (jude.html), the pages a proposed change edits
+   (proposal.html). Without room out there, it's in the column, still on the left; on a narrow screen, above the rest. */
+.left-page{container-type:inline-size; max-width:none; margin:0; padding:0;}
+.left-page .side-cols{grid-template-columns:calc(var(--page-left) + var(--gutter)) minmax(0, calc(var(--content-max) - 2 * var(--gutter))); gap:0;}
+.left-page .side-col{position:sticky; box-sizing:border-box; width:100%; max-width:270px; justify-self:end; padding:0 24px 0 14px; max-height:calc(100vh - var(--mast-h) - 32px); overflow-y:auto;}
+/* What's in it, as a list, the one shown marked. */
+.left-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; font-size:13px;}
+.left-list li{padding:6px 10px; border-left:2px solid var(--line);}
+.left-list a{color:var(--ink-soft); text-decoration:none;}
+.left-list a:hover, .left-list a:focus-visible{color:var(--link); text-decoration:underline;}
+.left-list li.is-current{border-left-color:var(--accent); background:var(--wash);}
+.left-list li.is-current a{color:var(--ink); font-weight:600;}
+@container (max-width:1179px){
+  .left-page .side-cols{grid-template-columns:200px minmax(0, 1fr); gap:32px; max-width:var(--content-max); margin:0 0 0 var(--page-left); padding:0 var(--gutter); box-sizing:border-box;}
+  .left-page .side-col{padding:0;}
+}
+@container (max-width:759px){
+  .left-page .side-cols{grid-template-columns:minmax(0, 1fr);}
+  .left-page .side-col{position:static; max-width:none; max-height:none;}
+}
 
+/* A tick (an input type=checkbox): a hairline square that fills with the accent, its mark drawn in. */
+.tick{-webkit-appearance:none; appearance:none; flex:none; display:inline-grid; place-items:center; width:15px; height:15px; margin:0; padding:0;
+  border:1px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius:var(--radius); background:var(--surface); cursor:pointer; transition:background .15s ease, border-color .15s ease;}
+.tick::before{content:''; width:4px; height:8px; margin-top:-2px; border:solid var(--on-fill); border-width:0 1.75px 1.75px 0; transform:rotate(45deg) scale(0); transition:transform .15s ease;}
+.tick:checked{background:var(--accent); border-color:var(--accent);}
+.tick:checked::before{transform:rotate(45deg) scale(1);}
+.tick:hover:not(:disabled), label:hover > .tick:not(:disabled){border-color:var(--accent);}
+.tick:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.tick:disabled{cursor:default;}
+@media (prefers-reduced-motion:reduce){ .tick, .tick::before{transition:none;} }
 /* Edit, as a pencil (bold.js pencilButton): beside a title (title-edit), on a row's right, after an abstract's label. */
 .pencil-edit{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; vertical-align:middle; color:var(--muted); text-decoration:none; border-radius:4px;}
 .pencil-edit:hover:not(:disabled), .pencil-edit:focus-visible{color:var(--link); background:var(--wash);}
@@ -1387,3 +1521,14 @@ html:root.is-matrix ::selection{background:#b4f0bd; color:#06100a; text-shadow:n
 .li-again{display:inline-block; margin-top:8px; font-family:var(--sans); font-size:13px;}
 .li-objecting{margin-top:12px;}
 .li-objection{margin:0 0 14px;}
+
+/* A log, one thing a line: when on the left, what in bold, who under it (.ag-log). Agents' activity (agents.html,
+   agent.html) and a project's Activity tab (pages/project-activity.js). */
+.ag-log{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
+.ag-log li{display:flex; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
+.ag-when{flex:0 0 150px; color:var(--muted);}
+.ag-what{min-width:0; overflow-wrap:anywhere;}
+@media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
+.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
+.ag-who a{color:inherit;}
+

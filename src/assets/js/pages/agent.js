@@ -1,5 +1,5 @@
 // agent.html?id=<token id>: an agent someone connected to BOLD.OS (one personal API token,
-// functions/api.js apiTokens 'agent'), opened from People › Agents: whose it is, what it may do
+// functions/api.js apiTokens 'agent'), opened from People › Personal agents: whose it is, what it may do
 // (reads, or reads and acts), its token, and what it read or did in the last 90 days. Its owner,
 // and PIs and admins, stop it acting or revoke it; letting it act is asked for on the profile and
 // decided on Requests › Agents. Its owner, and whoever can view Agents, see it.
@@ -42,12 +42,12 @@
       }).join('') + '</ul>' : '<p class="proj-msg">Nothing in the last 90 days.</p>');
   }
   function load(){
-    if (!/^[0-9a-f]{64}$/.test(id)) { root.innerHTML = '<p class="proj-msg">No such agent. <a href="people.html#agents">See every agent</a>.</p>'; return; }
+    if (!/^[0-9a-f]{64}$/.test(id)) { root.innerHTML = '<p class="proj-msg">No such agent. <a href="people.html#agents">See every personal agent</a>.</p>'; return; }
     call({ action: 'agent', id: id }).then(render, function(err){
       console.error('[BOLD Agent] loading failed', err);
       root.innerHTML = '<p class="proj-msg">' + (err && err.code === 'functions/not-found' ? 'This agent isn’t there any more: its token was revoked. '
         : err && err.code === 'functions/permission-denied' ? 'Only its owner, and whoever can see Agents, see an agent. ' : 'Couldn’t load this agent. Try reloading the page. ') +
-        '<a href="people.html#agents">See every agent</a>.</p>';
+        '<a href="people.html#agents">See every personal agent</a>.</p>';
     });
   }
   actions.addEventListener('click', function(e){

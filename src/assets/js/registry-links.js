@@ -46,7 +46,7 @@
   // Problem Bank's links use them. bank: only for whoever sees the Problem Bank.
   var builtIn = [
     { key: 'arenaUrl', title: 'Open Intelligence Arenas', text: 'Live benchmarks, open scientific specs, and their standings.', bank: true },
-    { key: 'llmUrl', title: 'BOLD LLM', text: 'Chat with Sofya, the lab’s own LLM. Conversations are logged for training.' },
+    { key: 'llmUrl', title: 'BOLD LLM', text: 'Chat with Jude, the lab’s own LLM. Conversations are logged for training.' },
     { key: 'autokaggleUrl', title: 'AutoKaggle', bank: true },
     { key: 'autokaggleLiteUrl', title: 'AutoKaggle Lite', bank: true },
   ];

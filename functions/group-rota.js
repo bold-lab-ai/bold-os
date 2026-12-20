@@ -76,7 +76,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const email = person.exists ? clean(person.data().email).toLowerCase() : '';
     if (!email) return { eligible: false, registered: false };
     const [group, registration] = await Promise.all([groupFor(email), db.collection('groupRotaMembers').doc(slackId).get()]);
-    const eligible = internalCategory(group);
+    const eligible = internalCategory(group) && !person.data().agent;   // an AI agent doesn't present
     return { eligible, registered: eligible && (!registration.exists || registration.data().active !== false) };
   }
   async function actor(request, requireIdentity = true) {
@@ -97,7 +97,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return { email, slackId, registered: eligible && (!member || !member.exists || member.data().active !== false),
       eligible, seriesId: series.id, series,
       admin: adminRole, canSeeDrafts: adminRole,
-      people: roster.docs.map(d => ({ slackId: d.id, name: d.data().name || '', email: clean(d.data().email).toLowerCase() })) };
+      people: roster.docs.filter(d => !d.data().agent).map(d => ({ slackId: d.id, name: d.data().name || '', email: clean(d.data().email).toLowerCase() })) };
   }
   const requirePresenter = a => { if (!a.registered || !a.eligible) error('permission-denied', 'An active eligible rota registration is required.'); };
   const requireAdmin = a => { if (!a.admin) error('permission-denied', 'Only a rota administrator can do this.'); };

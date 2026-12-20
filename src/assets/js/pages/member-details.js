@@ -86,8 +86,7 @@
     }
     var who = { name: me.name, email: me.email };
     var fund = fundingHtml(), fundingRow = fund ? '<dl class="facts" style="margin-top:0;border-top:none;">' + fund + '</dl>' : '';
-    var editor = editing ? '<div class="event-form join-form md-editor">' + BoldJoin.rowHtml(editing, rec, opt, { people: people }) +
-      '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save md-save">Save</button><button type="button" class="md-cancel">Cancel</button></div></div>' : '';
+    var editor = editing ? BoldJoin.editorHtml(editing, rec, opt, { people: people }) : '';
     box.innerHTML = rec ? BoldJoin.factsHtml(rec, Object.assign({ group: groupHtml(), edit: true, editing: editing, editor: editor }, who)) + fundingRow :
       BoldJoin.factsHtml({}, who) + fundingRow + '<p class="proj-msg">Add your role, institution, research interests and dates, so the lab knows who you are.</p>' +
       '<div class="event-controls"><button type="button" class="btn-text md-edit">Add your details</button></div>';

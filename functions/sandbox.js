@@ -111,7 +111,7 @@ function boldFor(idToken, acting, doFetch, mark){
     bold.call = async (name, data) => {
       if (!/^[A-Za-z]{2,60}$/.test(String(name || ''))) throw new Error('No callable ' + name + '.');
       // Not deciding proposals (a tool must never accept changes, a tool's above all), tokens, API keys or linked accounts.
-      if (/^(decideProposal|apiTokens|apiKeys|boldApi|mcpSandbox|linkGithub|linkGoogle)$/.test(name)) throw new Error('A tool can’t call ' + name + '.');
+      if (/^(decideProposal|apiTokens|apiKeys|modelEndpoints|boldApi|mcpSandbox|linkGithub|linkGoogle)$/.test(name)) throw new Error('A tool can’t call ' + name + '.');
       return (await go(CALLABLES + name, { method: 'POST', headers: mark ? { 'X-BOLD-Agent': String(mark.agent) } : {}, body: JSON.stringify({ data: data || {} }) })).result;
     };
   }

@@ -55,7 +55,7 @@
     copied: 'copied it', file: 'opened its files', slides: 'opened its slides', notes: 'opened its notes', code: 'opened its code',
     recording: 'opened its recording', paper: 'opened its paper', link: 'opened a link on it', agent: 'through their agent',
     reviewed: 'reviewed it', commented: 'commented on it', replied: 'replied to it', read: 'marked it as read', decided: 'decided on it',
-    explores: 'explores it', 'part-of': 'is part of it', presented: 'presented at it', subscribed: 'subscribed to it', asked: 'asked Sofya'
+    explores: 'explores it', 'part-of': 'is part of it', presented: 'presented at it', subscribed: 'subscribed to it', asked: 'asked Jude'
   };
   // The ones a browser may say happened; the server works out the rest.
   var BROWSER_DID = ['copied', 'file', 'slides', 'notes', 'code', 'recording', 'paper', 'link'];
@@ -63,10 +63,10 @@
   // Never monitored: what's private, only yours, or a form; an agent or a person reading these isn't
   // anyone's business, and even a count would give something away.
   var NEVER = ['letters.html', 'join.html', 'join-requests.html', 'requests.html', 'group-request.html', 'settings.html', 'profile.html',
-    'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'used.html', '404.html'];
+    'problem-new.html', 'meeting-new.html', 'projects-register.html', 'event-collaboration-week-propose.html', 'onboarding.html', 'native.html', 'used.html', '404.html'];
 
   // Pages of one kind of content: the type, and the parameter that says which.
-  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'tool.html': ['tool', 'tool'],
+  var BY_PARAM = { 'gpu-server.html': ['gpu', 'id'], 'problem.html': ['problem', 'problem'], 'skill.html': ['skill', 'skill'], 'prompt.html': ['skill', 'prompt'], 'tool.html': ['tool', 'tool'],
     'event.html': ['event', 'event'], 'series.html': ['series', 'series'], 'session.html': ['session', 'session'], 'talk.html': ['talk', 'talk'],
     'guide.html': ['guide', 'guide'], 'proposal.html': ['change', 'b'], 'person.html': ['person', 'id'],
     'service-desk-card.html': ['desk-card', 'card'], 'experiment.html': ['experiment', 'id'] };

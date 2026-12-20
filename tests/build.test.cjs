@@ -22,7 +22,7 @@ test('people’s tags read as names; a turn that needs nothing of it isn’t pos
   assert.equal(B.quiet({ state: 'done', parts: [{ t: 'text', text: 'Done — see the PR.' }] }), false);
   assert.equal(B.quiet({ state: 'failed', parts: [{ t: 'text', text: '—' }] }), false);
 });
-test('how hard Sofya thinks: the card’s level, but lightly to look around', () => {
+test('how hard Jude thinks: the card’s level, but lightly to look around', () => {
   const call = (...n) => ({ role: 'assistant', tool_calls: n.map((x) => ({ function: { name: x } })) });
   const plan = { messages: [{ role: 'system' }, { role: 'user', content: 'Build this.' }] }, looked = { messages: [{ role: 'user' }, call('read', 'grep'), { role: 'tool' }, { role: 'tool' }] };
   const wrote = { messages: [{ role: 'user' }, call('read', 'edit'), { role: 'tool' }] };
@@ -47,12 +47,12 @@ test('what may be committed', () => {
   assert.notEqual(B.badFiles([]), '');
 });
 test('the pull request says who wrote it, names nobody, and always has a preview block', () => {
-  const t = B.prBody('## What\nAsked by a.b@x.com and @someone', 'Sofya', 'https://x/');
-  assert.match(t, /^\*Written by Sofya, an AI agent/);
+  const t = B.prBody('## What\nAsked by a.b@x.com and @someone', 'Jude', 'https://x/');
+  assert.match(t, /^\*Written by Jude, an AI agent/);
   assert.doesNotMatch(t, /a\.b@x\.com/);
   assert.match(t, /@​someone/);
   assert.match(t, /```preview\npages: \[\]/);
-  assert.equal(B.prBody('```preview\ncopy: yes\n```', 'Sofya', 'u').match(/```preview/g).length, 1);
+  assert.equal(B.prBody('```preview\ncopy: yes\n```', 'Jude', 'u').match(/```preview/g).length, 1);
   const { readBlock } = require('../scripts/preview/plan.cjs');
   if (readBlock) assert.deepEqual(readBlock(t).functions, []);
 });
@@ -78,7 +78,7 @@ function fakeDb(docs){
 }
 function make(docs, more){
   const pass = (o, fn) => fn;
-  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, keys: { sofya: () => 'KEY', claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
+  return B(Object.assign({ db: fakeDb(docs), onCall: pass, onRequest: pass, onDocumentCreated: pass, HttpsError: Error, logger: { error(){}, warn(){}, info(){} }, prompts: { get: async (k) => require('../functions/prompts').seed(k) }, sofyaEndpoint: async () => ({ url: 'https://llm.x.org:8443/api/v1/chat/completions?v=1', model: 'S', key: 'KEY' }), keys: { claude: () => 'KEY2' }, GITHUB_ORG: 'o' }, more));
 }
 async function hit(fn, o){
   const res = { code: 200, headersSent: false, status(c){ this.code = c; return this; }, json(x){ this.body = x; return this; }, set(){}, on(){}, write(x){ this.out = (this.out || '') + x; }, end(){} };
@@ -123,12 +123,31 @@ test('the models: only with a run’s token, only ours, with the key added, and 
   docs[day].paid = 5e6;
   assert.equal((await hit(b.buildModel, { path: '/claude/v1/messages', headers: tok })).code, 400);
   assert.equal((await hit(b.buildModel, { path: '/sofya/v1/chat/completions', headers: tok })).code, 200);
-  // Sofya is told how hard to think: the card's level (low by default), in its server's terms.
+  // Jude's is wherever Settings says.
+  assert.deepEqual([asked.host, String(asked.port), asked.path, asked.body.model, asked.headers.authorization], ['llm.x.org', '8443', '/api/v1/chat/completions?v=1', 'S', 'Bearer KEY']);
+  // Jude is told how hard to think: the card's level (low by default), in its server's terms.
   assert.equal(asked.body.reasoning_effort, 'low');
   docs['s/1'].effort = 'high';
   await hit(b.buildModel, { path: '/sofya/v1/chat/completions', headers: tok, body: { stream: true, messages: [{ role: 'user', content: 'go' }] } });
   assert.equal(asked.body.reasoning_effort, 'xhigh');
   assert.deepEqual(asked.body.stream_options, { include_usage: true });
+});
+
+test('a build whose machine never came starts again, once; one at work or done with its first message doesn’t', async () => {
+  const at = 'projectWorkspaces/p/work/c/build/session', docs = { 'projectWorkspaces/p': { work: { on: true, repos: ['bold-os'] } }, 'projectWorkspaces/p/work/c': { column: 'doing' },
+    [at]: { state: 'failed', kick: 'Pat', model: 'sofya', startedAt: Date.now(), seenAt: Date.now() } };
+  const sent = [], db = fakeDb(docs), doc = db.doc;
+  db.doc = (p) => Object.assign(doc(p), p === at ? { parent: { parent: doc('projectWorkspaces/p/work/c') } } : {});
+  const b = make(docs, { db, callerEmail: () => 'pi@example.com', access: { requireAccess: async () => {} }, requireSeesProject: async () => {}, nameOf: async () => 'Pat',
+    HttpsError: class extends Error { constructor(code, m){ super(m); this.code = code; } }, githubApp: async (how, where) => { sent.push(how + ' ' + where); } });
+  const start = () => b.buildSession({ data: { project: 'p', card: 'c', action: 'start', model: 'sofya' } });
+  await start();
+  assert.deepEqual(sent, ['POST /repos/o/bold-os/dispatches']);
+  assert.equal(docs[at].state, 'starting');
+  await assert.rejects(start(), { code: 'already-exists' });
+  Object.assign(docs[at], { state: 'asleep', kick: '' });
+  await assert.rejects(start(), { code: 'already-exists' });
+  assert.equal(sent.length, 1);
 });
 
 test('a build turn replies under the latest message it was handed that is still there', () => {
@@ -141,13 +160,13 @@ test('a build turn replies under the latest message it was handed that is still 
 
 test('a message to a card’s agent shows it starting, then answering, then nothing', () => {
   const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
-  const w = { BOLD_AGENTS: [{ id: 'sofya', name: 'Sofya' }] };
+  const w = { BOLD_AGENTS: [{ id: 'sofya', name: 'Jude' }] };
   const BOLD = { waveHtml: (t) => t, escapeHtml: (t) => t };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/assets/js/agents.js'), 'utf8'), { window: w, BOLD });
   const at = (state, minutes) => BOLD.agents.stateHtml({ agents: { sofya: { state, at: Date.now() - minutes * 60000, build: true } } });
-  assert.match(at('starting', 1), /Sofya is starting…/);
+  assert.match(at('starting', 1), /Jude is starting…/);
   assert.match(at('starting', 11), /couldn’t answer/);
-  assert.match(at('working', 60), /Sofya is answering…/);
+  assert.match(at('working', 60), /Jude is answering…/);
   assert.equal(at('done', 0), '');
 });
 

@@ -27,6 +27,8 @@
   // Proposing changes to an applicant's answers (joinChanges, #261): the request whose form is open, its
   // answers as edited so far and the note (one at a time); and the join form's choices (BoldJoin.options).
   var asking = null, formOpt = null;
+  // Settings › Sign-in: whether a PI or admin decides once their inviter confirms them (functions/logins.js joinStep), and whether a BOLD.OS native login is made for who joins.
+  var twoStep = false, makesLogin = false;
   BoldJoin.options(db, function(o){ formOpt = o; });
 
 
@@ -43,7 +45,9 @@
     var open = r.status === 'open';
     // Only whoever invited them decides it (decideJoinRequest); PIs and admins only one without an inviter.
     var inv = r.invitedBy && r.invitedBy.email ? r.invitedBy : null, mine = !inv || (me && inv.email === me.email);
-    var off = busy[r.id] ? ' disabled' : mine ? '' : ' disabled title="' + esc('Only ' + (inv.name || inv.email) + ', who invited them, decides this') + '"';
+    var toStaff = twoStep && inv && r.vouched, vouching = twoStep && mine && inv && !staff;   // a PI or admin who invited them decides at once
+    if (toStaff) mine = staff;
+    var off = busy[r.id] ? ' disabled' : mine ? '' : ' disabled title="' + esc(toStaff ? 'A PI or admin decides this' : 'Only ' + (inv.name || inv.email) + ', who invited them, ' + (twoStep ? 'confirms this first' : 'decides this')) + '"';
     var w = r.welcome || {};
     var status = open ? '' : '<p class="proj-meta">' + (r.status === 'approved' ? 'Approved' : 'Declined') + ' by ' + who(r.decidedByName || r.decidedBy || '', r.decidedBy) + ', ' + when(r.decidedAt) +
       (r.status === 'approved' && staff ? ' · Welcome email: ' + (w.status === 'sent' ? 'sent ' + when(w.at) : 'not sent yet' + (w.error ? ' (' + esc(w.error) + ')' : '')) : '') + '</p>';
@@ -54,13 +58,14 @@
     return '<li id="r-' + esc(r.id) + '"' + (ch ? ' class="jr-has-changes is-' + ch + '"' : '') + '>' + who(r.name, r.email, 'proj-title') + mark +
       '<span class="proj-meta">' + esc([r.email, r.role, r.institution].filter(Boolean).join(' · ')) + ' · asked ' + when(r.at) + '</span>' + status +
       (toConfirm(r) ? '<p class="proj-meta">They say you invited them.</p>' : '') +
-      (open && inv && !mine ? '<p class="proj-meta">Invited by ' + who(inv.name, inv.email) + ', who decides it</p>' : '') +
+      (open && toStaff ? '<p class="proj-meta">' + who(r.vouched.byName || inv.name, inv.email) + ' confirmed inviting them on ' + when(r.vouched.at) + (staff ? '' : '. A PI or admin decides now') + '</p>'
+        : open && inv && !mine ? '<p class="proj-meta">Invited by ' + who(inv.name, inv.email) + ', who ' + (twoStep ? 'confirms it first' : 'decides it') + '</p>' : '') +
       (open ? changesHtml(r) : '') +
       // Their answers, collapsed: a request is long.
       (shown[r.id] ? BoldJoin.factsHtml(r, { other: true }) : '') +
       '<div class="event-controls">' + moreBtn(r.id) + (open ?
-        '<button type="button" class="btn-text jr-approve" data-id="' + esc(r.id) + '"' + off + '>Approve</button>' +
-        '<button type="button" class="btn-text jr-changes" data-id="' + esc(r.id) + '"' + off + (asking && asking.id === r.id ? ' hidden' : '') + '>Propose changes</button>' +
+        '<button type="button" class="btn-text jr-approve" data-id="' + esc(r.id) + '"' + off + '>' + (vouching ? 'Confirm' : 'Approve') + '</button>' +
+        '<button type="button" class="btn-text jr-changes" data-id="' + esc(r.id) + '"' + (toStaff ? ' hidden' : off) + (asking && asking.id === r.id ? ' hidden' : '') + '>Propose changes</button>' +
         '<button type="button" class="btn-text danger jr-decline" data-id="' + esc(r.id) + '"' + off + '>Decline</button>' :
         (toConfirm(r) ? '<button type="button" class="btn-text jr-i-yes" data-iid="' + esc(r.id) + '"' + (busy[r.id] ? ' disabled' : '') + '>Yes, I invited them</button>' +
           '<button type="button" class="btn-text danger jr-i-no" data-iid="' + esc(r.id) + '"' + (busy[r.id] ? ' disabled' : '') + '>I didn’t</button>' : '') +
@@ -293,9 +298,14 @@
     };
     if (t.classList.contains('jr-approve')) {
       var inv = r.invitedBy || {};
+      if (twoStep && !staff) {
+        BOLD.confirmAlways({ title: 'Confirm you invited ' + r.name + '?', go: 'Confirm', effects: ['Message the PIs and admins on Slack: one of them approves or declines ' + r.name] })
+          .then(function(ok){ if (ok) run(function(){ return fn('decideJoinRequest')({ id: id, accept: true }); }); });
+        return;
+      }
       var unconfirmed = !inv.name || inv.email === me.email ? '' : inv.status === 'denied' ? inv.name + ' says they didn’t invite them.'
         : inv.status !== 'confirmed' ? inv.name + ' hasn’t confirmed inviting them yet.' : '';
-      BOLD.confirmAlways({ title: 'Approve ' + r.name + '?' + (unconfirmed ? ' ' + unconfirmed : ''), go: 'Approve', effects: ['Email ' + r.name + ' the welcome, with how to join the BOLD Slack', 'Put them in PAN-BOLD (' + (staff ? 'change it on People' : 'a higher group is theirs to ask for, and the PIs and admins decide') + ')'] })
+      BOLD.confirmAlways({ title: 'Approve ' + r.name + '?' + (unconfirmed ? ' ' + unconfirmed : ''), go: 'Approve', effects: ['Email ' + r.name + ' the welcome, with how to join the BOLD Slack', 'Put them in PAN-BOLD (' + (staff ? 'change it on People' : 'a higher group is theirs to ask for, and the PIs and admins decide') + ')'].concat(makesLogin ? ['Make their BOLD.OS native login once they’re on the Slack: for BOLD.OS, the chat and the wiki'] : []) })
         .then(function(ok){ if (ok) run(function(){ return fn('decideJoinRequest')({ id: id, accept: true }); }); });
     } else if (t.classList.contains('jr-changes')) {
       asking = { id: id, answers: {}, note: '', error: '' }; render();
@@ -337,6 +347,7 @@
     }).catch(function(){});
     if (!user) return;
     render();
+    unsubs.push(db.collection('settings').doc('signIn').onSnapshot(function(s){ var d = s.data() || {}; twoStep = d.approval === 'staff'; makesLogin = ['both', 'keycloak'].indexOf(d.mode) >= 0; render(); }, function(){}));
     // Requests that name you as inviting them (readable by you: firestore.rules).
     unsubs.push(db.collection('joinRequests').where('invitedBy.email', '==', me.email).onSnapshot(function(snap){
       invited = snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })

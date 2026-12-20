@@ -13,14 +13,14 @@
   BOLD.firebaseConfig = window.BOLD_CONFIG;
   // The local test copy (scripts/test-site.sh): Auth, Firestore and Functions in the emulators.
   BOLD.useAuthEmulator = !!window.BOLD_TEST;
-  // Local development on the real database (npm run start:real) signs in the way it did before 2026-10-04:
-  // popup via Firebase's own auth domain. The live site's setup (self-hosted
-  // helper on bold-lab-ai.github.io + redirect, see BOLD.signIn) needs the page
-  // to be on bold-lab-ai.github.io; from localhost that hand-off is cross-site,
-  // and Firefox, Safari and private windows block it.
+  // Each Pages host serves its own redirect helper at /__/auth/ (docs/OS-DOMAIN.md).
+  // Keep the GitHub default on the old URL. Local development on the real database
+  // still uses Firebase's domain and a popup, since a redirect would be cross-site.
   var isLocalDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (isLocalDev && BOLD.firebaseConfig && !window.BOLD_TEST) {
-    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, { authDomain: 'bold-d7ff2.firebaseapp.com' });
+  if ((isLocalDev || location.origin === 'https://os.bold-lab.ai') && BOLD.firebaseConfig && !window.BOLD_TEST) {
+    BOLD.firebaseConfig = Object.assign({}, BOLD.firebaseConfig, {
+      authDomain: isLocalDev ? 'bold-d7ff2.firebaseapp.com' : 'os.bold-lab.ai'
+    });
   }
 
   // Under every field where someone adds a link to something outside BOLD.OS (BOLDiquette › Who can
@@ -33,6 +33,11 @@
     });
   };
   // Text → a lowercase-and-hyphens name for a URL or an anchor.
+  // The button beside a search box that opens its filters (Conversations, Network). open: whether they are; n: how many are set.
+  BOLD.filterButton = function(open, n){
+    var says = n ? 'Filters (' + n + ' set)' : 'Filters';
+    return '<button type="button" class="bs-filterbtn' + (n ? ' is-on' : '') + '" aria-expanded="' + !!open + '" aria-label="' + says + '" title="' + says + '"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.2V8.4z"/></svg><span class="bs-filter-n"' + (n ? '' : ' hidden') + '>' + (n || '') + '</span></button>';
+  };
   BOLD.slugify = function(s){
     return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
@@ -101,9 +106,11 @@
   // show text as it's stored; this turns the tags in it into links wherever it
   // appears, except in boxes being edited, code and .no-tags.
   BOLD.TAG = /@\[([^\]]+)\]\((U[A-Z0-9]+|agent:[a-z]+)\)/g;
-  // An AI agent's (agents.js) is its name alone.
+  // Whom a tag names: an AI agent by its name now (agents.js), whatever it was called when tagged.
+  BOLD.tagName = function(name, id){ var a = id.indexOf('agent:') === 0 && BOLD.agents && BOLD.agents.get(id.slice(6)); return a ? a.name : name; };
+  // An AI agent's (agents.js) opens its page.
   BOLD.tagHtml = function(name, id){
-    if (id.indexOf('agent:') === 0) return '<span class="md-mention">@' + BOLD.escapeHtml(name) + '</span>';
+    if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="person.html?id=agent-' + id.slice(6) + '">@' + BOLD.escapeHtml(BOLD.tagName(name, id)) + '</a>';
     return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + BOLD.escapeHtml(name) + '</a>';
   };
   var TAG_SKIP = 'textarea, input, script, style, pre, code, [contenteditable], .no-tags';
@@ -512,6 +519,7 @@
   function dropCopy(a){ indexedDB.deleteDatabase('firestore/' + a.name + '/' + a.options.projectId + '/main'); }
   // Signed out, or someone else: their copy goes, and the page starts again without it.
   function copyFor(user){
+    keptFor((user && user.email) || '');
     if (!copyOf) {
       // Another tab's, or one from before.
       try { var was = localStorage.getItem(COPY); if (was !== null && was !== ((user && user.email) || '')) { localStorage.setItem(COPY, '-'); dropCopy(app); } } catch (e){}
@@ -531,8 +539,48 @@
       var sig = JSON.stringify([a.e, a.group, !!a.fullWrite, a.pages || {}]), was = localStorage.getItem('boldCopySig');
       localStorage.setItem('boldCopySig', sig);
       if (was && was !== sig && localStorage.getItem(COPY) !== null) localStorage.setItem(COPY, '-');   // whichever tab has it
+      if (was && was !== sig) keptFor('');
     } catch (e){}
   }
+  // What a page takes long to get (Network), kept whole in this browser to show at once next time, while it asks again:
+  // BOLD.kept.get(key) → { at, value } or null, BOLD.kept.set(key, value), BOLD.kept.drop(). Wiped as the copy above is.
+  // Not in a preview, nor while viewing as a group. localStorage boldKept: whose it is.
+  var KEPT = 'boldKept';
+  function keptFor(me){
+    try {
+      var was = localStorage.getItem(KEPT);
+      if (was === null || was === me) return;
+      localStorage.removeItem(KEPT); indexedDB.deleteDatabase(KEPT);
+    } catch (e){}
+  }
+  function keptDo(mode, fn){
+    return new Promise(function(ok, no){
+      var o = indexedDB.open(KEPT, 1);
+      o.onupgradeneeded = function(){ o.result.createObjectStore('kept'); };
+      o.onerror = function(){ no(o.error); };
+      o.onsuccess = function(){
+        var d = o.result, t = d.transaction('kept', mode), r = fn(t.objectStore('kept'));
+        d.onversionchange = function(){ d.close(); };   // another tab is wiping it
+        t.oncomplete = function(){ d.close(); ok(r.result); };
+        t.onerror = t.onabort = function(){ d.close(); no(t.error); };
+      };
+    });
+  }
+  function keptBy(){ return (window.BOLD_PREVIEW && window.BOLD_PREVIEW.db) || BOLD.viewAs() || !window.indexedDB || !current ? '' : current.email || ''; }
+  BOLD.kept = {
+    get: function(key){
+      var me = keptBy();
+      try { if (!me || localStorage.getItem(KEPT) !== me) return Promise.resolve(null); } catch (e){ return Promise.resolve(null); }
+      return keptDo('readonly', function(s){ return s.get(key); }).then(function(x){ return x && x.by === me && keptBy() === me ? x : null; }).catch(function(){ return null; });
+    },
+    set: function(key, value){
+      var me = keptBy();
+      if (!me) return Promise.resolve();
+      try { keptFor(me); localStorage.setItem(KEPT, me); } catch (e){ return Promise.resolve(); }
+      return keptDo('readwrite', function(s){ return s.put({ by: me, at: Date.now(), value: value }, key); }).catch(function(e){ console.warn('[BOLD Lab] not kept in this browser', e); });
+    },
+    drop: function(){ keptFor(''); }
+  };
 
   // The local test copy only (window.BOLD_TEST, set by a BOLD_TEST=1 build): Firestore and every
   // region's Functions in the emulators, before anything reads or calls.
@@ -558,6 +606,7 @@
     } catch (e){ auth = null; return null; }
     auth.onAuthStateChanged(function(user){
       current = user; authReady = true; skipConfirm = null;
+      if (user) signingIn(false);
       var nextPhotoUid = user && user.uid || null;
       if (photoUid !== nextPhotoUid) { photoUid = nextPhotoUid; if (BOLD.photo) BOLD.photo.reset(); }
       try {
@@ -567,11 +616,15 @@
       listeners.slice().forEach(function(fn){ fn(user); });
       copyFor(user);
     });
+    // Back from signing in: “Signing you in…” in place of the sign-in screen, which would show for a moment, as Firebase first
+    // says nobody is signed in (bold.css .is-signing-in). Until it's done, has failed or was given up, 15 seconds at most.
     // Finishes a sign-in after Slack redirects back here (or linking an
     // account, BOLD.link); onAuthStateChanged above picks up the user, this
     // only surfaces errors from the round trip. A page can read the outcome
     // from BOLD.redirectResult.
     BOLD.redirectResult = auth.getRedirectResult();
+    BOLD.redirectResult.then(function(r){ if (!r || !r.user) signingIn(false); }, function(){ signingIn(false); });
+    BOLD.redirectResult.then(keepSid, function(){});
     BOLD.redirectResult.catch(function(err){
       console.error('[BOLD Lab] sign-in failed', err);
     });
@@ -617,6 +670,15 @@
     setInterval(stamp, 5 * 60000 + 1000);
   })();
 
+  // A sign-in under way, across the trip to Slack or Keycloak and back (BOLD.signIn sets it, this tab only).
+  function signingIn(on){
+    document.documentElement.classList.toggle('is-signing-in', on);
+    if (!on) try { sessionStorage.removeItem('boldSigningIn'); } catch (e){}
+  }
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('boldSigningIn') || 0) < 10 * 60000) { signingIn(true); setTimeout(function(){ signingIn(false); }, 15000); }
+  } catch (e){}
+
   // The last visit's { n: displayName, e: email }, or null — for painting before auth resolves.
   BOLD.authHint = function(){ return hint; };
 
@@ -624,20 +686,70 @@
   // when Slack hands off to Google sign-in, Google's pages cut the popup off
   // from this page, which then reports it as closed (auth/popup-closed-by-user)
   // and drops the sign-in. Redirect sign-in needs the Firebase authDomain on
-  // this same site — the helper is self-hosted at bold-lab-ai.github.io/__/auth/
-  // (bold-lab-ai.github.io repo; authDomain in src/_data/site.js).
+  // this same site. The helper lives at the origin's root, even for previews.
   // onError(err), if given, runs if sign-in fails before leaving the page.
-  BOLD.signIn = function(onError){
+  // The ways ticked in Settings › Sign-in (settings/signIn, functions/logins.js methodsOf): Slack, BOLD.OS native (the lab's Keycloak),
+  // and Google and GitHub for whoever linked theirs. Each opens the same account. The first is the main button; native is, once
+  // everyone's needed to have a password. Remembered in this browser, so the page is drawn right at once.
+  var WAYS = { slack: ['oidc.slack', 'Slack'], native: ['oidc.keycloak', 'BOLD.OS native'], google: ['google.com', 'Google'], github: ['github.com', 'GitHub'] };
+  var signInDoc = {};
+  try { signInDoc = JSON.parse(localStorage.getItem('boldSignIn')) || {}; } catch (e){}
+  // Pure: settings/signIn → the ways, in order: [{ id, name }].
+  BOLD.signInWays = function(d, now){
+    d = d || {};
+    var m = d.methods || { slack: true }, native = !!d.ownLogin && ['both', 'keycloak'].indexOf(d.mode) >= 0, until = (d.setup && d.setup.until) || 0;
+    var on = { native: native, slack: !!m.slack, google: !!m.google, github: !!m.github };
+    var order = until && now >= until ? ['native', 'slack', 'google', 'github'] : ['slack', 'native', 'google', 'github'];
+    var out = order.filter(function(k){ return on[k]; }).map(function(k){ return { id: WAYS[k][0], name: WAYS[k][1] }; });
+    return out.length ? out : [{ id: WAYS.slack[0], name: WAYS.slack[1] }];
+  };
+  function signInWays(){ return BOLD.signInWays(signInDoc, Date.now()); }
+  // The main way's name on every sign-in button, and the others below it (gate.njk, the home page).
+  function nameSignIn(){
+    var ways = signInWays();
+    Array.prototype.forEach.call(document.querySelectorAll('.auth-signin'), function(b){ if (/^Sign in with (Slack|BOLD\.OS native|Google|GitHub)$/.test(b.textContent.trim())) b.textContent = 'Sign in with ' + ways[0].name; });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(box){
+      box.hidden = ways.length < 2;
+      box.innerHTML = esc(box.getAttribute('data-lead') || 'or with') + ' ' + ways.slice(1).map(function(w){ return '<button type="button" class="btn-text" data-way="' + w.id + '">' + w.name + '</button>'; }).join(' ');
+    });
+  }
+  var signInAsked = false;
+  function loadSignIn(){
+    nameSignIn();
+    if (signInAsked || !BOLD.getApp() || !firebase.firestore) return;
+    signInAsked = true;
+    firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
+      var d = (s.exists && s.data()) || {};
+      signInDoc = { mode: d.mode, methods: d.methods, ownLogin: d.ownLogin, setup: d.setup };
+      try { localStorage.setItem('boldSignIn', JSON.stringify(signInDoc)); } catch (e){}
+      nameSignIn();
+      // Forgotten passwords (the gate, the home page): through Slack, to choose a new one.
+      var account = signInWays().some(function(w){ return w.id === 'oidc.keycloak'; }) ? d.ownLogin.account || '' : '';
+      if (/^https:\/\//.test(account)) Array.prototype.forEach.call(document.querySelectorAll('.gate-forgot'), function(a){ a.href = BOLD.nativeStepUrl(account.replace(/\/account\/.*$/, ''), 'UPDATE_PASSWORD'); a.hidden = false; });
+    }).catch(function(err){ console.warn('[BOLD Lab] reading how to sign in failed', err && err.code); });
+  }
+  BOLD.onUser(function(user){ if (!user) loadSignIn(); });
+  // Pure: why a sign-in was refused, for the gate.
+  BOLD.signInProblem = function(err){
+    var said = String((err && err.message) || '');
+    if (/isn’t linked/.test(said) || (err && /account-exists-with-different-credential$/.test(err.code || ''))) return 'That account isn’t linked to anyone in BOLD. Sign in another way, then link it on your profile.';
+    return /join BOLD first/.test(said) ? 'You haven’t joined BOLD yet: ask to join below.'
+      : /another organisation/.test(said) ? 'This Slack account belongs to another organisation.' : 'Couldn’t sign you in — try again.';
+  };
+  // way: one of them, by its id; without it, the main one.
+  BOLD.signIn = function(onError, way){
     var a = BOLD.getAuth();
     if (!a) return;
-    var provider = new firebase.auth.OAuthProvider('oidc.slack');
-    provider.addScope('openid');
-    provider.addScope('profile');
-    provider.addScope('email');
+    var id = signInWays().some(function(w){ return w.id === way; }) ? way : signInWays()[0].id;
+    var provider = id === 'google.com' ? new firebase.auth.GoogleAuthProvider() : id === 'github.com' ? new firebase.auth.GithubAuthProvider() : new firebase.auth.OAuthProvider(id);
+    if (id === 'google.com') provider.setCustomParameters({ prompt: 'select_account' });
+    if (/^oidc/.test(id)) ['openid', 'profile', 'email'].forEach(function(x){ provider.addScope(x); });
     // BOLD's workspace (site.js slackTeam): Slack then signs a returning person straight in,
     // without asking for consent every time (Slack's Sign in with Slack: `team`; 2026-11-03).
-    if (window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
-    (isLocalDev ? a.signInWithPopup(provider) : a.signInWithRedirect(provider)).catch(function(err){
+    if (id === 'oidc.slack' && window.BOLD_SLACK_TEAM) provider.setCustomParameters({ team: window.BOLD_SLACK_TEAM });
+    if (!isLocalDev) try { sessionStorage.setItem('boldSigningIn', String(Date.now())); } catch (e){}
+    (isLocalDev ? a.signInWithPopup(provider).then(keepSid) : a.signInWithRedirect(provider)).catch(function(err){
+      signingIn(false);
       console.error('[BOLD Lab] sign-in failed', err);
       if (typeof onError === 'function') onError(err);
     });
@@ -652,9 +764,33 @@
     return isLocalDev ? u.linkWithPopup(provider) : u.linkWithRedirect(provider);
   };
 
+  // Pure: the Keycloak session (its id, sid) a sign-in with the BOLD.OS native login opened, or ''.
+  BOLD.sidOf = function(result){
+    var c = result && result.credential;
+    if (!c || c.providerId !== 'oidc.keycloak' || !c.idToken) return '';
+    try { return String(JSON.parse(atob(c.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sid || ''); } catch (e){ return ''; }
+  };
+  function keepSid(result){
+    var sid = BOLD.sidOf(result);
+    try { if (sid) localStorage.setItem('boldSid', sid); } catch (e){}
+  }
+  // Signs out of BOLD.OS, and of the BOLD.OS native login's session on this browser (the signOut function; functions/logins.js), so
+  // nobody comes back in as you without signing in. Out of BOLD.OS whatever happens, after 4 seconds at most.
   BOLD.signOut = function(){
-    var a = BOLD.getAuth();
-    if (a) a.signOut();
+    var a = BOLD.getAuth(), u = a && a.currentUser;
+    if (!a) return;
+    var gone = false, sid = '';
+    var out = function(){ if (gone) return; gone = true; try { localStorage.removeItem('boldSid'); } catch (e){} a.signOut(); };
+    try { sid = localStorage.getItem('boldSid') || ''; } catch (e){}
+    if (!u) return out();
+    setTimeout(out, 4000);
+    u.getIdTokenResult().then(function(t){
+      var f = (t.claims && t.claims.firebase) || {};
+      if (!sid && !(f.sign_in_attributes || {}).sid) return out();   // signed in with Slack: no such session
+      withFunctions(function(){
+        firebase.app().functions('europe-west2').httpsCallable('signOut')({ sid: sid }).catch(function(err){ console.warn('[BOLD Lab] ending the BOLD.OS native login’s session failed', err && err.code); }).then(out);
+      });
+    }).catch(out);
   };
 
   /* ---------- masthead ---------- */
@@ -690,7 +826,7 @@
       // Painted at once from this browser's copy (also before sign-in resolves), else after one call.
       if (BOLD.photo) BOLD.photo.mountOwn(region.querySelector('.mast-avatar'), name).catch(function(){});
     } else {
-      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">Sign in with Slack</button>';
+      region.innerHTML = '<button class="auth-signin" type="button" id="mastSignInBtn">Sign in with ' + signInWays()[0].name + '</button>';
       region.querySelector('#mastSignInBtn').addEventListener('click', BOLD.signIn);
     }
   }
@@ -1219,6 +1355,34 @@
       });
     });
   }
+  // Keycloak's page for one step of BOLD.OS native (UPDATE_PASSWORD, webauthn-register-passwordless), signing them in with Slack
+  // first if need be; it comes back to native.html. realm: its address. It brings a sign-in code nobody uses.
+  BOLD.nativeStepUrl = function(realm, action){
+    var q = { client_id: 'bold-os', redirect_uri: new URL('native.html', location.href).href, response_type: 'code', scope: 'openid', kc_idp_hint: 'slack', kc_action: action };
+    return realm + '/protocol/openid-connect/auth?' + Object.keys(q).map(function(k){ return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  };
+  // BOLD.OS native (Settings › Sign-in; native.html): once everyone's asked to set it up, whoever has no password is taken
+  // there as they open a page, and can put it off a day at a time until the last day. Remembered in this browser, per person.
+  // Anything that can't be checked, the sign-in server down included, sends nobody.
+  BOLD.onUser(function(user){
+    if (!user || !user.email || isLocalDev || /\/(native|join|settings)\.html$/.test(location.pathname)) return;
+    if (!(user.providerData || []).some(function(p){ return p && p.providerId === 'oidc.keycloak'; })) return;
+    var k = 'boldNative:' + user.email.toLowerCase(), was = '';
+    try { was = localStorage.getItem(k) || ''; } catch (e){ return; }
+    if (was === 'done' || Number(was) > Date.now()) return;
+    firebase.firestore(BOLD.getApp()).collection('settings').doc('signIn').get().then(function(s){
+      var d = s.data() || {};
+      if (!d.setup || !d.ownLogin || ['both', 'keycloak'].indexOf(d.mode) < 0) return;
+      withFunctions(function(){
+        firebase.app().functions('europe-west2').httpsCallable('nativeLogin')({}).then(function(r){
+          var n = r.data || {};
+          if (!n.open) return;
+          if (n.password) { try { localStorage.setItem(k, 'done'); } catch (e){} return; }
+          location.href = 'native.html?from=' + encodeURIComponent((location.pathname.split('/').pop() || 'index.html') + location.search + location.hash);
+        }).catch(function(){});
+      });
+    }).catch(function(){});
+  });
   // In a new group (#152): once, they're sent to Get started, but only if that group's steps
   // aren't all done (the onboarding callable): someone accepted through Ask for another group did
   // them before asking; someone a PI or admin placed there may not have. The group last seen is
@@ -1274,6 +1438,7 @@
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
     experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
   BoldCollections.all.forEach(function(d){ if (!AREA_NAMES[d.area]) AREA_NAMES[d.area] = d.title; });
+  BOLD.areaName = function(a){ return AREA_NAMES[a] || a; };
   var WHAT = ['view', 'edit'];
   // Everyone signed in sees everything (the table headed Page | Edit, 2026-11-04): only who acts is chosen.
   function isOpen(){
@@ -1773,6 +1938,11 @@
   document.addEventListener('DOMContentLoaded', function(){
     var gateBtn = document.getElementById('gateSignInBtn');
     if (gateBtn) gateBtn.addEventListener('click', function(){ BOLD.signIn(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.gate-other'), function(box){ box.addEventListener('click', function(e){ var b = e.target.closest('[data-way]'); if (b) BOLD.signIn(null, b.getAttribute('data-way')); }); });
+    var gateErrors = document.querySelectorAll('.gate-error');
+    if (gateErrors.length && BOLD.getAuth() && BOLD.redirectResult) BOLD.redirectResult.catch(function(err){
+      Array.prototype.forEach.call(gateErrors, function(p){ p.textContent = BOLD.signInProblem(err); p.hidden = false; });
+    });
 
     var shell = document.getElementById('shell');
     if (!shell) return;

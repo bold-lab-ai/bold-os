@@ -116,7 +116,7 @@ function londonNow(now){
 // The inputs (the prompt's JSON) from what the API's tools read as the person. Every part is
 // already only what they may see; this only shapes it. p: { now, since, person, waiting, calendar,
 // events, mine, notes, conversations, changes }.
-// Pure: worked out for the letter (2026-11-12: Sofya spent a third of its thinking re-deriving these, often wrongly), from
+// Pure: worked out for the letter (2026-11-12: Jude spent a third of its thinking re-deriving these, often wrongly), from
 // the inputs below and now: how long each thing has waited and the GPU hours a proposal asks for; the waiting, grouped;
 // deadlines in the next three weeks; today's meetings (done, on, later) and the next one. → facts.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -187,6 +187,39 @@ function inputsOf(p){
   return out;
 }
 
+// What the letter is written from: only what's new since their last visit, each thing once, newest first (letterNews in
+// functions/api.js reads it as the person; inputsOf, all of their day, is the conversation's). p: { now, since, person,
+// waiting, notes, conversations, projects, problems, people, events, changes, features, pages }, each but `waiting`,
+// `notes`, `conversations` and `changes` already its rows with `at`. Pure. → { since, person, for_you, in_the_lab, bold_os, nothing_new }.
+const NEWS_MAX = 25;
+function newsOf(p){
+  const iso = (t) => (t ? new Date(t).toISOString() : '');
+  const fresh = (l, at) => (l || []).filter((x) => at(x) > p.since && at(x) <= p.now).sort((a, b) => at(b) - at(a)).slice(0, NEWS_MAX);
+  const rows = (l) => fresh(l, (x) => x.at || 0).map((x) => Object.assign({}, x, { at: iso(x.at) }));
+  const waiting = fresh(p.waiting, (x) => x.since || 0), asked = new Set(waiting.map((x) => x.url).filter(Boolean));
+  const out = {
+    since: { at: iso(p.since), how_long_ago: agoText(p.since, p.now) },
+    person: p.person,
+    for_you: {
+      now_waiting_on_you: waiting.map((x) => ({ kind: x.kind, title: x.title, from: (x.by && x.by.name) || '', at: iso(x.since), url: x.url })),
+      // What asks them for something above isn't told twice.
+      notifications: fresh(p.notes, (n) => n.at || 0).filter((n) => !asked.has(n.href)).map((n) => ({ text: n.text, at: iso(n.at), url: n.href || '' })),
+    },
+    in_the_lab: {
+      conversations: fresh(p.conversations, (c) => c.lastAt || c.at || 0).map((c) => ({ title: c.title, by: c.name || '', started_by_you: !!c.yours || undefined,
+        new: (c.at || 0) > p.since || undefined, replies: c.replies || 0, at: iso(c.lastAt || c.at), url: c.url })),
+      projects: rows(p.projects), problems: rows(p.problems), people: rows(p.people), events: rows(p.events),
+      // Edits to the BOLDiquette, the guides, the skills… A prompt put on the site from the code (nobody's edit) isn't news.
+      pages_edited: fresh((p.changes || []).filter((c) => c.by || c.proposedBy), (c) => c.at || 0).map((c) => ({ title: c.title, kind: c.collection, change: c.kind || '', note: c.note || '',
+        by: ((c.proposedBy || c.by) || {}).name || '', at: iso(c.at), url: c.url || undefined })),
+    },
+    bold_os: { changes: p.features || [], pages: p.pages || [] },
+  };
+  const some = (o) => Object.keys(o).some((k) => o[k].length);
+  out.nothing_new = !some(out.for_you) && !some(out.in_the_lab) && !out.bold_os.changes.length;
+  return out;
+}
+
 // Who writes the letters, as a ladder (settings/homeLetter.ladder, Settings › BOLD Agent): each tried in turn until one
 // writes it; 'rules', the page's own letter, always does, so whatever is below it is never reached. Without a ladder (set
 // before 2026-11-11), from writer and model. Pure. → e.g. ['sofya', 'claude', 'rules'].
@@ -201,4 +234,4 @@ function ladderOf(x){
 // Pure: the models above 'rules', in order (none: the rule-based letter for everyone).
 function modelsOf(ladder){ return ladder.slice(0, ladder.indexOf('rules') < 0 ? ladder.length : ladder.indexOf('rules')); }
 
-module.exports = { WRITERS, ladderOf, modelsOf, REFRESH, refreshHours, writesAt, lastDue, londonDate, letterOrder, sinceFor, agoText, directoryOf, ON_NOW, LONG_MAX, checkLetter, isFresh, londonNow, inputsOf, factsOf, meetingOf };
+module.exports = { WRITERS, ladderOf, modelsOf, REFRESH, refreshHours, writesAt, lastDue, londonDate, letterOrder, sinceFor, agoText, directoryOf, ON_NOW, LONG_MAX, checkLetter, isFresh, londonNow, inputsOf, newsOf, factsOf, meetingOf };

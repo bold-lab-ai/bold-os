@@ -14,7 +14,7 @@
       <div class="nav-group"{% if group.area %} data-area="{{ group.area }}"{% endif %}{% if group.areaWhat %} data-area-what="{{ group.areaWhat }}"{% endif %}{% if group.list %} data-nav-{{ group.list }}{% endif %}{% if group.desk %} data-nav-desk{% endif %}{% if group.apps %} data-nav-apps{% endif %}{% if group.experiments %} data-nav-experiments{% endif %}>
         <div class="nav-group-head">
           {%- if group.href %}
-          <a class="nav-group-label{% if group.active %} active{% endif %}" href="{{ group.href }}">{{ group.label }}</a>
+          <a class="nav-group-label{% if group.active %} active{% endif %}" href="{{ group.href }}"{% if group.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ group.label }}</a>
           {%- else %}
           <button class="nav-group-label" type="button">{{ group.label }}</button>
           {%- endif %}

@@ -146,6 +146,8 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
       at: Date.now() - day, keyHash: require('crypto').createHash('sha256').update(DEMO_JOIN_KEY).digest('hex'), emailed: true, error: '' } });
   // A test account (Linked accounts) of Pat's: on no graph (#227).
   set('people/UTESTTA', { name: 'Pat PI (test)', email: 'pat.test@example.com', slackId: 'UTESTTA' });
+  const agents = require('../functions/agent-list');
+  agents.AGENTS.forEach((x) => { const r = agents.recordsOf(x, nowMs); set('people/' + agents.personId(x.id), r.person); set('members/' + r.member.email, r.member); });
   set('members/pat.test@example.com', { name: 'Pat PI (test)', email: 'pat.test@example.com', test: true, testOf: 'pi@example.com', category: 'pan', categoryBy: 'pi@example.com', categoryAt: t0,
     invitedBy: { email: 'pi@example.com', name: 'Pat PI', status: 'confirmed' } });
   require('../functions/conversation-topics').starters.forEach(({ id, name, icon }) => set('conversationTopics/' + id, { name, icon }));
@@ -187,7 +189,7 @@ const DEMO_JOIN_KEY = 'dec0de0c0ffee';
   set('projectWorkspaces/diverging-runs', { members: ['internal@example.com', 'associate@example.com'], joined: ['associate@example.com'], startedAt: Date.now() });
   set('projects/world-models', card('World models', 'pi@example.com', 'Pat PI'));
   set('projectWorkspaces/world-models', { members: ['pi@example.com'], joined: [], startedAt: Date.now() });
-  // Unprompted Replies (functions/sofya-watch.js): made-up, as Sofya doesn't run here.
+  // Unprompted Replies (functions/sofya-watch.js): made-up, as Jude doesn't run here.
   const hour = 3600000, SITE = 'https://bold-lab-ai.github.io/bold-os/';
   const talk = (id, title, body, name, email, hours) => set('conversations/' + id, { topicId: 'about-bold', title, body, name, createdBy: email, at: Date.now() - hours * hour, lastAt: Date.now() - hours * hour, source: 'site', viaAgent: false, votes: {}, replies: 0, private: false });
   talk('seed-gpu', 'Where do I ask for GPU time?', 'I’d like to run a small sweep next week, about 40 GPU hours. Who do I ask, or is there a form?', 'Nell New', 'new@example.com', 6);

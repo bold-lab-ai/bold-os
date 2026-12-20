@@ -3,6 +3,7 @@
 // viewed and used it. For what's inside a page:
 //   data-monitor="gpu:bold-a100-01"   counts as viewed once on screen for SECONDS ("#intro" is a part of the page's thing)
 //   data-use="file"                   a click on it counts as using the page's thing (monitor-things.js DID)
+// Who owns the page follows on the same line (page-owner.js).
 // Links that leave the site and copy boxes (BOLD.copyBoxHtml) count as used by themselves.
 // BOLD.monitor.page('project:abc') says what a page is when its address doesn't; page('') for nothing.
 // Once a day a person and thing, kept in consumption/{uid:…}; nothing signed out.
@@ -75,12 +76,13 @@
   document.addEventListener('auxclick', function(e){ if (e.button === 1) used(e); }, true);
 
   // ---------- the line: Viewed by 14 · Used by 5 ----------
-  var box = null, at = '', unsub = null, open = '', data = null, projects = null;
+  var box = null, bar = null, shown = false, at = '', unsub = null, open = '', data = null, projects = null;
   function ref(thing){ return store().collection('consumed').doc(T.areaOf(thing)).collection('things').doc(encodeURIComponent(thing)); }
   function when(t){ return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function line(){
     var thing = ready() ? pageThing() : '';
-    if (thing === at) return;
+    if (thing === at) { if (ready() !== shown) { shown = ready(); draw(); } return; }
+    shown = ready();
     if (unsub) { unsub(); unsub = null; }
     at = thing; data = null; projects = null; open = '';
     draw();
@@ -119,14 +121,19 @@
       var host = document.querySelector('.shell-main');
       if (!host) return;
       box = document.createElement('div'); box.className = 'mn-line';
+      // The line is drawn again as its numbers change; what opens beside it (page-owner.js) stays.
+      bar = document.createElement('div'); box.appendChild(bar);
       host.insertBefore(box, host.firstChild);
     }
     // Nobody yet, still: the words are there, so the page doesn't jump once somebody has.
-    box.hidden = !at;
-    if (!at) return;
+    // Who owns the page (page-owner.js) is said too where nothing is counted (a form, a private page).
+    var owned = ready() && BOLD.pageOwner ? BOLD.pageOwner.words() : [], dot = '<span class="mn-dot" aria-hidden="true">·</span>';
+    box.hidden = !at && !owned.length;
+    if (!at) { bar.innerHTML = '<div class="mn-in">' + owned.join(dot) + '</div>'; return; }
     var p = T.parse(at), viewed = (data && data.viewed) || 0, n = (data && data.used) || 0, focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.getAttribute('data-list');
-    box.innerHTML = '<div class="mn-in">' + word('mnTipViewed', 'Viewed by ' + viewed, T.viewedTip(p.type), T.TYPES[p.type].countOnly ? '' : 'viewed') +
-      (T.TYPES[p.type].viewsOnly || p.type === 'page' ? '' : '<span class="mn-dot" aria-hidden="true">·</span>' + word('mnTipUsed', 'Used by ' + n, T.usedTip(p.type), 'used')) +
+    bar.innerHTML = '<div class="mn-in">' + word('mnTipViewed', 'Viewed by ' + viewed, T.viewedTip(p.type), T.TYPES[p.type].countOnly ? '' : 'viewed') +
+      (T.TYPES[p.type].viewsOnly || p.type === 'page' ? '' : dot + word('mnTipUsed', 'Used by ' + n, T.usedTip(p.type), 'used')) +
+      owned.map(function(w){ return dot + w; }).join('') +
       (open ? listHtml() : '') + '</div>';
     if (focus) { var b = box.querySelector('.mn-open[data-list="' + focus + '"]'); if (b) b.focus(); }
   }
@@ -142,14 +149,15 @@
     projectsOf(thing).then(function(l){ if (at !== thing) return; projects = l; draw(); });
   }
   document.addEventListener('click', function(e){
-    var t = e.target.closest && e.target.closest('.mn-open');
+    var t = e.target.closest && e.target.closest('.mn-open[data-list]');
     if (t) { var w = t.getAttribute('data-list'); toggle(open === w ? '' : w); return; }
-    if (open && box && !box.contains(e.target)) toggle('');
+    if (open && box && (!box.contains(e.target) || e.target.closest('.mn-owner'))) toggle('');
   });
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape' && open) { var was = open; toggle(''); var b = box.querySelector('.mn-open[data-list="' + was + '"]'); if (b) b.focus(); }
   });
 
-  BOLD.monitor = { peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; } };
+  if (BOLD.pageOwner) BOLD.pageOwner.onChange(function(){ line(); draw(); });
+  BOLD.monitor = { thing: pageThing, peopleHtml: peopleHtml, projectsOf: projectsOf, page: function(thing){ own = { at: location.href.split('#')[0], thing: T.valid(thing) ? thing : '' }; } };
   BOLD.onUser(function(u){ if (user && (!u || u.uid !== user.uid)) { done = null; seconds = {}; at = ''; if (unsub) { unsub(); unsub = null; } data = null; draw(); } user = u || null; });
 })();

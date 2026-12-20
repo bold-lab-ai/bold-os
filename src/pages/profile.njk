@@ -4,7 +4,7 @@ title: "Profile | BOLD Lab"
 description: "Your BOLD Lab profile."
 sdk: ["firestore", "functions"]
 css: "profile"
-scripts: ["project-roles.js", "pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "local-time.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js"]
+scripts: ["project-roles.js", "pages/profile.js", "join-common.js", "markdown.js", "pages/member-details.js", "local-time.js", "project-fields.js", "pages/studies.js", "onboarding-common.js", "pages/profile-progress.js", "connections.js", "pages/profile-api.js", "pages/profile-busy.js", "pages/profile-notify.js", "pages/test-account.js", "pages/profile-signin.js"]
 permalink: "profile.html"
 ---
 <div class="hero">
@@ -72,6 +72,7 @@ permalink: "profile.html"
   </section>
 
   <section class="profile-panel" id="settings" hidden>
+    <fieldset class="profile-photo-style profile-signin" id="signInSettings" hidden></fieldset>
     <fieldset class="profile-photo-style" id="photoStyle" aria-describedby="photoStyleHint">
       <legend>Profile pictures</legend>
       <p class="event-form-hint" id="photoStyleHint">How everyone’s profile pictures appear to you in this browser.</p>

@@ -10,8 +10,8 @@
 .bs-root .btn.btn-primary:hover{background:var(--accent-hover); border-color:var(--accent-hover); color:var(--on-fill);}
 .bs-root .btn.btn-primary:disabled{background:var(--surface); color:var(--muted); border-color:var(--line); opacity:.5;}
 .bs-root .btn.btn-primary:disabled:hover{background:var(--surface); border-color:var(--line); color:var(--muted);}
-/* In a project's tab: a little room under the tabs. */
-#projectPanel .bs-root{margin-top:18px;}
+/* In a project's tab: right under the tabs (the tab's own spacing). */
+#projectPanel .bs-root{margin-top:0;}
 .bs-note{margin:0 0 14px; font-size:13px; color:var(--muted);}
 .bs-views{display:flex; flex-wrap:wrap; gap:20px; border-bottom:1px solid var(--line); margin-bottom:14px;}
 .bs-views[hidden]{display:none;}
@@ -29,8 +29,7 @@
 .bs-sortbtn[aria-pressed="true"]{color:var(--ink); border-color:var(--ink);}
 .bs-sort{display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;}
 /* Import from Slack and New chat, as tall as Top and New beside them. */
-.bs-sort .btn{font-size:13px; line-height:inherit; padding:5px 12px;}
-.bs-sort .bs-sortbtn{line-height:inherit;}
+.bs-root .bs-sort :is(.btn, .bs-sortbtn){font-size:13px; line-height:1.5; padding:5px 12px;}   /* over the project page's .detail .btn */
 /* Search conversations: as the board's search box (board.css), the width the row leaves. */
 .bs-find{flex:1 1 200px; min-width:160px; font-family:var(--sans); font-size:13.5px; color:var(--ink); background:var(--surface);
   border:1px solid var(--line); border-radius:0; padding:7px 10px;}
@@ -106,7 +105,7 @@ a.bs-author:hover, a.bs-author:focus-visible{text-decoration:underline; text-und
 .bs-node{position:relative; min-width:0;}
 .bs-top > .bs-node + .bs-node{margin-top:8px;}
 .bs-node > .bs-line{position:relative; padding:var(--comment-pad) 0 12px;}
-.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
+.bs-node > .bs-line > :is(.bs-text,.bs-more,.bs-replyform,.ag-rate){margin-inline-start:calc(var(--avatar) + var(--author-gap));}
 /* The one you're reasoning about with your agent: an ink bar. */
 .bs-line.is-about{box-shadow:inset 3px 0 0 var(--ink);}
 .bs-line .bs-text{margin:2px 0 0; font-size:14px;}
@@ -227,12 +226,6 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-filters{display:flex; flex-wrap:nowrap; align-items:center; gap:8px; margin:0 0 12px;}
 .bs-filters .bs-filter{flex:0 1 auto; min-width:0; text-overflow:ellipsis;}
 @media (max-width:640px){ .bs-filters{flex-wrap:wrap;} .bs-filters .bs-filter{flex:1 1 40%;} .bs-find{flex-basis:120px; min-width:120px;} }
-/* Its icon, beside the search box: in ink while open or while any filter is set, with how many. */
-.bs-filterbtn{position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; cursor:pointer;}
-.bs-filterbtn svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linejoin:round;}
-.bs-filterbtn:hover, .bs-filterbtn[aria-expanded="true"], .bs-filterbtn.is-on{color:var(--ink); border-color:var(--ink);}
-.bs-filterbtn.is-on svg{fill:currentColor;}
-.bs-filter-n{position:absolute; top:-7px; right:-7px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box; font-family:var(--sans); font-size:10px; font-weight:600; line-height:15px; text-align:center; color:var(--surface); background:var(--ink);}
 .bs-filters[hidden]{display:none;}
 .bs-filter{font-family:var(--sans); font-size:13px; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:0; padding:5px 26px 5px 8px; -webkit-appearance:none; appearance:none;
   background-image:linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
@@ -263,6 +256,7 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-who-add{margin-left:22px; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:0; padding:5px 8px;}
 .bs-who-actions{display:flex; gap:8px; margin-top:4px;}
 /* A new chat's Who can read it, and Invite (conversations-forum.js; the picker: pickHtml). */
+.bs-new-who[hidden]{display:none;}
 .bs-new-who{border:0; margin:4px 0 8px; padding:0; display:flex; flex-direction:column; gap:4px; font-family:var(--sans); font-size:14px;}
 .bs-new-who legend{padding:0; margin-bottom:4px; font-weight:600;}
 .bs-new-who label{display:flex; align-items:center; gap:8px; font-weight:400;}
@@ -375,3 +369,22 @@ body.bs-agent-open .bs-cols{padding-bottom:min(46vh, 420px);}
 .bs-node > .bs-line > .bd-reply{margin-inline-start:calc(var(--avatar) + var(--author-gap)); margin-top:2px;}
 .bs-node > .bs-line > .bd-reply > .bs-text{font-size:15px; line-height:1.5; margin:2px 0 0;}
 .bd-reply .bd-steps{margin:2px 0 4px;}
+
+/* rows (BoldConversations.create rows: Conversations' page and a project's tab): as GitHub's discussions and Stack Overflow's questions,
+   a rule between them, no box: on the left the score and the replies (outlined once there are some), then the
+   title, its first line, and who started it, when, its topic and its latest reply. */
+.bs-rows:not([hidden]){display:block;}
+.bs-rows li.bs-row{display:grid; grid-template-columns:64px minmax(0, 1fr); gap:16px; padding:12px 0; background:none; border:0; border-top:1px solid var(--line); cursor:pointer;}
+.bs-rows li.bs-row:first-child{border-top:0;}
+.bs-rows li.proj-msg{padding:6px 0; border:0; background:none;}   /* loading, or none yet: plain text */
+.bs-row-stats{display:flex; flex-direction:column; align-items:flex-end; gap:5px; padding-top:2px; font-family:var(--sans); font-size:11.5px; color:var(--muted); white-space:nowrap;}
+.bs-row-stats b{font-weight:600; color:var(--ink-soft);}
+.bs-row-replies{padding:1px 5px; border:1px solid transparent; border-radius:var(--radius);}
+.bs-row-replies.has-replies{border-color:var(--accent); color:var(--accent);}
+.bs-row-replies.has-replies b{color:inherit;}
+.bs-row-main{min-width:0;}
+.bs-row-title{display:block; font-family:var(--sans); font-size:14px; font-weight:600; line-height:1.35; color:var(--ink); text-decoration:none; overflow-wrap:anywhere;}
+.bs-row:hover .bs-row-title, .bs-row-title:focus-visible{color:var(--link); text-decoration:underline; text-underline-offset:2px;}
+.bs-row-first{margin:3px 0 0; font-size:13px; line-height:1.45; color:var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.bs-row-meta{display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; margin:6px 0 0; font-family:var(--sans); font-size:11.5px; color:var(--muted);}
+.bs-row-topic{color:var(--ink-soft);}

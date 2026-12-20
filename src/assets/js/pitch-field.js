@@ -1,5 +1,5 @@
-// A stepping stone's pitch, written (BoldPitch, project-pitch.js): one box per piece, each an abstract's
-// Markdown field (md-field.js: Write | Preview, $LaTeX$), its question as the placeholder, and under it the
+// A stepping stone's pitch, written (BoldPitch, project-pitch.js): one box per piece, each a
+// Markdown field (md-field.js: Write | Preview), its question as the placeholder, and under it the
 // length to aim for with the words so far. The register form shows all five; a project's page one at a time.
 window.BoldPitchField = (function(){
   var esc = BOLD.escapeHtml, P = window.BoldPitch;
@@ -12,7 +12,7 @@ window.BoldPitchField = (function(){
     var x = pieceOf(key), id = 'pitch-' + key, n = P.words(value);
     return '<div class="field pitch-piece" data-pitch="' + key + '">' +
       (label === false ? '' : '<label for="' + id + '">' + esc(x.label) + '</label>') +
-      '<textarea id="' + id + '" class="no-tags md-field" data-md="abstract" data-preview-class="abstract-render mdf-pre" rows="4" maxlength="' + P.MAX_CHARS + '"' +
+      '<textarea id="' + id + '" class="no-tags md-field" data-md-breaks="true" data-preview-class="md-desc pitch-md" rows="4" maxlength="' + P.MAX_CHARS + '"' +
       (label === false ? ' aria-label="' + esc(x.label) + '"' : '') + ' placeholder="' + esc(x.ask) + '">' + esc(value || '') + '</textarea>' +
       '<div class="pitch-count' + (n > x.words * 1.5 ? ' over' : '') + '" data-pitch-count="' + key + '">' + countText(x, n) + '</div></div>';
   }

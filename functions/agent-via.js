@@ -1,6 +1,6 @@
 // What an AI agent does for someone runs inside run(): whatever it leads to says it's AI, on the pages and in every message.
 // Two kinds of mark: own(who), a person's own agent, acting with their token (functions/api.js); and one of BOLD's
-// (Sofya), each action approved by its person (functions/agent-actions.js).
+// (Jude), each action approved by its person (functions/agent-actions.js).
 // - What's written carries it: byAgent on what an agent made, agentEdit on what it changed (the server's own writes:
 //   field(), edited(); writes as the person, under the rules: on()).
 // - What's sent at once (Slack, a notification) is marked as it's sent: marked().
@@ -15,7 +15,7 @@ const als = new AsyncLocalStorage();
 const run = (by, fn) => als.run(by, fn);
 const current = () => als.getStore() || null;
 const own = (who, at) => ({ agent: 'own', name: (String(who.name || '').trim() || 'Someone') + '’s agent', approvedBy: '', at: at || Date.now() });
-// What's said of it: "by Ann’s agent (AI)", "by Sofya (AI), approved by Ann".
+// What's said of it: "by Ann’s agent (AI)", "by Jude (AI), approved by Ann".
 const words = (by) => 'by ' + by.name + ' (AI)' + (by.agent === 'own' ? '' : ', approved by ' + (by.approvedBy || 'its person'));
 // A text (a notification, a Slack message), marked while an agent's action runs; once.
 function marked(text){

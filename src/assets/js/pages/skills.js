@@ -80,7 +80,8 @@
     S.access(function(ok){ if (mine === signIns) { fullWrite = ok; render(); } });
     unsubscribe = db.collection('skills').onSnapshot(function(snap){
       loading.hidden = true;
-      skills = snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name; })
+      skills = snap.docs.map(function(d){ return d.data(); }).filter(function(x){ return x.name && !BoldPrompts.of(x.name); })   // Jude's prompts: Prompts (pages/prompts.js)
+       
         .sort(function(a, b){ return (a.title || a.name).localeCompare(b.title || b.name); });
       render();
     }, function(err){ console.error('[BOLD Skills] loading skills failed', err); loading.textContent = 'Couldn’t load the skills — reload to try again.'; });

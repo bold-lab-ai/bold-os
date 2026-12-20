@@ -40,7 +40,7 @@ function openThread(storage, uid, hash = '#post=tea', from = null) {
         ({ data: { URIVER: { state: 'active', url: '/fictional-portrait.png' } } }) }) }),
     },
     BOLD: {
-      getApp() {}, escapeHtml: String, can: () => true, cannotReason: () => '', isFullWrite: () => false,
+      getApp() {}, escapeHtml: String, filterButton: () => '<button type="button" class="bs-filterbtn"><span class="bs-filter-n" hidden></span></button>', can: () => true, cannotReason: () => '', isFullWrite: () => false,
       moreMenuHtml: () => '', onUser: fn => { userChanged = fn; }, onAccess: fn => { accessChanged = fn; },
     },
     BoldMarkdown: { render: text => text },

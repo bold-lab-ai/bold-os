@@ -1,4 +1,4 @@
-// Telling BOLD.OS what's wrong or what it should do (functions/os-report.js): Sofya's extra guidance while they
+// Telling BOLD.OS what's wrong or what it should do (functions/os-report.js): Jude's extra guidance while they
 // report, and the card drafted from the talk for BOLD OS's board.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');

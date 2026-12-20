@@ -48,14 +48,15 @@
   // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen; the
   // lab's API keys.
   // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
-  // And there, the lab's API keys for Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
-  var keysEl = null, keysTab = null, appsEl = null;
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['sign-in', 'Sign-in'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
+  // And there, the lab's API keys for Jude, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
+  // So are Jude's and the embeddings' endpoints (settings-endpoints.js).
+  var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null, signEl = null, signTab = null;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
   // tried in turn until one writes it; the rule-based letter always does, so whatever is below it is never reached.
   var WRITERS = {
-    sofya: [BOLD.agents.name('sofya'), 'BOLD’s own LLM. Every request to it is logged for training.'],
+    sofya: [BOLD.agents.name('sofya'), 'BOLD’s own LLM. Every request to them is logged for training.'],
     claude: [BOLD.agents.name('claude'), 'What it reads is sent to Anthropic, and the lab pays for it.'],
     rules: ['Rule-based', 'Each home page puts its letter together as it opens, from what’s waiting, the meetings and the lab. Nothing is sent anywhere; Talking to BOLD is off. It always works.'],
   };
@@ -91,7 +92,7 @@
       '<p class="proj-meta">Each letter covers what changed since that person’s last one (London time). Someone opening their page with no letter from the last day gets one written then.</p>' +
       REFRESHES.map(function(r){
         return '<label class="jn-check"><input type="radio" name="st-refresh" value="' + r[0] + '"' + (every === r[0] ? ' checked' : '') + (letterBusy || !on ? ' disabled' : '') +
-          (!on ? ' title="Only while Claude or Sofya writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
+          (!on ? ' title="Only while Claude or Jude writes them"' : '') + '> <span><strong>' + esc(r[1]) + '</strong>: ' + esc(r[2]) + '</span></label>';
       }).join('') +
       (letterLab.updatedBy ? '<p class="proj-meta">Set by ' + esc(letterLab.updatedBy) + ', ' + esc(new Date(letterLab.updatedAt || 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) + '.</p>' : '') +
       '</fieldset></div>';
@@ -112,7 +113,7 @@
     if (i < 0 || j < 0 || j >= l.length) return;
     l.splice(i, 1); l.splice(j, 0, w);
     var models = modelsOf(l), before = modelsOf(ladderOf(was));
-    var name = { sofya: 'Sofya (logged for training)', claude: 'Anthropic (Claude)' };
+    var name = { sofya: 'Jude (logged for training)', claude: 'Anthropic (Claude)' };
     var sameUse = JSON.stringify(models) === JSON.stringify(before);
     var go = function(){
       letterBusy = true; letterError = ''; letterLab = Object.assign({}, was, { ladder: l }); drawLetter();
@@ -125,7 +126,7 @@
     BOLD.confirmAction({ always: true, go: 'Change it', title: models.length ? 'Change who writes the home letters?' : 'Go back to rule-based letters?',
       effects: models.length ? ['For everyone on BOLD.OS in the last 30 days, at the hours below and when they talk to BOLD: send what they can see of their day to ' +
           models.map(function(m, k){ return (k ? 'if that fails, ' : '') + name[m]; }).join(', then '), 'If none can, their page shows the rule-based letter']
-        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: 'Sofya', claude: 'Anthropic' }[m]; }).join(' or ')] })
+        : ['Everyone’s home page shows the rule-based letter, and Talking to BOLD is off', 'Nothing more is sent to ' + before.map(function(m){ return { sofya: 'Jude', claude: 'Anthropic' }[m]; }).join(' or ')] })
       .then(function(ok){ if (ok) go(); else drawLetter(); });
   }
   document.addEventListener('click', function(e){
@@ -196,7 +197,8 @@
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
       '</div><section class="profile-panel" id="apps"></section>' +
-      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div></section>' +
+      '<section class="profile-panel" id="sign-in"></section>' +
+      '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div><div id="stEndpoints"></div></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
   }
   function showTab(){
@@ -360,11 +362,17 @@
     if (editing) { var pp = document.getElementById('features'); if (pp) pp.innerHTML = pilotHtml(); return; }
     if (!appsEl) { appsEl = document.createElement('div'); unsubs.push(BoldAppsList.mount(appsEl, { db: db, me: me.email })); }
     if (!keysEl) { keysEl = document.createElement('div'); keysTab = BoldApiKeys.mount(keysEl, { nameOf: nameOf }); }
-    var typing = [keysEl, appsEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
+    if (!endsEl) { endsEl = document.createElement('div'); endsTab = BoldEndpoints.mount(endsEl, { nameOf: nameOf }); }
+    if (!signEl) { signEl = document.createElement('div'); signTab = BoldSignIn.mount(signEl, { nameOf: nameOf }); }
+    var typing = [keysEl, endsEl, appsEl, signEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
     main.innerHTML = settingsHtml();
     document.getElementById('apps').appendChild(appsEl);
+    document.getElementById('sign-in').appendChild(signEl);
+    signTab.show();
     document.getElementById('stKeys').appendChild(keysEl);
     keysTab.show();
+    document.getElementById('stEndpoints').appendChild(endsEl);
+    endsTab.show();
     if (typing) typing.focus();
     // Typing in a chip's box isn't a change until it's added.
     main.querySelector('.jr-settings').addEventListener('input', function(e){ if (!e.target.classList.contains('st-chip-in')) editing = true; });
@@ -517,7 +525,7 @@
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: (user.email || '').toLowerCase() } : null;
-    keysEl = keysTab = appsEl = null;
+    keysEl = keysTab = endsEl = endsTab = appsEl = signEl = signTab = null;
     staff = null; invite = null; form = null;
     if (!user) return;
     render();

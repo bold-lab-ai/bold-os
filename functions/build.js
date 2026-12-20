@@ -19,7 +19,8 @@ const https = require('node:https');
 const REPO = 'bold-os';
 const { agent: agentOf, MODELS: MODEL_IDS, tagged: agentsTagged } = require('./agent-list');
 const MODELS = {
-  sofya: { name: agentOf('sofya').name, model: MODEL_IDS.sofya.build, host: 'llm.bold-lab.ai', paths: ['/v1/chat/completions'] },
+  // Its address, model and key: sofyaEndpoint (endpoints.js).
+  sofya: { name: agentOf('sofya').name, paths: ['/v1/chat/completions'] },
   // Not yet: needs a working key for Feature building in Settings › API keys (then take `off` out here and in build-session.js).
   claude: { name: agentOf('claude').name, model: MODEL_IDS.claude.build, host: 'api.anthropic.com', paths: ['/v1/messages'], paid: true, off: true },
   // Not yet: needs its key (Settings › API keys) and its model.
@@ -125,7 +126,7 @@ function tokensIn(text){
   return Object.values(most).reduce((a, b) => a + b, 0);
 }
 
-module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, keys, secrets, projectPageUrl, nameOf, request, sleep }){
+module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, FieldValue, HttpsError, logger, callerEmail, access, requireSeesProject, githubApp, GITHUB_APP, GITHUB_ORG, sofyaEndpoint, keys, secrets, projectPageUrl, nameOf, request, sleep }){
   request = request || https.request;
   sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const base = '/repos/' + GITHUB_ORG + '/' + REPO;
@@ -189,6 +190,8 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
 
     if (action === 'start'){
       const model = modelOf(), now = Date.now(), max = await limits();
+      // Started, but its machine never came (GitHub failed, or the day's limit): its first message is still waiting.
+      if (s && s.kick && !awake(s, now)){ await wake(ref); return {}; }
       if (s && !(await over())) throw new HttpsError('already-exists', 'It’s being built already.');
       if (!(await talkOf(ref).get()).exists) throw new HttpsError('failed-precondition', 'This card has no conversation yet: it starts when someone who can write in Conversations opens the card.');
       await db.runTransaction(async (tx) => {
@@ -251,7 +254,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     for (const m of said) lines.push(m.source === 'build' || m.agent ? 'You: ' + String(m.body || '') : (await nameFor(m)) + ': ' + plain(m.body));
     const history = lines.join('\n\n').slice(-60000);
     await ref.update({ state: 'working', seenAt: Date.now() });
-    return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '' };
+    return { token: id + '.' + secret, card: { title: c.title || '', text: String(c.notes || '').slice(0, 20000) }, history, branch: s.pr ? s.branch : '', instructions: await prompts.get('sofya-build') };
   }
 
   // The conversation's replies since it last read it ({ name, text, tagged }; its own left out), waiting up to WAIT
@@ -394,15 +397,18 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     try {
       run = await runOf(req);
       if (req.method !== 'POST' || !model || model.off || model.paths.indexOf(m[2]) < 0) throw no(404, 'No such model.');
-      if (model.paid && (((await dayRef().get()).data() || {}).paid || 0) >= (await limits()).paidTokensADay) throw no(400, model.name + ' has reached today’s limit for the lab: choose Sofya.');
+      if (model.paid && (((await dayRef().get()).data() || {}).paid || 0) >= (await limits()).paidTokensADay) throw no(400, model.name + ' has reached today’s limit for the lab: choose Jude.');
     } catch (err){
       res.status(err.status || 500).json({ error: { type: 'invalid_request_error', message: err.status ? err.message : 'It didn’t work.' } });
       return;
     }
-    // Sofya: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
+    // Jude: how hard it thinks for this step (effortFor), and its usage at the end of a stream (to log it, below).
     const level = m[1] === 'sofya' ? effortFor(req.body, run.s.effort) : '';
     const extra = m[1] === 'sofya' ? Object.assign(require('./sofya').effortFor(level), req.body && req.body.stream ? { stream_options: Object.assign({}, req.body.stream_options, { include_usage: true }) } : {}) : {};
-    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: model.model }, extra))), key = await keys[m[1]]();
+    let to;
+    try { to = m[1] === 'sofya' ? await sofyaEndpoint() : { url: 'https://' + model.host + m[2], model: model.model, key: await keys[m[1]]() }; }
+    catch (err){ logger.error('buildModel: no endpoint', { model: m[1], error: err.message }); res.status(502).json({ error: { type: 'api_error', message: model.name + ' didn’t answer.' } }); return; }
+    const body = Buffer.from(JSON.stringify(Object.assign({}, req.body, { model: to.model }, extra))), key = to.key, at = new URL(to.url);
     const t0 = Date.now();
     const headers = { 'content-type': 'application/json', 'content-length': body.length, accept: req.get('accept') || '*/*' };
     if (m[1] === 'claude'){
@@ -412,7 +418,7 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
     } else headers.authorization = 'Bearer ' + key;
     let seen = '';
     await new Promise((done) => {
-      const up = request({ host: model.host, path: m[2], method: 'POST', headers }, (ans) => {
+      const up = request({ host: at.hostname, port: at.port || 443, path: at.pathname + at.search, method: 'POST', headers }, (ans) => {
         res.status(ans.statusCode);
         res.set('content-type', ans.headers['content-type'] || 'application/json');
         ans.on('data', (x) => { seen = seen.length > 8000 ? seen.slice(0, 4000) + (seen.slice(4000) + x).slice(-4000) : seen + x; res.write(x); });
@@ -427,11 +433,11 @@ module.exports = function({ db, onCall, onRequest, onDocumentCreated, FieldValue
       res.on('close', () => { up.destroy(); done(); });
       up.end(body);
     });
-    // What each Sofya step cost: the effort sent, how long, and its tokens (thinking among them), as its server says.
+    // What each Jude step cost: the effort sent, how long, and its tokens (thinking among them), as its server says.
     // No content: only numbers.
     if (level) {
       const num = (k) => { const all = seen.match(new RegExp('"' + k + '"\\s*:\\s*(\\d+)', 'g')) || []; return all.length ? Number(all[all.length - 1].replace(/\D+/g, '')) : null; };
-      logger.info('buildModel: a Sofya step', { run: run.id, effort: level, sent: JSON.parse(body.toString()).reasoning_effort || (level === 'off' ? 'off' : ''), ms: Date.now() - t0,
+      logger.info('buildModel: a Jude step', { run: run.id, effort: level, sent: JSON.parse(body.toString()).reasoning_effort || (level === 'off' ? 'off' : ''), ms: Date.now() - t0,
         thinking: num('reasoning_tokens'), out: num('completion_tokens'), in: num('prompt_tokens') });
     }
     if (model.paid){

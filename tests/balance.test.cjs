@@ -31,7 +31,7 @@ test('reviewing counts: a change, a project or a paper, not what BOLD.OS accepte
     discussion: [{ id: 'm', body: 'hi', authorEmail: 'cy@x.io', replies: [{ id: 'r', body: 'yes', authorEmail: 'ana@x.io' }] }] }), ['project ana@x.io', 'review ben@x.io', 'comment cy@x.io', 'comment ana@x.io']);
 });
 
-test('private, hidden, declined, copied and Sofya’s own aren’t counted', () => {
+test('private, hidden, declined, copied and Jude’s own aren’t counted', () => {
   assert.deepStrictEqual(kinds('conversations/c', { private: true, source: 'site', createdBy: 'ana@x.io' }), []);
   assert.deepStrictEqual(kinds('conversations/c', { private: false, source: 'comment', createdBy: 'ana@x.io' }), [], 'a copy of a card');
   assert.deepStrictEqual(kinds('conversations/c/messages/m', { source: 'site', createdBy: 'ana@x.io' }, { private: true }), []);
@@ -92,4 +92,75 @@ test('the plot: points, ratios in words, people at the same point side by side, 
   assert.notStrictEqual(at[0].split('translate')[1], at[1].split('translate')[1]);
   assert.ok(!/<a[:<]/.test(svg) && svg.includes('&lt;a'));
   assert.ok(!/NaN|undefined/.test(svg + B.detailsHtml(b, list, 'a', () => '') + B.legendHtml([['pp-pan', 'PAN-BOLD']], list)));
+});
+
+// Network › Graph
+const { linksOf, graphOf } = require('../functions/balance.js')._internal;
+const all = () => true, thing = (title, ...areas) => ({ title, href: title + '.html', areas: new Set(areas) });
+test('the graph: who’s joined to what, the strongest of made, took part, used and viewed', () => {
+  const recs = { made: [].concat(madeOf('conversations/c', { private: false, source: 'site', createdBy: 'ana@x.io', at: 5 }),
+    madeOf('conversations/c/messages/m', { source: 'site', createdBy: 'ben@x.io', at: 6 }, { private: false }), madeOf('conversations/c/messages/n', { source: 'site', createdBy: 'ben@x.io', at: 9 }, { private: false })),
+  used: [{ thing: 'conversation:c', who: 'ana@x.io', how: 'viewed' }, { thing: 'conversation:c', who: 'cy@x.io', how: 'viewed', last: 3 }, { thing: 'conversation:c', who: 'cy@x.io', how: 'used', did: 'agent', last: 4 }, { thing: 'conversation:gone', who: 'cy@x.io', how: 'viewed' }].map(usedOf) };
+  const g = graphOf(recs, { 'conversation:c': thing('C', 'conversations'), 'topic:t': thing('T', 'conversations') }, linksOf('conversations/c', { topicId: 't' }), [], all);
+  assert.deepStrictEqual(g.people, [['ana@x.io', 'conversation:c', 'made', 'conversation', 5, 1], ['ben@x.io', 'conversation:c', 'did', 'reply', 9, 2], ['cy@x.io', 'conversation:c', 'used', 'agent', 4, 1]]);
+  assert.deepStrictEqual(g.links, [['conversation:c', 'topic:t', 'topic']]);
+  assert.deepStrictEqual(g.things, { 'conversation:c': ['C', 'C.html'], 'topic:t': ['T', 'T.html'] });
+});
+test('the graph shows only what the reader sees, and never what isn’t open', () => {
+  const recs = { made: madeOf('projects/p', { submittedBy: by, createdAt: 5 }), used: [] }, things = { 'project:p': thing('P', 'projects', 'ml-cycle'), 'problem:q': thing('Q', 'problem-bank') };
+  const links = [['project:p', 'problem:q', 'explores'], ['project:p', 'project:hidden', 'part-of']];
+  const g = (areas) => graphOf(recs, things, links, [['ana@x.io', 'project:p', 1], ['ben@x.io', 'project:p', 1]], (a) => areas.includes(a));
+  assert.deepStrictEqual(g([]), { things: {}, people: [], links: [] });
+  assert.deepStrictEqual(g(['projects']).links, []);
+  assert.deepStrictEqual(Object.keys(g(['projects', 'problem-bank']).things), ['project:p', 'problem:q']);
+  assert.deepStrictEqual(g(['projects']).people.map((x) => x[0] + ' ' + x[3]), ['ana@x.io project', 'ben@x.io member'], 'an author isn’t also a member');
+});
+test('what a conversation, a change and a talk are joined to', () => {
+  assert.deepStrictEqual(linksOf('conversations/c', { from: { on: 'card/p/k' }, project: 'p', topicId: 't' }), [['conversation:c', 'project:p', 'about'], ['conversation:c', 'topic:t', 'topic']]);
+  assert.deepStrictEqual(linksOf('conversations/c', { from: { on: 'handbook/boldiquette' } }), [['conversation:c', 'handbook:boldiquette', 'about']]);
+  assert.deepStrictEqual(linksOf('conversations/c', { from: { on: 'branch/b' } }), [['conversation:c', 'change:b', 'about']]);
+  assert.deepStrictEqual(linksOf('branches/b', { pages: ['guides/g', 'events/e'] }), [['change:b', 'guide:g', 'changes']]);
+  assert.deepStrictEqual(linksOf('collabWeekTalks/t', { sessionSlug: 's', eventSlug: 'e' }), [['talk:t', 'session:s', 'part-of']]);
+});
+test('on the page: filters take away lines and whatever they leave alone; nothing overlaps once it settles', () => {
+  const ctx = { window: {}, BOLD: {}, Math, Float64Array }; vm.runInNewContext(fs.readFileSync(__dirname + '/../src/assets/js/content-graph.js', 'utf8'), ctx);
+  const G = ctx.window.BoldContentGraph, types = new Set([].concat(...G.KINDS.map((k) => Array.from(k[2]))));
+  for (const t of Object.keys(T.TYPES)) assert.ok(types.has(t) || T.TYPES[t].countOnly || t === 'page' || t === 'paper' || G.kindOf(t) === 'listed', t);
+  const content = { things: { 'project:p': ['P', ''], 'conversation:c': ['C', ''] }, people: [['a', 'project:p', 'made', 'project', 5, 1], ['a', 'conversation:c', 'viewed', '', 9, 1], ['b', 'project:p', 'made', 'member', 2, 1]], links: [['conversation:c', 'project:p', 'about']] };
+  const on = (off) => ({ kinds: Object.fromEntries(G.KINDS.map((k) => [k[0], k[0] !== off])), lines: Object.fromEntries(G.LINES.map((l) => [l[0], l[0] !== off])), person: (e) => e !== off });
+  const met = [{ from: 'a', to: 'b', kind: 'coauthor', thing: 'project:p', at: 5 }, { from: 'a', to: 'b', kind: 'invited', at: 5 }], size = (o) => { const g = G.build(content, met, o); return [g.nodes.length, g.edges.length]; };
+  assert.deepStrictEqual(size(on('')), [4, 5]);
+  assert.deepStrictEqual(size(on('viewed')), [4, 4]);
+  assert.deepStrictEqual(size(on('conversation')), [3, 3]);
+  assert.deepStrictEqual(size(on('b')), [3, 3]);
+  assert.deepStrictEqual(size(Object.assign(on(''), { from: 6 })), [2, 1]);
+  // Only people: what they did together joins them, unless there was a crowd.
+  const people = Object.assign(on(''), { kinds: {} }), crowd = Array.from({ length: 14 }, (_, i) => ({ from: 'a', to: 'c' + i, kind: 'project', thing: 'project:big', at: 1 }));
+  assert.strictEqual(G.build(content, met.concat(crowd), people).edges.length, 1);
+  assert.strictEqual(G.build(null, met, on('')).edges[0].items.length, 1, 'the things couldn’t be loaded: only what’s between the two');
+  const g = G.build(content, met, on('')), sim = G.layout(g, {}, 1.5); while (!sim.done()) sim.step();
+  for (const a of g.nodes) for (const b of g.nodes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10, a.id + ' on ' + b.id);
+  // With a place, that's where it is, joined or not; without one, beside what it's joined to; and on top of nothing.
+  const far = Object.assign({ at: { 'project:p': [-20, 0], 'conversation:c': [20, 0], a: [20, 0] } }, content), h = G.build(far, met, on('')), s = G.layout(h, { 'thing:project:p': [999, 999] }, 1.5); while (!s.done()) s.step();
+  const x = (id) => h.byId[id];
+  assert.ok(Math.abs(x('thing:project:p').x + 20 * 24 * Math.sqrt(3)) < 12);
+  assert.ok(Math.hypot(x('a').x - x('thing:conversation:c').x, x('a').y - x('thing:conversation:c').y) > 10 && Math.abs(x('a').x - 20 * 24 * Math.sqrt(3)) < 20);
+  assert.ok(Number.isFinite(x('b').x) && !x('b').at);
+  // In 3D: by its place in 3D; what has none is beside what it's joined to; nothing's on top of another, and nearer is bigger.
+  const d = G.build(content, met, Object.assign(on(''), { map: { 'project:p': [0, 0, 1], 'conversation:c': [0, 0, -1], a: [0, 0, -1] } }));
+  G.layout3(d); G.project(d, { x: 0, y: 0 });
+  for (const a of d.nodes) for (const b of d.nodes) if (a !== b) assert.ok(Math.hypot(...a.p.map((v, i) => v - b.p[i])) > 8, a.id + ' on ' + b.id);
+  assert.ok(d.byId['thing:conversation:c'].size > 1 && d.byId['thing:project:p'].size < 1 && d.nodes.every((v) => Number.isFinite(v.x)));
+  const front = d.byId['thing:conversation:c'].x; G.project(d, { x: 0, y: Math.PI / 2 });
+  assert.ok(Math.abs(d.byId['thing:conversation:c'].x) > Math.abs(front) + 10, 'turned, what was behind is beside');
+  const c = d.byId['thing:conversation:c'], at = (px, py) => { G.project(d, G.turned({ x: 0, y: 0 }, px, py)); return [c.x, c.y]; }, [x0, y0] = at(0, 0);
+  assert.ok(at(50, 0)[0] > x0 && at(0, 50)[1] > y0, 'what’s in front goes where it’s dragged');
+});
+test('an AI agent’s replies and comments are its own', () => {
+  const { madeOf } = require('../functions/balance.js')._internal || require('../functions/balance.js');
+  const open = { private: false };
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'agent', agent: 'sofya', at: 1 }, open)[0].who, 'sofya@agents.invalid');
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'build', model: 'sofya', at: 1 }, open)[0].who, 'sofya@agents.invalid');
+  assert.equal(madeOf('conversations/p/messages/m', { createdBy: '', source: 'agent', agent: 'sofya', at: 1 }, { private: true }).length, 0);
+  assert.equal(madeOf('guides/g/comments/c', { agent: 'claude', by: { email: '', name: 'Claude' }, at: 1 })[0].who, 'claude@agents.invalid');
 });

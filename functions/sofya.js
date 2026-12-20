@@ -1,11 +1,9 @@
-// Sofya, BOLD's own LLM (2026-11-11: llm.bold-lab.ai, an OpenAI-compatible API, Qwen), for the home letter and
+// Jude, BOLD's own LLM (2026-11-11: llm.bold-lab.ai, an OpenAI-compatible API, Qwen), for the home letter and
 // Talking to BOLD (functions/bold-llm.js) when the lab chooses it (settings/homeLetter.model 'sofya', Settings › BOLD
-// Agent; Claude by default). Its requests are logged for training, so the choice says so wherever it's made. Its key is
-// the BOLD_LLM_KEY secret, never in the code. Pure but for `post` (fetch).
+// Agent; Claude by default). Its requests are logged for training, so the choice says so wherever it's made. Its address,
+// model and key: `endpoint` (endpoints.js, the same Settings). Pure but for `post` (fetch).
 'use strict';
 
-const BASE = 'https://llm.bold-lab.ai/v1';
-const MODEL = 'Qwen/Qwen3.8-27B-FP8';
 // How long a call may take, with Qwen thinking first: a letter (written in the background, functions/bold-llm.js
 // onLetterJob, 9 minutes) and a step of an answer (Talking to BOLD, while they wait).
 const LETTER_TIMEOUT = 520000, CHAT_TIMEOUT = 120000;
@@ -31,6 +29,16 @@ function lastJson(text){
   const blocks = String(text || '').match(/```json\s*([\s\S]*?)```/g);
   return blocks ? JSON.parse(blocks[blocks.length - 1].replace(/^```json\s*|```$/g, '')) : jsonOf(text);
 }
+// Pure: what a tool returned, as the model reads it, `max` characters at most. A page too long for that (read_page) is given
+// as its parts' titles, to read one at a time: cut off, all past the first few would never be seen.
+function fitted(out, max){
+  const s = typeof out === 'string' ? out : JSON.stringify(out) || '';
+  if (s.length <= max) return s;
+  const cut = (x) => x.length > max ? x.slice(0, max) + '\n[cut: ask for less]' : x;
+  if (!out || !Array.isArray(out.parts) || out.parts.length < 2) return cut(s);
+  return cut(JSON.stringify(Object.assign({ note: 'Too long to show whole: these are its parts. Read the ones you need, each with read_page and its id as `part`.' }, out,
+    { parts: out.parts.map((p) => ({ id: p.id, section: p.section, title: p.title })) })));
+}
 // Pure: a tool call's arguments (a JSON string) → an object.
 function argsOf(call){
   try { const a = JSON.parse((call && call.function && call.function.arguments) || '{}'); return a && typeof a === 'object' ? a : {}; }
@@ -53,7 +61,7 @@ function httpsPost(url, init){
   });
 }
 
-// Pure: a level of thinking, as BOLD.OS's picker has it (effort.js: off, low, medium, high), in Sofya's own terms: off
+// Pure: a level of thinking, as BOLD.OS's picker has it (effort.js: off, low, medium, high), in Jude's own terms: off
 // turns it off; its server takes low, medium and xhigh (its default, which thinks far longer: 2026-12-11, one coding
 // question, ~1,000-1,500 thinking tokens at low or medium, 9,000 at xhigh, 12,000 with none given).
 function effortFor(level){
@@ -63,24 +71,25 @@ function effortFor(level){
   return {};
 }
 
-// base, model, name, limit: another agent's OpenAI-compatible API in place of Sofya's (agent-tags.js): its address and
-// model, what it's called in errors, and what it calls the limit on an answer's length.
-module.exports = function({ key, post, base, model, name, limit }){
+// endpoint() → Jude's { url, model, key } (endpoints.js). Or key, base, model, name, limit: another agent's OpenAI-compatible
+// API (agent-tags.js): its key, address and model, what it's called in errors, and what it calls the limit on an answer's length.
+module.exports = function({ endpoint, key, post, base, model, name, limit }){
   // For the local test copy only: where its answers come from (functions/.env.local).
   const testBase = !base && !post && process.env.FUNCTIONS_EMULATOR === 'true' && process.env.AGENTS_TEST_BASE;
-  if (testBase) { base = testBase; post = (url, init) => fetch(url, init); }
+  if (testBase) { base = testBase; model = model || 'test'; key = key || (() => 'test'); endpoint = null; post = (url, init) => fetch(url, init); }
   post = post || httpsPost;
   // One completion → { message, model, finish }. Throws on anything but an answer.
   async function complete(body, timeout){
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout || CHAT_TIMEOUT);
     try {
-      const r = await post((base || BASE) + '/chat/completions', { method: 'POST', signal: ctl.signal,
-        headers: { Authorization: 'Bearer ' + (await key()), 'Content-Type': 'application/json' },
+      const to = endpoint ? await endpoint() : { url: base + '/chat/completions', model, key: await key() };
+      const r = await post(to.url, { method: 'POST', signal: ctl.signal,
+        headers: { Authorization: 'Bearer ' + to.key, 'Content-Type': 'application/json' },
         // Qwen thinks first (its default); what it says is read without its thinking (said).
-        body: JSON.stringify(Object.assign({ model: model || MODEL }, body)) });
+        body: JSON.stringify(Object.assign({ model: to.model }, body)) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.choices || !j.choices[0]) throw new Error((name || 'Sofya') + ' answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
-      return { message: j.choices[0].message || {}, model: j.model || model || MODEL, finish: j.choices[0].finish_reason || '', usage: j.usage || null };
+      if (!r.ok || !j.choices || !j.choices[0]) throw new Error((name || 'Jude') + ' answered ' + r.status + (j.error ? ': ' + String(j.error.message || j.error).slice(0, 200) : ''));
+      return { message: j.choices[0].message || {}, model: j.model || to.model, finish: j.choices[0].finish_reason || '', usage: j.usage || null };
     } finally { clearTimeout(timer); }
   }
   // A letter: the prompt, the inputs → { value: { short, long }, model, steps: [{ ms, usage }] }. How it's asked (`mode`,
@@ -117,11 +126,10 @@ module.exports = function({ key, post, base, model, name, limit }){
   }
   return { letter, chat, complete };
 };
-module.exports.BASE = BASE;
 module.exports.effortFor = effortFor;
-module.exports.MODEL = MODEL;
 module.exports.openAITools = openAITools;
 module.exports.said = said;
 module.exports.jsonOf = jsonOf;
 module.exports.lastJson = lastJson;
 module.exports.argsOf = argsOf;
+module.exports.fitted = fitted;

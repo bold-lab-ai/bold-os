@@ -22,7 +22,7 @@ window.BoldMarkdown = (function(){
   // slack://user link: it opens their profile; nobody is notified).
   function mentions(escaped){
     return escaped.replace(BOLD.TAG, function(all, name, id){
-      if (id.indexOf('agent:') === 0) return '<span class="md-mention">@' + name + '</span>';
+      if (id.indexOf('agent:') === 0) return '<a class="md-mention" href="person.html?id=agent-' + id.slice(6) + '">@' + (BOLD.tagName ? BOLD.tagName(name, id) : name) + '</a>';
       return '<a class="md-mention" href="slack://user?team=' + BOLD.SLACK_TEAM + '&amp;id=' + id + '" title="Open in Slack">@' + name + '</a>';
     });
   }
@@ -264,5 +264,6 @@ window.BoldMarkdown = (function(){
     if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
   }
 
-  return { render: render, plain: plain, typeset: soon };
+  // inline(text): one line's, its marks only (a project's one-liner): no paragraph, list or heading.
+  return { render: render, inline: inline, plain: plain, typeset: soon };
 })();

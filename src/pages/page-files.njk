@@ -1,0 +1,10 @@
+---js
+{
+  // Every page of the site: its name, its area in Who can do what, and the files it's made of. What owners.html lists,
+  // and how a pull request's files are known to be a page's (functions/page-owner-jobs.js).
+  permalink: 'page-files.json',
+  layout: false,
+  eleventyExcludeFromCollections: true,
+}
+---
+{{ collections.all | pageFiles | safe }}

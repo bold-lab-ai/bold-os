@@ -1,5 +1,5 @@
 "use strict";
-// BOLD's AI agents (Sofya, Claude, GPT, Gemini): the one list of them, for every page, users like any other.
+// BOLD's AI agents (Jude, Claude, GPT, Gemini): the one list of them, for every page, users like any other.
 // window.BOLD_AGENTS is the list (functions/agent-list.js, by way of base.njk); agents/{id}.ready says which have a key.
 // BOLD.agents: all() → [{ id, name, maker, external, ready }]; get(id); name(id);
 // onChange(fn): called when the list changes (and at once, if it's loaded).
@@ -21,6 +21,9 @@
     all: function(){ return list.slice(); },
     get: get,
     name: function(id){ var a = get(id); return a ? a.name : id; },
+    // Its page, as a person's (functions/agent-list.js personId), and who wrote a message if an agent did (writerOf), or null.
+    href: function(id){ return 'person.html?id=agent-' + encodeURIComponent(id); },
+    writer: function(m){ return !m || m.createdBy ? null : get(typeof m.agent === 'string' ? m.agent : m.source === 'build' ? m.model : m.source === 'bold-llm' ? 'sofya' : ''); },
     onChange: function(fn){ listeners.push(fn); if (loaded) fn(); },
     actionsHtml: function(ids){
       return (Array.isArray(ids) ? ids : []).map(function(id){ return '<agent-action data-id="' + BOLD.escapeHtml(String(id)) + '"></agent-action>'; }).join('');
@@ -45,6 +48,16 @@
       var name = BOLD.escapeHtml(by.name || 'an agent');
       return '<span class="ag-mark" title="' + name + ' did this, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '">by ' + name + ' <span class="mention-ai">AI</span>, approved by ' + BOLD.escapeHtml(by.approvedBy || 'its person') + '</span>';
     },
+    // Rating what Jude wrote, wherever it writes, by whoever reads it: should it have answered there, and was the answer
+    // good; and why they say so, in their words (Feedback). Each person's, kept with the answer (marks, by uid: { should,
+    // rating, feedback, name, at }, as Unprompted Replies keeps its votes; functions/agent-tags.js rateAnswer). What others said shows once you have. path: the answer's document.
+    // ask: false where it was asked itself (the home page's talk): only whether it's good.
+    rateHtml: function(m, path, ask){
+      var a = BOLD.agents.writer(m);
+      if (!a || a.id !== 'sofya' || !path) return '';
+      rated[path] = m;
+      return '<span class="ag-rate" data-rate="' + BOLD.escapeHtml(path) + '"' + (ask === false ? ' data-ask="no"' : '') + '>' + rateInner(path, ask) + '</span>';
+    },
     stateHtml: function(m){
       var x = m && m.agents, asks = BOLD.agents.actionsHtml(m && m.actions);
       if (!x || typeof x !== 'object') return asks;
@@ -58,6 +71,79 @@
       }).join('');
     },
   };
+  // The answers on the page that can be rated ({ path: as last drawn }) and what you've just said of them (until it's read back).
+  var rated = {}, said = {};
+  function uid(){ var u = BOLD.getAuth && BOLD.getAuth() && BOLD.getAuth().currentUser; return u ? u.uid : ''; }
+  // Pure but for said: everyone's marks on it, { uid: { should, rating, feedback } }; its votes from before this count as ratings.
+  function marksOf(path){
+    var m = rated[path] || {}, out = {}, me = uid();
+    Object.keys(m.votes || {}).forEach(function(k){ out[k] = { should: '', rating: m.votes[k] > 0 ? 'up' : 'down' }; });
+    Object.keys(m.marks || {}).forEach(function(k){ out[k] = m.marks[k]; });
+    if (said[path] && me) out[me] = said[path];
+    return out;
+  }
+  function rateInner(path, ask){
+    var all = marksOf(path), mine = all[uid()] || {}, done = !!(mine.should || mine.rating || mine.feedback);
+    var btn = function(field, value, text, label){
+      var n = Object.keys(all).filter(function(k){ return all[k] && all[k][field] === value; }).length;
+      return '<button type="button" class="ag-rate-btn" data-field="' + field + '" data-value="' + value + '" aria-pressed="' + (mine[field] === value) + '" aria-label="' + label + '" title="' + label + '">' + text + (done && n ? ' ' + n : '') + '</button>';
+    };
+    return (ask === false ? '' : '<span class="ag-rate-set">Should Jude have answered here? ' + btn('should', 'yes', 'Yes', 'Yes, they should have') + btn('should', 'no', 'No', 'No, they shouldn’t have') + '</span>') +
+      '<span class="ag-rate-set">' + (ask === false ? '' : 'Their answer: ') + btn('rating', 'up', '👍', 'A good answer') + btn('rating', 'down', '👎', 'Not a good answer') + '</span>' +
+      '<button type="button" class="ag-rate-btn ag-feedback" aria-haspopup="dialog" aria-pressed="' + !!mine.feedback + '" title="' + (mine.feedback ? 'Your feedback' : 'Say why') + '">Feedback' + (done && withFeedback(all).length ? ' ' + withFeedback(all).length : '') + '</button>';
+  }
+  function withFeedback(all){ return Object.keys(all).filter(function(k){ return all[k] && all[k].feedback; }); }
+  // Saves part of what you say of it ({ should }, { rating } or { feedback }); shown at once, put back if it isn't saved.
+  function save(path, part){
+    var was = marksOf(path)[uid()] || {}, before = said[path];
+    var now = Object.assign({ should: was.should || '', rating: was.rating || '', feedback: was.feedback || '' }, part);
+    said[path] = now; redraw(path);
+    return firebase.app().functions('europe-west2').httpsCallable('rateAnswer')(Object.assign({ path: path }, part)).catch(function(err){
+      console.error('[BOLD Agents] rating an answer failed', err);
+      if (said[path] === now) { if (before) said[path] = before; else delete said[path]; redraw(path); }
+      throw err;
+    });
+  }
+  // Why you said so: a box of its own, as the page under it may redraw while you write. What others wrote shows once
+  // you've said something, as their ratings do.
+  function feedback(path){
+    var esc = BOLD.escapeHtml, d = document.createElement('dialog'), was = marksOf(path)[uid()] || {};
+    d.className = 'confirm-dialog ag-fb';
+    d.innerHTML = '<h2>Feedback on Jude’s answer</h2><label class="slack-msg-label" data-draft-scope="feedback:' + esc(path) + '">' + (was.should || was.rating ? 'Why did you rate it like that?' : 'What was good or bad about it?') +
+      '<textarea class="slack-msg-text ag-fb-text no-tags" rows="5" maxlength="2000"></textarea></label>' +
+      '<p class="slack-msg-hint">Whoever can read the answer can read this, with your name.</p><div class="ag-fb-others"></div><p class="ag-act-err" role="alert" hidden></p>' +
+      '<div class="confirm-actions"><button class="btn-box" type="button" data-no>Cancel</button><button class="btn-box is-primary" type="button" data-yes>Save</button></div>';
+    document.body.appendChild(d);
+    var text = d.querySelector('textarea'), go = d.querySelector('[data-yes]'), err = d.querySelector('.ag-act-err'), drawn = '';
+    function fill(){
+      var all = marksOf(path), mine = all[uid()] || {}, done = mine.should || mine.rating || mine.feedback;
+      if (text.value === drawn) text.value = drawn = mine.feedback || '';
+      d.querySelector('.ag-fb-others').innerHTML = !done ? '' : withFeedback(all).filter(function(k){ return k !== uid(); }).map(function(k){
+        var m = all[k], how = [m.should ? (m.should === 'yes' ? 'should have answered' : 'shouldn’t have answered') : '', m.rating ? (m.rating === 'up' ? '👍' : '👎') : ''].filter(Boolean).join(', ');
+        return '<p class="sw-who">' + esc(m.name || 'Someone') + (how ? ' <span class="ag-fb-how">' + how + '</span>' : '') + '</p><p class="sw-quote">' + esc(m.feedback) + '</p>';
+      }).join('');
+    }
+    function close(){ d.close(); d.remove(); }
+    fill();
+    // The home page's talk doesn't have what was said of its answers: read here.
+    if (!(rated[path] || {}).marks) firebase.firestore(BOLD.getApp()).doc(path).get().then(function(s){
+      if (!s.exists) return;
+      rated[path] = Object.assign({}, rated[path], { marks: s.data().marks || {} });
+      redraw(path); if (d.isConnected) fill();
+    }).catch(function(e){ console.error('[BOLD Agents] loading an answer’s feedback failed', e); });
+    d.querySelector('[data-no]').addEventListener('click', close);
+    d.addEventListener('cancel', function(e){ e.preventDefault(); close(); });
+    go.addEventListener('click', function(){
+      go.disabled = true; err.hidden = true;
+      save(path, { feedback: text.value.trim() }).then(close, function(){ go.disabled = false; err.textContent = 'Couldn’t save that — try again.'; err.hidden = false; });
+    });
+    d.showModal(); text.focus();
+  }
+  function redraw(path){
+    Array.prototype.forEach.call(document.querySelectorAll('.ag-rate'), function(el){
+      if (el.getAttribute('data-rate') === path) el.innerHTML = rateInner(path, el.getAttribute('data-ask') === 'no' ? false : undefined);
+    });
+  }
   // An action waiting for its person (agentAction, functions/api.js: theirs alone), wherever it's shown.
   var WAITED = 6 * 60000;   // one under way longer than this didn't finish (agentAction runs 5 minutes at most)
   function actionHtml(d){
@@ -113,9 +199,18 @@
     customElements.define('agent-action', AgentAction);
   }
   if (!BOLD.onUser) return;
+  // A click: yours; the same again takes it back.
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('.ag-rate-btn'), el = b && b.closest('.ag-rate');
+    if (!el || !uid()) return;
+    var path = el.getAttribute('data-rate'), f = b.getAttribute('data-field'), v = b.getAttribute('data-value'), part = {};
+    if (b.classList.contains('ag-feedback')) { feedback(path); return; }
+    part[f] = (marksOf(path)[uid()] || {})[f] === v ? '' : v;
+    save(path, part).catch(function(){ window.alert('Couldn’t save that — try again.'); });
+  });
   BOLD.onUser(function(user){
     if (unsub) { unsub(); unsub = null; }
-    signedIn = user || null; last = {}; asking = {}; live.forEach(follow);
+    signedIn = user || null; last = {}; asking = {}; said = {}; live.forEach(follow);
     if (!user) return;
     try {
       unsub = firebase.firestore(BOLD.getApp()).collection('agents').onSnapshot(function(snap){
