@@ -16,6 +16,7 @@
 }
 /* Dark: the shared dark palette (bold.css), with this page's own blue and focus lightened. */
 :root[data-theme="dark"]{--blue:#7aa7ff; --focus:#e6a24a;}
+:root[data-secondary]{--blue:var(--link); --focus:var(--accent);}
 body{
   margin:0;
   background:var(--paper);

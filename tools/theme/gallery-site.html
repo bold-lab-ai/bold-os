@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../assets/css/bold.css">
 <link rel="stylesheet" href="../assets/css/board.css">
 <link rel="stylesheet" href="../assets/css/pages/projects.css">
+<link rel="stylesheet" href="../assets/css/pages/appearance.css">
 <link rel="stylesheet" href="../assets/css/keyword-browser.css">
 <link rel="stylesheet" href="gallery.css">
 <script src="gallery.js"></script>
@@ -116,6 +117,28 @@
           <p class="ev-error">Choose a date.</p>
           <div class="event-form-actions"><button class="ev-save" type="button">Save</button><button type="button">Cancel</button></div>
         </form>
+      </div>
+    </section>
+
+    <section class="gl-cols ap-controls">
+      <div>
+        <p class="gl-label">Appearance</p>
+        <div class="ap-modes">
+          <label><input type="radio" name="theme" checked><span>Light</span></label>
+          <label><input type="radio" name="theme"><span>Dark</span></label>
+          <label><input type="radio" name="theme"><span>Auto</span></label>
+        </div>
+      </div>
+      <div class="ap-colour">
+        <label for="gallerySecondary">Secondary colour</label>
+        <div class="ap-picker"><input id="gallerySecondary" type="color" value="#1a2b4a"><input type="text" aria-label="Secondary hex colour" value="#1A2B4A"></div>
+        <div class="ap-swatches">
+          <button aria-label="Default" aria-pressed="true"></button>
+          <button aria-label="Accent" style="--swatch:var(--accent)"></button>
+          <button aria-label="Green" style="--swatch:var(--green)"></button>
+          <button aria-label="Plum" style="--swatch:var(--plum)"></button>
+          <button aria-label="Brown" style="--swatch:var(--brown)"></button>
+        </div>
       </div>
     </section>
 

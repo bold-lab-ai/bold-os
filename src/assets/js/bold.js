@@ -1104,6 +1104,7 @@
     var box = btn.parentNode, menu = document.getElementById('themeMenu'), timer = null;
     var stored = function(){ try { return localStorage.getItem('boldTheme') || 'light'; } catch (e){ return 'light'; } };
     var mode = stored();
+    BOLD.themeMode = function(){ return mode; };
     var show = function(){
       var t = root.getAttribute('data-theme'), dark = t === 'dark';
       btn.title = t === 'lamp' ? 'Paper under a lamp. Choose a theme to go back.' :
@@ -1120,15 +1121,25 @@
       }
       if (t === 'dark' || t === 'lamp') root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
       show();
+      document.dispatchEvent(new Event('bold:theme'));
     };
-    var choose = function(m){ mode = m; try { localStorage.setItem('boldTheme', m); } catch (e){} apply(); };
+    function choose(m){
+      mode = m;
+      var saved = true;
+      try { localStorage.setItem('boldTheme', m); } catch (e){ saved = false; }
+      apply();
+      return saved;
+    }
+    BOLD.setTheme = function(m){
+      return THEMES.some(function(o){ return o[0] === m; }) && choose(m);
+    };
     var draw = function(){
       menu.innerHTML = '<li role="none" class="mast-menu-head">Theme</li>' + THEMES.map(function(o){
         var on = mode === o[0];
         return '<li role="none"><button type="button" role="menuitemradio" aria-checked="' + on + '" class="mast-theme-opt" data-theme-mode="' + o[0] + '">' +
           '<span class="mt-tick" aria-hidden="true">' + (on ? '✓' : '') + '</span><span>' + esc(o[1]) +
           (o[0] === 'auto' ? '<span class="mt-note">Light at dawn, dark at dusk</span>' : '') + '</span></button></li>';
-      }).join('');
+      }).join('') + '<li role="none" class="mast-menu-sep"><a role="menuitem" href="appearance.html">Appearance settings</a></li>';
     };
     var open = function(yes){ if (yes) draw(); menu.hidden = !yes; btn.setAttribute('aria-expanded', String(yes)); };
     apply();

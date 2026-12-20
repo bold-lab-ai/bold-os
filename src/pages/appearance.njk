@@ -1,0 +1,75 @@
+---
+title: "Appearance | BOLD Lab"
+description: "Choose the theme, colours and fonts for BOLD.OS in this browser."
+public: true
+css: "appearance"
+scripts: ["pages/appearance.js"]
+permalink: "appearance.html"
+---
+<div class="hero">
+  <h1>Appearance</h1>
+  <p class="hero-note" id="appearanceNote" role="status">Your changes are saved automatically in this browser.</p>
+</div>
+
+<main class="appearance" data-no-draft>
+  <div class="ap-controls">
+    <fieldset>
+      <legend>Theme</legend>
+      <div class="ap-modes">
+        <label><input type="radio" name="theme" value="light"><span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>Dark</span></label>
+        <label><input type="radio" name="theme" value="auto" aria-describedby="autoNote"><span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>Auto</span></label>
+      </div>
+      <p id="autoNote">Light and Dark each have their own background. Auto switches at sunrise and sunset in London.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Colours</legend>
+      {% for key, hint in {primary: "Page background", secondary: "Links, navigation and highlights"} %}
+      <div class="ap-colour" data-colour="{{ key }}">
+        <div>
+          <label for="{{ key }}">{{ key | capitalize }} colour</label>
+          <p id="{{ key }}Hint">{{ hint }}</p>
+        </div>
+        <div class="ap-picker">
+          <input id="{{ key }}" type="color" aria-describedby="{{ key }}Hint">
+          <input id="{{ key }}Hex" type="text" spellcheck="false" autocomplete="off" maxlength="7"
+                 aria-label="{{ key | capitalize }} hex colour" placeholder="#RRGGBB">
+        </div>
+        <div class="ap-swatches" role="group" aria-label="{{ key | capitalize }} colour presets"></div>
+      </div>
+      {% endfor %}
+      <p id="contrastNote">Text and accents adjust for contrast.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Fonts</legend>
+      <div class="ap-fonts">
+        <label>Headings and text<select id="reading"></select></label>
+        <label>Menus and controls<select id="interface"></select></label>
+      </div>
+    </fieldset>
+    <button class="btn-text ap-reset" type="button" id="restoreAppearance">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset colours and fonts
+    </button>
+  </div>
+
+  <aside class="ap-preview" aria-label="Live preview">
+    <h2>Live preview</h2>
+    <div class="ap-sample">
+      <svg class="ap-art" viewBox="0 0 360 184" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+        {% for i in range(0, 24) %}
+        <path d="M-10 {{ 110 + i * 2 }} C70 {{ 114 + i * 3 }} 96 {{ -70 + i * 7 }} 192 {{ 76 + i * 3 }} S300 {{ 168 - i * 7 }} 370 {{ 74 - i * 2 }}"/>
+        {% endfor %}
+      </svg>
+      <div class="ap-type">
+        <h3>BOLD.OS</h3>
+        <p>The quick <mark>brown fox</mark> jumps over the lazy dog.</p>
+        <a href="index.html">Go to the home page <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </aside>
+</main>

@@ -543,7 +543,9 @@ ink = { ink: v('--ink'), thing: v('--ink-soft'), other: v('--muted'), paper: v('
       later();
     }).observe(map);
     window.addEventListener('resize', fitPage); fitPage();
-    new MutationObserver(function(){ colours(); later(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    function redrawColours(){ colours(); later(); }
+    new MutationObserver(redrawColours).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    document.addEventListener('bold:appearance', redrawColours);
     colours();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
 
