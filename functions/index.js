@@ -2139,7 +2139,7 @@ function newTags(before, after){
 const TAG_SILENT = ['problemBank', 'benchmarks', 'benchmarkReceipts', 'benchmarkSources', 'roles', 'people', 'meta', 'settings', 'readPoints', 'changelog', 'commentQueue', 'venueCalls', 'githubLinks', 'googleLinks',
   'letterRequests', 'letterDrafts', 'introRequests', 'joinRequests', 'members', 'hackathonJoins', 'projectWorkspaces', 'guides', 'handbook', 'interactions', 'privateInteractions',
   // Conversations (Experimental, 2026-11-04): no Slack messages from it while it's an experiment.
-  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch', 'logins'];
+  'conversations', 'conversationImports', 'cardImageImports', 'notifications', 'gpuServers', 'gpuTokens', 'partnerships', 'listRemoved', 'consumption', 'consumed', 'sofyaWatch', 'logins', 'searchIndex'];
 // An event's page: its own (d.page: Collaboration Week, the Festival) or event.html.
 function eventUrl(slug, d){
   return SITE_URL + (d && /^[a-z0-9-]+\.html$/.test(d.page || '') ? d.page : 'event.html?event=' + encodeURIComponent(slug));
@@ -10653,6 +10653,17 @@ const boldLlm = require('./bold-llm')({ db, admin, logger, onCall, onSchedule, o
 const embeddings = require('./embeddings')({ db, logger, onCall, onSchedule, HttpsError, signedInEmail, isFullWrite, contents: balance.contents, endpoint: () => endpoints.endpoint('embeddings'), secrets: [BOLD_LLM_KEY, API_KEYS_SECRET] });
 exports.embedNightly = embeddings.embedNightly;
 exports.embedNow = embeddings.embedNow;
+// Scalable inverted search index + autocomplete & site search callables (functions/search-index.js).
+const searchIndex = require('./search-index')({
+  db, logger, onCall, onSchedule, onDocumentWritten: plainTriggers.onDocumentWritten,
+  HttpsError, signedInEmail, isFullWrite, access, allProjectsFromCards, workspaceStarted,
+});
+exports.searchSuggest = searchIndex.searchSuggest;
+exports.siteSearch = searchIndex.siteSearch;
+exports.rebuildSearchIndex = searchIndex.rebuildSearchIndex;
+exports.syncSearchIndex = searchIndex.syncSearchIndex;
+exports.onSearchIndexWrite = searchIndex.onSearchIndexWrite;
+exports.onSearchIndexNestedWrite = searchIndex.onSearchIndexNestedWrite;
 exports.writeHomeLetters = boldLlm.writeHomeLetters;
 exports.homeLetter = boldLlm.homeLetter;
 exports.onLetterJob = boldLlm.onLetterJob;

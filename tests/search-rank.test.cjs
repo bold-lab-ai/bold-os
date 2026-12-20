@@ -36,3 +36,60 @@ test('a phrase is found through plurals and British spellings', () => {
   assert.strictEqual(r.length, 1);
   assert.strictEqual(r[0].tier, 4);
 });
+
+test('autocomplete prefixLast matches 2-char trailing prefixes and raw un-stemmed prefixes without breaking default search', () => {
+  const docs = [
+    { title: 'World models', where: 'Project', text: '' },
+    { title: 'Studies overview', where: 'Guide', text: '' },
+    { title: 'Generalisation guide', where: 'Guide', text: '' },
+  ];
+  // Default rank: "mo" does not match "models" (only partial match on "world").
+  const def = R.rank(docs, 'world mo');
+  assert.strictEqual(def.filter((h) => !h.partial).length, 0);
+  // With prefixLast: both words match ("world" exact + "mo" prefix of "models").
+  const pre = R.rank(docs, 'world mo', { prefixLast: true });
+  assert.strictEqual(pre.filter((h) => !h.partial).length, 1);
+  assert.strictEqual(pre[0].item.title, 'World models');
+  assert.deepStrictEqual(Array.from(R.rank(docs, 'studie', { prefixLast: true }), (h) => h.item.title), ['Studies overview']);
+  assert.deepStrictEqual(Array.from(R.rank(docs, 'generalis', { prefixLast: true }), (h) => h.item.title), ['Generalisation guide']);
+  // Default search still never matches "rl" inside "world".
+  assert.strictEqual(R.rank(docs, 'rl').length, 0);
+});
+
+test('autocomplete fuzzy mode tolerates typos and ranks exact/prefix matches ahead of fuzzy ones', () => {
+  const docs = [
+    { title: 'BOLDiquette', where: 'Handbook', text: '' },
+    { title: 'Projects', where: 'Section', text: '' },
+    { title: 'Projections', where: 'Talk', text: '' },
+  ];
+  assert.deepStrictEqual(Array.from(R.rank(docs, 'boldiquet', { prefixLast: true, fuzzy: true }), (h) => h.item.title), ['BOLDiquette']);
+  const res = Array.from(R.rank(docs, 'proejct', { prefixLast: true, fuzzy: true }), (h) => h.item.title);
+  assert.strictEqual(res[0], 'Projects');
+});
+
+test('edgePrefixes, indexTerms, and queryAnchors index raw, stemmed, and lab synonym forms cleanly', () => {
+  const prefs = Array.from(R.edgePrefixes('Reinforcement Learning Studies', 90));
+  assert.ok(prefs.includes('re'));
+  assert.ok(prefs.includes('reinforcem'));
+  assert.ok(prefs.includes('rl'));
+  assert.ok(prefs.includes('studie'));
+  assert.ok(prefs.includes('study'));
+
+  const terms = Array.from(R.indexTerms('How to use Reinforcement Learning for control', 160));
+  assert.ok(terms.includes('rl'));
+  assert.ok(terms.includes('control'));
+  assert.ok(!terms.includes('how'));
+
+  const a1 = R.queryAnchors('how to submit a sparse paper');
+  assert.deepStrictEqual(Array.from(a1.prefixAnchors), ['submit', 'sparse']);
+  const a2 = R.queryAnchors('rl');
+  assert.deepStrictEqual(Array.from(a2.prefixAnchors), ['rl']);
+});
+
+test('inlineCompletion produces non-destructive ghost text only for direct folded prefixes', () => {
+  assert.deepStrictEqual(Object.assign({}, R.inlineCompletion('boldiq', 'BOLDiquette')), { rest: 'uette', full: 'BOLDiquette' });
+  assert.deepStrictEqual(Object.assign({}, R.inlineCompletion('gpu s', 'GPU servers')), { rest: 'ervers', full: 'GPU servers' });
+  assert.deepStrictEqual(Object.assign({}, R.inlineCompletion('world ', 'World models')), { rest: 'models', full: 'World models' });
+  assert.strictEqual(R.inlineCompletion('models', 'World models'), null);
+  assert.strictEqual(R.inlineCompletion('BOLDiquette', 'BOLDiquette'), null);
+});
