@@ -252,7 +252,7 @@
   $('exportBtn').addEventListener('click', function(){
     var n = editCount();
     $('exportNote').textContent = (n ? n + (n === 1 ? ' change. ' : ' changes. ') : 'No changes yet: this is bold.css as it is. ') +
-      'Paste these over the two blocks at the top of src/assets/css/bold.css (from :root{ to the end of :root[data-theme="dark"]{…}).';
+      'Paste these over the light and dark blocks at the top of src/assets/css/bold.css.';
     $('exportText').value = exportText();
     $('exportDialog').showModal();
   });
@@ -348,7 +348,7 @@
   ]).then(function(res){
     source = res[0];
     blocks.light = block(source, ':root{');
-    blocks.dark = block(source, ':root[data-theme="dark"]{');
+    blocks.dark = block(source, ':root[data-theme="dark"]');
     if (!blocks.light || !blocks.dark) { $('tokens').innerHTML = '<p class="te-loading">Couldn’t find the :root and :root[data-theme="dark"] blocks in bold.css.</p>'; return; }
     base.light = {}; base.dark = {};
     declarations(blocks.light, base.light, notes);

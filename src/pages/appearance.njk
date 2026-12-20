@@ -23,26 +23,26 @@ permalink: "appearance.html"
         <label><input type="radio" name="theme" value="auto" aria-describedby="autoNote"><span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>Auto</span></label>
       </div>
-      <p id="autoNote">Auto follows sunrise and sunset in London.</p>
+      <p id="autoNote">Light and Dark each have their own background. Auto switches at sunrise and sunset in London.</p>
     </fieldset>
 
     <fieldset>
       <legend>Colours</legend>
-      {% for key, hint in {primary: "Controls and highlights", secondary: "Links and navigation"} %}
+      {% for key, hint in {primary: "Page background", secondary: "Links, navigation and highlights"} %}
       <div class="ap-colour" data-colour="{{ key }}">
         <div>
           <label for="{{ key }}">{{ key | capitalize }} colour</label>
-          <p>{{ hint }}</p>
+          <p id="{{ key }}Hint">{{ hint }}</p>
         </div>
         <div class="ap-picker">
-          <input id="{{ key }}" type="color">
+          <input id="{{ key }}" type="color" aria-describedby="{{ key }}Hint">
           <input id="{{ key }}Hex" type="text" spellcheck="false" autocomplete="off" maxlength="7"
                  aria-label="{{ key | capitalize }} hex colour" placeholder="#RRGGBB">
         </div>
         <div class="ap-swatches" role="group" aria-label="{{ key | capitalize }} colour presets"></div>
       </div>
       {% endfor %}
-      <p id="contrastNote">Shades adjust to keep text readable.</p>
+      <p id="contrastNote">Text and accents adjust for contrast.</p>
     </fieldset>
 
     <fieldset>
@@ -67,7 +67,7 @@ permalink: "appearance.html"
       </svg>
       <div class="ap-type">
         <h3>BOLD.OS</h3>
-        <p>The quick brown fox jumps over the lazy dog.</p>
+        <p>The quick <mark>brown fox</mark> jumps over the lazy dog.</p>
         <a href="index.html">Go to the home page <span aria-hidden="true">→</span></a>
       </div>
     </div>

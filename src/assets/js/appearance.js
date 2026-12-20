@@ -17,14 +17,20 @@
     ['reading', 'interface'].forEach(function(k){
       if (x && typeof x[k] === 'string' && Object.hasOwn(fonts, x[k])) out[k] = x[k];
     });
-    ['primary', 'secondary'].forEach(function(k){
+    ['lightBase', 'darkBase', 'secondary'].forEach(function(k){
       if (x && typeof x[k] === 'string' && /^#[0-9a-f]{6}$/i.test(x[k])) out[k] = x[k].toLowerCase();
     });
     return out;
   }
   function read(){
-    try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch (e){ return {}; }
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY));
+      // The first preview used primary for controls. Never turn that accent into a background.
+      if (saved && saved.primary && !saved.secondary) saved.secondary = saved.primary;
+      return clean(saved);
+    } catch (e){ return {}; }
   }
+  function primaryKey(){ return root.getAttribute('data-theme') === 'dark' ? 'darkBase' : 'lightBase'; }
 
   function rgb(hex){
     return hex.slice(1).match(/../g).map(function(c){ return parseInt(c, 16); });
@@ -36,34 +42,85 @@
     });
     return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
   }
-  // Keep the chosen colour if it reads at 4.5:1. Otherwise shade it towards black or white
-  // against the darkest light ground (wash) or lightest dark ground (surface).
-  function readable(hex, styles){
-    var dark = root.getAttribute('data-theme') === 'dark';
-    var ground = styles.getPropertyValue(dark ? '--surface' : '--wash').trim();
-    if (!/^#[0-9a-f]{6}$/i.test(ground)) return hex;
-    var source = rgb(hex), bg = luminance(rgb(ground)) + .05;
-    for (var i = 0; i <= 100; i++) {
-      var c = source.map(function(v){ return Math.round(v + ((dark ? 255 : 0) - v) * i / 100); });
-      var fg = luminance(c) + .05;
-      if ((dark ? fg / bg : bg / fg) >= 4.5) return '#' + c.map(function(v){ return v.toString(16).padStart(2, '0'); }).join('');
-    }
-    return hex;
+  function mix(channels, end, amount){
+    return channels.map(function(v){ return Math.round(v + (end - v) * amount); });
+  }
+  function hex(channels){
+    return '#' + channels.map(function(v){ return v.toString(16).padStart(2, '0'); }).join('');
   }
 
-  var current = read();
+  // Preserve the exact base. Choose the text polarity with the higher contrast, even
+  // if someone picks a dark background for Light, or a light background for Dark.
+  function grounds(base){
+    var paper = rgb(base), level = luminance(paper);
+    var dark = 1.05 / (level + .05) > (level + .05) / .05;
+    // Near mid-grey, tint panels away from the text so all three grounds stay readable.
+    var panelTint = dark && level > .1 ? 0 : 255;
+    var surface = mix(paper, panelTint, dark ? .08 : .55);
+    var wash = mix(paper, level > .25 ? 0 : panelTint, .04);
+    return { dark: dark, paper: base, surface: hex(surface), wash: hex(wash) };
+  }
+
+  // Adjust text and accents against the least contrasting of the page, panels and menus.
+  function role(name){
+    var value = getComputedStyle(root).getPropertyValue('--' + name).trim();
+    return value.length === 4 ? value.replace(/[0-9a-f]/gi, '$&$&') : value;
+  }
+  var current = read(), dark, background;
+  function contrastGround(palette){
+    var surfaces = ['paper', 'surface', 'wash'].map(function(k){ return palette ? palette[k] : role(k); });
+    if (!surfaces.every(function(v){ return /^#[0-9a-f]{6}$/i.test(v); })) return null;
+    var levels = surfaces.map(function(v){ return luminance(rgb(v)); });
+    return (dark ? Math.max.apply(null, levels) : Math.min.apply(null, levels)) + .05;
+  }
+  function readable(colour, target){
+    // Pages using the defaults only need this calculation for the preset swatches.
+    if (!background) background = contrastGround();
+    if (!background || !/^#[0-9a-f]{6}$/i.test(colour)) return colour;
+    var source = rgb(colour), c;
+    for (var i = 0; i <= 100; i++) {
+      c = mix(source, dark ? 255 : 0, i / 100);
+      var fg = luminance(c) + .05;
+      if ((dark ? fg / background : background / fg) >= (target || 4.5)) break;
+    }
+    return hex(c);
+  }
   function apply(){
-    var styles = (current.primary || current.secondary) && getComputedStyle(root);
-    ['primary', 'secondary'].forEach(function(k){
-      var colour = current[k] && readable(current[k], styles);
-      root.style.setProperty('--user-' + k, colour || '');
-      root.toggleAttribute('data-' + k, !!colour);
-    });
     root.style.setProperty('--reading-font', fonts[current.reading] || '');
     root.style.setProperty('--interface-font', fonts[current.interface] || '');
+    var base = current[primaryKey()], secondary = current.secondary;
+    var theme = root.getAttribute('data-theme');
+    var palette = base && theme !== 'lamp' ? grounds(base) : null;
+    dark = palette ? palette.dark : theme === 'dark';
+    if (palette) root.setAttribute('data-base', dark ? 'dark' : 'light');
+    else root.removeAttribute('data-base');
+
+    // Read the stock roles for this palette without the previous custom colours.
+    root.removeAttribute('data-primary');
+    root.removeAttribute('data-secondary');
+    var colours = {};
+    background = palette ? contrastGround(palette) : null;
+    if (palette) {
+      colours.primary = base;
+      colours.surface = palette.surface;
+      colours.wash = palette.wash;
+      colours.ink = readable(role('ink'), 9);
+      colours['ink-soft'] = readable(role('ink-soft'), 7);
+      colours.muted = readable(role('muted'));
+    }
+    if (theme !== 'lamp' && (palette || secondary)) {
+      colours.secondary = readable(secondary || role('accent'));
+    }
+    ['primary', 'surface', 'wash', 'ink', 'ink-soft', 'muted', 'secondary'].forEach(function(k){
+      root.style.setProperty('--user-' + k, colours[k] || '');
+    });
+    root.toggleAttribute('data-primary', !!palette);
+    root.toggleAttribute('data-secondary', !!colours.secondary);
   }
   BOLD.appearance = {
     fonts: fonts,
+    primaryKey: primaryKey,
+    role: role,
     readable: readable,
     get: function(){ return Object.assign({}, current); },
     save: function(next){

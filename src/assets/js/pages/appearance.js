@@ -1,16 +1,26 @@
 // appearance.html: the masthead owns the theme (including Auto). Colours and type are
 // independent preferences, applied to every page by appearance.js.
 (function(){
-  var prefs = BOLD.appearance, root = document.documentElement;
+  var prefs = BOLD.appearance;
   var $ = function(id){ return document.getElementById(id); };
   var note = $('appearanceNote'), saved = note.textContent;
   var modes = document.querySelectorAll('.ap-modes input');
   var colours = document.querySelectorAll('.ap-colour');
   var defaults = { reading: 'EB Garamond', interface: 'Cabin' };
-  var palette = [
-    ['Default', ''], ['Blue', '#2857ae'], ['Teal', '#176b66'], ['Forest', '#386438'],
-    ['Ochre', '#895613'], ['Rust', '#a43e24'], ['Berry', '#a52958'], ['Violet', '#6946ad']
-  ];
+  var palettes = {
+    lightBase: [
+      ['White', '#ffffff'], ['Mist', '#ebf2fc'], ['Mint', '#e1f3eb'], ['Sage', '#e4eadb'],
+      ['Sand', '#f8e9d5'], ['Rose', '#fae5e6'], ['Lilac', '#eee7f8']
+    ],
+    darkBase: [
+      ['Black', '#000000'], ['Slate', '#202733'], ['Teal', '#102e32'], ['Pine', '#162e22'],
+      ['Umber', '#32261f'], ['Wine', '#381f2b'], ['Plum', '#291f3c']
+    ],
+    secondary: [
+      ['Blue', '#2857ae'], ['Teal', '#176b66'], ['Forest', '#386438'], ['Ochre', '#895613'],
+      ['Rust', '#a43e24'], ['Berry', '#a52958'], ['Violet', '#6946ad']
+    ]
+  };
 
   function status(ok){
     var message = ok ? saved : 'This browser couldn’t save your changes. They apply only to this page.';
@@ -22,31 +32,45 @@
   }
   function change(key, value){
     var next = prefs.get();
-    next[key] = value;
+    next[key === 'primary' ? prefs.primaryKey() : key] = value;
     save(next);
   }
-  function showPalette(){
-    var styles = getComputedStyle(root);
-    document.querySelectorAll('.ap-swatches button').forEach(function(button){
-      if (button.value) button.style.setProperty('--swatch', prefs.readable(button.value, styles));
+  function swatches(row, key, field, selected){
+    var box = row.querySelector('.ap-swatches');
+    if (box.dataset.field !== field) {
+      box.dataset.field = field;
+      box.replaceChildren();
+      [['Default', '']].concat(palettes[field]).forEach(function(pair){
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.title = pair[0] + ' ' + key + ' colour';
+        button.setAttribute('aria-label', button.title);
+        button.value = pair[1];
+        button.addEventListener('click', function(){ change(key, button.value); });
+        box.appendChild(button);
+      });
+    }
+    box.querySelectorAll('button').forEach(function(button){
+      if (button.value) button.style.setProperty('--swatch', key === 'primary' ? button.value : prefs.readable(button.value));
+      button.setAttribute('aria-pressed', String(button.value === (selected || '')));
     });
   }
   function show(){
-    var values = prefs.get(), styles = getComputedStyle(root), adjustments = [];
+    var values = prefs.get(), base = prefs.primaryKey();
+    $('primaryHint').textContent = (base === 'darkBase' ? 'Dark' : 'Light') + ' theme background';
     modes.forEach(function(el){ el.checked = el.value === BOLD.themeMode(); });
     colours.forEach(function(row){
       var key = row.dataset.colour, input = $(key + 'Hex');
-      var used = styles.getPropertyValue(key === 'primary' ? '--accent' : '--link').trim();
-      if (used.length === 4) used = used.replace(/[0-9a-f]/gi, '$&$&');
-      var value = values[key] || used;
+      var field = key === 'primary' ? base : key;
+      var used = prefs.role(key === 'primary' ? 'paper' : 'accent');
+      var value = values[field] || used;
       $(key).value = value;
       if (document.activeElement !== input) input.value = value.toUpperCase();
-      row.querySelectorAll('button').forEach(function(button){
-        button.setAttribute('aria-pressed', String(button.value === (values[key] || '')));
-      });
-      if (value !== used) adjustments.push(key + ' ' + used.toUpperCase());
+      swatches(row, key, field, values[field]);
+      if (key === 'secondary') $('contrastNote').textContent = value !== used
+        ? 'Secondary colour adjusted to ' + used.toUpperCase() + ' for contrast.'
+        : 'Text and accents adjust for contrast.';
     });
-    $('contrastNote').textContent = adjustments.length ? 'Adjusted for contrast — ' + adjustments.join(', ') + '.' : 'Shades adjust to keep text readable.';
     Object.keys(defaults).forEach(function(key){
       var select = $(key);
       select.value = values[key] || defaults[key];
@@ -59,15 +83,6 @@
   });
   colours.forEach(function(row){
     var key = row.dataset.colour, picker = $(key), input = $(key + 'Hex');
-    palette.forEach(function(pair){
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.title = pair[0] + ' ' + key + ' colour';
-      button.setAttribute('aria-label', button.title);
-      button.value = pair[1];
-      button.addEventListener('click', function(){ change(key, button.value); });
-      row.querySelector('.ap-swatches').appendChild(button);
-    });
     picker.addEventListener('input', function(){ change(key, picker.value); });
     // Apply six digits as they are typed. Wait until the field is committed for #RGB.
     function editHex(e){
@@ -103,7 +118,5 @@
   $('restoreAppearance').addEventListener('click', function(){ save({}); });
   document.addEventListener('bold:appearance', show);
   document.addEventListener('bold:theme', show);
-  document.addEventListener('bold:theme', showPalette);
-  showPalette();
   show();
 })();

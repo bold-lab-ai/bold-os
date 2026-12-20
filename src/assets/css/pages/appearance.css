@@ -49,11 +49,12 @@
 /* Live type specimen */
 .ap-preview{position:sticky; top:calc(var(--mast-h) + 24px);}
 .ap-sample{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
-.ap-art{display:block; width:100%; background:color-mix(in srgb, var(--accent) 6%, var(--surface)); stroke:var(--accent); stroke-width:1.2;}
-.ap-art path:nth-child(n+13){stroke:var(--link);}
+.ap-art{display:block; width:100%; background:var(--paper); stroke:var(--accent); stroke-width:1.2;}
+.ap-art path:nth-child(n+13){stroke:var(--ink);}
 .ap-type{padding:24px 28px 28px;}
 .ap-type h3{font-size:clamp(25px, 3vw, 32px); line-height:1.2;}
 .ap-type p{margin:10px 0 22px; font-size:19px; line-height:1.45;}
+.ap-type mark{background:var(--highlight); color:inherit;}
 .ap-type a{font:600 14px var(--sans);}
 .ap-type a span{margin-left:4px;}
 @media (max-width:920px) and (min-width:821px), (max-width:680px){

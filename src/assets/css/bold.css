@@ -63,10 +63,10 @@
   --serif:var(--reading-font, 'EB Garamond', Georgia, 'Times New Roman', serif);
   --sans:var(--interface-font, 'Cabin', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }
-/* Dark: the light theme's navy becomes the page, its slate the cards. Set by the masthead's
-   theme button (bold.js mountTheme), kept in localStorage and applied before the page paints
-   (base.njk). */
-:root[data-theme="dark"]{
+/* Dark: the light theme's navy becomes the page, its slate the cards. The masthead's theme
+   (bold.js mountTheme, applied before paint by base.njk) selects the saved background.
+   Its brightness selects the palette when someone customises it (appearance.js). */
+:root[data-theme="dark"]:where(:not([data-base="light"])), :root[data-base="dark"]{
   color-scheme:dark;
   --ink:#fff;
   --ink-soft:#dfe3ea;
@@ -105,18 +105,29 @@
   --highlight-line:rgba(230,189,122,.7);
 }
 
-/* Appearance settings (appearance.js). Keep links independent when only the primary changes.
-   The lamp and Matrix below still supply their own colours. */
-:root[data-primary]:where(:not([data-theme="lamp"])){
-  --accent:var(--user-primary);
+/* Appearance settings (appearance.js). Primary is the page itself. */
+:root[data-primary]{
+  --paper:var(--user-primary);
+  --surface:var(--user-surface);
+  --wash:var(--user-wash);
+  --ink:var(--user-ink);
+  --ink-soft:var(--user-ink-soft);
+  --muted:var(--user-muted);
+  --label-fade:1;
+  --on-fill:#fff;
+}
+:root[data-base="dark"]{--on-fill:#000;}
+:root[data-secondary]{
+  --accent:var(--user-secondary);
   --accent-hover:color-mix(in srgb, var(--accent) 85%, var(--hover-mix));
   --accent-dim:color-mix(in srgb, var(--accent) 10%, var(--paper));
-  --link:var(--ink);
-}
-:root[data-secondary]:where(:not([data-theme="lamp"])){
-  --link:var(--user-secondary);
+  --link:var(--accent);
   --underline:color-mix(in srgb, var(--link) 45%, transparent);
+  --highlight:color-mix(in srgb, var(--accent) 14%, transparent);
+  --highlight-strong:color-mix(in srgb, var(--accent) 26%, transparent);
+  --highlight-line:color-mix(in srgb, var(--accent) 60%, transparent);
 }
+:root[data-secondary] ::selection{background:var(--accent); color:var(--on-fill);}
 
 *{box-sizing:border-box;}
 /* --mast-h: the height of the masthead, which stays on screen (bold.js mountMasthead measures it);
@@ -176,7 +187,7 @@ pre code{font-size:inherit; background:none; padding:0;}
 }
 .wordmark{font-family:var(--sans); font-weight:500; font-size:17px; letter-spacing:-0.01em; color:var(--ink); text-decoration:none;}
 .wordmark strong{font-weight:700;}
-:root[data-primary] .wordmark{color:var(--accent);}
+:root[data-secondary] .wordmark{color:var(--link);}
 .wordmark span{color:var(--link); opacity:.55;}
 .masthead-sub{font-family:var(--sans); font-size:11px; font-weight:400; letter-spacing:0.16em; text-transform:uppercase; color:var(--muted); opacity:var(--label-fade);}
 
@@ -268,6 +279,9 @@ button.nav-group-label{border:0; background:none; line-height:inherit; text-alig
   max-height:32px; opacity:1; pointer-events:auto; visibility:visible; padding-top:4px; padding-bottom:4px;
 }
 .nav-link.nav-sub:hover, .nav-link.nav-sub.active{color:var(--link);}
+:root[data-secondary] :is(.nav-group-label, .nav-group-toggle, .nav-link:not(.is-soon), .guide-tab,
+  .nav-toggle, .sidebar-collapse, .mast-btn:not(:disabled), .mast-menu a){color:var(--link);}
+:root[data-secondary] :is(.nav-group-label, .nav-link):is(:hover, .active){text-decoration:underline;}
 /* A group fixed open or closed with its dash (outranks the rules above). */
 /* An event or series not released yet: only its organisers, PIs and admins see it. */
 .nav-link.nav-sub.nav-hidden{font-style:italic; color:var(--muted);}

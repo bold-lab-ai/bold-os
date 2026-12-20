@@ -6,70 +6,107 @@ const { parseHTML, Event } = require('linkedom');
 
 const source = fs.readFileSync('src/assets/js/appearance.js', 'utf8');
 const css = fs.readFileSync('src/assets/css/bold.css', 'utf8');
-const rules = Array.from(parseHTML('<style>' + css + '</style>').document.querySelector('style').sheet.cssRules);
-const light = rules.find(r => r.selectorText === ':root').style;
-const dark = rules.find(r => r.selectorText === ':root[data-theme="dark"]').style;
+const rules = Array.from(parseHTML('<style>' + css + '</style>').document.querySelector('style').sheet.cssRules)
+  .filter(r => r.style && /--(paper|accent|on-fill):/.test(r.style.cssText)).reverse();
+
+// Read the actual root palette, including a data-base which reverses the chosen theme.
+// Linkedom matches selectors but doesn't resolve CSS variables itself.
+function getComputedStyle(root) {
+  const matched = rules.filter(rule => root.matches(rule.selectorText));
+  function getPropertyValue(name) {
+    const rule = matched.find(r => r.style.getPropertyValue(name));
+    const value = root.style.getPropertyValue(name) || rule?.style.getPropertyValue(name) || '';
+    return value.replace(/var\((--[\w-]+)\)/g, (_, ref) => getPropertyValue(ref));
+  }
+  return { getPropertyValue };
+}
 
 function page(store = {}) {
   const { document, window } = parseHTML('<html></html>');
   const root = document.documentElement, BOLD = {};
-  const getComputedStyle = () => root.getAttribute('data-theme') === 'dark' ? dark : light;
   const localStorage = {
     getItem: k => store[k] ?? null,
     setItem(k, v) { store[k] = v; },
     removeItem(k) { delete store[k]; },
   };
   vm.runInNewContext(source, { window, document, Event, BOLD, getComputedStyle, localStorage });
-  return { prefs: BOLD.appearance, root, css: k => root.style.getPropertyValue(k),
-    storage: key => window.dispatchEvent(Object.assign(new Event('storage'), { key })) };
+  return {
+    prefs: BOLD.appearance,
+    css: key => getComputedStyle(root).getPropertyValue(key),
+    theme(mode) {
+      if (mode === 'dark') root.setAttribute('data-theme', 'dark');
+      else root.removeAttribute('data-theme');
+      document.dispatchEvent(new Event('bold:theme'));
+    },
+    storage: key => window.dispatchEvent(Object.assign(new Event('storage'), { key })),
+  };
 }
 
-test('colours and fonts persist independently and resetting restores the site defaults', () => {
+test('backgrounds are exact and independent per theme, fonts and accent persist, and reset restores defaults', () => {
   const store = { boldTheme: 'auto' }, a = page(store);
-  const choices = { primary: '#182536', reading: 'Georgia', interface: 'Arial' };
+  const choices = { lightBase: '#f5e6e7', darkBase: '#102030', secondary: '#431713', reading: 'Georgia', interface: 'Arial' };
   assert.equal(a.prefs.save(choices), true);
   const b = page(store);
   assert.deepEqual({ ...b.prefs.get() }, choices);
-  assert.equal(b.css('--user-primary'), choices.primary);
-  assert.equal(b.css('--user-secondary'), '');
+  assert.equal(b.css('--paper'), choices.lightBase);
+  assert.equal(b.css('--accent'), choices.secondary);
+  assert.equal(b.css('--link'), choices.secondary);
+  for (const role of ['--highlight', '--highlight-strong', '--highlight-line']) assert.ok(b.css(role).includes(choices.secondary));
   assert.match(b.css('--reading-font'), /Georgia/);
   assert.match(b.css('--interface-font'), /Arial/);
-  b.prefs.save({ secondary: '#431713' });
-  assert.equal(b.css('--user-primary'), '');
-  assert.equal(b.css('--user-secondary'), '#431713');
+  b.theme('dark');
+  assert.equal(b.css('--paper'), choices.darkBase);
+  assert.notEqual(b.css('--accent'), choices.secondary);
+  b.theme('light');
+  assert.equal(b.css('--paper'), choices.lightBase);
+  assert.equal(b.css('--accent'), choices.secondary);
   b.prefs.save({});
   assert.deepEqual(store, { boldTheme: 'auto' });
-  for (const key of ['--user-primary', '--user-secondary', '--reading-font', '--interface-font']) assert.equal(b.css(key), '');
+  const defaults = page();
+  for (const key of ['--paper', '--surface', '--wash', '--ink', '--accent', '--link', '--highlight', '--reading-font', '--interface-font']) {
+    assert.equal(b.css(key), defaults.css(key), key);
+  }
 });
 
 function luminance(hex) {
+  assert.match(hex, /^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   const channels = hex.length === 4 ? hex.slice(1).split('').map(c => c + c) : hex.slice(1).match(/../g);
   const [r, g, b] = channels.map(c => parseInt(c, 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
   return .2126 * r + .7152 * g + .0722 * b;
 }
 
-test('both colours stay legible when the theme changes without losing the chosen values', () => {
-  const { prefs, css, root } = page();
-  const choices = { primary: '#ffffff', secondary: '#000000' };
-  prefs.save(choices);
-  for (const theme of [light, dark, light]) {
-    if (theme === dark) root.setAttribute('data-theme', 'dark');
-    else root.removeAttribute('data-theme');
-    root.ownerDocument.dispatchEvent(new Event('bold:theme'));
-    for (const key of ['primary', 'secondary']) {
-      const colour = css('--user-' + key), fg = luminance(colour);
-      for (const role of ['--paper', '--surface', '--wash', '--on-fill']) {
-        const bg = luminance(theme.getPropertyValue(role));
-        assert.ok((Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05) >= 4.5, colour + ' on ' + role);
+test('text and accents meet 4.5:1 on all three grounds, including reversed themes and mid-grey', () => {
+  const { prefs, css, theme } = page();
+  for (const base of ['#f8e9d5', '#202733', '#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#757575', '#767676']) {
+    for (const mode of ['light', 'dark']) {
+      theme(mode);
+      const key = mode === 'light' ? 'lightBase' : 'darkBase';
+      assert.equal(prefs.primaryKey(), key);
+      prefs.save({ [key]: base, secondary: base });
+      assert.equal(css('--paper'), base);
+      assert.equal(css('color-scheme'), luminance(base) < Math.sqrt(.05 * 1.05) - .05 ? 'dark' : 'light');
+      for (const role of ['--ink', '--ink-soft', '--muted', '--accent', '--link']) {
+        const fg = luminance(css(role));
+        for (const ground of ['--paper', '--surface', '--wash']) {
+          const bg = luminance(css(ground));
+          const ratio = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+          assert.ok(ratio >= 4.5, [mode, base, role, ground, ratio].join(' '));
+        }
       }
+      assert.equal(prefs.get().secondary, base);
     }
-    assert.deepEqual({ ...prefs.get() }, choices);
   }
+});
+
+test('the old primary accent never becomes the page background', () => {
+  const { prefs, css } = page({ boldAppearance: JSON.stringify({ primary: '#123456' }) });
+  assert.equal(css('--paper'), page().css('--paper'));
+  assert.deepEqual({ ...prefs.get() }, { secondary: '#123456' });
 });
 
 test('bad storage and unrecognised values cannot supply CSS', () => {
   assert.deepEqual({ ...page({ boldAppearance: '{' }).prefs.get() }, {});
-  const saved = { reading: 'constructor', interface: 'url(x)', primary: '#112233; color: red', secondary: '#341823' };
+  const saved = { reading: 'constructor', interface: 'url(x)', lightBase: '#112233; color: red', darkBase: 'navy', secondary: '#341823' };
   const { prefs } = page({ boldAppearance: JSON.stringify(saved) });
   assert.deepEqual({ ...prefs.get() }, { secondary: saved.secondary });
 });
@@ -82,10 +119,13 @@ test('blocked storage leaves changes usable on the current page and reports the 
 
 test('other tabs follow changes and storage clears', () => {
   const store = {}, a = page(store), b = page(store);
-  a.prefs.save({ secondary: '#102030' });
+  const original = b.css('--paper');
+  a.prefs.save({ lightBase: '#fff6f6', secondary: '#102030' });
   b.storage('boldAppearance');
-  assert.equal(b.css('--user-secondary'), '#102030');
+  assert.equal(b.css('--paper'), '#fff6f6');
+  assert.equal(b.css('--link'), '#102030');
   a.prefs.save({});
   b.storage(null);
+  assert.equal(b.css('--paper'), original);
   assert.equal(b.css('--user-secondary'), '');
 });
