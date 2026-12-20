@@ -100,6 +100,17 @@ const check = async (name, fn) => { try { await fn(); console.log('ok    ' + nam
     assert.equal((await read(g(day, 2))).pendingActionId, '');
   });
 
+  await check('two rotas saving a season under one ID at once: one has it, the other is refused', async () => {
+    for (let i = 0; i < 12; i++) {
+      const id = 'scope-race-' + i, save = (page, boss) => rota.groupRotaSaveSeason(on(page, boss, { id, label: page || 'group', publicationState: 'published' })).then(() => 'saved', e => e.code);
+      const went = await Promise.all([save('', gmBoss), save(RG, rgBoss)]);
+      assert.deepEqual(went.slice().sort(), ['already-exists', 'saved'], id + ': ' + went.join(', '));
+      // It is whoever saved it's, and stays so.
+      const owner = (await db.collection('groupMeetingSeasons').doc(id).get()).data();
+      assert.deepEqual([owner.series, owner.label], went[0] === 'saved' ? [gm, 'group'] : [rg, RG]);
+    }
+  });
+
   console.log(failed ? failed + ' failed' : 'rota-scope: all passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

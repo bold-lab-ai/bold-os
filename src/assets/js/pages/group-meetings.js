@@ -150,8 +150,7 @@
     if (changesFailed) return '<p>Could not load the history. Reload the page to try again.</p>';
     if (changesLoading && !changesLoaded) return '<p>Loading changes…</p>';
     if (!changesLoaded) return '';
-    // The changelog keeps every rota's slots together: this one's (`page`; none, from before there were several: the first's).
-    var own = changes.filter(function(e){ return (e.page || FIRST_PAGE) === PAGE; });
+    var own = changes;
     if (!own.length && !changesMore) return '<p>No changes recorded yet.</p>';
     return '<ol class="rota-changelog-list">' + own.map(function(e){
       var label = e.date && e.slotNumber ? fmt(e.date) + ' · Slot ' + e.slotNumber : e.title || e.docId || 'Slot';
@@ -187,7 +186,8 @@
     changesLoading = true; changesFailed = false;
     var root = document.getElementById('rotaChangelogContent');
     if (root) root.innerHTML = changesHtml();
-    var query = db.collection('changelog').where('collection', '==', 'groupRotaSlots').orderBy('at', 'desc');
+    // This rota's own, as far as the viewer sees its series (firestore.rules rotaChangelog).
+    var query = db.collection('rotaChangelog').where('series', '==', access.seriesId).where('visibleTo', 'in', BOLD.visibleLevels()).orderBy('at', 'desc');
     if (more && changesLast) query = query.startAfter(changesLast);
     query.limit(51).get().then(function(q){
       var page = q.docs.slice(0, 50);

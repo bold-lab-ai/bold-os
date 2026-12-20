@@ -26,7 +26,7 @@ async function page(seriesHidden, admin, options = {}) {
     rota: { style: {}, dataset: options.dataset || {} }, rotaPanel: panel,
   };
   const access = { admin, seriesHidden, seriesId: 'group-meetings-afb58e', eligible: true,
-    registered: true, slackId: 'U1', people: [], swaps: [] };
+    registered: true, slackId: 'U1', people: [], swaps: [], ...(options.access || {}) };
   const document = {
     body: { appendChild() {} },
     createElement: () => ({ setAttribute() {}, hidden: true }),
@@ -35,10 +35,14 @@ async function page(seriesHidden, admin, options = {}) {
     querySelectorAll: selector => selector === '.rota-tab' ? tabButtons : [],
   };
   // options.changes: what the changelog holds of rota slots (every rota's together).
-  const query = { get: async () => ({ docs: (options.changes || []).map((e, i) => ({ id: 'c' + i, data: () => e })) }), where: () => query, orderBy: () => query, limit: () => query,
-    doc: () => ({ get: async () => ({ exists: true, data: () => ({ description: options.description || '' }) }) }) };
+  // The rota's changes as Firestore would answer: those matching every where() of the query, and the collection asked.
+  const asked = [];
+  const queryOf = (name, filters) => ({
+    get: async () => ({ docs: (options.changes || []).filter(e => filters.every(([field, op, value]) => op === 'in' ? value.includes(e[field]) : e[field] === value)).map((e, i) => ({ id: 'c' + i, data: () => e })) }),
+    where: (field, op, value) => queryOf(name, filters.concat([[field, op, value]])), orderBy: () => queryOf(name, filters), limit: () => queryOf(name, filters),
+    doc: () => ({ get: async () => ({ exists: true, data: () => ({ description: options.description || '' }) }) }) });
   const firebase = {
-    firestore: () => ({ collection: () => query }),
+    firestore: () => ({ collection: name => { asked.push(name); return queryOf(name, []); } }),
     app: () => ({ functions: () => ({ httpsCallable: name => async data => {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
@@ -53,6 +57,7 @@ async function page(seriesHidden, admin, options = {}) {
     confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
     confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
     switchTab: (_bar, _container, change) => change(),
+    visibleLevels: () => ['public', 'everyone', 'associate', 'internal'],
   };
   const BoldMarkdown = { render: value => '<p>' + BOLD.escapeHtml(value) + '</p>' };
   const file = (options.dataset && options.dataset.rota) || 'group-meetings.html';
@@ -61,7 +66,7 @@ async function page(seriesHidden, admin, options = {}) {
   vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
-  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location };
+  return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location, asked };
 }
 
 test('an organiser can release the hidden series from the rota', async () => {
@@ -303,25 +308,29 @@ test('another rota’s page speaks of itself and links back to itself', async ()
   assert.equal(g.confirms[0].title, 'Release the group meeting series?');
 });
 
-test('a rota’s History lists its own slots’ changes, linked to its own page', async () => {
+test('a rota’s History lists its own slots’ changes, linked to its own page, as far as the viewer sees its series', async () => {
+  // What `rotaChangelog` holds: every rota's, each entry with its series and that series' audience.
   const changes = [
-    { at: 3, date: '2099-01-05', slotNumber: 1, page: 'reading-group.html', note: 'Reading change', kind: 'edited' },
-    { at: 2, date: '2099-01-05', slotNumber: 2, page: 'group-meetings.html', note: 'Group change', kind: 'edited' },
-    { at: 1, date: '2099-01-12', slotNumber: 3, note: 'From before', kind: 'edited' }, // no page: the group meetings'
+    { at: 4, series: 'rg', visibleTo: 'internal', date: '2099-01-05', slotNumber: 1, page: 'reading-group.html', note: 'Reading change', kind: 'edited' },
+    { at: 3, series: 'rg', visibleTo: 'staff', date: '2099-01-12', slotNumber: 1, page: 'reading-group.html', note: 'Staff only', kind: 'edited' },
+    { at: 2, series: 'gm', visibleTo: 'internal', date: '2099-01-05', slotNumber: 2, page: 'group-meetings.html', note: 'Group change', kind: 'edited' },
+    { at: 1, series: 'gm', visibleTo: 'internal', date: '2099-01-12', slotNumber: 3, note: 'From before', kind: 'edited' }, // no page: the group meetings'
   ];
-  const history = async dataset => {
-    const p = await page(false, true, { dataset, changes, search: '?tab=organisers' });
+  const history = async (dataset, seriesId) => {
+    const p = await page(false, true, { dataset, changes, search: '?tab=organisers', access: { seriesId } });
     await new Promise(resolve => setImmediate(resolve));
     // The list is drawn into the page's own element once loaded: draw the tab again to read it.
     p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'info' } }) } });
     p.tabHandlers.click({ target: { closest: () => ({ dataset: { tab: 'organisers' } }) } });
+    assert.ok(p.asked.includes('rotaChangelog') && !p.asked.includes('changelog'), 'read from the rotas’ own changelog');
     return p.body.innerHTML;
   };
-  const reading = await history(READING);
+  const reading = await history(READING, 'rg');
   assert.match(reading, /href="reading-group\.html\?date=2099-01-05&slot=1"/);
   assert.match(reading, /Reading change/);
-  assert.doesNotMatch(reading, /Group change|From before|group-meetings\.html/);
-  const group = await history(undefined);
+  // Another rota's, and what's for a group above the viewer's (the harness's viewer is BOLD-internal), aren't asked for.
+  assert.doesNotMatch(reading, /Group change|From before|group-meetings\.html|Staff only/);
+  const group = await history(undefined, 'gm');
   assert.match(group, /href="group-meetings\.html\?date=2099-01-05&slot=2"/);
   assert.match(group, /href="group-meetings\.html\?date=2099-01-12&slot=3"/);
   assert.match(group, /Group change/);

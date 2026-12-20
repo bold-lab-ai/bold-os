@@ -8013,16 +8013,19 @@ async function personFor(email){
   return { email, name };
 }
 
-// Pure: what the site's changelog says of a change to a rota's slot, or null for one it doesn't list. The
-// changelog is read more widely than a rota, so: nothing from a hidden series, nor of a meeting members
-// don't see (none on the rota for that date, or its season still a draft). series, meeting, season: the
-// slot's own documents' data, null where there is none. → { date, slotNumber, page (its rota's, rota-kinds.js,
-// for the link), title, anonymous (a declined slot, 'Slot opened', says not who declined it) }.
+// Pure: what the changelog says of a change to a rota's slot, or null for one it doesn't list: nothing from a
+// hidden series, nor of a meeting members don't see (none on the rota for that date, or its season still a
+// draft). series, meeting, season: the slot's own documents' data, null where there is none.
+// → { date, slotNumber, page (its rota's, rota-kinds.js, for the link), title, anonymous (a declined slot,
+// 'Slot opened', says not who declined it), visibleTo (the series' audience: who may read the entry) }.
+// A rota's entries are kept apart from the site's (`rotaChangelog`, not `changelog`), which everyone with the
+// changelog's View reads whole: these only by whoever sees the series (firestore.rules).
 function rotaChangelog(slot, note, series, meeting, season){
   const rota = series ? rotaKinds.rotaOf(series.page) : null;
   if (!slot || !rota || series.hidden || !meeting || !season || season.publicationState !== 'published') return null;
   return { date: slot.meetingId, slotNumber: slot.slotNumber, page: series.page,
-    title: rotaKinds.capital(rota.one) + ' ' + slot.meetingId + ', slot ' + slot.slotNumber, anonymous: note === 'Slot opened' };
+    title: rotaKinds.capital(rota.one) + ' ' + slot.meetingId + ', slot ' + slot.slotNumber, anonymous: note === 'Slot opened',
+    visibleTo: require('./access').visibilityOf(series) };
 }
 
 function recordVersions(collection){
@@ -8059,7 +8062,9 @@ function recordVersions(collection){
       const listed = rotaChangelog(src, version.note, series.exists ? series.data() : null, meeting.exists ? meeting.data() : null, season && season.exists ? season.data() : null);
       if (!listed) return;
       if (listed.anonymous) entry.by = null;
-      Object.assign(entry, { date: listed.date, slotNumber: listed.slotNumber, page: listed.page, title: listed.title });
+      Object.assign(entry, { date: listed.date, slotNumber: listed.slotNumber, page: listed.page, title: listed.title, series: sid, visibleTo: listed.visibleTo });
+      await db.collection('rotaChangelog').doc(added.id).set(entry);
+      return;
     }
     await db.collection('changelog').doc(added.id).set(entry);
   });

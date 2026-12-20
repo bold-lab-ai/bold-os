@@ -392,10 +392,14 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const a = await actor(request); requireAdmin(a); const d = request.data || {}, id = clean(d.id);
     const state = clean(d.publicationState) || 'draft';
     if (!/^[a-z0-9-]{1,64}$/.test(id) || !clean(d.label) || clean(d.label).length > 120 || clean(d.rotationDescription).length > 2000 || !['draft', 'published'].includes(state)) error('invalid-argument', 'Check the season details.');
-    const seasonRef = db.collection('groupMeetingSeasons').doc(id), had = await seasonRef.get();
-    if (had.exists && !ownsSeason(a.series, had.data())) error('already-exists', 'Another rota has a season with that ID: choose another.');
-    if (state === 'draft' && (await meetings.where('series', '==', a.seriesId).get()).docs.some(doc => doc.data().seasonId === id)) error('failed-precondition', 'A season with published meetings cannot become a draft.');
-    await seasonRef.set({ series: a.seriesId, label: clean(d.label), regularTime: clean(d.regularTime), location: clean(d.location), rotationDescription: clean(d.rotationDescription), publicationState: state, ...stamp(a, 'Season details updated') }, { merge: true });
+    const seasonRef = db.collection('groupMeetingSeasons').doc(id);
+    // Checked and written together: of two rotas saving a season under one ID at once, one has it and the other is refused.
+    await db.runTransaction(async tx => {
+      const had = await tx.get(seasonRef);
+      if (had.exists && !ownsSeason(a.series, had.data())) error('already-exists', 'Another rota has a season with that ID: choose another.');
+      if (state === 'draft' && (await tx.get(meetings.where('series', '==', a.seriesId))).docs.some(doc => doc.data().seasonId === id)) error('failed-precondition', 'A season with published meetings cannot become a draft.');
+      tx.set(seasonRef, { series: a.seriesId, label: clean(d.label), regularTime: clean(d.regularTime), location: clean(d.location), rotationDescription: clean(d.rotationDescription), publicationState: state, ...stamp(a, 'Season details updated') }, { merge: true });
+    });
     return { ok: true };
   }
   // What one request reads more than once (the page's access and snapshot together): read once.

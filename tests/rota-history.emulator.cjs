@@ -23,7 +23,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 // The changelog's entries for a slot, once there are `count` of them (the trigger runs after the write).
 async function entries(docId, count) {
   for (let i = 0; i < 120; i++) {
-    const found = (await db.collection('changelog').where('collection', '==', 'groupRotaSlots').where('docId', '==', docId).get()).docs.map(d => d.data());
+    const found = (await db.collection('rotaChangelog').where('docId', '==', docId).get()).docs.map(d => d.data());
     if (found.length >= count) return found.sort((a, b) => a.at - b.at);
     await sleep(500);
   }
@@ -58,6 +58,9 @@ async function versions(docId, count) {
   const first = (await entries(id, 1))[0];
   assert.equal(first.title, 'Reading group ' + day + ', slot 1');
   assert.equal(first.page, 'reading-group.html');
+  // Kept apart from the site's changelog, with its series and that series' audience: read by whoever sees it.
+  assert.deepEqual([first.collection, first.series, first.visibleTo], ['groupRotaSlots', rg, 'internal']);
+  assert.equal((await db.collection('changelog').where('docId', '==', id).get()).size, 0);
   assert.equal(first.date, day);
   assert.equal(first.slotNumber, 1);
   assert.equal(first.note, 'Open slot claimed');
@@ -74,7 +77,7 @@ async function versions(docId, count) {
   await db.doc('groupRotaSlots/' + hiddenId).set(slot(draftDay, { changeNote: 'Open slot created' }));
   await versions(hiddenId, 1);
   await sleep(2000);
-  assert.equal((await db.collection('changelog').where('docId', '==', hiddenId).get()).size, 0);
+  assert.equal((await db.collection('rotaChangelog').where('docId', '==', hiddenId).get()).size + (await db.collection('changelog').where('docId', '==', hiddenId).get()).size, 0);
 
   // Its series' form: saved while it stays a weekly meeting (its page kept), refused every two weeks.
   const form = { action: 'save', id: rg, kind: 'meeting', title: 'BOLD Reading Group', description: 'Papers, every week.', visibleTo: 'internal',
