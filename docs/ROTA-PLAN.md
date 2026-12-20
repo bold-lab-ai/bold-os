@@ -76,7 +76,7 @@ hardcoded in a page or data file.
 | `groupMeetingSeasons/{id}` | Season label, dates, regular time and location, rotation description, initial seed, publication state. |
 | `groupMeetings/{date}` | Date, season ID, format (`short` or `long`), time zone, start time, duration, and meeting status. Reserve a skipped status and reason for the backlog feature. |
 | `groupRotaSlots/{id}` | Stable meeting and slot IDs, slot number, format, presenter Slack ID, legacy member ID/name where needed, topic, optional project ID, slides URL, outcome (`unconfirmed`, `presented`, `did-not-present`), revision, edit metadata. This is the single source of truth for each talk. |
-| `groupRotaMembers/{slackId}` | Active presenter registration and category, separate from the Slack-synced `people` roster. Joining or leaving must not alter existing assignments. |
+| `groupRotaMembers/{slackId}` | Active presenter registration and category, separate from the Slack-synced `people` roster. Joining or leaving must not alter existing assignments. Each rota's own: the group meetings' under the Slack id, another rota's under `{series id}_{slackId}`. |
 | `groupRotaEligibility/{slackId}` | Server-maintained membership check, source group ID, result, and checked time. Do not treat a failed refresh as a negative membership result. |
 | `groupRotaSwaps/{id}` | Both slot IDs and expected revisions, requester and recipient Slack IDs, created/expiry times, notification state, decision, and final status. |
 | `groupRotaDeclines/{id}` | Private recusal record: person, original slot, reason, time, and resolution. The records form the backend list of people who declined. |
