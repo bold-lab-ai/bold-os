@@ -277,3 +277,73 @@ test('siteSearch returns paginated results and per-scope counts across all scope
   assert.strictEqual(page2.results.length, 1);
   assert.notStrictEqual(page2.results[0].id, page1.results[0].id);
 });
+
+test('chunkOpsByIndexBudget stays strictly under Firestore batch and index-entry limits', () => {
+  const ops = Array.from({ length: 120 }, (_, i) => ({
+    type: 'set',
+    data: { prefixes: Array.from({ length: 60 }, (_, j) => 'p' + j), terms: Array.from({ length: 120 }, (_, j) => 't' + j) },
+    id: i,
+  }));
+  const chunks = searchIndexLib.chunkOpsByIndexBudget(ops);
+  assert.ok(chunks.length >= 8, 'heavy docs must be split into small batches, got ' + chunks.length);
+  for (const ch of chunks) {
+    assert.ok(ch.length <= searchIndexLib.BATCH_MAX_OPS);
+    const est = ch.reduce((s, o) => s + searchIndexLib.estimateIndexEntries(o), 0);
+    assert.ok(est <= searchIndexLib.BATCH_MAX_INDEX_ENTRIES, 'batch est entries exceeded budget: ' + est);
+  }
+});
+
+test('permission checker deduplicates parallel access.can calls per area (no read storm)', async () => {
+  const docs = {};
+  for (let i = 0; i < 30; i++) {
+    docs['skills/skill-' + i] = { title: 'World skill ' + i, description: 'RL benchmark helper ' + i };
+  }
+  const db = makeFakeDb(docs);
+  let canCalls = 0;
+  const svc = searchIndexLib({
+    db,
+    logger: { warn: () => {}, info: () => {}, error: () => {} },
+    onCall: (_o, fn) => fn || _o,
+    onSchedule: (_o, fn) => fn || _o,
+    onDocumentWritten: (_o, fn) => fn || _o,
+    HttpsError: class HttpsError extends Error {},
+    signedInEmail: (req) => req.auth.token.email,
+    isFullWrite: async () => false,
+    access: {
+      requireAccess: async () => {},
+      can: async () => { canCalls++; await new Promise((r) => setTimeout(r, 2)); return true; },
+      groupFor: async () => 'internal',
+    },
+    allProjectsFromCards: null,
+    workspaceStarted: () => true,
+  });
+
+  const res = await svc.queryIndex({ email: 'alice@example.com', slackId: 'UALICE' }, { mode: 'suggest', q: 'world' });
+  assert.strictEqual(res.suggestions.length, 6);
+  assert.strictEqual(canCalls, 1, '30 skills in the same area must trigger only 1 access.can call, got ' + canCalls);
+});
+
+test('getCatalog returns compact permission-filtered catalog, excludes private/hidden/comments, and supports etag', async () => {
+  const { svc } = makeFixture({
+    areaPolicy: { partnerships: (e) => e === 'pi@example.com' },
+  });
+  const aliceCat = await svc.getCatalog({ email: 'alice@example.com', slackId: 'UALICE' }, '');
+  assert.ok(aliceCat.etag);
+  assert.ok(aliceCat.items.some((x) => x.title === 'BOLDiquette'));
+  assert.ok(aliceCat.items.some((x) => x.title === 'Sparse world models for control'));
+  assert.ok(!aliceCat.items.some((x) => x.title === 'Private hiring thread'), 'private conversations excluded');
+  assert.ok(!aliceCat.items.some((x) => x.title === 'Draft Secret Workshop'), 'hidden events excluded');
+  assert.ok(!aliceCat.items.some((x) => x.title === 'Exec Strategy Retreat'), 'exec events excluded for internal');
+  assert.ok(!aliceCat.items.some((x) => x.title === 'Research Council'), 'restricted area excluded');
+  assert.ok(!aliceCat.items.some((x) => x.scope === 'comments'), 'comments excluded from catalog');
+
+  // Calling back with same etag returns compact unchanged response.
+  const again = await svc.getCatalog({ email: 'alice@example.com', slackId: 'UALICE' }, aliceCat.etag);
+  assert.strictEqual(again.unchanged, true);
+  assert.strictEqual(again.items, undefined);
+
+  // PI sees exec event and restricted partnership.
+  const piCat = await svc.getCatalog({ email: 'pi@example.com', slackId: 'UPAT' }, '');
+  assert.ok(piCat.items.some((x) => x.title === 'Exec Strategy Retreat'));
+  assert.ok(piCat.items.some((x) => x.title === 'Research Council'));
+});

@@ -238,6 +238,88 @@ window.BoldSearch = (function(){
     return { get: get, set: set, findPrefix: findPrefix, clear: function(){ map = {}; order = []; } };
   }
 
+  // ---------- Tier 1.5: Precomputed localStorage catalog (stale-while-revalidate, <2ms typing) ----------
+  var CATALOG_STALE_MS = 2 * 60 * 1000;
+  var catalogState = { sig: '', etag: '', truncated: true, at: 0, items: [], loaded: false };
+  var catalogInFlight = null;
+
+  function catalogSig(){
+    return (window.BOLD && BOLD.accessSig ? BOLD.accessSig('search') : '') || 'anon';
+  }
+  function catalogStorageKey(sig){ return 'boldSearchCatalogV2:' + (sig || catalogSig()); }
+
+  function hydrateCatalogFromStorage(){
+    var sig = catalogSig();
+    if (catalogState.loaded && catalogState.sig === sig) return catalogState;
+    try {
+      var raw = JSON.parse(localStorage.getItem(catalogStorageKey(sig)) || 'null');
+      if (raw && Array.isArray(raw.items)) {
+        catalogState = {
+          sig: sig, etag: raw.etag || '', truncated: !!raw.truncated,
+          at: raw.at || 0, items: raw.items, loaded: true,
+        };
+        return catalogState;
+      }
+    } catch (e){}
+    if (catalogState.sig !== sig) {
+      catalogState = { sig: sig, etag: '', truncated: true, at: 0, items: [], loaded: false };
+    }
+    return catalogState;
+  }
+
+  function saveCatalogToStorage(sig, next){
+    catalogState = {
+      sig: sig, etag: next.etag || '', truncated: !!next.truncated,
+      at: Date.now(), items: next.items || [], loaded: true,
+    };
+    try {
+      localStorage.setItem(catalogStorageKey(sig), JSON.stringify({
+        etag: catalogState.etag, truncated: catalogState.truncated,
+        at: catalogState.at, items: catalogState.items,
+      }));
+    } catch (e){}
+    return catalogState;
+  }
+
+  function defaultCatalogCall(etag){
+    if (serverState === 'fallback') return Promise.reject({ code: 'fallback' });
+    if (!window.firebase || !firebase.app || !firebase.functions) return Promise.reject({ code: 'no-sdk' });
+    var fn = firebase.app().functions('europe-west2').httpsCallable('searchSuggest');
+    return fn({ action: 'catalog', etag: etag || '' }).then(function(r){
+      serverState = 'ok';
+      return r.data || { etag: '', truncated: true, items: [] };
+    }, function(err){
+      var code = String((err && err.code) || '');
+      if (/not-found|unimplemented|unavailable|internal|failed-precondition/i.test(code) || !code) {
+        serverState = 'fallback';
+      }
+      throw err;
+    });
+  }
+
+  function ensureCatalog(catalogFn, fallbackFn){
+    var cur = hydrateCatalogFromStorage();
+    if (cur.loaded && cur.at && Date.now() - cur.at < CATALOG_STALE_MS) return Promise.resolve(cur);
+    if (catalogInFlight) return catalogInFlight;
+    var sig = cur.sig;
+    var call = catalogFn || defaultCatalogCall;
+    var fb = fallbackFn || loadFallbackCatalog;
+    catalogInFlight = Promise.resolve().then(function(){
+      return call(cur.etag);
+    }).then(function(res){
+      if (res && res.unchanged && cur.loaded) {
+        return saveCatalogToStorage(sig, { etag: res.etag || cur.etag, truncated: !!res.truncated, items: cur.items });
+      }
+      var list = (res && Array.isArray(res.items)) ? res.items : [];
+      return saveCatalogToStorage(sig, { etag: (res && res.etag) || '', truncated: !!(res && res.truncated), items: list });
+    }, function(){
+      return fb().then(function(all){
+        return saveCatalogToStorage(sig, { etag: 'fb', truncated: true, items: Array.isArray(all) ? all : [] });
+      }, function(){ return cur; });
+    }).finally(function(){ catalogInFlight = null; });
+    return catalogInFlight;
+  }
+
   // ---------- Tier 2 Backend (`searchSuggest`) + Bounded Metadata Fallback ----------
   var serverState = 'unknown';   // 'unknown' | 'ok' | 'fallback'
   var fallbackCatalogPromise = null;
@@ -408,9 +490,11 @@ window.BoldSearch = (function(){
     var cache = makeCache();
     var suggestFn = opts.suggestFn || defaultSuggestCall;
     var fallbackFn = opts.fallbackFn || loadFallbackCatalog;
+    // If tests inject a custom suggestFn without catalogFn, don't hit real Firebase in background.
+    var catalogFn = opts.catalogFn || (opts.suggestFn ? null : defaultCatalogCall);
     var navigate = opts.navigate || function(url){ location.href = url; };
     var getLocalPages = opts.localPages || collectLocalPages;
-    var debounceMs = typeof opts.debounceMs === 'number' ? opts.debounceMs : 140;
+    var debounceMs = typeof opts.debounceMs === 'number' ? opts.debounceMs : 180;
 
     box.innerHTML =
       '<form class="ms-form" action="search.html" role="search">' +
@@ -576,15 +660,29 @@ window.BoldSearch = (function(){
       updateGhost();
     }
 
-    // Merge Tier 1 local pages + Tier 2 server/fallback matches cleanly.
+    // Merge Tier 1 local pages + precomputed localStorage catalog + Tier 2 deep server matches cleanly.
     function mergedMatches(q){
       var scopeKey = activeScope ? activeScope.key : '';
       var pool = [];
       if (!scopeKey) pool = pool.concat(getLocalPages());
+      var cat = hydrateCatalogFromStorage();
+      if (cat.items.length) {
+        pool = pool.concat(scopeKey ? cat.items.filter(function(x){ return x.scope === scopeKey; }) : cat.items);
+      }
       if (remoteItems.length) {
         pool = pool.concat(scopeKey ? remoteItems.filter(function(x){ return x.scope === scopeKey; }) : remoteItems);
       }
       return rankItems(pool, q, 6);
+    }
+
+    function needsDeepServer(q, sc){
+      var cat = hydrateCatalogFromStorage();
+      if (!catalogFn && opts.suggestFn) return true; // unit tests injecting suggestFn directly
+      if (!cat.loaded || cat.truncated) return true;
+      if (sc === 'comments' || sc === 'conversations') return true;
+      // If local catalog already gives strong matches (4+), skip per-keystroke roundtrip for instant UX!
+      var localHits = mergedMatches(q);
+      return localHits.length < 4;
     }
 
     function rowKey(r){
@@ -767,12 +865,19 @@ window.BoldSearch = (function(){
         renderMenu();
       }
 
+      // 3. Instant localStorage catalog hit: if full catalog already satisfied the query locally,
+      //    avoid burning a Cloud Function roundtrip on every keystroke!
+      if (!needsDeepServer(q, sc)) {
+        reqSeq++;
+        return;
+      }
+
       var mySeq = ++reqSeq;
       debounceTimer = setTimeout(function(){
         if (mySeq !== reqSeq) return;
         loadTimer = setTimeout(function(){
-          if (mySeq === reqSeq && !remoteItems.length) { loading = true; renderMenu(); }
-        }, 180);
+          if (mySeq === reqSeq && !mergedMatches(q).length) { loading = true; renderMenu(); }
+        }, 220);
 
         suggestFn(q, sc, 8).then(function(res){
           clearTimeout(loadTimer);
@@ -885,6 +990,12 @@ window.BoldSearch = (function(){
     input.addEventListener('input', onInputChange);
     input.addEventListener('focus', function(){
       setOpen(true);
+      // Quietly hydrate / stale-while-revalidate the compact local catalog on focus.
+      if (catalogFn) {
+        ensureCatalog(catalogFn, fallbackFn).then(function(){
+          if (open && input.value.trim()) renderMenu();
+        });
+      }
       var draft = parseDraft(input.value);
       if (draft.mode === 'query' && draft.q.length >= 2) scheduleFetch(draft.q);
       else renderMenu();
@@ -1079,13 +1190,28 @@ window.BoldSearch = (function(){
     var hint = null;
     try { hint = window.BOLD && BOLD.authHint && BOLD.authHint(); } catch (e){}
     show(!!hint);
-    if (window.BOLD && BOLD.onUser) BOLD.onUser(function(user){ show(!!user); });
+    if (window.BOLD && BOLD.onUser) {
+      BOLD.onUser(function(user){
+        show(!!user);
+        // Pre-warm the compact autocomplete catalog & searchSuggest container on idle (~800ms after sign-in).
+        if (user) {
+          setTimeout(function(){ ensureCatalog(defaultCatalogCall, loadFallbackCatalog); }, 800);
+        }
+      });
+    }
     wireGlobalShortcuts();
   }
 
   return {
     SCOPES: SCOPES, scope: scope, parse: parse, parseDraft: parseDraft, href: href,
-    mount: mount, mountAll: mountAll, _resetServerState: function(){ serverState = 'unknown'; fallbackCatalogPromise = null; },
+    cachedCatalog: function(){ return hydrateCatalogFromStorage(); },
+    mount: mount, mountAll: mountAll,
+    _resetServerState: function(){
+      serverState = 'unknown';
+      fallbackCatalogPromise = null;
+      catalogState = { sig: '', etag: '', truncated: true, at: 0, items: [], loaded: false };
+      catalogInFlight = null;
+    },
   };
 })();
 if (typeof document !== 'undefined' && document.querySelectorAll('[data-search-box]').length) BoldSearch.mountAll();

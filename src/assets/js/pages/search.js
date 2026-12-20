@@ -262,7 +262,8 @@
           (it.snippet ? '<p class="sr-text">' + mark(snippet(it.snippet)) + '</p>' : '') + '</li>';
       }).join('') + '</ul>' : '<p class="proj-msg">Nothing found' + (show ? ' in ' + esc(BoldSearch.scope(show).label) + '. <a href="' + esc(BoldSearch.href(q, '')) + '">Search everywhere</a>' : '') + '.</p>') +
       (serverData && serverData.hasMore ? '<div class="sr-more-wrap"><button type="button" class="btn-text" id="srMore"' + (serverData.loadingMore ? ' disabled' : '') + '>' +
-        (serverData.loadingMore ? 'Loading more…' : 'Load more (' + rows.length + ' of ' + serverData.total + ')') + '</button></div>' : '');
+        (serverData.loadingMore ? 'Loading more…' : 'Load more (' + rows.length + ' of ' + serverData.total + ')') + '</button></div>' : '') +
+      (serverLoading && serverData ? '<p class="proj-msg">Searching full text&hellip;</p>' : '');
     var moreBtn = document.getElementById('srMore');
     if (moreBtn) moreBtn.addEventListener('click', loadMoreServer);
   }
@@ -297,6 +298,23 @@
     if (!q) { render(); return; }
     if (!user || started) return;
     started = true;
+    // Instant first paint from cached localStorage autocomplete catalog while full-text `siteSearch` loads.
+    var cat = BoldSearch.cachedCatalog ? BoldSearch.cachedCatalog() : null;
+    if (cat && cat.items && cat.items.length) {
+      var scored = R.rank(cat.items, query, { prefixLast: true, fuzzy: true, useBoost: true });
+      if (scored.some(function(h){ return !h.partial; })) scored = scored.filter(function(h){ return !h.partial; });
+      var previewCounts = {};
+      scored.forEach(function(h){ if (!h.partial) previewCounts[h.item.scope] = (previewCounts[h.item.scope] || 0) + 1; });
+      var scoped = show ? scored.filter(function(h){ return h.item.scope === show; }) : scored;
+      if (scoped.length) {
+        serverData = {
+          results: scoped.slice(0, PAGE_SIZE).map(function(h){
+            return { scope: h.item.scope, title: h.item.title, where: h.item.where, snippet: h.item.text || '', href: h.item.href };
+          }),
+          total: scoped.length, hasMore: false, counts: previewCounts, partial: !!(scoped[0] && scoped[0].partial), loadingMore: false,
+        };
+      }
+    }
     // Scalable indexed search first (`siteSearch`, O(K) Firestore reads); fall back to client loaders if not deployed yet.
     if (firebase.functions) {
       serverLoading = true;

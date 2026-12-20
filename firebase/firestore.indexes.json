@@ -208,6 +208,21 @@
         { "order": "DESCENDING", "queryScope": "COLLECTION" },
         { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
       ]
-    }
+    },
+    // Exempt non-queried searchIndex payload fields from automatic single-field indexes
+    // to keep writes fast and well below Firestore's index-entry limits.
+    { "collectionGroup": "searchIndex", "fieldPath": "title", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "where", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "aliases", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "snippet", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "href", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "vis", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "visibleTo", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "hidden", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "readers", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "area", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "hash", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "id", "indexes": [] },
+    { "collectionGroup": "searchIndex", "fieldPath": "updatedAt", "indexes": [] }
   ]
 }

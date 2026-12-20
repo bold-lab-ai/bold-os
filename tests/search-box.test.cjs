@@ -74,6 +74,7 @@ function makeEnv(opts = {}) {
   const mounted = ctx.window.BoldSearch.mount(box, {
     debounceMs: opts.debounceMs ?? 0,
     suggestFn: opts.suggestFn || (async () => ({ suggestions: [], complete: true })),
+    catalogFn: opts.catalogFn,
     fallbackFn: opts.fallbackFn || (async () => []),
     navigate: (url) => navigated.push(url),
   });
@@ -326,4 +327,47 @@ test('in:projects space auto-promotes to scope chip, search.html hydrates URL ch
   assert.strictEqual(env.mounted.menu.hidden, false);
   env.mouse('mousedown', env.document.body);
   assert.strictEqual(env.mounted.menu.hidden, true);
+});
+
+test('precomputed localStorage catalog serves instant autocomplete with 0 per-keystroke server calls, and calls deep search when sparse', async () => {
+  let suggestCalls = 0;
+  let catalogCalls = 0;
+  const env = makeEnv({
+    catalogFn: async () => {
+      catalogCalls++;
+      return {
+        etag: 'v1',
+        truncated: false,
+        items: [
+          { scope: 'projects', title: 'GPU scheduler', where: 'Project', href: 'project.html#id=1', boost: 88, text: 'h100' },
+          { scope: 'guides', title: 'GPU cluster guide', where: 'How to', href: 'guide.html?guide=gpu', boost: 90, text: 'slurm' },
+          { scope: 'gpu-servers', title: 'GPU Node 01', where: 'GPU server', href: 'gpu-server.html?id=1', boost: 78, text: 'h100' },
+          { scope: 'gpu-servers', title: 'GPU Node 02', where: 'GPU server', href: 'gpu-server.html?id=2', boost: 78, text: 'h100' },
+        ],
+      };
+    },
+    suggestFn: async () => {
+      suggestCalls++;
+      return { suggestions: [{ id: 'deep1', scope: 'conversations', title: 'Deep thread about xenon', where: 'Conversations', href: 'conversations.html#post=x', boost: 60 }], complete: true };
+    },
+  });
+
+  env.focus();
+  await tick(15);
+  assert.strictEqual(catalogCalls, 1);
+
+  // Typing "gpu" matches 4+ items immediately from the local catalog -> 0 per-keystroke server calls!
+  env.setText('gpu');
+  await tick(15);
+  const jumpTitles = Array.from(env.mounted.menu.querySelectorAll('.ms-row-jump .ms-row-title')).map((el) => el.textContent);
+  assert.ok(jumpTitles.includes('GPU cluster guide'));
+  assert.ok(jumpTitles.includes('GPU scheduler'));
+  assert.strictEqual(suggestCalls, 0, 'full local catalog hit should skip per-keystroke server call');
+
+  // Typing an obscure body/private term ("xenon") with 0 local hits falls through to deep searchSuggest!
+  env.setText('xenon');
+  await tick(20);
+  assert.strictEqual(suggestCalls, 1);
+  const deepTitles = Array.from(env.mounted.menu.querySelectorAll('.ms-row-jump .ms-row-title')).map((el) => el.textContent);
+  assert.deepStrictEqual(deepTitles, ['Deep thread about xenon']);
 });

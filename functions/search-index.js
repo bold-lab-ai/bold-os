@@ -1,22 +1,25 @@
 'use strict';
-// Scalable inverted search index + autocomplete & site search callables (2026-12-20).
+// Scalable inverted search index + compact autocomplete catalog + callables (2026-12-20).
 //
-// Each searchable item on BOLD.OS (handbook/guide parts, skills, events/sessions/talks,
-// group meetings, projects, Problem Bank + evaluator releases, GPU servers, people,
-// partnerships, review board cards, conversations + replies, comments, and dynamic
-// collections.js lists) is materialized into a compact document in `searchIndex/{id}`
-// (server-only via firestore.rules' catch-all):
-//   - `prefixes`: capped edge-ngrams (lengths 2..10) of title + subtitle + synonym roots
-//   - `terms`:    capped stemmed keywords across title + subtitle + body + synonym roots
-//   - `boost`:    entity-priority score (95 handbook .. 35 comments) so `orderBy('boost', 'desc').limit(K)`
-//                 returns high-value matches in O(K) Firestore reads regardless of total corpus size.
-//   - `area`, `vis`, `visibleTo`, `hidden`, `readers`: authorization metadata checked server-side
-//     before anything is returned; stripped from all responses. No email addresses are ever stored.
-//
-// Kept fresh by:
-//   1. Real-time single-document incremental triggers (`onSearchIndexWrite`, `onSearchIndexNestedWrite`).
-//   2. Periodic hash-diffed reconciliation (`syncSearchIndex`) + PI/admin callable (`rebuildSearchIndex`).
-//   3. Lazy cold-start bootstrap if `meta/searchIndex` does not exist yet (e.g. fresh deploy or PR preview).
+// Two complementary structures kept in sync:
+//   1. `searchIndex/{id}` (server-only via firestore.rules' catch-all):
+//      Compact inverted index across every searchable entity (handbook/guide parts, skills,
+//      events/sessions/talks, group meetings, projects, Problem Bank + evaluator releases,
+//      GPU servers, people, partnerships, review board cards, conversations + replies,
+//      comments, and dynamic collections.js lists).
+//      - `prefixes`: capped edge-ngrams (2..10 chars) of title + subtitle + aliases + synonyms
+//      - `terms`:    capped stemmed keywords across title + subtitle + body + synonyms
+//      - `boost`:    entity priority (95 handbook .. 35 comments) for O(K) boost-ordered reads
+//      - Writes use dynamic index-entry budgeting (<= 25 docs and <= 8,000 est. index writes
+//        per batch, committed concurrently) so large rebuilds never hit Firestore's 20,000
+//        index-mutations-per-commit limit.
+//   2. `meta/searchCatalog` (server-only):
+//      Compact tuple catalog of up to 2,500 highest-priority non-private, non-hidden titles
+//      (excluding noisy comments), served via `searchSuggest({ action: 'catalog', etag })`
+//      after per-user server-side permission filtering and cached in browser localStorage for
+//      sub-5ms instant autocomplete. When the corpus exceeds the catalog cap, or for deep
+//      body/comment/private-conversation queries, `searchSuggest({ q, scope, limit })` queries
+//      the O(K) `searchIndex` inverted index directly.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -27,10 +30,16 @@ const accessLib = require('./access');
 const partnershipsModel = require('./partnerships-model');
 const { isPastPaper } = require('./past-paper');
 
-const INDEX_VERSION = 1;
-const MAX_PREFIXES = 90;
-const MAX_TERMS = 160;
+const INDEX_VERSION = 2;
+const MAX_PREFIXES = 60;
+const MAX_TERMS = 120;
 const MAX_SNIPPET = 280;
+const MAX_CATALOG_ITEMS = 2500;
+const MAX_CATALOG_BYTES = 650 * 1024;
+const BATCH_MAX_OPS = 25;
+const BATCH_MAX_INDEX_ENTRIES = 8000;
+const BATCH_CONCURRENCY = 5;
+
 const OWN_LISTS = collections.all.filter((d) => d.own);
 const OWN_STORE_MAP = {};
 OWN_LISTS.forEach((d) => { OWN_STORE_MAP[d.stores[0].store] = d; });
@@ -102,16 +111,44 @@ function makeSnippet(text){
   return p.length > MAX_SNIPPET ? p.slice(0, MAX_SNIPPET - 1).trimEnd() + '…' : p;
 }
 
+// Conservative upper bound on Firestore index mutations per write op (single-field + 4 composite indexes).
+function estimateIndexEntries(op){
+  if (op.type === 'del') return 600;
+  const d = op.data || {};
+  const p = Array.isArray(d.prefixes) ? d.prefixes.length : 0;
+  const t = Array.isArray(d.terms) ? d.terms.length : 0;
+  return (p + t) * 3 + 20;
+}
+
+// Group write ops into batches that stay strictly under Firestore's 500-op and 20,000-index-entry commit limits.
+function chunkOpsByIndexBudget(ops){
+  const batches = [];
+  let cur = [], entries = 0;
+  for (const op of ops) {
+    const cost = estimateIndexEntries(op);
+    if (cur.length && (cur.length >= BATCH_MAX_OPS || entries + cost > BATCH_MAX_INDEX_ENTRIES)) {
+      batches.push(cur);
+      cur = [];
+      entries = 0;
+    }
+    cur.push(op);
+    entries += cost;
+  }
+  if (cur.length) batches.push(cur);
+  return batches;
+}
+
 // Build a normalized searchIndex document from raw item fields. Pure.
 function buildEntry(spec){
   const title = plain(spec.title) || 'Untitled';
   const where = plain(spec.where || '');
+  const aliases = plain(spec.aliases || '').slice(0, 120);
   const body = plain(spec.text || '');
   const snippet = makeSnippet(spec.snippet != null ? spec.snippet : body);
-  // Autocomplete prefixes cover title + subtitle/where + any explicit aliases/keywords (NOT noisy long body text).
-  const prefixSource = [title, where, spec.aliases || ''].filter(Boolean).join(' ');
+  // Autocomplete prefixes cover title + subtitle/where + explicit aliases/keywords.
+  const prefixSource = [title, where, aliases].filter(Boolean).join(' ');
   const prefixes = rank.edgePrefixes(prefixSource, MAX_PREFIXES);
-  const terms = rank.indexTerms([title, where, spec.aliases || '', body].filter(Boolean).join(' '), MAX_TERMS);
+  const terms = rank.indexTerms([title, where, aliases, body].filter(Boolean).join(' '), MAX_TERMS);
   const doc = {
     id: safeDocId(spec.id),
     parent: String(spec.parent || ''),
@@ -119,6 +156,7 @@ function buildEntry(spec){
     area: String(spec.area || spec.scope),
     title: title.slice(0, 220),
     where: where.slice(0, 180),
+    aliases,
     snippet,
     href: String(spec.href || ''),
     vis: String(spec.vis || 'open'),
@@ -131,11 +169,35 @@ function buildEntry(spec){
   };
   doc.hash = sha(JSON.stringify({
     v: INDEX_VERSION, parent: doc.parent, scope: doc.scope, area: doc.area,
-    title: doc.title, where: doc.where, snippet: doc.snippet, href: doc.href,
-    vis: doc.vis, visibleTo: doc.visibleTo, hidden: doc.hidden, readers: doc.readers,
-    boost: doc.boost, prefixes: doc.prefixes, terms: doc.terms,
+    title: doc.title, where: doc.where, aliases: doc.aliases, snippet: doc.snippet,
+    href: doc.href, vis: doc.vis, visibleTo: doc.visibleTo, hidden: doc.hidden,
+    readers: doc.readers, boost: doc.boost, prefixes: doc.prefixes, terms: doc.terms,
   }));
   return doc;
+}
+
+// Build compact catalog snapshot stored in `meta/searchCatalog` (strictly capped by count and bytes).
+// Excludes private conversations, unreleased events, and noisy comments. Pure.
+function buildCatalogSnapshot(entries, now){
+  const eligible = entries.filter((e) => e && e.scope !== 'comments' && e.vis !== 'private' && !e.hidden);
+  eligible.sort((a, b) => (b.boost - a.boost) || a.title.localeCompare(b.title));
+  const seenHref = new Set();
+  const rows = [];
+  let bytes = 256;
+  let truncated = false;
+  for (const e of eligible) {
+    if (seenHref.has(e.href)) continue;
+    seenHref.add(e.href);
+    if (rows.length >= MAX_CATALOG_ITEMS) { truncated = true; break; }
+    // Tuple: [scope, area, vis, visibleTo, title, where, href, boost, aliases]
+    const row = [e.scope, e.area, e.vis, e.visibleTo || '', e.title, e.where, e.href, e.boost, e.aliases || ''];
+    const size = JSON.stringify(row).length + 2;
+    if (bytes + size > MAX_CATALOG_BYTES) { truncated = true; break; }
+    bytes += size;
+    rows.push(row);
+  }
+  const etag = sha(INDEX_VERSION + ':' + rows.length + ':' + JSON.stringify(rows)).slice(0, 16);
+  return { version: INDEX_VERSION, etag, truncated, count: rows.length, updatedAt: now || Date.now(), rows };
 }
 
 // Pure builders for each document family.
@@ -376,8 +438,24 @@ module.exports = function(deps){
 
   const col = () => db.collection('searchIndex');
   const metaRef = () => db.doc('meta/searchIndex');
+  const catalogRef = () => db.doc('meta/searchCatalog');
+
   let readyUntil = 0;
   let bootstrapPromise = null;
+  let catalogMem = null;           // { data, expiresAt }
+  const missingComposite = {};     // key -> retryAfterMs (avoid double Firestore roundtrip while index builds)
+
+  async function commitOps(ops){
+    if (!ops.length) return;
+    const batches = chunkOpsByIndexBudget(ops);
+    for (let i = 0; i < batches.length; i += BATCH_CONCURRENCY){
+      await Promise.all(batches.slice(i, i + BATCH_CONCURRENCY).map((chunk) => {
+        const b = db.batch();
+        chunk.forEach((o) => { if (o.type === 'del') b.delete(o.ref); else b.set(o.ref, o.data); });
+        return b.commit();
+      }));
+    }
+  }
 
   // Replace all searchIndex entries belonging to a single parent document path.
   async function replaceParent(parent, entries){
@@ -390,21 +468,19 @@ module.exports = function(deps){
       if (!next) ops.push({ type: 'del', ref: d.ref });
       else if (d.data().hash === next.hash) delete keep[d.id];
     });
-    Object.keys(keep).forEach((id) => ops.push({ type: 'set', ref: col().doc(id), data: Object.assign({ updatedAt: Date.now() }, keep[id]) }));
-    for (let i = 0; i < ops.length; i += 400){
-      const b = db.batch();
-      ops.slice(i, i + 400).forEach((o) => { if (o.type === 'del') b.delete(o.ref); else b.set(o.ref, o.data); });
-      await b.commit();
-    }
+    const now = Date.now();
+    Object.keys(keep).forEach((id) => ops.push({ type: 'set', ref: col().doc(id), data: Object.assign({ updatedAt: now }, keep[id]) }));
+    await commitOps(ops);
+    if (ops.length) catalogMem = null;
     return ops.length;
   }
 
-  // Collect every indexable entry across the entire site (for initial bootstrap & periodic reconciliation).
+  // Collect every indexable entry across the entire site (1 collectionGroup('messages') instead of N+1).
   async function collectAll(){
     const [
       handbookSnap, guidesSnap, skillsSnap, eventsSnap, sessionsSnap, talksSnap,
       boardsSnap, cardsSnap, projectsSnap, wsSnap, problemsSnap, benchmarksSnap,
-      gpuSnap, membersSnap, peopleSnap, partnersSnap, convSnap, commentsSnap,
+      gpuSnap, membersSnap, peopleSnap, partnersSnap, convSnap, messagesSnap, commentsSnap,
       seriesSnap, seasonsSnap, meetingsSnap, slotsSnap,
     ] = await Promise.all([
       db.collection('handbook').get(),
@@ -424,6 +500,7 @@ module.exports = function(deps){
       db.collection('people').get(),
       db.collection('partnerships').get(),
       db.collection('conversations').get(),
+      db.collectionGroup('messages').get().catch(() => ({ docs: [] })),
       db.collectionGroup('comments').get(),
       db.collection('eventSeries').get(),
       db.collection('groupMeetingSeasons').get(),
@@ -526,11 +603,19 @@ module.exports = function(deps){
       }
     }
 
-    // Conversations (post + replies).
-    await Promise.all(convSnap.docs.map(async (d) => {
-      const replies = await d.ref.collection('messages').get().then((m) => m.docs.map((y) => y.data().body), () => []);
-      entries.push.apply(entries, entriesForConversation(d.id, d.data(), replies));
-    }));
+    // Conversations (post + replies grouped from single collectionGroup('messages') query).
+    const repliesByConv = {};
+    messagesSnap.docs.forEach((m) => {
+      const parentDoc = m.ref && m.ref.parent && m.ref.parent.parent;
+      const rootCol = parentDoc && parentDoc.parent && parentDoc.parent.id;
+      if (rootCol !== 'conversations') return;
+      const body = m.data().body;
+      if (!body) return;
+      (repliesByConv[parentDoc.id] = repliesByConv[parentDoc.id] || []).push(body);
+    });
+    convSnap.docs.forEach((d) => {
+      entries.push.apply(entries, entriesForConversation(d.id, d.data(), repliesByConv[d.id] || []));
+    });
 
     // Guide & handbook comments.
     commentsSnap.docs.forEach((d) => {
@@ -549,7 +634,8 @@ module.exports = function(deps){
     return entries;
   }
 
-  // Full hash-diffed reconciliation: writes only changed docs and deletes stale ones.
+  // Full hash-diffed reconciliation: writes only changed docs in safe index-budgeted batches,
+  // and saves the compact `meta/searchCatalog` snapshot for sub-5ms client autocomplete.
   async function rebuildAll(){
     const [entries, existingSnap] = await Promise.all([collectAll(), col().select('hash').get()]);
     const wanted = {};
@@ -562,18 +648,19 @@ module.exports = function(deps){
     });
     const now = Date.now();
     Object.keys(wanted).forEach((id) => ops.push({ type: 'set', ref: col().doc(id), data: Object.assign({ updatedAt: now }, wanted[id]) }));
-    for (let i = 0; i < ops.length; i += 400){
-      const b = db.batch();
-      ops.slice(i, i + 400).forEach((o) => { if (o.type === 'del') b.delete(o.ref); else b.set(o.ref, o.data); });
-      await b.commit();
-    }
-    const summary = { version: INDEX_VERSION, count: entries.length, written: ops.length, builtAt: now, updatedAt: now };
-    await metaRef().set(summary, { merge: true });
+    await commitOps(ops);
+    const catalog = buildCatalogSnapshot(entries, now);
+    const summary = { version: INDEX_VERSION, count: entries.length, written: ops.length, catalogCount: catalog.count, builtAt: now, updatedAt: now };
+    await Promise.all([
+      catalogRef().set(catalog),
+      metaRef().set(summary, { merge: true }),
+    ]);
+    catalogMem = { data: catalog, expiresAt: now + 60 * 1000 };
     readyUntil = now + 5 * 60 * 1000;
     return summary;
   }
 
-  // Ensure searchIndex is initialized (coalesced cold-start bootstrap for fresh deploys & PR previews).
+  // Ensure searchIndex + meta/searchCatalog are initialized (coalesced cold-start bootstrap).
   async function ensureIndex(){
     if (Date.now() < readyUntil) return;
     if (bootstrapPromise) return bootstrapPromise;
@@ -589,44 +676,68 @@ module.exports = function(deps){
     return bootstrapPromise;
   }
 
-  // Run one bounded inverted-index query with boost ordering + automatic fallback if composite index missing.
+  // Run one bounded inverted-index query with boost ordering + memoized single-field fallback.
   async function fetchSlice(field, token, scope, lim){
-    let q = col();
-    if (scope) q = q.where('scope', '==', scope);
-    q = q.where(field, 'array-contains', token);
-    try {
-      const s = await q.orderBy('boost', 'desc').limit(lim).get();
-      return { docs: s.docs.map((d) => d.data()), truncated: s.docs.length >= lim };
-    } catch (err) {
-      if (!isMissingIndexError(err)) throw err;
-      logger.warn('searchIndex composite index missing; using single-field fallback', { field, scope });
-      const s = await col().where(field, 'array-contains', token).limit(lim * 2).get();
-      let rows = s.docs.map((d) => d.data());
-      if (scope) rows = rows.filter((r) => r.scope === scope);
-      return { docs: rows, truncated: s.docs.length >= lim * 2 };
+    const compKey = field + '|' + (scope ? 'scoped' : 'all');
+    const skipComp = missingComposite[compKey] && Date.now() < missingComposite[compKey];
+    if (!skipComp) {
+      let q = col();
+      if (scope) q = q.where('scope', '==', scope);
+      q = q.where(field, 'array-contains', token);
+      try {
+        const s = await q.orderBy('boost', 'desc').limit(lim).get();
+        return { docs: s.docs.map((d) => d.data()), truncated: s.docs.length >= lim };
+      } catch (err) {
+        if (!isMissingIndexError(err)) throw err;
+        missingComposite[compKey] = Date.now() + 5 * 60 * 1000;
+        logger.warn('searchIndex composite index missing; memoizing single-field fallback', { field, scope });
+      }
     }
+    const s = await col().where(field, 'array-contains', token).limit(lim * 2).get();
+    let rows = s.docs.map((d) => d.data());
+    if (scope) rows = rows.filter((r) => r.scope === scope);
+    return { docs: rows, truncated: s.docs.length >= lim * 2 };
   }
 
-  // Per-request permission checker (strictly enforces settings/access, event visibility, private conversations).
-  function makeVisibilityChecker(email, slackId, fullWrite){
-    const areaCache = {};
+  // Per-request permission checker:
+  // Uses promise-memoization (never fires parallel duplicate reads for the same area!) and,
+  // when `access.table` & `access.groupFor` are available, evaluates every area synchronously in O(1).
+  async function makeVisibilityChecker(email, slackId){
+    const areaPromises = {};
     let eventGrpPromise = null;
-    async function canArea(area){
-      if (!(area in areaCache)) areaCache[area] = await access.can(email, area, 'view');
-      return areaCache[area];
+    let fastTable = null, fastRank = null, fastEventGroup = null;
+
+    if (typeof access.table === 'function' && typeof access.groupFor === 'function') {
+      const [tbl, grp, evGrp] = await Promise.all([
+        access.table(),
+        access.groupFor(email),
+        typeof access.eventGroup === 'function' ? access.eventGroup(email) : access.groupFor(email),
+      ]);
+      fastTable = tbl || {};
+      fastRank = accessLib.rank(grp);
+      fastEventGroup = evGrp;
     }
-    async function eventGroup(){
-      if (!eventGrpPromise) eventGrpPromise = access.eventGroup ? access.eventGroup(email) : access.groupFor(email);
+
+    function canArea(area){
+      if (fastTable !== null) {
+        const row = fastTable[area];
+        const lv = (row && row.view) || (accessLib.INHERITS[area] && (fastTable[accessLib.INHERITS[area]] || {}).view) || 'internal';
+        return Promise.resolve(lv !== 'none' && fastRank >= accessLib.rank(lv));
+      }
+      if (!areaPromises[area]) areaPromises[area] = Promise.resolve(access.can(email, area, 'view'));
+      return areaPromises[area];
+    }
+    function eventGroup(){
+      if (fastEventGroup !== null) return Promise.resolve(fastEventGroup);
+      if (!eventGrpPromise) eventGrpPromise = Promise.resolve(access.eventGroup ? access.eventGroup(email) : access.groupFor(email));
       return eventGrpPromise;
     }
+
     return async function check(entry){
       if (!entry) return null;
       if (entry.vis === 'project') {
         const canProj = await canArea('projects');
-        if (!canProj) {
-          // Below Projects' View: only titles are visible (matches getAllProjects).
-          return Object.assign({}, entry, { snippet: '', _titleOnly: true });
-        }
+        if (!canProj) return Object.assign({}, entry, { snippet: '', _titleOnly: true });
         return entry;
       }
       if (!(await canArea(entry.area))) return null;
@@ -654,6 +765,55 @@ module.exports = function(deps){
     }, extra || {});
   }
 
+  // Fast permission-filtered autocomplete catalog (`searchSuggest({ action: 'catalog', etag })`).
+  // Cached in Cloud Function RAM for 60s; returns `{ unchanged: true }` if caller's etag matches.
+  async function getCatalog(who, clientEtag){
+    const [, ] = await Promise.all([
+      access.requireAccess(who.email, 'search', 'view'),
+      ensureIndex(),
+    ]);
+    let snap = catalogMem && Date.now() < catalogMem.expiresAt ? catalogMem.data : null;
+    if (!snap) {
+      const doc = await catalogRef().get();
+      if (doc.exists && doc.data().version >= INDEX_VERSION && Array.isArray(doc.data().rows)) {
+        snap = doc.data();
+      } else {
+        await rebuildAll();
+        snap = catalogMem && catalogMem.data;
+      }
+      if (snap) catalogMem = { data: snap, expiresAt: Date.now() + 60 * 1000 };
+    }
+    if (!snap) return { etag: '', truncated: true, items: [] };
+
+    const check = await makeVisibilityChecker(who.email, who.slackId);
+    const areaAllowed = {};
+    const rows = snap.rows || [];
+    const items = [];
+    // Filter compact tuples: [scope, area, vis, visibleTo, title, where, href, boost, aliases]
+    for (let i = 0; i < rows.length; i++){
+      const r = rows[i];
+      const scope = r[0], area = r[1], vis = r[2], visibleTo = r[3];
+      if (vis === 'private') continue;
+      if (vis !== 'project') {
+        if (!(area in areaAllowed)) {
+          areaAllowed[area] = !!(await check({ area, vis: 'open' }));
+        }
+        if (!areaAllowed[area]) continue;
+        if (vis === 'event') {
+          const okEv = await check({ area, vis: 'event', visibleTo, hidden: false });
+          if (!okEv) continue;
+        }
+      }
+      items.push({ scope, title: r[4], where: r[5], href: r[6], boost: r[7], text: r[8] || '' });
+    }
+    // Scope etag by caller's visible item count + catalog etag so permission changes invalidate cleanly.
+    const userEtag = snap.etag + ':' + items.length;
+    if (clientEtag && clientEtag === userEtag) {
+      return { unchanged: true, etag: userEtag, truncated: !!snap.truncated };
+    }
+    return { etag: userEtag, truncated: !!snap.truncated, items };
+  }
+
   // Scalable O(K) query against searchIndex for both autocomplete (`suggest`) and full search (`search`).
   async function queryIndex(who, opts){
     const mode = opts.mode === 'search' ? 'search' : 'suggest';
@@ -662,41 +822,40 @@ module.exports = function(deps){
     const limit = Math.min(Math.max(Number(opts.limit) || (mode === 'suggest' ? 6 : 30), 1), mode === 'suggest' ? 12 : 100);
     const offset = Math.max(Number(opts.offset) || 0, 0);
 
-    await access.requireAccess(who.email, 'search', 'view');
     const anchors = rank.queryAnchors(rawQ);
     if (!anchors.prefixAnchors.length) {
+      await access.requireAccess(who.email, 'search', 'view');
       return mode === 'suggest'
         ? { suggestions: [], complete: true }
         : { results: [], total: 0, hasMore: false, counts: {}, partial: false };
     }
-    await ensureIndex();
 
-    const fullWrite = await isFullWrite(who.email);
-    const check = makeVisibilityChecker(who.email, who.slackId, fullWrite);
+    // Parallelize auth gate, index readiness, and caller permission snapshot in ONE roundtrip.
+    const [, , check] = await Promise.all([
+      access.requireAccess(who.email, 'search', 'view'),
+      ensureIndex(),
+      makeVisibilityChecker(who.email, who.slackId),
+    ]);
+
     const byId = {};
     let anyTruncated = false;
 
-    async function absorb(slice){
+    function absorb(slice){
       if (slice.truncated) anyTruncated = true;
       slice.docs.forEach((d) => { if (d && d.id && !byId[d.id]) byId[d.id] = d; });
     }
 
     if (mode === 'suggest') {
-      const fetchLim = 45;
+      const fetchLim = 40;
       const jobs = anchors.prefixAnchors.map((tok) => fetchSlice('prefixes', tok, scope, fetchLim));
-      // For multi-word queries or exact word lookups, also check `terms` on the primary anchor so
-      // high-value body keywords surface when title prefixes are sparse.
       if (anchors.termAnchors[0]) jobs.push(fetchSlice('terms', anchors.termAnchors[0], scope, 25));
       (await Promise.all(jobs)).forEach(absorb);
-      // Bounded typo-tolerant fallback: if very few prefix candidates exist and the main word has 4+ chars,
-      // check its 3-char prefix so Damerau-Levenshtein fuzzy scoring can rescue typos like "boldiquet".
       if (Object.keys(byId).length < 4 && anchors.prefixAnchors[0].length >= 4) {
         const shortPref = anchors.prefixAnchors[0].slice(0, 3);
-        if (shortPref !== anchors.prefixAnchors[0]) await absorb(await fetchSlice('prefixes', shortPref, scope, 45));
+        if (shortPref !== anchors.prefixAnchors[0]) absorb(await fetchSlice('prefixes', shortPref, scope, 40));
       }
     } else {
-      // Full search: query unscoped to compute sidebar counts AND scoped (if set) so a busy other scope never hides matches.
-      const fetchLim = 140;
+      const fetchLim = 120;
       const jobs = [];
       anchors.prefixAnchors.forEach((tok) => jobs.push(fetchSlice('prefixes', tok, '', fetchLim)));
       anchors.termAnchors.forEach((tok) => jobs.push(fetchSlice('terms', tok, '', fetchLim)));
@@ -706,11 +865,11 @@ module.exports = function(deps){
       }
       (await Promise.all(jobs)).forEach(absorb);
       if (Object.keys(byId).length < 4 && anchors.prefixAnchors[0].length >= 4) {
-        await absorb(await fetchSlice('prefixes', anchors.prefixAnchors[0].slice(0, 3), scope, 60));
+        absorb(await fetchSlice('prefixes', anchors.prefixAnchors[0].slice(0, 3), scope, 60));
       }
     }
 
-    // Apply server-side permissions in parallel.
+    // Apply server-side permissions (O(1) synchronous in prod; promise-deduped in tests).
     const visible = (await Promise.all(Object.values(byId).map(check))).filter(Boolean);
     const prepared = rank.prepare(rawQ);
     const rankItems = visible.map((e) => ({
@@ -729,7 +888,6 @@ module.exports = function(deps){
     if (scored.some((h) => !h.partial)) scored = scored.filter((h) => !h.partial);
 
     if (mode === 'suggest') {
-      // Deduplicate by href (e.g. a project and its board card pointing to same place, or guide + section with identical href).
       const seenHref = {};
       const deduped = scored.filter((h) => {
         const href = h.item._entry.href;
@@ -742,7 +900,6 @@ module.exports = function(deps){
       return { suggestions, complete };
     }
 
-    // Full search: compute per-scope counts across all visible non-partial matches, then slice requested scope.
     const counts = {};
     scored.forEach((h) => {
       if (!h.partial) {
@@ -858,13 +1015,15 @@ module.exports = function(deps){
     return { email, slackId };
   }
 
-  const searchSuggest = onCall({ timeoutSeconds: 30 }, async (request) => {
+  // minInstances: 1 keeps autocomplete warm on production (same rationale as getAllProjects).
+  const searchSuggest = onCall({ timeoutSeconds: 120, memory: '512MiB', minInstances: 1 }, async (request) => {
     const who = callerInfo(request);
     const d = request.data || {};
+    if (d.action === 'catalog') return getCatalog(who, typeof d.etag === 'string' ? d.etag : '');
     return queryIndex(who, { mode: 'suggest', q: d.q, scope: d.scope, limit: d.limit });
   });
 
-  const siteSearch = onCall({ timeoutSeconds: 60 }, async (request) => {
+  const siteSearch = onCall({ timeoutSeconds: 120, memory: '512MiB' }, async (request) => {
     const who = callerInfo(request);
     const d = request.data || {};
     return queryIndex(who, { mode: 'search', q: d.q, scope: d.scope, limit: d.limit, offset: d.offset });
@@ -901,12 +1060,13 @@ module.exports = function(deps){
     searchSuggest, siteSearch, rebuildSearchIndex, syncSearchIndex,
     onSearchIndexWrite, onSearchIndexNestedWrite,
     // Exposed for tests and programmatic callers:
-    queryIndex, rebuildAll, handleTopWrite, handleNestedWrite,
+    queryIndex, getCatalog, rebuildAll, handleTopWrite, handleNestedWrite,
   };
 };
 
 Object.assign(module.exports, {
-  INDEX_VERSION, BOOST, plain, safeDocId, buildEntry,
+  INDEX_VERSION, BOOST, BATCH_MAX_OPS, BATCH_MAX_INDEX_ENTRIES,
+  plain, safeDocId, buildEntry, buildCatalogSnapshot, estimateIndexEntries, chunkOpsByIndexBudget,
   entriesForHandbook, entriesForGuide, entriesForSkill, entriesForEvent,
   entriesForSession, entriesForTalk, entriesForGpuServer, entriesForMember,
   entriesForPartnership, entriesForOwnList, entriesForProblem, entriesForBenchmark,
