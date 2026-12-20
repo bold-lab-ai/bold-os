@@ -823,12 +823,13 @@ module.exports = function(ctx){
       request_swap: ['RequestSwap', ['slotId', 'otherSlotId']],
       cancel_swap: ['CancelSwap', ['id']], retry_swap: ['RetrySwap', ['id']],
       outcome: ['Outcome', ['slotId', 'revision', 'outcome']],
+      assign: ['Assign', ['slotId', 'revision', 'presenterSlackId', 'name', 'tell']], tell_assigned: ['TellAssigned', ['date']],
       offer_slot: ['OfferShort', ['slotId', 'recipientSlackId']], offer_short: ['OfferShort', ['slotId', 'recipientSlackId']], cancel_offer: ['CancelOffer', ['id']],
       save_season: ['SaveSeason', ['id', 'label', 'regularTime', 'location', 'rotationDescription', 'publicationState']],
       save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
       configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
-      delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
+      delete_slot: ['DeleteSlot', ['slotId', 'tell']], delete_meeting: ['DeleteMeeting', ['date']],
     };
     const spec = table[action];
     if (!spec) throw httpError(400, 'Unknown rota action.');
@@ -905,13 +906,13 @@ module.exports = function(ctx){
         return clean(result);
       }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE,
-      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, put someone on a slot at once (assign: presenterSlackId from the roster, or name for someone outside it; neither opens the slot; whoever is put on or taken off a slot of a meeting to come is told), offer slots (and withdraw an offer), remove a slot of a meeting to come, manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE,
+      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'assign', 'tell_assigned', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' },
         topic: str('Talk topic, up to 140 characters.'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), auditNote: str('Administrator correction note.'),
         reason: str('Private recusal reason.'),
-        outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
+        outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'), presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), name: str('For assign: someone outside the roster, by name.'), tell: { type: 'boolean', description: 'For assign and delete_slot on a meeting to come: false to not tell whoever is put on the slot or taken off it (they are told by default; tell_assigned with the meeting’s date tells them later).' },
         date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),
         rotationDescription: str('Season rotation description.'), publicationState: ACTIONS(['draft', 'published']) }) },

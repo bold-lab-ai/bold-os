@@ -208,7 +208,7 @@ const denied = async (fn, r) => assert.rejects(() => fn(r));
   // A new meeting goes together with its untouched slots; a touched slot keeps it.
   await db.collection('groupRotaSlots').doc(created.id).update({ revision: 1 });
   await denied(rota.groupRotaDeleteMeeting, req(boss, { date: '2099-02-02' }));
-  await denied(rota.groupRotaDeleteSlot, req(boss, { slotId: created.id }));
+  // (An organiser may remove the touched slot itself, of a meeting to come: tests/rota-assign.emulator.cjs.)
   await db.collection('groupRotaSlots').doc(created.id).update({ revision: 0 });
   await denied(rota.groupRotaDeleteMeeting, req(one, { date: '2099-02-02' }));
   await rota.groupRotaDeleteMeeting(req(boss, { date: '2099-02-02' }));

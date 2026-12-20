@@ -47,15 +47,15 @@ async function page(seriesHidden, admin, options = {}) {
       calls.push({ name, data });
       if (name === 'groupRotaPage') return { data: { access, snapshot: options.snapshot || { meetings: [], slots: [], members: [], seasons: [] } } };
       if (name === 'eventSeries') return { data: { series: { hidden: false } } };
-      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting') return { data: { ok: true } };
+      if (name === 'moveMeeting' || name === 'groupRotaDeleteMeeting' || name === 'groupRotaAssign' || name === 'groupRotaDeleteSlot' || name === 'groupRotaTellAssigned') return { data: { ok: true } };
       throw Error('Unexpected callable: ' + name);
     } }) }),
   };
   const BOLD = {
     getAuth: () => ({}), getApp: () => ({}), escapeHtml: value => String(value || ''),
     onUser: fn => fn({ email: 'organiser@example.org' }),
-    confirmAction: details => { confirms.push(details); return Promise.resolve(true); },
-    confirmAlways: details => { confirms.push(details); return Promise.resolve(true); },
+    confirmAction: details => { confirms.push(details); return Promise.resolve(options.unticked ? { skip: options.unticked } : true); },
+    confirmAlways: details => { confirms.push(details); return Promise.resolve(options.unticked ? { skip: options.unticked } : true); },
     switchTab: (_bar, _container, change) => change(),
     visibleLevels: () => ['public', 'everyone', 'associate', 'internal'],
   };
@@ -63,7 +63,9 @@ async function page(seriesHidden, admin, options = {}) {
   const file = (options.dataset && options.dataset.rota) || 'group-meetings.html';
   const location = { search: options.search || '', href: 'https://example.org/' + file + (options.search || ''), pathname: '/' + file };
   const history = { replaceState: (_state, _title, url) => { urls.push(url); } };
-  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams,
+  // A form's fields, as a test gives them (`__fields` on the form).
+  class FormData { constructor(form) { this.form = form; } entries() { return Object.entries(this.form.__fields || {}); } }
+  vm.runInNewContext(script, { document, firebase, BOLD, BoldMarkdown, URL, URLSearchParams, FormData,
     location, history, console, setTimeout });
   await new Promise(resolve => setImmediate(resolve));
   return { body, panel, handlers, tabHandlers, calls, confirms, urls, tabButtons, location, asked };
@@ -336,4 +338,135 @@ test('a rota’s History lists its own slots’ changes, linked to its own page,
   assert.match(group, /Group change/);
   assert.match(group, /From before/);
   assert.doesNotMatch(group, /Reading change|reading-group\.html/);
+});
+
+// An organiser's direct control (groupRotaAssign, groupRotaDeleteSlot), on any rota.
+const controlDay = '2099-03-02';
+const controlRoster = [{ slackId: 'U1', name: 'Me', eligible: true }, { slackId: 'U2', name: 'Zed', eligible: true }, { slackId: 'U3', name: 'Abe', eligible: true }, { slackId: 'U4', name: 'Left', eligible: false }];
+const controlPage = (slots, admin = true, dataset, unticked) => page(false, admin, { dataset, unticked, access: { people: controlRoster },
+  snapshot: { meetings: [{ date: controlDay, startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [],
+    slots: slots.map((s, i) => ({ id: 'slot-' + (i + 1), meetingId: controlDay, date: controlDay, slotNumber: i + 1, revision: 1, outcome: 'unconfirmed', origin: 'site', ...s })) } });
+const press = async (p, action, id) => {
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? { disabled: false, dataset: { action, id }, closest: () => null } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+};
+const sentTo = (p, name) => p.calls.filter(c => c.name === name).map(c => JSON.parse(JSON.stringify(c.data)));
+
+test('an organiser sets, changes and clears a slot’s presenter on the group meetings, beside claiming', async () => {
+  const p = await controlPage([{ presenterSlackId: '' }, { presenterSlackId: 'U2' }, { presenterSlackId: '', pendingActionId: 'offer-1' }]);
+  const html = p.body.innerHTML;
+  assert.match(html, /data-action="assign" data-id="slot-1">Set presenter</);
+  assert.match(html, /data-action="assign" data-id="slot-2">Change presenter</);
+  assert.match(html, /data-action="assign" data-id="slot-3" disabled title="A change is already pending">Set presenter</);
+  // The open slot is still there to claim and to offer.
+  assert.match(html, /data-action="claim" data-id="slot-1"/);
+  assert.match(html, /data-action="offer" data-id="slot-1"/);
+  // Its form: whoever presents on this rota and isn't on another slot that day, and a name for someone outside.
+  await press(p, 'assign', 'slot-1');
+  assert.match(p.panel.innerHTML, /data-submit="Assign" data-id="slot-1"/);
+  assert.match(p.panel.innerHTML, /<option value="">Nobody<\/option><option value="U3">Abe<\/option><option value="U1">Me<\/option><\/select>/);
+  assert.match(p.panel.innerHTML, /with nothing to accept/);
+  p.handlers.submit({ preventDefault() {}, target: { id: 'rotaForm', dataset: { submit: 'Assign', id: 'slot-1' }, __fields: { presenterSlackId: 'U3', name: '' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sentTo(p, 'groupRotaAssign'), [{ presenterSlackId: 'U3', name: '', slotId: 'slot-1', revision: 1 }]);
+  // It asked first: they are told, unless the organiser unticks it. One person, so “Don’t ask me again” may skip it.
+  assert.equal(p.confirms.length, 1);
+  assert.ok(!p.confirms[0].always);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.confirms[0].effects)), [{ key: 'tell', text: 'Tell Abe they present on ' + p.confirms[0].title.replace(/^Change who presents on |\?$/g, '') }]);
+  // Someone else's slot: they are chosen already, and a name typed in replaces them.
+  await press(p, 'assign', 'slot-2');
+  assert.match(p.panel.innerHTML, /<option value="U2" selected>Zed<\/option>/);
+  p.handlers.submit({ preventDefault() {}, target: { id: 'rotaForm', dataset: { submit: 'Assign', id: 'slot-2' }, __fields: { presenterSlackId: 'U2', name: 'A Visitor' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sentTo(p, 'groupRotaAssign')[1], { presenterSlackId: '', name: 'A Visitor', slotId: 'slot-2', revision: 1 });
+  // Whoever was on it is told they no longer present; the visitor, outside the roster, isn't.
+  assert.deepEqual(JSON.parse(JSON.stringify(p.confirms[1].effects)), [{ key: 'tell', text: 'Tell Zed they no longer present that day' }]);
+});
+
+test('who an organiser’s change tells: both people when one replaces another; nobody for themselves, the same person, or a meeting already held', async () => {
+  const submit = async (p, id, fields) => { p.handlers.submit({ preventDefault() {}, target: { id: 'rotaForm', dataset: { submit: 'Assign', id }, __fields: fields } }); await new Promise(resolve => setImmediate(resolve)); };
+  const p = await controlPage([{ presenterSlackId: 'U2' }, { presenterSlackId: 'U1' }, { presenterSlackId: '' }]);
+  await submit(p, 'slot-1', { presenterSlackId: 'U3', name: '' });
+  assert.match(p.confirms[0].effects[0].text, /^Tell Abe they present on .*, and Tell Zed they no longer present that day$/);
+  // The same person again, the organiser putting themselves on, or taking themselves off: nobody to tell, nothing asked.
+  await submit(p, 'slot-1', { presenterSlackId: 'U2', name: '' });
+  await submit(p, 'slot-3', { presenterSlackId: 'U1', name: '' });
+  await submit(p, 'slot-2', { presenterSlackId: '', name: '' });
+  assert.equal(p.confirms.length, 1);
+  assert.equal(sentTo(p, 'groupRotaAssign').length, 4);
+  // Unticked: saved without telling them.
+  const quiet = await controlPage([{ presenterSlackId: 'U2' }], true, undefined, { tell: true });
+  await submit(quiet, 'slot-1', { presenterSlackId: 'U3', name: '' });
+  assert.deepEqual(sentTo(quiet, 'groupRotaAssign'), [{ presenterSlackId: 'U3', name: '', slotId: 'slot-1', revision: 1, tell: false }]);
+  // A meeting already held is the record: nothing asked.
+  const past = await page(false, true, { search: '?tab=archive', access: { people: controlRoster }, snapshot: { meetings: [{ date: '2020-01-06', startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [],
+    slots: [{ id: 'held-1', meetingId: '2020-01-06', date: '2020-01-06', slotNumber: 1, revision: 3, presenterSlackId: 'U2', outcome: 'presented', origin: 'site' }] } });
+  await submit(past, 'held-1', { presenterSlackId: 'U3', name: '' });
+  assert.equal(past.confirms.length, 0);
+  assert.equal(sentTo(past, 'groupRotaAssign').length, 1);
+});
+
+test('whoever doesn’t organise the rota has no presenter or removal controls; another rota’s organiser has them on theirs', async () => {
+  const member = await controlPage([{ presenterSlackId: '' }, { presenterSlackId: 'U2' }], false);
+  assert.doesNotMatch(member.body.innerHTML, /data-action="assign"|data-action="deleteSlot"/);
+  const reading = await controlPage([{ presenterSlackId: '' }], true, READING);
+  assert.match(reading.body.innerHTML, /data-action="assign" data-id="slot-1">Set presenter</);
+});
+
+test('someone put on a slot by name isn’t marked as an unresolved account', async () => {
+  const p = await controlPage([{ presenterSlackId: '', legacyName: 'A Visitor' }, { presenterSlackId: 'UGONE' }, { presenterSlackId: '', legacyName: 'Old Member', legacyMemberId: 'm1' }]);
+  const slot = n => p.body.innerHTML.split('<article class="rota-slot"')[n];
+  assert.match(slot(1), /A Visitor/);
+  assert.doesNotMatch(slot(1), /unresolved account/);
+  assert.match(slot(2), /unresolved account/);
+  assert.match(slot(3), /unresolved account/);
+});
+
+test('an organiser removes a slot of a meeting to come: asked first when someone is on it or it has a history', async () => {
+  const p = await controlPage([{ presenterSlackId: 'U2' }, { presenterSlackId: '', revision: 0 }, { presenterSlackId: '', pendingActionId: 'offer-1' }, { presenterSlackId: '', revision: 2 }]);
+  const html = p.body.innerHTML;
+  assert.match(html, /data-action="deleteSlot" data-id="slot-1">Remove slot</);
+  assert.match(html, /data-action="deleteSlot" data-id="slot-3" disabled title="A swap or an offer is pending">Remove slot</);
+  // Untouched: gone at once, as before.
+  await press(p, 'deleteSlot', 'slot-2');
+  assert.equal(p.confirms.length, 0);
+  assert.deepEqual(sentTo(p, 'groupRotaDeleteSlot'), [{ slotId: 'slot-2' }]);
+  // Someone is on it: it says who loses their slot, and that nobody is told.
+  await press(p, 'deleteSlot', 'slot-1');
+  assert.equal(p.confirms.length, 1);
+  assert.match(p.confirms[0].title, /^Remove slot 1 on /);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.confirms[0].effects)), ['Take Zed off the rota for that date, with their talk', { key: 'tell', text: 'Tell Zed they no longer present that day' }]);
+  assert.deepEqual(sentTo(p, 'groupRotaDeleteSlot')[1], { slotId: 'slot-1' });
+  // Open, but changed before: asked too.
+  await press(p, 'deleteSlot', 'slot-4');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.confirms[1].effects)), ['Remove this slot from the rota']);
+});
+
+test('a slot of a meeting already held is removed only while untouched', async () => {
+  const past = await page(false, true, { search: '?tab=archive', access: { people: controlRoster }, snapshot: { meetings: [{ date: '2020-01-06', startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [],
+    slots: [{ id: 'held-1', meetingId: '2020-01-06', date: '2020-01-06', slotNumber: 1, revision: 3, presenterSlackId: 'U2', outcome: 'presented', origin: 'site' },
+      { id: 'held-2', meetingId: '2020-01-06', date: '2020-01-06', slotNumber: 2, revision: 0, presenterSlackId: '', outcome: 'unconfirmed', origin: 'site' }] } });
+  assert.doesNotMatch(past.body.innerHTML, /data-action="deleteSlot" data-id="held-1"/);
+  assert.match(past.body.innerHTML, /data-action="deleteSlot" data-id="held-2"/);
+  assert.match(past.body.innerHTML, /data-action="assign" data-id="held-1">Change presenter</);
+});
+
+test('a change made without telling is offered on its meeting, to tell them later', async () => {
+  const meeting = { date: controlDay, startTime: '11:00', status: 'scheduled', origin: 'site',
+    untold: { 1: { on: 'U3', off: 'U2' }, 2: { on: 'U2', off: '' }, 3: { on: '', off: 'U1' }, 4: { on: 'U4', off: '' } } };
+  const slot = (n, presenterSlackId) => ({ id: 'slot-' + n, meetingId: controlDay, date: controlDay, slotNumber: n, revision: 2, outcome: 'unconfirmed', origin: 'site', presenterSlackId });
+  // Slot 2's quietly-assigned presenter has since left it; slot 3's change was the organiser's own; slot 4's is still on it.
+  const snapshot = { meetings: [meeting], members: [], seasons: [], slots: [slot(1, 'U3'), slot(2, ''), slot(3, ''), slot(4, 'U4')] };
+  const p = await page(false, true, { access: { people: controlRoster }, snapshot });
+  assert.match(p.body.innerHTML, /data-action="tellPending" data-date="2099-03-02">Tell 3 people of the changes</);
+  p.handlers.click({ target: { closest: selector => selector === '[data-action]' ? { disabled: false, dataset: { action: 'tellPending', date: controlDay }, closest: () => null } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.confirms[0].effects)).map(e => e.replace(/ on (Mon|Monday).*$/, '')), ['Tell Abe they present', 'Tell Zed they no longer present that day', 'Tell Left they present']);
+  assert.deepEqual(sentTo(p, 'groupRotaTellAssigned'), [{ date: controlDay }]);
+  // Nothing left untold, or not an organiser: no such button.
+  const none = await controlPage([{ presenterSlackId: 'U2' }]);
+  assert.doesNotMatch(none.body.innerHTML, /data-action="tellPending"/);
+  const member = await page(false, false, { access: { people: controlRoster }, snapshot });
+  assert.doesNotMatch(member.body.innerHTML, /data-action="tellPending"/);
 });

@@ -1648,6 +1648,7 @@ const PILOTS = {
   'channel-alignment': 'Slack channels follow BOLD.OS: removing whoever isn’t meant to be in one, and telling them',
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
+  'rota-assigned': 'A rota’s organiser puts someone on a slot, or takes them off: they’re told',
   'rota-reminders': 'Group meeting rota reminders',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there

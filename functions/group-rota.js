@@ -267,6 +267,102 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     });
     return { status, url: pageUrl(series) };
   }
+  // ---------- messages ----------
+  // Each a feature of its own (PILOTS, index.js), in pilot until switched live: to its person's Inbox, and Slack
+  // as they chose (pilotSlack). Each goes once: `id` is kept in groupRotaNotifications.
+  const TELLS = {
+    assigned: ['rota-assigned', 'A rota’s organiser puts someone on a slot, or takes them off: they’re told'],
+  };
+  const day = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  // → whether it went now (false: sent before, nobody to send to, or it failed, which is logged, never thrown).
+  async function tell(kind, id, emails, text) {
+    emails = [...new Set((emails || []).filter(Boolean))];
+    if (!emails.length) return false;
+    const nref = notifications.doc(id.slice(0, 200));
+    const reserved = await db.runTransaction(async tx => { const n = await tx.get(nref); if (n.exists) return false; tx.create(nref, { kind, status: 'sending', at: now() }); return true; });
+    if (!reserved) return false;
+    try {
+      const sent = await pilotSlack(botToken.value(), TELLS[kind][0], TELLS[kind][1], { emails, text });
+      await nref.update({ status: sent.pilot ? 'pilot' : 'sent', at: now() });
+      return true;
+    } catch (e) { await nref.update({ status: 'failed', error: String(e).slice(0, 300), at: now() }); logger.error('Rota message failed', { id, error: String(e) }); return false; }
+  }
+  // Whoever an organiser put on a slot of a meeting to come, or took off one, is told (never the organiser
+  // themselves, nor someone outside the roster). `slot`: { meetingId, slotNumber }; `m`: its meeting; `on`, `off`:
+  // Slack ids; `key`: what makes this telling one of its own (each message goes once).
+  async function tellAssigned(a, slot, m, on, off, key) {
+    const mail = id => id && id !== a.slackId ? (a.people.find(p => p.slackId === id) || {}).email : '';
+    const by = (a.people.find(p => p.slackId === a.slackId) || {}).name || 'An organiser', date = day(when(m, a.series).onDate);
+    const see = '<' + link(slot, a.series) + '|See the rota>';
+    key = slot.meetingId + '-' + slot.slotNumber + '-' + key;
+    if (on !== off) await Promise.all([
+      tell('assigned', 'assigned-' + a.seriesId + '-' + key + '-' + on, [mail(on)], 'You present at ' + a.series.rota.the + ' on ' + date + ': ' + by + ' put you on the rota. ' + see + ', where you add your talk, swap with someone, or decline if you can’t make it.'),
+      tell('assigned', 'unassigned-' + a.seriesId + '-' + key + '-' + off, [mail(off)], 'You no longer present at ' + a.series.rota.the + ' on ' + date + ': ' + by + ' changed the rota. ' + see + '.'),
+    ]);
+  }
+  // What a meeting's organisers have still to tell (`untold` on the meeting, by slot number: { on, off }), when
+  // they changed a slot without telling (`tell: false`): `on`, whoever is on it now; `off`, whoever last heard
+  // (or chose) that they present there and is on it no longer. The page offers to tell them (tellPending).
+  // A slot's presenter changes from `prev` to `next`: → { untold: the meeting's from now, off: whom to tell
+  // they no longer present, if this change is told }.
+  function untoldAfter(m, slotNumber, prev, next, quiet) {
+    const untold = { ...(m.untold || {}) }, had = untold[slotNumber], off = had ? had.off : prev;
+    delete untold[slotNumber];
+    if (quiet && next !== off) untold[slotNumber] = { on: next, off };
+    return { untold, off };
+  }
+  // An organiser tells whoever a meeting's quiet changes left untold, in one go.
+  async function tellPending(request) {
+    const a = await actor(request); requireAdmin(a);
+    const date = clean(request.data && request.data.date), ref = meetingRef(a.seriesId, date);
+    if (!iso(date)) error('invalid-argument', 'Invalid date.');
+    let m = null, rows = [];
+    await db.runTransaction(async tx => {
+      const [meeting, onDay] = await Promise.all([tx.get(ref), tx.get(slotsOn(a.seriesId, date))]);
+      if (!meeting.exists) error('not-found', 'No such meeting.');
+      if (!upcoming(meeting.data(), a.series)) error('failed-precondition', 'Only a meeting to come has anyone to tell.');
+      m = meeting.data(); rows = onDay.docs.map(x => x.data());
+      tx.update(ref, { untold: {} });
+    });
+    const at = now();
+    // Whoever is no longer on the slot they were quietly put on (they declined, or swapped) isn't told they present.
+    await Promise.all(Object.entries(m.untold || {}).map(([n, u]) => { const row = rows.find(x => String(x.slotNumber) === n);
+      return tellAssigned(a, { meetingId: date, slotNumber: Number(n) }, m, row && row.presenterSlackId === u.on ? u.on : '', u.off || '', 'later-' + at); }));
+    return { ok: true };
+  }
+  // An organiser puts someone on a slot at once, with nobody to accept it: someone who presents on this rota
+  // (presenterSlackId), someone outside the roster (name), or nobody (the slot opens, to be claimed or offered
+  // again). On any meeting, held or to come; held, whoever is put on it presented. To come, whoever is put on it
+  // or taken off it is told, unless the organiser chose not to (`tell: false`: kept on the meeting, untoldAfter).
+  async function assign(request) {
+    const a = await actor(request); requireAdmin(a);
+    const d = request.data || {}, ref = slotRef(d.slotId), slackId = clean(d.presenterSlackId), named = clean(d.name);
+    if (slackId && named) error('invalid-argument', 'Choose someone from the roster or give a name, not both.');
+    if (named.length > 120) error('invalid-argument', 'Keep the name to 120 characters.');
+    if (slackId && !a.people.some(p => p.slackId === slackId)) error('invalid-argument', 'That person is not in the BOLD.OS roster.');
+    // Whoever could be offered the slot: they present on this rota and haven't left it.
+    if (slackId && !(await presenterStatus(slackId, a.series)).registered) error('failed-precondition', 'Only BOLD-internal members and above who take part in this rota can be put on a slot.');
+    let was = null, meeting = null, off = '';
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
+      const v = s.data(), [m, peers] = await Promise.all([tx.get(meetingRef(a.seriesId, v.meetingId)), tx.get(slotsOn(a.seriesId, v.meetingId))]);
+      if (v.seriesId !== a.seriesId || !m.exists) error('not-found', 'Slot not found.');
+      if (discussion(v)) error('failed-precondition', 'A BOLD discussion has no presenter.');
+      if (v.revision !== d.revision || pending(v)) error('aborted', 'This slot changed. Reload it first.');
+      if (slackId && peers.docs.some(x => x.id !== ref.id && x.data().presenterSlackId === slackId)) error('failed-precondition', 'They already present at this meeting.');
+      const same = slackId ? v.presenterSlackId === slackId : named ? !v.presenterSlackId && v.legacyName === named : false;
+      const heldAlready = when(m.data(), a.series).status !== 'skipped' && !upcoming(m.data(), a.series);
+      was = v; meeting = upcoming(m.data(), a.series) ? m.data() : null;
+      if (meeting) { const after = untoldAfter(meeting, v.slotNumber, v.presenterSlackId || '', slackId, d.tell === false); off = after.off; tx.update(m.ref, { untold: after.untold }); }
+      // Someone else's slot starts with no talk of the one before; the same person's keeps theirs.
+      tx.update(ref, { presenterSlackId: slackId, legacyMemberId: '', legacyName: slackId ? '' : named,
+        ...(same ? {} : { topic: '', projectId: '', slidesUrl: '' }),
+        outcome: (slackId || named) && heldAlready ? 'presented' : 'unconfirmed', revision: v.revision + 1,
+        ...stamp(a, slackId || named ? 'Presenter set by an organiser' : 'Slot opened by an organiser') });
+    });
+    if (meeting && d.tell !== false) await tellAssigned(a, was, meeting, slackId, off, was.revision + 1);
+    return { ok: true };
+  }
   // Whether a swap or an offer is on the rota `a` acts on: by its slot (an organiser manages one rota, not all).
   async function onRota(a, pendingDoc) {
     if (!pendingDoc.exists) return false;
@@ -365,14 +461,24 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return { id };
   }
   async function deleteSlot(request) {
-    const a = await actor(request); requireAdmin(a); const ref = slotRef(request.data && request.data.slotId);
+    const a = await actor(request); requireAdmin(a); const ref = slotRef(request.data && request.data.slotId), quiet = (request.data || {}).tell === false;
+    let was = null, meeting = null, off = '';
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
       const v = s.data();
-      const m = discussion(v) ? await tx.get(meetingRef(a.seriesId, v.meetingId)) : null;
-      if (v.seriesId !== a.seriesId || !(untouchedSlot(v) || discussion(v) && v.origin === 'site' && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName && !pending(v) && m.exists && upcoming(m.data(), a.series))) error('failed-precondition', 'Only an untouched open slot or a new upcoming BOLD discussion can be removed.');
+      const m = await tx.get(meetingRef(a.seriesId, v.meetingId)), toCome = m.exists && upcoming(m.data(), a.series);
+      // An untouched open slot at any time; of a meeting to come, a presentation slot whoever is on it (the
+      // organisers settle their rota), or a new BOLD discussion. Never one with a swap or an offer pending,
+      // nor one of a meeting already held, which is the record of who presented.
+      const removable = untouchedSlot(v) || toCome && !pending(v) && (!discussion(v) || v.origin === 'site' && !v.presenterSlackId && !v.legacyMemberId && !v.legacyName);
+      if (v.seriesId !== a.seriesId || !removable) error('failed-precondition', pending(v) ? 'A swap or an offer is pending on this slot: settle it first.' : 'Only a slot of a meeting to come, or an untouched open slot, can be removed.');
+      was = v; meeting = toCome ? m.data() : null;
+      if (meeting) { const after = untoldAfter(meeting, v.slotNumber, v.presenterSlackId || '', '', quiet); off = after.off; tx.update(m.ref, { untold: after.untold }); }
       tx.delete(ref);
-    }); return { ok: true };
+    });
+    // Whoever was on it is told (`tell: false`: the organiser chose not to, and the page offers to later).
+    if (meeting && !quiet) await tellAssigned(a, was, meeting, '', off, 'removed-' + was.revision);
+    return { ok: true };
   }
   async function deleteMeeting(request) {
     const a = await actor(request); requireAdmin(a); const date = clean(request.data && request.data.date);
@@ -478,7 +584,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const bySlack = new Map(memberDocs.docs.map(d => [d.id, d.data()]));
     const published = new Set(seasonDocs.docs.filter(doc => a.admin || doc.data().publicationState === 'published').map(doc => doc.id));
     const visible = visibleMeetings(a, eventDocs, seasonDocs).map(doc => pick(doc.id, when(doc.data(), a.series),
-      ['date', 'onDate', 'seasonId', 'startTime', 'durationMinutes', 'timeZone', 'location', 'status', 'skipReason', 'origin']));
+      // `untold`, to its organisers: whom they have still to tell of a change to its slots (untoldAfter).
+      ['date', 'onDate', 'seasonId', 'startTime', 'durationMinutes', 'timeZone', 'location', 'status', 'skipReason', 'origin'].concat(a.admin ? ['untold'] : [])));
     const dates = new Set(visible.map(m => m.date));
     return {
       meetings: visible,
@@ -621,8 +728,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     groupRotaRetrySwap: onCall({ secrets: [botToken] }, retrySwap),
     groupRotaCancelSwap: onCall(cancelSwap), groupRotaOutcome: onCall(outcome),
     groupRotaOfferShort: onCall({ secrets: [botToken] }, offerSlot), groupRotaCancelOffer: onCall(cancelOffer),
-    groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason), groupRotaConfigureSlot: onCall(configureSlot),
-    groupRotaCreateSlot: onCall(createSlot), groupRotaDeleteSlot: onCall(deleteSlot), groupRotaDeleteMeeting: onCall(deleteMeeting),
+    groupRotaAssign: onCall({ secrets: [botToken] }, assign), groupRotaTellAssigned: onCall({ secrets: [botToken] }, tellPending), groupRotaSaveMeeting: onCall(saveMeeting), groupRotaSaveSeason: onCall(saveSeason), groupRotaConfigureSlot: onCall(configureSlot),
+    groupRotaCreateSlot: onCall(createSlot), groupRotaDeleteSlot: onCall({ secrets: [botToken] }, deleteSlot), groupRotaDeleteMeeting: onCall(deleteMeeting),
     groupRotaReminder: onSchedule({ schedule: '0 14 * * 1', timeZone: 'Europe/London', secrets: [botToken] }, async () => remind(botToken.value())),
     groupRotaExpireSwaps: onSchedule({ schedule: 'every 30 minutes', timeZone: 'Europe/London' }, async () => {
       const due = await swaps.where('status', '==', 'pending').where('expiresAt', '<=', now()).get();

@@ -141,6 +141,28 @@ test('group_rota calls the group meetings’ callables exactly as before when no
   ]);
 });
 
+test('group_rota assign puts someone on a slot through the page’s callable, on whichever rota', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { action: 'assign', slotId: 's', revision: 2, presenterSlackId: 'U2' });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'assign', slotId: 'r', revision: 0, name: 'A Visitor' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 2, presenterSlackId: 'U2' } },
+    { name: 'groupRotaAssign', payload: { slotId: 'r', revision: 0, name: 'A Visitor', rota: READING } },
+  ]);
+});
+
+test('group_rota tells later whom a quiet change left untold, and leaves a message out when asked', async () => {
+  const t = tools(LAB);
+  await t.tool('group_rota').run(who, { action: 'assign', slotId: 's', revision: 2, presenterSlackId: 'U2', tell: false });
+  await t.tool('group_rota').run(who, { action: 'delete_slot', slotId: 's', tell: false });
+  await t.tool('group_rota').run(who, { rota: READING, action: 'tell_assigned', date: '2099-03-02' });
+  assert.deepEqual(t.calls, [
+    { name: 'groupRotaAssign', payload: { slotId: 's', revision: 2, presenterSlackId: 'U2', tell: false } },
+    { name: 'groupRotaDeleteSlot', payload: { slotId: 's', tell: false } },
+    { name: 'groupRotaTellAssigned', payload: { date: '2099-03-02', rota: READING } },
+  ]);
+});
+
 test('group_rota for the reading group names it in every call, and skips its own series', async () => {
   const t = tools(LAB);
   await t.tool('group_rota').run(who, { rota: READING, action: 'recuse', slotId: 'rg-2026-01-12-slot-1', revision: 1, reason: 'Away' });
