@@ -955,8 +955,9 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       ...(declines ? { declines } : {}),
       // This rota's open offers: to whoever one is for, to accept or decline (`mine`); to its organisers, whom it
       // awaits and how the message went (`notificationState`: sent, pilot, site, failed, uncertain, queued).
-      offers: openOffers.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => (a.admin || a.slackId && o.recipientSlackId === a.slackId) && assigned.docs.some(d => d.id === o.slotId && d.data().seriesId === a.seriesId))
-        .map(o => ({ id: o.id, slotId: o.slotId, mine: !!a.slackId && o.recipientSlackId === a.slackId, expiresAt: o.expiresAt, ...(a.admin ? { recipientSlackId: o.recipientSlackId, notificationState: o.notificationState || 'queued' } : {}) })),
+      offers: openOffers.docs.map(d => ({ id: d.id, ...d.data(), at: (assigned.docs.find(x => x.id === d.data().slotId && x.data().seriesId === a.seriesId) || { data: () => null }).data() }))
+        .filter(o => (a.admin || a.slackId && o.recipientSlackId === a.slackId) && o.at)
+        .map(o => ({ id: o.id, slotId: o.slotId, date: o.at.meetingId, slotNumber: o.at.slotNumber, mine: !!a.slackId && o.recipientSlackId === a.slackId, expiresAt: o.expiresAt, ...(a.admin ? { recipientSlackId: o.recipientSlackId, notificationState: o.notificationState || 'queued' } : {}) })),
       // Their swaps on this rota: another rota's are on its own page.
       swaps: [...ownSwaps.docs, ...offeredSwaps.docs].filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i && assigned.docs.some(d => d.id === s.data().slotId && d.data().seriesId === a.seriesId)).map(s => ({ id: s.id, ...s.data() })) };
   }
@@ -973,7 +974,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const snap = await pools.doc(a.seriesId).get(), had = snap.exists ? snap.data() : {};
     const members = had.members || {}, nominations = had.nominations || {}, today = londonNow().slice(0, 10);
     const asks = slotDocs.docs.filter(s => { const v = s.data(); return v.seriesId === a.seriesId && !v.presenterSlackId && !v.legacyName && !v.legacyMemberId && String(v.meetingId) >= today; })
-      .flatMap(s => Object.entries(asksOf(had.requests, s.id, s.data())).map(([slackId, r]) => ({ slotId: s.id, slackId, at: r.at || 0 }))).sort((x, y) => x.at - y.at);
+      .flatMap(s => Object.entries(asksOf(had.requests, s.id, s.data())).map(([slackId, r]) => ({ slotId: s.id, date: s.data().meetingId, slotNumber: s.data().slotNumber, slackId, at: r.at || 0 }))).sort((x, y) => x.at - y.at);
     const out = { member: !!(a.slackId && members[a.slackId]), nominated: !!(a.slackId && nominations[a.slackId]), asked: asks.filter(x => x.slackId === a.slackId).map(x => x.slotId), members: Object.keys(members).sort() };
     if (!a.admin) return out;
     return { ...out, asks, nominations: Object.keys(nominations).sort((x, y) => (nominations[x].at || 0) - (nominations[y].at || 0)),

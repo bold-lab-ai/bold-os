@@ -80,7 +80,8 @@ function tools(data, opts){
   const lab = { rotaSeasons: async () => data.seasons || [], rotaMeetings: async () => data.meetings || [], rotaSlots: async () => data.slots || [],
     people: async () => data.people || [], series: async () => data.series || [] };
   const actions = require('../functions/api-actions.js')({ db: {}, admin: {}, logger: { warn(){}, error(){}, info(){} }, httpError, lab,
-    act: async (who, name, payload) => { calls.push({ name, payload }); return name === 'groupRotaAccess' ? { seriesId: 'the-' + (payload.rota || 'first') } : { ok: true }; },
+    act: async (who, name, payload) => { calls.push({ name, payload }); if (name === 'groupRotaAccess' && o.accessFails) throw new Error('unavailable');
+      return name === 'groupRotaAccess' ? { seriesId: 'the-' + (payload.rota || 'first'), ...(o.access || {}) } : { ok: true }; },
     url: (p) => 'https://site.test/' + p, isFullWrite: async () => !!o.full, seesEvent: async () => o.sees !== false, SITE_URL: 'https://site.test/' });
   const tool = (name) => actions.READ.concat(actions.WRITE).find((t) => t.name === name);
   return { calls, tool };
@@ -280,4 +281,48 @@ test('the agents publish a draft with or without telling its presenters', async 
     { name: 'groupRotaDraft', payload: { action: 'publish', seasonId: 'draft-x', tell: false, rota: READING } },
     { name: 'groupRotaDraft', payload: { action: 'tell', seasonId: 'draft-x', rota: READING } },
   ]);
+});
+
+// ---------- what waits on someone ----------
+// What the page's call (groupRotaAccess) gives an organiser of the reading group, and a presenter.
+const ORGANISER = { slackId: 'U9', admin: true, people: [{ slackId: 'U1', name: 'Person One' }, { slackId: 'U2', name: 'Person Two' }],
+  pool: { members: ['U2'], asks: [{ slotId: 'rg-2026-01-19-slot-1', date: '2026-01-19', slotNumber: 1, slackId: 'U1', at: 5 }], nominations: ['U1'] },
+  offers: [{ id: 'o1', slotId: 'rg-2026-01-19-slot-1', date: '2026-01-19', slotNumber: 1, mine: false, expiresAt: 9, recipientSlackId: 'U2', notificationState: 'sent' }] };
+
+test('list_group_rota gives an organiser’s agent the requests, nominations and open offers the page shows them', async () => {
+  const t = tools(LAB, { full: true, access: ORGANISER });
+  const out = await t.tool('list_group_rota').run(who, { rota: READING });
+  assert.deepEqual(t.calls, [{ name: 'groupRotaAccess', payload: { rota: READING } }], 'from the call the page makes');
+  const at = { slot_id: 'rg-2026-01-19-slot-1', date: '2026-01-19', slot: 1, url: 'https://site.test/reading-group.html?date=2026-01-19&slot=1' };
+  assert.deepEqual(out.requests, [{ ...at, slack_id: 'U1', name: 'Person One', asked_at: 5 }]);
+  assert.deepEqual(out.nominations, [{ slack_id: 'U1', name: 'Person One' }]);
+  assert.deepEqual(out.offers, [{ id: 'o1', ...at, for_you: false, expires_at: 9, to: { slack_id: 'U2', name: 'Person Two' }, message: 'sent' }]);
+  assert.doesNotMatch(JSON.stringify(out), /@/, 'never an email address');
+  // A date narrows what is tied to a slot; the nominations aren't.
+  const other = await tools(LAB, { full: true, access: ORGANISER }).tool('list_group_rota').run(who, { rota: READING, date: '2026-01-12' });
+  assert.deepEqual([other.requests, other.offers, other.nominations.length], [[], [], 1]);
+});
+
+test('list_group_rota gives anyone else’s agent only the slots offered to them', async () => {
+  // What the server gives someone who isn't an organiser: their own offer, and of the pool only who is in it.
+  const access = { slackId: 'U2', admin: false, people: [{ slackId: 'U2', name: 'Person Two' }], pool: { members: ['U2'], asked: [] },
+    offers: [{ id: 'o1', slotId: 'rg-2026-01-12-slot-1', date: '2026-01-12', slotNumber: 1, mine: true, expiresAt: 9 }] };
+  const out = await tools(LAB, { access }).tool('list_group_rota').run(who, { rota: READING });
+  assert.deepEqual(out.offers, [{ id: 'o1', slot_id: 'rg-2026-01-12-slot-1', date: '2026-01-12', slot: 1, url: 'https://site.test/reading-group.html?date=2026-01-12&slot=1', for_you: true, expires_at: 9 }]);
+  assert.equal('requests' in out, false);
+  assert.equal('nominations' in out, false);
+  // Even if a pool's requests were there, they go only to an organiser.
+  const leaky = await tools(LAB, { access: { ...access, pool: ORGANISER.pool } }).tool('list_group_rota').run(who, { rota: READING });
+  assert.equal('requests' in leaky, false);
+});
+
+test('list_group_rota still lists the rota when what waits can’t be read, and asks nothing of a rota it doesn’t show', async () => {
+  const failing = await tools(LAB, { accessFails: true }).tool('list_group_rota').run(who, { rota: READING });
+  assert.deepEqual([failing.slots.length, 'offers' in failing], [1, false]);
+  // Someone not matched in the roster: nothing waits on them.
+  const unmatched = await tools(LAB, { access: { slackId: '' } }).tool('list_group_rota').run(who, {});
+  assert.equal('offers' in unmatched, false);
+  const hidden = tools(LAB, { sees: false });
+  await hidden.tool('list_group_rota').run(who, { rota: READING });
+  assert.deepEqual(hidden.calls, []);
 });

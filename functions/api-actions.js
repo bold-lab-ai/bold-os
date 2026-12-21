@@ -853,6 +853,26 @@ module.exports = function(ctx){
       files: (x.files || []).map((f) => ({ path: f.path || f.name || '', content: typeof f.content === 'string' ? f.content : '' })),
       download: SITE_URL ? url('skill.html?skill=' + encodeURIComponent(x._id)) : '' };
   }
+  // What waits on someone, as the rota's page shows it and from the call it makes (groupRotaAccess), so an
+  // agent is given what its person is: `offers`, the slots offered to them (to an organiser, every open offer
+  // and whom it awaits); to an organiser of a rota that has them, `requests` (who asks to present at which
+  // open slot) and `nominations` (who puts themselves forward for the pool). People by name and Slack id.
+  async function rotaWaiting(who, page, date){
+    let access;
+    try { access = await act(who, 'groupRotaAccess', forRota(page, {})); }
+    catch (e) { logger.warn('Rota requests unavailable to an agent', { error: String(e && e.message || e) }); return {}; }
+    if (!access || !access.slackId) return {};
+    const name = Object.fromEntries((access.people || []).map((p) => [p.slackId, p.name || '']));
+    const person = (id) => ({ slack_id: id, name: name[id] || '' });
+    const slot = (x) => !date || x.date === date ? { slot_id: x.slotId, date: x.date, slot: x.slotNumber, url: url(page + '?date=' + encodeURIComponent(x.date) + '&slot=' + encodeURIComponent(x.slotNumber)) } : null;
+    const pool = access.admin && access.pool || {};
+    return {
+      offers: (access.offers || []).map((o) => { const at = slot(o);
+        return at && { id: o.id, ...at, for_you: !!o.mine, expires_at: o.expiresAt || 0, ...(o.recipientSlackId ? { to: person(o.recipientSlackId), message: o.notificationState || '' } : {}) }; }).filter(Boolean),
+      ...(pool.asks ? { requests: pool.asks.map((r) => { const at = slot(r); return at && { ...at, ...person(r.slackId), asked_at: r.at || 0 }; }).filter(Boolean) } : {}),
+      ...(pool.nominations ? { nominations: pool.nominations.map(person) } : {}),
+    };
+  }
   async function listGroupRota(who, a){
     const [seasons, meetings, slots, people, seriesList] = await Promise.all([lab.rotaSeasons(), lab.rotaMeetings(), lab.rotaSlots(), lab.people(), lab.series()]);
     const page = rotaPage(a), rota = Rotas.rotaOf(page), series = seriesList.find((s) => s.page === page);
@@ -864,7 +884,7 @@ module.exports = function(ctx){
     for (const m of meetings) if (m.series === series._id && published.has(m.seasonId) && (!a.date || m.date === a.date)) visible.push(m);
     const dates = new Set(visible.map((m) => m.date));
     const names = Object.fromEntries(people.map((p) => [p.slackId || p._id, p.name || '']));
-    return { url: url(page), seasons: seasons.filter((s) => published.has(s._id)).map((s) => ({ id: s._id, label: s.label, regular_time: s.regularTime, location: s.location })),
+    return { url: url(page), ...await rotaWaiting(who, page, a.date), seasons: seasons.filter((s) => published.has(s._id)).map((s) => ({ id: s._id, label: s.label, regular_time: s.regularTime, location: s.location })),
       meetings: visible.map((m) => { const mv = (series.meetingMoved || {})[m.date], mt = series.meeting || {}, moved = mv && !mv.cancelled ? mv : null;
         return { date: moved ? moved.date : m.date, ...(moved ? { moved_from: m.date } : {}), start_time: moved ? moved.time : mt.time || '', location: m.location || '',
           status: (mv && mv.cancelled) || m.status === 'skipped' ? 'skipped' : m.status || 'scheduled', skip_reason: m.skipReason || '', url: url(page + '?date=' + m.date) }; }),
@@ -881,7 +901,7 @@ module.exports = function(ctx){
   const ROTA_ARG = { type: 'string', enum: Rotas.all.map((r) => r.page), description: 'The rota, by its page (default: ' + Rotas.FIRST + ').' };
   const ROTA_NOTE = 'The same for ' + OTHER_ROTAS.map((r) => r.the + ' (rota: ' + r.page + ')').join(', ') + '.';
   const READ = [
-    { name: 'list_group_rota', description: 'Published group meeting dates and slots, including presenter, topic, slides, outcome, project link and stable slot revision. A date narrows the result. ' + ROTA_NOTE,
+    { name: 'list_group_rota', description: 'Published group meeting dates and slots, including presenter, topic, slides, outcome, project link and stable slot revision. Also what waits on your person: offers (slots offered to them: group_rota answer_offer) and, if they organise the rota, every open offer, requests (who asks to present at an open slot: group_rota ask, askAction approve or decline) and nominations (who puts themselves forward for the presenter pool: group_rota pool, poolAction accept or dismiss). A date narrows the result. ' + ROTA_NOTE,
       inputSchema: S({ date: str('Optional YYYY-MM-DD meeting date.'), rota: ROTA_ARG }, []), run: listGroupRota },
     { name: 'list_benchmarks', description: 'Read the Problem Bank. The default lists problems and latest verifiers. For a project proposal, problem_choices lists active research questions and releases lists reusable pinned verifiers.',
       inputSchema: S({view:ACTIONS(['problems','releases','problem_choices']),cursor:{description:'Pass back the cursor returned for this view. For GET requests, encode the release cursor as JSON.'}}, []),
@@ -914,7 +934,7 @@ module.exports = function(ctx){
       inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'assign', 'tell_assigned', 'offer_slot', 'cancel_offer', 'answer_offer', 'save_season', 'save_meeting', 'configure_slot', 'move', 'pool', 'ask', 'shift', 'draft', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' }, otherRevision: { type: 'integer', description: 'For move: the other slot’s revision.' },
-        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), askAction: ACTIONS(['ask', 'withdraw', 'approve', 'decline']), slackId: str('For pool add, remove, accept and dismiss, and ask approve and decline: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), draftAction: ACTIONS(['draw', 'publish', 'discard', 'tell']), tell: { type: 'boolean', description: 'For assign and delete_slot on a meeting to come: false to not tell whoever is put on the slot or taken off it (they are told by default; tell_assigned with the meeting’s date tells them later). For draft publish: false publishes without messaging the presenters.' }, name: str('For assign: someone outside the roster, by name.'), start: str('For draft draw: the first date, YYYY-MM-DD, one of the rota’s own.'), spare: { type: 'integer', minimum: 0, maximum: 12, description: 'For draft draw: open weeks at the end.' }, name: str('For assign: a presenter outside the roster, by name.'),
+        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), askAction: ACTIONS(['ask', 'withdraw', 'approve', 'decline']), slackId: str('For pool add, remove, accept and dismiss, and ask approve and decline: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), draftAction: ACTIONS(['draw', 'publish', 'discard', 'tell']), tell: { type: 'boolean', description: 'For assign and delete_slot on a meeting to come: false to not tell whoever is put on the slot or taken off it (they are told by default; tell_assigned with the meeting’s date tells them later). For draft publish: false publishes without messaging the presenters.' }, start: str('For draft draw: the first date, YYYY-MM-DD, one of the rota’s own.'), spare: { type: 'integer', minimum: 0, maximum: 12, description: 'For draft draw: open weeks at the end.' }, name: str('For assign: a presenter outside the roster, by name.'),
         topic: str('Talk topic, up to 140 characters (a paper’s title, up to 300, on a paper rota).'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), paperUrl: str('A paper rota’s slot (the reading group): the paper’s HTTPS link.'), abstract: str('A paper rota’s slot: the paper’s abstract, up to 5,000 characters.'), why: str('A paper rota’s slot: why this paper, one or two sentences.'), auditNote: str('Administrator correction note.'),
         reason: str('Recusal reason: private on the group meetings, seen by the organisers where they set the presenters.'),
         outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'), decision: ACTIONS(['accept', 'decline']),
