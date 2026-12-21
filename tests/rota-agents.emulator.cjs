@@ -69,6 +69,29 @@ const slot = (id, seriesId, presenterSlackId, topic) => ({ id, data: { seriesId,
   const bad = await fetch('http://127.0.0.1:5001/demo-bold-os/europe-west2/boldApi/v1/list_group_rota?rota=other.html', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(bad.status, 400, await bad.clone().text());
 
-  console.log('Rota agents emulator test passed: search and list_group_rota keep two rotas apart.');
+  // What waits on someone, from the page's own call: an open slot of the reading group that Otto asks to present
+  // at, Otto putting himself forward for the pool, and that slot offered to Ines.
+  const open = 'rota-test-rg-' + DATE + '-slot-2';
+  await db.doc('groupRotaSlots/' + open).set({ seriesId: 'rota-test-rg', meetingId: DATE, date: DATE, slotNumber: 2, revision: 0 });
+  await db.doc('groupRotaPools/rota-test-rg').set({ members: {}, nominations: { UROTA2: { at: 1 } }, requests: { [open]: { UROTA2: { at: 2, revision: 0 } } } });
+  await db.doc('groupRotaOffers/rota-test-offer').set({ slotId: open, expectedRevision: 0, recipientSlackId: 'UROTA1', offeredBy: 'other@example.com', createdAt: 1, expiresAt: 4102444800000, status: 'pending', notificationState: 'sent' });
+  // Ines doesn't organise it: her agent is given the slot offered to her, and nobody's requests.
+  const mine = await api('list_group_rota?rota=reading-group.html');
+  assert.deepEqual(mine.offers.map((o) => [o.id, o.slot_id, o.date, o.slot, o.for_you, 'to' in o]), [['rota-test-offer', open, DATE, 2, true, false]], JSON.stringify(mine.offers));
+  assert.deepEqual(['requests' in mine, 'nominations' in mine], [false, false]);
+  // The group meetings' rota has none of this, and the reading group's offer isn't on it.
+  const gmWaiting = await api('list_group_rota');
+  assert.deepEqual([gmWaiting.offers, 'requests' in gmWaiting], [[], false]);
+  // Once she organises it, the requests and nominations its page shows her, by name and Slack id.
+  await db.doc('eventSeries/rota-test-rg').update({ organisers: [EMAIL] });
+  const organiser = await api('list_group_rota?rota=reading-group.html');
+  assert.deepEqual(organiser.requests.map((r) => [r.slot_id, r.date, r.slot, r.slack_id, r.name]), [[open, DATE, 2, 'UROTA2', 'Otto Other']], JSON.stringify(organiser.requests));
+  assert.deepEqual(organiser.nominations, [{ slack_id: 'UROTA2', name: 'Otto Other' }]);
+  assert.deepEqual(organiser.offers.map((o) => [o.id, o.for_you, o.to.slack_id, o.message]), [['rota-test-offer', true, 'UROTA1', 'sent']]);
+  assert.doesNotMatch(JSON.stringify(organiser), /@example\.com/, 'never an email address');
+  assert.deepEqual((await api('list_group_rota?rota=reading-group.html&date=2031-01-20')).requests, []);
+  await db.doc('eventSeries/rota-test-rg').update({ organisers: [] });
+
+  console.log('Rota agents emulator test passed: search and list_group_rota keep two rotas apart, and say what waits on whom.');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

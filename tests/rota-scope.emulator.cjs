@@ -53,9 +53,9 @@ const check = async (name, fn) => { try { await fn(); console.log('ok    ' + nam
     await rota.groupRotaLeave(on(RG, mail('U1'), {}));
     assert.deepEqual([await registered(RG, 'U1'), await registered('', 'U1')], [false, true]);
     assert.deepEqual([await active(RG, rgBoss, 'U1'), await active('', gmBoss, 'U1')], [false, true]);
-    // They still claim at the group meetings, and no longer at the reading group.
+    // They still claim at the group meetings. (The reading group's slots are asked for, never claimed.)
     await rota.groupRotaClaim(on('', mail('U1'), { slotId: g(day, 1) }));
-    await refused(rota.groupRotaClaim, on(RG, mail('U1'), { slotId: r(day) }), 'permission-denied');
+    await refused(rota.groupRotaClaim, on(RG, mail('U1'), { slotId: r(day) }), 'failed-precondition', /ask to present instead/);
     // The other way round, and back.
     await rota.groupRotaLeave(on('', mail('U2'), {}));
     assert.deepEqual([await registered(RG, 'U2'), await registered('', 'U2')], [true, false]);

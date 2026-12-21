@@ -76,12 +76,13 @@ const ids = xs => xs.map(x => x.id).sort();
   assert.equal((await rota.groupRotaAccess(req(one, { rota: RG }))).rota, RG);
   assert.equal((await rota.groupRotaPage(req(one, { rota: RG }))).access.seriesId, rg);
 
-  // A slot is acted on through its own rota only.
+  // A slot is acted on through its own rota only. (The reading group's organisers put its presenters on.)
+  const put = async (id, slotId) => rota.groupRotaAssign(req(boss, { rota: RG, slotId, revision: (await slot(slotId)).revision, presenterSlackId: id }));
   await code(rota.groupRotaClaim, req(one, { slotId: r1 }), 'failed-precondition');
-  await code(rota.groupRotaClaim, req(one, { rota: RG, slotId: g1 }), 'failed-precondition');
+  await code(rota.groupRotaAssign, req(boss, { rota: RG, slotId: g1, revision: 0, presenterSlackId: 'U1' }), 'not-found');
   // Presenting at one on a day doesn't stop you presenting at the other the same day.
   await rota.groupRotaClaim(req(one, { slotId: g1 }));
-  await rota.groupRotaClaim(req(one, { rota: RG, slotId: r1 }));
+  await put('U1', r1);
   assert.equal((await slot(g1)).presenterSlackId, 'U1');
   assert.equal((await slot(r1)).presenterSlackId, 'U1');
   await code(rota.groupRotaClaim, req(one, { slotId: g2 }), 'failed-precondition'); // twice at the same meeting, still not
@@ -91,7 +92,7 @@ const ids = xs => xs.map(x => x.id).sort();
   assert.equal((await slot(g1)).topic, '');
 
   // A swap stays within a rota; its message names the rota and links its page.
-  await rota.groupRotaClaim(req(two, { rota: RG, slotId: r2 }));
+  await put('U2', r2);
   await rota.groupRotaClaim(req(two, { slotId: g2 }));
   await code(rota.groupRotaRequestSwap, req(one, { slotId: g1, otherSlotId: r2 }), 'failed-precondition');
   await code(rota.groupRotaRequestSwap, req(one, { rota: RG, slotId: r1, otherSlotId: g2 }), 'failed-precondition');
