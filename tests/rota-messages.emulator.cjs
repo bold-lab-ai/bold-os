@@ -48,10 +48,15 @@ const spoken = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB',
   assert.match(set[0].text, /^You present at the reading group on Monday 2 March: .* put you on the rota\. .*where you add your paper, swap with someone, or decline/);
   await rota.groupRotaRecuse(req(mail('P1'), { rota: RG, slotId, revision: 2, reason: 'At a conference that week' }));
   let out = taken();
-  // The organisers, once, together: who, when, why, and where to fix it.
+  // The organisers, once, together: who, when, and where to read why and fix it. The reason itself stays on the
+  // rota, for its organisers: a message goes to a pilot's testers, and is kept in the Inbox.
   assert.equal(out.length, 1);
   assert.deepEqual([out[0].key, out[0].to], ['rota-organisers', [boss, second].sort().join(',')]);
-  assert.equal(out[0].text, 'Person P1 can’t present at the reading group on ' + spoken(day) + ': “At a conference that week”. The slot is open: <https://bold-lab-ai.github.io/bold-os/reading-group.html?date=2099-03-02&slot=1|choose who presents>.');
+  assert.equal(out[0].text, 'Person P1 can’t present at the reading group on ' + spoken(day) + ', so the slot is open. <https://bold-lab-ai.github.io/bold-os/reading-group.html?tab=organisers&show=declined|See their reason, and choose who presents>.');
+  assert.doesNotMatch(JSON.stringify(out), /conference/, 'the reason is in nothing that is sent');
+  assert.doesNotMatch(JSON.stringify((await db.collection('groupRotaNotifications').get()).docs.map(x => x.data())), /conference/, 'nor in the record of what was sent');
+  // Nobody but its organisers is given it: not whoever declined, nor another presenter.
+  assert.equal((await rota.groupRotaAccess(req(mail('P1'), { rota: RG }))).declines, undefined);
   // They read it on the page too; nobody else does.
   const organiserSees = (await rota.groupRotaAccess(req(boss, { rota: RG }))).declines;
   assert.deepEqual(organiserSees.map(x => [x.bySlackId, x.date, x.slotNumber, x.reason, x.topic]), [['P1', day, 1, 'At a conference that week', 'The paper']]);

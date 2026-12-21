@@ -656,7 +656,7 @@ test('organisers read who declined and why; the group meetings’ organisers are
   const declines = [{ bySlackId: 'U2', date: '2099-03-02', slotNumber: 1, reason: 'Away that week', topic: 'A paper', at: 2 }];
   const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, declines });
   tabTo(p, 'organisers');
-  assert.match(p.body.innerHTML, /<section class="rota-pool rota-declines"><h2>Declined<\/h2><ul class="rota-pool-list"><li><span><strong>Zed<\/strong> · [^<]*2099 · A paper<br>Away that week<\/span><\/li>/);
+  assert.match(p.body.innerHTML, /<section class="rota-pool rota-declines" id="rota-declined"><h2>Declined<\/h2><ul class="rota-pool-list"><li><span><strong>Zed<\/strong> · <a href="reading-group\.html\?date=2099-03-02&(?:amp;)?slot=1">[^<]*2099<\/a> · A paper<br>Away that week<\/span><\/li>/);
   const none = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool });
   tabTo(none, 'organisers');
   assert.doesNotMatch(none.body.innerHTML, /rota-declines/);
@@ -1017,4 +1017,13 @@ test('a rota still a draft takes no swap and no offer: both are greyed out, with
   const live = (await page(false, true, { dataset: ASSIGN_PAGE, people: roster, snapshot: snapshot('published') })).body.innerHTML;
   assert.match(live, /data-rota-hint="Request Swap"><button type="button" class="rota-swap-trigger" data-action="swap" data-id="theirs" aria-label="Request swap">/);
   assert.match(live, /data-action="offer" data-id="open">Offer slot</);
+});
+
+test('the address a decline’s message gives opens the Organisers tab at the Declined list', async () => {
+  const declines = [{ bySlackId: 'U2', date: '2099-03-02', slotNumber: 1, reason: 'Away that week', topic: 'A paper', at: 2 }];
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, declines, search: '?tab=organisers&show=declined' });
+  assert.match(p.body.innerHTML, /id="rota-declined"><h2>Declined<\/h2>.*Away that week/);
+  // Someone who isn't an organiser, following the same address, is given no reasons and lands on the meetings.
+  const member = await page(false, false, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, search: '?tab=organisers&show=declined' });
+  assert.doesNotMatch(member.body.innerHTML, /rota-declined|Away that week/);
 });

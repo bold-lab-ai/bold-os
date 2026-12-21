@@ -182,7 +182,9 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     });
     if (a.series.rota.assign && declined) {
       const who = (a.people.find(p => p.slackId === a.slackId) || {}).name || 'A presenter';
-      await tell('organisers', 'decline-' + declineRef.id, organisersOf(a.series), who + ' can’t present at ' + a.series.rota.the + ' on ' + day(declined.meetingId) + ': “' + reason.slice(0, 600) + '”. The slot is open: <' + link(declined, a.series) + '|choose who presents>.');
+      // The reason is for the organisers, as the form says: it stays on the rota (declinesFor), never in a message,
+      // which a pilot sends to its testers and the Inbox keeps. The message leads them to it.
+      await tell('organisers', 'decline-' + declineRef.id, organisersOf(a.series), who + ' can’t present at ' + a.series.rota.the + ' on ' + day(declined.meetingId) + ', so the slot is open. <' + pageUrl(a.series) + '?tab=organisers&show=declined|See their reason, and choose who presents>.');
     }
     return { ok: true };
   }

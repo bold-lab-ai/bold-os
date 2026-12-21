@@ -26,6 +26,8 @@
   if (!tabs.includes(tab)) tab = 'upcoming';
   var archive = tab === 'archive';
   var search = '', panel = null, visibleCount = 10, pendingJump = !!selectedDate;
+  // ?tab=organisers&show=declined: the Declined list (a decline's message to the organisers leads there).
+  var showDeclined = params.get('show') === 'declined';
   var resourceHint = document.createElement('div');
   resourceHint.className = 'rota-resource-hint';
   resourceHint.setAttribute('role', 'tooltip');
@@ -296,8 +298,10 @@
   function declinesHtml(){
     var list = access && access.declines || [];
     if (!list.length) return '';
-    return '<section class="rota-pool rota-declines"><h2>Declined</h2><ul class="rota-pool-list">' + list.map(function(x){
-      return '<li><span><strong>' + esc(name(x.bySlackId)) + '</strong> · ' + esc(x.date ? fmt(x.date) : '') + (x.topic ? ' · ' + esc(x.topic) : '') + '<br>' + esc(x.reason) + '</span></li>';
+    // Each with its reason, read here only, and its date leading to the slot, to choose who presents.
+    return '<section class="rota-pool rota-declines" id="rota-declined"><h2>Declined</h2><ul class="rota-pool-list">' + list.map(function(x){
+      var on = x.date ? '<a href="' + esc(PAGE + '?date=' + encodeURIComponent(x.date) + (x.slotNumber ? '&slot=' + encodeURIComponent(x.slotNumber) : '')) + '">' + esc(fmt(x.date)) + '</a>' : '';
+      return '<li><span><strong>' + esc(name(x.bySlackId)) + '</strong> · ' + on + (x.topic ? ' · ' + esc(x.topic) : '') + '<br>' + esc(x.reason) + '</span></li>';
     }).join('') + '</ul></section>';
   }
   function loadChangelog(more){
@@ -353,6 +357,10 @@
     body.hidden = false; text('');
     if (BOLD.photo) BOLD.photo.mountMany(body.querySelectorAll('.rota-avatar[data-id]'));
     if (panel) document.getElementById('rotaPanel').innerHTML = panel;
+    if (showDeclined && tab === 'organisers') {
+      var declinedList = document.getElementById('rota-declined');
+      if (declinedList && declinedList.scrollIntoView) { declinedList.scrollIntoView({ block: 'start' }); showDeclined = false; }
+    }
     if (pendingJump && meetingTab) {
       var target = selectedSlot && document.getElementById('slot-' + selectedDate + '-' + selectedSlot) || document.getElementById('date-' + selectedDate);
       if (target) { target.scrollIntoView({ block: 'center' }); pendingJump = false; }
