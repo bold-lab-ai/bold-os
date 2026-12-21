@@ -476,7 +476,7 @@ test('a slot offered to you is answered on the rota: Accept and Decline on the s
   const snapshot = { meetings: [{ date: controlDay, onDate: '2099-03-03', startTime: '11:00', status: 'scheduled', origin: 'site' }], members: [], seasons: [], slots: [slot] };
   const mine = await page(false, false, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: true }] }, snapshot });
   // At the top, by the day the meeting is on; and on the slot itself, in place of Claim slot.
-  assert.match(mine.body.innerHTML, /<h2>Offered to you<\/h2><ul><li>Tuesday[^<]*2099, Slot 1 · <button[^>]*data-action="answerOffer" data-decision="accept" data-id="offer-1">Accept<\/button> <button[^>]*data-decision="decline" data-id="offer-1">Decline</);
+  assert.match(mine.body.innerHTML, /<h2>Offered to you<\/h2><ul><li>Tuesday[^<]*2099, Slot 1 · <button[^>]*data-action="answerOffer" data-decision="accept" data-id="offer-1">Accept<\/button> · <button[^>]*data-decision="decline" data-id="offer-1">Decline</);
   assert.match(mine.body.innerHTML, /<p class="rota-offer">Offered to you\. <button[^>]*data-decision="accept"/);
   assert.doesNotMatch(mine.body.innerHTML, /data-action="claim"/);
   for (const decision of ['accept', 'decline']) {

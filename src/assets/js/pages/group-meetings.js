@@ -103,7 +103,7 @@
   // A slot's open offer, as the server gives it: to whoever it's for (`mine`), and to the rota's organisers.
   function offerOn(s){ return (access && access.offers || []).filter(function(o){ return o.slotId === s.id; })[0]; }
   function answerHtml(o){
-    return '<button type="button" class="btn-text" data-action="answerOffer" data-decision="accept" data-id="' + esc(o.id) + '">Accept</button> <button type="button" class="btn-text" data-action="answerOffer" data-decision="decline" data-id="' + esc(o.id) + '">Decline</button>';
+    return '<button type="button" class="btn-text" data-action="answerOffer" data-decision="accept" data-id="' + esc(o.id) + '">Accept</button> · <button type="button" class="btn-text" data-action="answerOffer" data-decision="decline" data-id="' + esc(o.id) + '">Decline</button>';
   }
   // How an offer's message went, for its organisers: it's answered on the rota whatever Slack did.
   var OFFER_SENT = { sent: 'sent on Slack too', pilot: 'in pilot, so the Slack message went to its testers only', site: 'on BOLD.OS only, as they have these Slack messages off',
