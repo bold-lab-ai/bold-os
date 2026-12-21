@@ -172,6 +172,8 @@ a.btn-box{text-decoration:none; display:inline-block;}
 /* join.html: who invited them, chosen from the names offered as they type */
 .jn-inviter-list{list-style:none; margin:-6px 0 12px; padding:4px 0; background:var(--surface); border:1px solid var(--line); box-shadow:0 4px 14px color-mix(in srgb, var(--shade) 8%, transparent);}
 .jn-inviter-list[hidden]{display:none;}
+/* A join form's hidden field (the Main supervisor's, for non-PhD roles): .event-form label's display wins over [hidden], so restate it. */
+.join-form label[hidden]{display:none;}
 .jn-inviter-list li{padding:6px 10px; font-family:var(--sans); font-size:14px; color:var(--ink); cursor:pointer;}
 .jn-inviter-list li.active, .jn-inviter-list li[data-id]:hover{background:var(--wash);}
 .jn-inviter-list li.jn-none{color:var(--muted); cursor:default;}

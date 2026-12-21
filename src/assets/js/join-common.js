@@ -112,6 +112,12 @@ window.BoldJoin = (function(){
     };
     var pillars = v.pillars || [];
     var group = function(title, body){ return '<fieldset class="md-group"><legend>' + title + '</legend>' + body + '</fieldset>'; };
+    // A PhD student's main supervisor (required for them): shown only while the role is PhD student (wireRole).
+    var supervisor = '<label class="jn-supervisor-field"' + (v.role !== 'PhD student' ? ' hidden' : '') +
+      '>Main supervisor<span class="event-form-hint">This can be a PI outside BOLD.</span>' +
+      '<input type="text" class="jn-supervisor" maxlength="120" value="' + esc(v.mainSupervisor || '') + '" placeholder="Who is your main supervisor?"></label>';
+    // Why they want to join (required, everyone): a short answer.
+    var why = '<label>Why do you want to join BOLD?<textarea class="jn-why" rows="2" maxlength="300">' + esc(v.whyJoin || '') + '</textarea></label>';
     return group('About you', (o.withIdentity ? t('jn-name', 'Full name', v.name, '', 120) +
         t('jn-email', 'Email address (for Slack; Gmail preferred, for Google Calendar)', v.email, 'you@gmail.com', 200, 'email') : '') +
       t('jn-pronouns', 'Pronouns', v.pronouns, 'e.g. she/her, they/them', 40) +
@@ -130,12 +136,14 @@ window.BoldJoin = (function(){
       '<select class="jn-role"><option value="">Choose…</option>' + opt.roles.map(function(r){
         return '<option' + (r === v.role ? ' selected' : '') + '>' + esc(r) + '</option>';
       }).join('') + (v.role && opt.roles.indexOf(v.role) === -1 ? '<option selected>' + esc(v.role) + '</option>' : '') + '</select></label>' +
+      supervisor +
       (o.withIdentity ? '' : contactHtml(v, o.people)) +
       // join.html only: their point of contact, who invited them, picked from the roster as they
       // type (join.js); they decide the request.
-      (o.withIdentity && !o.noInviter ? '<label>BOLD supervisor, mentor or point of contact (they invited you, and approve your request)' +
+      (o.withIdentity && !o.noInviter ? '<label>BOLD supervisor, mentor or point of contact (they invited you, and approve your request)<span class="event-form-hint">If your main supervisor is already in BOLD, please choose them as your point of contact.</span>' +
         '<input type="text" class="jn-inviter" maxlength="120" placeholder="Start typing their name, then choose them from the list" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"></label>' +
         '<input type="hidden" class="jn-inviter-id"><ul class="jn-inviter-list" role="listbox" hidden></ul>' : '') +
+      why +
       '<div class="jn-dates">' + t('jn-start', 'Start date', v.startDate, '', 10, 'date') +
         t('jn-end', 'End date (not needed for PIs, adjuncts, alumni and collaborators)', v.endDate, '', 10, 'date') + '</div>' +
       '<label class="jn-check"><input type="checkbox" class="jn-list"' + (v.listOnWebsite ? ' checked' : '') + '> List ' + (o.other ? 'them' : 'me') + ' on the BOLD website</label>') +
@@ -201,6 +209,7 @@ window.BoldJoin = (function(){
       pronouns: v('.jn-pronouns'), bookingUrl: v('.jn-booking'), feedback: (el.querySelector('.jn-feedback input:checked') || {}).value || '',
       listOnWebsite: !!(el.querySelector('.jn-list') || {}).checked,
       pillars: Array.prototype.map.call(el.querySelectorAll('.jn-pillars input:checked'), function(i){ return i.value; }),
+      mainSupervisor: v('.jn-supervisor'), whyJoin: v('.jn-why'),
     };
     var pick = el.querySelector('.jn-contact-pick');
     if (pick) {
@@ -224,13 +233,16 @@ window.BoldJoin = (function(){
     if (d.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) add('jn-email', d.email ? 'Give a valid email address.' : 'Give your email address.');
     if (!d.institution) add('jn-institution', 'Give your home institution.');
     if (!d.role) add('jn-role', 'Choose how you’re related to BOLD.');
+    // A PhD student's main supervisor (required for them, hidden for every other role); why they want to join (required, everyone).
+    if (d.role === 'PhD student' && !d.mainSupervisor) add('jn-supervisor', 'Give your main supervisor.');
+    if (!d.whyJoin) add('jn-why', 'Say why you want to join BOLD.');
     if (d.invitedBy !== undefined && !d.invitedBy) add(inviter, d.inviterTyped ? 'Choose them from the list as you type.' : 'Choose your point of contact from the list.');
     if (!d.contact) add(inviter, 'Say who your BOLD point of contact is.');
     if (d.startDate && d.endDate && d.endDate < d.startDate) add('jn-end', 'The end date is before the start date.');
     if (!d.endDate && NO_END.indexOf(d.role) === -1) add('jn-end', 'Give your end date (not needed for PIs, adjuncts, alumni and collaborators).');
     if (!d.interests) add('jn-interests', 'Give your main research interests.');
     if (d.bookingUrl && !/^https:\/\/\S+$/.test(d.bookingUrl)) add('jn-booking', 'The booking link starts with https://');
-    var order = ['jn-name', 'jn-email', 'jn-institution', 'jn-role', 'jn-inviter', 'jn-contact-pick', 'jn-end', 'jn-interests', 'jn-booking'];
+    var order = ['jn-name', 'jn-email', 'jn-institution', 'jn-role', 'jn-supervisor', 'jn-inviter', 'jn-contact-pick', 'jn-why', 'jn-end', 'jn-interests', 'jn-booking'];
     return out.sort(function(x, y){ return order.indexOf(x.field) - order.indexOf(y.field); });
   }
   // The first of them, or ''.
@@ -257,6 +269,21 @@ window.BoldJoin = (function(){
     return list.length;
   }
 
+  // The Main supervisor field (a PhD student's) shows only while the form's role is PhD student:
+  // sync it now, and keep it in step as the role changes. Call it after a form is drawn.
+  function wireRole(el){
+    var role = el.querySelector('.jn-role');
+    if (!role) return;
+    var sync = function(){
+      var field = el.querySelector('.jn-supervisor');
+      if (!field) return;
+      var label = field.closest('label');
+      if (label) label.hidden = role.value !== 'PhD student';
+    };
+    sync();
+    role.addEventListener('change', sync);
+  }
+
   // The details as lists of facts, for reading, in the form's groups. o: { name, email }
   // to show first (the profile's own sign-in), else d's; group: the Group row's html;
   // other: someone else's (person.html), for the headings; edit: each row with a pencil, or
@@ -279,10 +306,11 @@ window.BoldJoin = (function(){
     return group(o.other ? 'About' : 'About you', row('Name', esc(o.name || d.name || '')) + row('Email', d.agent ? '' : esc(o.email || d.email || '')) +
         row('Pronouns', esc(d.pronouns || ''), 'pronouns') + row('Institution', esc(d.institution || ''), 'institution') +
         row('Based in', esc(d.basedIn || ''), 'basedIn') + row('Links', links, 'links')) +
-      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Point of contact', esc(d.contact || ''), 'contact') +
+      group('At BOLD', row('Group', o.group || '') + row('Role', esc(d.role || ''), 'role') + row('Main supervisor', esc(d.mainSupervisor || '')) + row('Point of contact', esc(d.contact || ''), 'contact') +
         // Since 2026-10-26 the point of contact is who invited them: one row, then.
         row('Invited by', d.invitedBy && d.invitedBy.name && !(d.contactEmail && d.contactEmail === d.invitedBy.email) ? esc(d.invitedBy.name) + ' <span class="acct-handle">' +
           ({ confirmed: 'confirmed', denied: 'says they didn’t' }[d.invitedBy.status] || 'not confirmed yet') + '</span>' : '') +
+        row('Why join', esc(d.whyJoin || '')) +
         row('Dates', esc(d.startDate && d.endDate ? d.startDate + ' – ' + d.endDate : d.startDate ? 'From ' + d.startDate : d.endDate ? 'Until ' + d.endDate : ''), 'dates') +
         (d.role !== undefined || o.edit ? row('On the website', d.listOnWebsite ? 'Yes' : 'No', 'website') : '')) +
       group('Research', row('Interests', esc(d.interests || ''), 'interests') + row('Pillars', (d.pillars || []).map(esc).join('<br>'), 'pillars')) +
@@ -290,5 +318,5 @@ window.BoldJoin = (function(){
         row('Booking link', /^https:\/\/\S+$/.test(d.bookingUrl || '') ? '<a href="' + esc(d.bookingUrl) + '" target="_blank" rel="noopener">' + esc(d.bookingUrl.replace(/^https:\/\//, '')) + '</a>' : '', 'booking'));
   }
 
-  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, editorHtml: editorHtml, STAFF_ROWS: STAFF_ROWS, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, factsHtml: factsHtml };
+  return { ROLES: ROLES, PILLARS: PILLARS, NO_END: NO_END, roleOrder: roleOrder, roleHeading: roleHeading, CATEGORIES: CATEGORIES, categoryLabel: categoryLabel, groupOf: groupOf, groupBadge: groupBadge, requirementsOf: requirementsOf, groupSectionOf: groupSectionOf, FEEDBACK: FEEDBACK, options: options, fieldsHtml: fieldsHtml, editorHtml: editorHtml, STAFF_ROWS: STAFF_ROWS, readRow: readRow, read: read, problem: problem, problems: problems, showProblems: showProblems, wireRole: wireRole, factsHtml: factsHtml };
 })();

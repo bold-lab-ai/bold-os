@@ -183,6 +183,9 @@
       (staff ? '<section class="profile-panel" id="agents"><p class="hero-note">Requests to let an agent act for someone, in their name: join projects, ask for introductions and letters, comment, propose changes and more. <a href="agents.html">What agents did</a>.</p>' +
         (ul(rows(aOpen, actReqHtml)) || '<p class="proj-msg">No requests waiting.</p>') +
         (aDone.length ? '<div class="proj-group"><h3>Decided</h3>' + ul(rows(aDone, actReqHtml)) + '</div>' : '') + '</section>' : '');
+    // The proposed-changes form's Main supervisor field tracks its role.
+    var chf = main.querySelector('.jr-changes-form');
+    if (chf) BoldJoin.wireRole(chf);
     showTab();
     jump();
   }

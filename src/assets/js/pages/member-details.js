@@ -82,6 +82,7 @@
       box.innerHTML = '<div class="event-form join-form">' + BoldJoin.fieldsHtml(rec || fromSlack(), opt, { people: people }) +
         '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save md-save">Save</button><button type="button" class="md-cancel">Cancel</button></div></div>';
       showContact();
+      BoldJoin.wireRole(box);
       return;
     }
     var who = { name: me.name, email: me.email };

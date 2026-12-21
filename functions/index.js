@@ -8081,7 +8081,7 @@ const JOIN_PILLARS = [
   'Human-Centric Learning and Discovery (incl. Human-AI Coordination, MARL, Co-Scientist)',
   'Robust Adaptation and Learning incl. in Embodied Envs (RL, Open-Ended Learning, Robotics)',
 ];
-const JOIN_TEXT = { name: 120, email: 200, links: 500, institution: 120, role: 60, contact: 200, interests: 300, basedIn: 120, pronouns: 40, note: 1000 };
+const JOIN_TEXT = { name: 120, email: 200, links: 500, institution: 120, role: 60, contact: 200, interests: 300, basedIn: 120, pronouns: 40, note: 1000, mainSupervisor: 120, whyJoin: 300 };
 // How someone likes to receive feedback (join-common.js FEEDBACK, firestore.rules); optional.
 const JOIN_FEEDBACK = ['direct', 'balanced', 'gentle'];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -8104,8 +8104,9 @@ const WELCOME_BODY = [
 
 // Pure: what join.html sent → { request } or { error }. `roles` and `pillars`
 // are the choices on offer (settings/joinForm).
-function normalizeJoinRequest(d, roles, pillars){
+function normalizeJoinRequest(d, roles, pillars, opt){
   d = d && typeof d === 'object' ? d : {};
+  opt = opt || {};
   const out = {};
   for (const k of Object.keys(JOIN_TEXT)) {
     const v = String(d[k] == null ? '' : d[k]).trim();
@@ -8119,6 +8120,13 @@ function normalizeJoinRequest(d, roles, pillars){
   if ((roles || JOIN_ROLES).indexOf(out.role) === -1) return { error: 'Choose how you’re related to BOLD.' };
   if (!out.contact) return { error: 'Say who your BOLD point of contact is.' };
   if (!out.interests) return { error: 'Give your main research interests.' };
+  // Their main supervisor, a PhD student's (required for them, none for any other role); and why
+  // they want to join (required, everyone). Proposing changes to a request that predates them
+  // (joinChanges 'ask') relaxes these, as it checks the request it's changing, not a new one.
+  const relax = (k) => (opt.relax || []).indexOf(k) !== -1;
+  out.mainSupervisor = out.role === 'PhD student' ? out.mainSupervisor : '';
+  if (out.role === 'PhD student' && !out.mainSupervisor && !relax('mainSupervisor')) return { error: 'Give your main supervisor.' };
+  if (!out.whyJoin && !relax('whyJoin')) return { error: 'Say why you want to join BOLD.' };
   const chosen = Array.isArray(d.pillars) ? d.pillars.map(String) : [];
   out.pillars = (pillars || []).filter((p) => chosen.indexOf(p) !== -1);
   out.listOnWebsite = d.listOnWebsite === true;
@@ -8589,7 +8597,7 @@ exports.decideJoinRequest = onCall(
         // Their record in BOLD.OS: what they told us. They keep it up to date on their profile.
         // Their group, unless a PI or admin already set one: PAN-BOLD. Any higher group is a
         // request PIs and admins decide (groupRequest), or a PI or admin sets it on People.
-        const keep = ['name', 'email', 'links', 'institution', 'role', 'contact', 'contactEmail', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'startDate', 'endDate', 'invitedBy'];
+        const keep = ['name', 'email', 'links', 'institution', 'role', 'mainSupervisor', 'contact', 'contactEmail', 'interests', 'pillars', 'listOnWebsite', 'basedIn', 'pronouns', 'feedback', 'startDate', 'endDate', 'invitedBy', 'whyJoin'];
         const rec = {};
         keep.forEach((k) => { if (q[k] !== undefined) rec[k] = q[k]; });
         if (!(had.exists && GROUPS.indexOf(had.data().category) >= 0)) Object.assign(rec, { category: 'pan', categoryBy: email, categoryAt: Date.now() });
@@ -8717,7 +8725,7 @@ exports.joinChanges = onCall(
         if (x && d.answers && typeof d.answers === 'object') {
           const base = {};
           JOIN_EDITABLE.forEach((k) => { if (x[k] !== undefined) base[k] = x[k]; });
-          const n = normalizeJoinRequest(Object.assign(base, d.answers, { contact: (x.invitedBy && x.invitedBy.name) || x.contact || 'them' }), set.roles, set.pillars);
+          const n = normalizeJoinRequest(Object.assign(base, d.answers, { contact: (x.invitedBy && x.invitedBy.name) || x.contact || 'them' }), set.roles, set.pillars, { relax: ['mainSupervisor', 'whyJoin'] });
           if (n.error) throw new HttpsError('invalid-argument', n.error);
           proposed = joinChangesProposed(x, n.request);
         }
