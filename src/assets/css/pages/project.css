@@ -611,15 +611,15 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 .lp-exp-runs{margin:10px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
 /* references: Related work and Baselines, spaced, no rules */
 .lp-refs{list-style:none; margin:0; padding:0;}
-.lp-refs li{display:flex; align-items:baseline; gap:14px; padding:5px 0;}
+.lp-refs li{display:flex; flex-wrap:wrap; align-items:baseline; gap:14px; padding:5px 0;}
 .lp-ref-n{flex:none; min-width:2.2em; font-family:var(--sans); font-size:13px; font-variant-numeric:tabular-nums; color:var(--muted);}
 .lp-ref{flex:1; min-width:0;}
 .lp-ref-title{font-size:17px; line-height:1.5;}
 .lp-ref-cite{display:block; font-family:var(--sans); font-size:13px; color:var(--muted);}
 .lp-empty + .lp-refs{margin-top:10px;}
 .lp-refs li.lp-ref-add{align-items:center; flex-wrap:wrap; padding-top:4px;}
-.lp-add-form{flex:1; display:flex; align-items:center; gap:10px; margin:0; min-width:0;}
-.lp-add-form input{flex:1; min-width:0; font-family:var(--sans); font-size:13px; color:var(--ink); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:5px 0;}
+.lp-add-form{flex:1; display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0; min-width:0;}
+.lp-add-form input{flex:1 1 220px; min-width:0; font-family:var(--sans); font-size:13px; color:var(--ink); background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:5px 0;}
 .lp-add-form input:focus{outline:none; border-color:var(--ink);}
 .lp-ref-add .ev-error{flex-basis:100%; margin:6px 0 0; font-family:var(--sans); font-size:13px;}
 /* Remove: shown when its row is pointed at */
@@ -629,6 +629,23 @@ a.badge-stage:hover{background:color-mix(in srgb, var(--link) 8%, transparent);}
 @media (hover:none){ .lp .lp-remove.btn-text{opacity:1;} .lp .lp-remove:disabled{opacity:.6;} }
 /* + Add experiment's form */
 .lp-form.event-form{margin-top:18px; max-width:none;}
+/* a reference's purpose and its quotes: figure and blockquote, not li (.lp-refs li above styles every li) */
+.lp-ref-meta{display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; margin-top:1px;}
+.lp .lp-act.btn-text{flex:none; font-family:var(--sans); font-size:12.5px; color:var(--muted); border-bottom:0;}
+.lp .lp-act.btn-text:hover:not(:disabled), .lp .lp-act.btn-text:focus-visible{color:var(--link);}
+.lp-unset{font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.lp-tag-unset{border-style:dashed;}
+.lp-pform{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0;}
+.lp-row-error{margin:4px 0 0; font-family:var(--sans); font-size:13px;}
+.lp .lp-purpose{margin:0; font-size:13px; padding:5px 8px;}
+.lp-quotes{flex:0 0 calc(100% - 2.2em - 14px); min-width:0; margin:2px 0 6px calc(2.2em + 14px);}
+.lp-quote{margin:0 0 12px; padding:0 0 0 14px; border-left:2px solid var(--line);}
+.lp-quote blockquote{margin:0; font-size:16px; line-height:1.55; color:var(--ink-soft); white-space:pre-wrap; overflow-wrap:anywhere;}
+.lp-quote-meta{display:flex; flex-wrap:wrap; align-items:center; gap:0 14px; margin-top:3px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.lp-qform{display:block; margin:0 0 8px;}
+.lp-qform textarea{display:block; width:100%; box-sizing:border-box; font-family:var(--serif); font-size:16px; line-height:1.55; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; resize:vertical;}
+.lp-qform textarea:focus{outline:none; border-color:var(--ink);}
+.lp-qform-acts{display:flex; gap:8px; margin-top:8px;}
 .lp-opt{color:var(--muted); font-weight:400;}
 .lp-select{display:block; margin-top:4px; font-family:var(--sans); font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
 /* a benchmark's results, as a figure's table */

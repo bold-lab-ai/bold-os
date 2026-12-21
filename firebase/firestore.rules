@@ -730,10 +730,13 @@ service cloud.firestore {
       // Its Research tab (pages/project-research.js): its related work, the papers it's compared with (baselines) and its
       // diagnostic experiments.
       // Read as the project; added by its people, PIs and admins, each as themselves; removed by them or whoever added it.
+      // A reference also has a purpose, changed by those who remove it, and quotes (below).
       function byMe(d) { return d.by is map && d.by.keys().hasOnly(['email', 'name']) && d.by.email == email() && d.by.get('name', '') is string && d.by.get('name', '').size() <= 200; }
       function shortText(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
+      // Why a reference is cited: one of six, or '' for none. A baseline has none.
+      function validPurpose(d) { return d.get('purpose', '') in ['', 'uses', 'builds-on', 'compares', 'contrasts', 'motivates', 'background']; }
       function validBaseline(d) {
-        return d.keys().hasOnly(['title', 'url', 'authors', 'year', 'note', 'by', 'at', 'byAgent', 'agentEdit']) &&
+        return d.keys().hasOnly(['title', 'url', 'authors', 'year', 'note', 'purpose', 'by', 'at', 'byAgent', 'agentEdit']) && validPurpose(d) &&
           // A paper's link, all a new one has (the page adds it by pasting it); a title and the rest, optional.
           d.url is string && d.url.size() <= 2000 && d.url.matches('^https://.+') && shortText(d, 'title', 300) &&
           shortText(d, 'authors', 300) && shortText(d, 'note', 2000) &&
@@ -746,10 +749,36 @@ service cloud.firestore {
           d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
           shortText(d, 'question', 2000) && shortText(d, 'setup', 4000) && d.at is number && byMe(d);
       }
+      // Quotes: word for word, under a reference or a baseline (projectWorkspaces/{id}/{related|baselines}/{rid}/extracts).
+      // Read as the project; added by its people, PIs and admins, each as themselves, under a reference that exists;
+      // changed (its text only) or removed by whoever may remove the reference, and by their writer. The page deletes a
+      // reference's quotes before the reference, while get() of it still works.
+      function validQuoteText(d) { return d.text is string && d.text.size() > 0 && d.text.size() <= 1000; }
+      function validQuote(d) {
+        return d.keys().hasOnly(['text', 'by', 'at', 'byAgent', 'agentEdit']) && validQuoteText(d) && d.at is number && byMe(d);
+      }
+      function quoteParent(kind, rid) { return /databases/$(database)/documents/projectWorkspaces/$(cardId)/$(kind)/$(rid); }
+      function mayJoinQuotes() { return may('projects', 'edit') && (isProjectMember() || hasFullWrite()); }
+      // The reference's delete rule's people, and a quote's writer.
+      function mayChangeQuote(kind, rid) {
+        return may('projects', 'edit') && (resource.data.by.email == email() || isProjectMember() || hasFullWrite() || get(quoteParent(kind, rid)).data.by.email == email());
+      }
+      // Its text, and nothing else.
+      function quoteUpdate(kind, rid) {
+        let d = request.resource.data;
+        return mayChangeQuote(kind, rid) && d.diff(resource.data).affectedKeys().hasOnly(['text', 'agentEdit']) &&
+          d.text != resource.data.text && validQuoteText(d);
+      }
       match /baselines/{id} {
         allow read: if seesProject(cardId);
-        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
+        allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data) && !('purpose' in request.resource.data);
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+        match /extracts/{qid} {
+          allow read: if seesProject(cardId);
+          allow create: if mayJoinQuotes() && exists(quoteParent('baselines', id)) && validQuote(request.resource.data);
+          allow update: if quoteUpdate('baselines', id);
+          allow delete: if mayChangeQuote('baselines', id);
+        }
       }
       // Benchmarks picked for it (beyond its problems' own verifiers): a registered verifier (benchmarks/{id}), named as
       // the catalogue names it.
@@ -768,7 +797,16 @@ service cloud.firestore {
       match /related/{id} {
         allow read: if seesProject(cardId);
         allow create: if may('projects', 'edit') && (isProjectMember() || hasFullWrite()) && validBaseline(request.resource.data);
+        // Its purpose, and nothing else (validBaseline's byMe would refuse anyone but whoever added it).
+        allow update: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email()) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['purpose', 'agentEdit']) && validPurpose(request.resource.data);
         allow delete: if may('projects', 'edit') && (isProjectMember() || hasFullWrite() || resource.data.by.email == email());
+        match /extracts/{qid} {
+          allow read: if seesProject(cardId);
+          allow create: if mayJoinQuotes() && exists(quoteParent('related', id)) && validQuote(request.resource.data);
+          allow update: if quoteUpdate('related', id);
+          allow delete: if mayChangeQuote('related', id);
+        }
       }
       match /experiments/{id} {
         allow read: if seesProject(cardId);
