@@ -12,12 +12,16 @@
 //   search: its section in Search (search-box.js SCOPES, the agents' search tool's scope);
 //   paper: its presenters present a paper: a slot has its link, abstract and why it was chosen (PAPER
 //     below) beside its title, where the group meetings' has a project and slides;
-//   assign: its organisers set who presents: anyone in the roster, or someone outside it by name, on any
-//     slot, move a presenter to another slot, and record meetings already held (a past date that needn't be
-//     one of the series'), keep its presenter pool (groupRotaPools: whom they add, by person or by role, and
-//     who nominated themselves) push presenters back a week, and draw a draft rota from the pool (draftOrder below), which they
-//     rearrange and publish; the group meetings' presenters claim, swap
-//     and are offered their slots, and its pool is everyone BOLD-internal who hasn't left it;
+//   pool: its organisers keep its presenter pool (groupRotaPools: whom they add, by person or by role, and who
+//     nominated themselves) and draw a draft rota from it (draftOrder below), which they rearrange and
+//     publish. Whoever is in the pool presents, with no registration: its organisers put anyone in the
+//     roster on a slot, move a presenter to another slot, push presenters back a week, and record meetings
+//     already held (a past date that needn't be one of the series'). Without it, as the group meetings',
+//     the pool is everyone BOLD-internal who hasn't left the rota;
+//   ask: an open slot is asked for, and its organisers approve or decline; without it, as the group
+//     meetings', whoever may present claims it (with `pool`, whoever is in the pool).
+//   With either (`arranged` below), its organisers settle who presents, so they are told when someone
+//   declines a slot, and read why.
 //   first: the group meetings', the rota from before there were several: its slots' ids (<date>-slot-<n>)
 //     and its seasons carry no series, and a call that names no rota is for it.
 // A new rota is a row here, its page in src/pages/, and its series' `page` set.
@@ -28,13 +32,17 @@
   'use strict';
   var ROTAS = {
     'group-meetings.html': { title: 'Group meetings', one: 'group meeting', the: 'the group meetings', about: 'group meetings', search: 'rota', first: true },
-    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group', paper: true, assign: true },
+    'reading-group.html': { title: 'Reading group', one: 'reading group', the: 'the reading group', about: 'the reading group', search: 'reading-group', paper: true, pool: true, ask: true },
   };
   var FIRST = Object.keys(ROTAS).filter(function(page){ return ROTAS[page].first; })[0];
 
   // Pure: the rota whose page is `page`, or null.
   function rotaOf(page){
     return typeof page === 'string' && Object.prototype.hasOwnProperty.call(ROTAS, page) ? ROTAS[page] : null;
+  }
+  // Pure: whether a rota's organisers settle who presents (its row has `pool` or `ask`).
+  function arranged(rota){
+    return !!(rota && (rota.pool || rota.ask));
   }
   // Pure: the page a call is for: the one it names, or the first rota's when it names none.
   function pageOf(named){
@@ -55,7 +63,7 @@
   // Each rota with its page, in the table's order: what the build makes their pages from.
   var all = Object.keys(ROTAS).map(function(page){
     var r = ROTAS[page];
-    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, paper: !!r.paper, assign: !!r.assign, first: !!r.first };
+    return { page: page, title: r.title, one: r.one, the: r.the, about: r.about, search: r.search, paper: !!r.paper, pool: !!r.pool, ask: !!r.ask, first: !!r.first };
   });
   // A paper rota's slot: its fields beyond the title, and how long each may be (the title's too).
   var PAPER = { title: 300, paperUrl: 2000, abstract: 5000, why: 600 };
@@ -169,6 +177,6 @@
       }));
   }
 
-  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
+  return { ROTAS: ROTAS, FIRST: FIRST, all: all, rotaOf: rotaOf, arranged: arranged, pageOf: pageOf, slotId: slotId, ownsSeason: ownsSeason, capital: capital, searchItems: searchItems,
     PAPER: PAPER, PAPER_FIELDS: PAPER_FIELDS, paperOf: paperOf, paperProblem: paperProblem, shiftPlan: shiftPlan, draftOrder: draftOrder, announcement: announcement, dayPhrase: dayPhrase };
 });

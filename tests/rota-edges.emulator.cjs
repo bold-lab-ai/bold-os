@@ -1,4 +1,4 @@
-// Edge cases of a rota whose organisers set the presenters (rota-kinds.js `assign`): swapping as someone who
+// Edge cases of a rota whose organisers set the presenters (rota-kinds.js `pool`): swapping as someone who
 // isn't BOLD-internal, a draft that takes no swap or offer and counts as nobody's history, pushing back at a published rota's end, publishing a drawn
 // draft by its details, drawing again after its first date, and moving between a held meeting and one to come.
 // Against the Firestore emulator, as tests/rota-draft.emulator.cjs:

@@ -1,4 +1,4 @@
-// Where organisers set the presenters (the reading group, rota-kinds.js `assign`): they put someone on a slot
+// Where organisers set the presenters (the reading group, rota-kinds.js `pool`): they put someone on a slot
 // (from the roster, or outside it by name), move a presenter with their paper, and record meetings already held.
 // None of it on the group meetings' rota. Against the Firestore emulator, as tests/rota-paper.emulator.cjs:
 // `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-organiser.emulator.cjs'`.

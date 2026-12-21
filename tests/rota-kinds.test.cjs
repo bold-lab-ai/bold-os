@@ -129,8 +129,11 @@ test('the rota template tells the page script when its rota is a paper rota', ()
 });
 
 test('only the reading group’s organisers set its presenters; the template tells the page script', () => {
-  assert.deepEqual(Rotas.all.map((r) => r.assign), [false, true]);
-  assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.assign %\} data-assign="true"\{% endif %\}/);
+  // Two switches: its own presenter pool, and open slots asked for. The reading group has both, the group meetings neither.
+  assert.deepEqual(Rotas.all.map((r) => [r.pool, r.ask]), [[false, false], [true, true]]);
+  assert.equal('assign' in Rotas.all[1], false);
+  assert.deepEqual([{}, { pool: true }, { ask: true }, null].map(Rotas.arranged), [false, true, true, false]);
+  assert.match(source('src/pages/events/rotas.njk'), /\{% if rota\.pool %\} data-pool="true"\{% endif %\}\{% if rota\.ask %\} data-ask="true"\{% endif %\}/);
 });
 
 // ---------- pushing presenters back a week ----------

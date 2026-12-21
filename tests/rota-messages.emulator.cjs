@@ -1,4 +1,4 @@
-// What the reading group's rota sends (rota-kinds.js `assign`, `paper`), each through its own pilot feature:
+// What the reading group's rota sends (rota-kinds.js `pool`, `paper`), each through its own pilot feature:
 // organisers told when a presenter declines (with the reason, which they also read on the page); presenters
 // told their date when a rota is published; on the Monday of the week before, asked for their paper;
 // reminded on the Wednesday and the Friday while it's missing, the organisers told on the Friday. Each once. The group meetings' rota sends none of these.

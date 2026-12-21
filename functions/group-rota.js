@@ -19,8 +19,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const swaps = db.collection('groupRotaSwaps');
   const offers = db.collection('groupRotaOffers');
   const notifications = db.collection('groupRotaNotifications');
-  // groupRotaPools/{seriesId}: the presenter pool of a rota whose organisers set the presenters (rota-kinds.js
-  // `assign`): members and nominations, each { [slackId]: { at, by } }, and `requests`: who asks to present at
+  // groupRotaPools/{seriesId}: the presenter pool of a rota that has its own (rota-kinds.js `pool`, and the
+  // requests of one whose open slots are asked for, `ask`): members and nominations, each { [slackId]: { at, by } }, and `requests`: who asks to present at
   // which open slot, for its organisers to approve. Server only.
   const pools = db.collection('groupRotaPools');
   const SITE = 'https://bold-lab-ai.github.io/bold-os/';
@@ -109,8 +109,10 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       people: roster.docs.filter(d => !d.data().agent).map(d => ({ slackId: d.id, name: d.data().name || '', email: clean(d.data().email).toLowerCase() })) };
   }
   const requirePresenter = a => { if (!a.registered || !a.eligible) error('permission-denied', 'An active eligible rota registration is required.'); };
-  // Where organisers set the presenters, whoever they put on a slot swaps it; elsewhere, an active registration.
-  const maySwap = (series, status) => !!series.rota.assign || !!status.registered;
+  // On a rota with its own pool, whoever is on a slot swaps it; elsewhere, an active registration.
+  const maySwap = (series, status) => !!series.rota.pool || !!status.registered;
+  // Whether someone is in a rota's own presenter pool (rota-kinds.js `pool`).
+  const inPool = async a => !!(a.slackId && (((await pools.doc(a.seriesId).get()).data() || {}).members || {})[a.slackId]);
   const requireAdmin = a => { if (!a.admin) error('permission-denied', 'Only a rota administrator can do this.'); };
   const pending = s => !!s.pendingActionId;
   const discussion = s => s.slotType === 'discussion';
@@ -141,8 +143,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (v.presenterSlackId !== a.slackId && !a.admin) error('permission-denied', 'This is another presenter’s slot.');
       const correction = a.admin && v.presenterSlackId !== a.slackId;
       const auditNote = clean(data.auditNote);
-      // Where organisers set the presenters (rota-kinds.js `assign`), they fill a slot in for its presenter too: the note is optional.
-      if (correction && (auditNote.length > 300 || (!auditNote && !a.series.rota.assign))) error('invalid-argument', 'An administrator correction needs an audit note (up to 300 characters).');
+      // On a rota with its own pool (rota-kinds.js `pool`), its organisers fill a slot in for its presenter too: the note is optional.
+      if (correction && (auditNote.length > 300 || (!auditNote && !a.series.rota.pool))) error('invalid-argument', 'An administrator correction needs an audit note (up to 300 characters).');
       if (v.revision !== data.revision || pending(v)) error('aborted', 'This slot changed. Reload it first.');
       tx.update(ref, { topic, projectId, slidesUrl, ...(paper || {}), revision: v.revision + 1, ...stamp(a, correction ? (auditNote ? 'Administrator correction: ' + auditNote : 'Filled in by an organiser') : paper ? 'Paper details updated' : 'Talk details updated') });
     });
@@ -150,9 +152,11 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   }
   async function claim(request) {
     const a = await actor(request);
-    // Where organisers set the presenters, an open slot is asked for (groupRotaAsk), not taken.
-    if (a.series.rota.assign) error('failed-precondition', 'The organisers of ' + a.series.rota.the + ' choose who presents: ask to present instead.');
-    requirePresenter(a);
+    // Where an open slot is asked for (groupRotaAsk), it isn't taken. Elsewhere whoever may present takes it:
+    // on a rota with its own pool, whoever is in it.
+    if (a.series.rota.ask) error('failed-precondition', 'The organisers of ' + a.series.rota.the + ' choose who presents: ask to present instead.');
+    if (!a.series.rota.pool) requirePresenter(a);
+    else if (!(await inPool(a))) error('permission-denied', 'Only presenters in the pool of ' + a.series.rota.the + ' claim a slot: put yourself forward first.');
     const ref = slotRef(request.data && request.data.slotId);
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
@@ -177,10 +181,10 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       declined = v;
       // Where organisers set the presenters, they read why (`seriesId`: theirs to list); the group meetings' stays private.
       tx.create(declineRef, { bySlackId: a.slackId, byEmail: a.email, slotId: ref.id, original: { ...packageOf(v), ...paperOf(a.series, v) }, reason, at: now(), resolution: 'open',
-        ...(a.series.rota.assign ? { seriesId: a.seriesId, date: v.meetingId, slotNumber: v.slotNumber } : {}) });
+        ...(Rotas.arranged(a.series.rota) ? { seriesId: a.seriesId, date: v.meetingId, slotNumber: v.slotNumber } : {}) });
       tx.update(ref, { presenterSlackId: '', legacyMemberId: '', legacyName: '', topic: '', projectId: '', slidesUrl: '', ...noPaper(a.series), outcome: 'unconfirmed', revision: v.revision + 1, ...stamp(a, 'Slot opened') });
     });
-    if (a.series.rota.assign && declined) {
+    if (Rotas.arranged(a.series.rota) && declined) {
       const who = (a.people.find(p => p.slackId === a.slackId) || {}).name || 'A presenter';
       // The reason is for the organisers, as the form says: it stays on the rota (declinesFor), never in a message,
       // which a pilot sends to its testers and the Inbox keeps. The message leads them to it.
@@ -189,7 +193,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     return { ok: true };
   }
   async function requestSwap(request) {
-    const a = await actor(request); if (!a.series.rota.assign) requirePresenter(a);
+    const a = await actor(request); if (!a.series.rota.pool) requirePresenter(a);
     const d = request.data || {}, first = slotRef(d.slotId), second = slotRef(d.otherSlotId);
     if (first.id === second.id) error('invalid-argument', 'Choose another slot.');
     const target = await second.get();
@@ -386,8 +390,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     if (named.length > 120) error('invalid-argument', 'Keep the name to 120 characters.');
     if (slackId && !a.people.some(p => p.slackId === slackId)) error('invalid-argument', 'That person is not in the BOLD.OS roster.');
     // Whoever could be offered the slot: they present on this rota and haven't left it. Where organisers set the
-    // presenters (rota-kinds.js `assign`), anyone in the roster.
-    if (slackId && !a.series.rota.assign && !(await presenterStatus(slackId, a.series)).registered) error('failed-precondition', 'Only BOLD-internal members and above who take part in this rota can be put on a slot.');
+    // presenters (rota-kinds.js `pool`), anyone in the roster.
+    if (slackId && !a.series.rota.pool && !(await presenterStatus(slackId, a.series)).registered) error('failed-precondition', 'Only BOLD-internal members and above who take part in this rota can be put on a slot.');
     let was = null, meeting = null, off = '';
     await db.runTransaction(async tx => {
       const s = await tx.get(ref); if (!s.exists) error('not-found', 'Slot not found.');
@@ -477,8 +481,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       await nref.update({ status: state, at: now() }); await offers.doc(id).update({ notificationState: state });
     } catch (e) { const state = definite(e) ? 'failed' : 'uncertain'; await nref.update({ status: state, error: String(e).slice(0,300), at: now() }); await offers.doc(id).update({ notificationState: state }); logger.error('Rota offer delivery ' + state, { id, error: String(e) }); }
   }
-  // ---------- where organisers set the presenters (rota-kinds.js `assign`) ----------
-  const requireAssign = a => { requireAdmin(a); if (!a.series.rota.assign) error('failed-precondition', 'Presenters of ' + a.series.rota.the + ' claim their own slots.'); };
+  // ---------- a rota with its own presenter pool (rota-kinds.js `pool`): its organisers arrange it ----------
+  const requireAssign = a => { requireAdmin(a); if (!a.series.rota.pool) error('failed-precondition', 'Presenters of ' + a.series.rota.the + ' claim their own slots.'); };
   // An organiser moves a presenter, with their talk or paper, to another slot: an open one, or one whose
   // presenter then takes theirs. Nobody is asked: where organisers set the presenters, they settle the rota.
   async function move(request) {
@@ -513,7 +517,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   // which the organisers accept or dismiss. Being in it puts nobody on a slot.
   async function pool(request) {
     const a = await actor(request), d = request.data || {}, action = clean(d.action), ref = pools.doc(a.seriesId);
-    if (!a.series.rota.assign) error('failed-precondition', Rotas.capital(a.series.rota.the) + ' have no pool to manage: everyone BOLD-internal presents.');
+    if (!a.series.rota.pool) error('failed-precondition', Rotas.capital(a.series.rota.the) + ' have no pool to manage: everyone BOLD-internal presents.');
     const own = ['nominate', 'withdraw', 'leave'].includes(action);
     if (!own && !['add', 'addRole', 'remove', 'accept', 'dismiss'].includes(action)) error('invalid-argument', 'Unknown pool action.');
     if (!own) requireAdmin(a);
@@ -558,7 +562,9 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   const asksOf = (requests, slotId, v) => Object.fromEntries(Object.entries((requests || {})[slotId] || {}).filter(([, r]) => r && r.revision === v.revision));
   async function ask(request) {
     const a = await actor(request), d = request.data || {}, action = clean(d.action), ref = slotRef(d.slotId), poolRef = pools.doc(a.seriesId);
-    if (!a.series.rota.assign) error('failed-precondition', 'An open slot of ' + a.series.rota.the + ' is claimed, not asked for.');
+    if (!a.series.rota.ask) error('failed-precondition', 'An open slot of ' + a.series.rota.the + ' is claimed, not asked for.');
+    // With no pool of its own, only whoever may present there asks.
+    if (clean(d.action) === 'ask' && !a.series.rota.pool) requirePresenter(a);
     if (!['ask', 'withdraw', 'approve', 'decline'].includes(action)) error('invalid-argument', 'Unknown action.');
     const deciding = action === 'approve' || action === 'decline';
     if (deciding) requireAdmin(a);
@@ -593,7 +599,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
           others = Object.keys(asks).filter(id => id !== who);
           Object.keys(asks).forEach(id => delete asks[id]);
           delete nominations[who];
-          if (!members[who]) members[who] = { at, by: a.email };
+          if (a.series.rota.pool && !members[who]) members[who] = { at, by: a.email };
         }
       }
       if (Object.keys(asks).length) requests[ref.id] = asks; else delete requests[ref.id];
@@ -806,7 +812,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const current = existing.docs.filter(doc => doc.data().seriesId === a.seriesId);
       // Only on one of the series' own dates (its weekday, from its first): the time is the series'.
       // (A rota whose organisers record meetings already held takes any past date: it may be from before the series.)
-      const held = a.series.rota.assign && date < londonNow().slice(0, 10);
+      const held = a.series.rota.pool && date < londonNow().slice(0, 10);
       if (!old.exists && !held && !Moves.isOccurrence(a.series.meeting, a.series.eventStart || '', date)) error('failed-precondition', 'The ' + a.series.rota.one + ' is on ' + ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' }[a.series.meeting.day] || 'its day') + 's: choose one of its dates.');
       const meeting = { date, seasonId: clean(d.seasonId), location: clean(d.location), status: old.exists ? old.data().status || 'scheduled' : 'scheduled', origin: old.exists ? old.data().origin || 'import' : 'site', ...stamp(a, 'Meeting details updated') };
       if (old.exists) tx.set(ref, meeting, { merge: true });
@@ -946,11 +952,11 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     const shown = assigned.docs.map(d => d.data()).filter(v => v.seriesId === a.seriesId && dates.has(v.meetingId)).map(v => v.presenterSlackId);
     // Where organisers set the presenters, they choose from the whole roster.
     // The presenter pool's names go to whoever sees the rota.
-    const [pool, declines] = await Promise.all([a.series.rota.assign ? poolFor(a, memberships, assigned) : null, a.series.rota.assign && a.admin ? declinesFor(a) : null]);
-    const visibleIds = new Set(shown.concat(a.admin || people ? activePeople.map(p => p.slackId) : [], a.admin && a.series.rota.assign ? a.people.map(p => p.slackId) : [], pool ? pool.members : []).filter(Boolean));
+    const [pool, declines] = await Promise.all([Rotas.arranged(a.series.rota) ? poolFor(a, memberships, assigned) : null, Rotas.arranged(a.series.rota) && a.admin ? declinesFor(a) : null]);
+    const visibleIds = new Set(shown.concat(a.admin || people ? activePeople.map(p => p.slackId) : [], a.admin && a.series.rota.pool ? a.people.map(p => p.slackId) : [], pool ? pool.members : []).filter(Boolean));
     return { slackId: a.slackId, seriesId: a.seriesId, rota: a.series.page, seriesHidden: !!a.series.hidden, registered: a.registered, eligible: a.eligible, admin: a.admin, canSeeDrafts: a.canSeeDrafts,
       people: a.people.filter(p => visibleIds.has(p.slackId)).map(p => ({ slackId: p.slackId, name: p.name, eligible: activePeople.some(x => x.slackId === p.slackId) })),
-      reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : a.series.rota.assign ? '' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
+      reason: !a.slackId ? 'Your Slack account is not uniquely matched in the roster' : a.series.rota.pool ? '' : !a.eligible ? 'Only BOLD-internal members and above can present' : !a.registered ? 'Resume rota participation to use this action' : '',
       ...(pool ? { pool } : {}),
       ...(declines ? { declines } : {}),
       // This rota's open offers: to whoever one is for, to accept or decline (`mine`); to its organisers, whom it

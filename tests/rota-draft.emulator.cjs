@@ -1,4 +1,4 @@
-// Drawing a rota from the pool (rota-kinds.js `assign`, draftOrder): a draft season of one presenter a week, seen
+// Drawing a rota from the pool (rota-kinds.js `pool`, draftOrder): a draft season of one presenter a week, seen
 // by organisers only, drawn again, rearranged, discarded or published. Against the Firestore emulator, as
 // tests/rota-pool.emulator.cjs: `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-draft.emulator.cjs'`.
 const assert = require('node:assert/strict');

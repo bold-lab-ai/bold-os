@@ -1,4 +1,4 @@
-// The reading group's presenter pool and pushing presenters back a week (rota-kinds.js `assign`): organisers add
+// The reading group's presenter pool and pushing presenters back a week (rota-kinds.js `pool`): organisers add
 // people one by one or by role, and remove them; anyone else nominates themselves, which organisers accept or
 // dismiss. Neither on the group meetings' rota. Against the Firestore emulator, as tests/rota-organiser.emulator.cjs:
 // `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-pool.emulator.cjs'`.

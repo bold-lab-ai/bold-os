@@ -409,8 +409,8 @@ test('the group meetings’ slots and form are as they were, whatever a slot car
   assert.doesNotMatch(p.panel.innerHTML, /name="paperUrl"|name="abstract"|name="why"/);
 });
 
-// Where organisers set the presenters (rota-kinds.js `assign`: the reading group).
-const ASSIGN_PAGE = { ...PAPER_PAGE, assign: 'true' };
+// Where organisers set the presenters (rota-kinds.js `pool`, `ask`: the reading group).
+const ASSIGN_PAGE = { ...PAPER_PAGE, pool: 'true', ask: 'true' };
 const roster = [{ slackId: 'U1', name: 'Me' }, { slackId: 'U2', name: 'Zed' }, { slackId: 'U3', name: 'Abe' }];
 // dataset null: the group meetings' page.
 async function organiserPage(slots, admin = true, dataset = ASSIGN_PAGE) {
@@ -1041,4 +1041,30 @@ test('a published rota says whom it couldn’t tell, and tries only them again, 
   assert.equal(p.confirms[0].always, true);
   assert.match(p.confirms[0].effects.join(' '), /each presenter still to come who hasn’t been told\. Whoever was told already gets nothing more/);
   assert.deepEqual(draftCalls(p), [{ rota: 'reading-group.html', action: 'tell', seasonId: 'live' }]);
+});
+
+// ---------- the two switches apart (rota-kinds.js `pool`, `ask`) ----------
+test('a rota with its own pool whose slots aren’t asked for: whoever is in the pool claims, and its organisers still draw it', async () => {
+  const POOL_ONLY = { ...PAPER_PAGE, pool: 'true' }, open = paperSnapshot([{ revision: 0 }]);
+  const outside = await page(false, false, { dataset: POOL_ONLY, people: roster, pool: { member: false, nominated: false, asked: [], members: [] }, snapshot: open });
+  assert.match(outside.body.innerHTML, /data-action="claim" data-id="slot-1"[^>]*Only presenters in the pool can claim a slot[^>]*>Claim slot</);
+  assert.doesNotMatch(outside.body.innerHTML, /Ask to present/);
+  const inside = await page(false, false, { dataset: POOL_ONLY, people: roster, pool: { member: true, nominated: false, asked: [], members: ['U1'] }, snapshot: open });
+  assert.match(inside.body.innerHTML, /data-action="claim" data-id="slot-1">Claim slot</);
+  const organiser = await page(false, true, { dataset: POOL_ONLY, people: roster, pool: withPool, snapshot: draftSnapshot });
+  tabTo(organiser, 'organisers');
+  assert.match(organiser.body.innerHTML, /<h2>Draw a rota<\/h2>/);
+});
+
+test('a rota whose slots are asked for with no pool of its own: no pool or draw, and its organisers still read who declined', async () => {
+  const ASK_ONLY = { ...PAPER_PAGE, ask: 'true' };
+  const p = await page(false, false, { dataset: ASK_ONLY, people: roster, pool: { member: false, nominated: false, asked: [], members: [] }, snapshot: paperSnapshot([{ revision: 0 }]) });
+  assert.match(p.body.innerHTML, /data-action="ask" data-id="slot-1"/);
+  assert.doesNotMatch(p.body.innerHTML, /data-action="claim"/);
+  const declines = [{ bySlackId: 'U2', date: '2099-03-02', slotNumber: 1, reason: 'Away that week', topic: '', at: 2 }];
+  const organiser = await page(false, true, { dataset: ASK_ONLY, people: roster, pool: { asks: [], nominations: [], members: [] }, declines, snapshot: paperSnapshot([{ presenterSlackId: 'U2', ...FULL }]) });
+  assert.doesNotMatch(organiser.body.innerHTML, /data-action="move"/, 'moving a presenter comes with the pool');
+  tabTo(organiser, 'organisers');
+  assert.doesNotMatch(organiser.body.innerHTML, /Draw a rota|data-action="pool/);
+  assert.match(organiser.body.innerHTML, /id="rota-declined">.*Away that week/);
 });

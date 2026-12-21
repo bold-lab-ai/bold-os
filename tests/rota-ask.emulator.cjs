@@ -1,4 +1,4 @@
-// Asking to present, where organisers set the presenters (the reading group: rota-kinds.js `assign`): an open
+// Asking to present, where organisers set the presenters (the reading group: rota-kinds.js `ask`): an open
 // slot isn't claimed. Whoever sees the rota asks for it, its organisers are told, and approve (they're on the
 // slot and in the pool, the others who asked told) or decline; whoever asked withdraws. The group meetings'
 // slots are claimed as before.
