@@ -38,6 +38,7 @@
       '<p class="ev-error" hidden></p><div class="event-form-actions"><button type="button" class="ev-save">' + (changes ? 'Send it again' : 'Ask to join') + '</button></div></div>';
     box.querySelector('.ev-save').addEventListener('click', send);
     wireInviter();
+    BoldJoin.wireRole(box);
     if (invited && invited.inviter.id) { box.querySelector('.jn-inviter').value = invited.inviter.name; box.querySelector('.jn-inviter-id').value = invited.inviter.id; }
     // Changing it: who invited them stays who decides it.
     if (changes) {

@@ -12,14 +12,14 @@ const fields = (d) => Array.from(J.problems(d)).map((p) => p.field);
 
 test('every missing answer of an empty join form, once each, in the form’s order', () => {
   const d = { name: '', email: '', institution: '', role: '', invitedBy: '', inviterTyped: '', contact: '', interests: '', startDate: '', endDate: '' };
-  assert.deepStrictEqual(fields(d), ['jn-name', 'jn-email', 'jn-institution', 'jn-role', 'jn-inviter', 'jn-end', 'jn-interests']);
+  assert.deepStrictEqual(fields(d), ['jn-name', 'jn-email', 'jn-institution', 'jn-role', 'jn-inviter', 'jn-why', 'jn-end', 'jn-interests']);
   // The point of contact: one message, saying to choose from the list once something's typed.
   assert.strictEqual(J.problems(Object.assign({}, d, { inviterTyped: 'Pat' })).filter((p) => p.field === 'jn-inviter')[0].msg, 'Choose them from the list as you type.');
   assert.strictEqual(J.problem(d), 'Give your full name.');
 });
 
 test('a filled form has none; roles without an end date need none; dates in order', () => {
-  const ok = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'Postdoc', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01' };
+  const ok = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'Postdoc', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01', whyJoin: 'To work with BOLD' };
   assert.deepStrictEqual(fields(ok), []);
   assert.strictEqual(J.problem(ok), '');
   assert.deepStrictEqual(fields(Object.assign({}, ok, { role: 'PI', endDate: '' })), []);
@@ -28,8 +28,24 @@ test('a filled form has none; roles without an end date need none; dates in orde
 });
 
 test('the profile’s form (no name, email or inviter box): its point of contact is the picker', () => {
-  const d = { institution: 'UCL', role: 'Postdoc', contact: '', interests: 'RL', endDate: '2027-01-01', bookingUrl: 'http://x' };
+  const d = { institution: 'UCL', role: 'Postdoc', contact: '', interests: 'RL', endDate: '2027-01-01', bookingUrl: 'http://x', whyJoin: 'To work with BOLD' };
   assert.deepStrictEqual(fields(d), ['jn-contact-pick', 'jn-booking']);
+});
+
+test('a PhD student must give their main supervisor; no other role does', () => {
+  const phd = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'PhD student', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01', whyJoin: 'To work with BOLD' };
+  assert.deepStrictEqual(fields(phd), ['jn-supervisor']);
+  assert.strictEqual(J.problems(phd).filter((p) => p.field === 'jn-supervisor')[0].msg, 'Give your main supervisor.');
+  assert.deepStrictEqual(fields(Object.assign({}, phd, { mainSupervisor: 'Prof. X' })), []);
+  // No other role asks for one, even if one were given.
+  assert.deepStrictEqual(fields(Object.assign({}, phd, { role: 'Postdoc', mainSupervisor: 'Prof. X' })), []);
+});
+
+test('why join is required for every role', () => {
+  const ok = { name: 'Ada', email: 'ada@x.org', institution: 'UCL', role: 'Postdoc', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '2027-10-01' };
+  assert.deepStrictEqual(fields(ok), ['jn-why']);
+  assert.strictEqual(J.problems(ok).filter((p) => p.field === 'jn-why')[0].msg, 'Say why you want to join BOLD.');
+  assert.deepStrictEqual(fields(Object.assign({}, ok, { whyJoin: 'To work with BOLD' })), []);
 });
 
 test('Fellow is a default role, requires an end date, and sits between Adjunct and Postdoc on People', () => {
@@ -37,7 +53,7 @@ test('Fellow is a default role, requires an end date, and sits between Adjunct a
   assert.ok(roles.includes('Fellow'));
   assert.ok(!Array.from(J.NO_END).includes('Fellow'));
 
-  const base = { name: 'Ada', email: 'ada@x.org', institution: 'Oxford', role: 'Fellow', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '' };
+  const base = { name: 'Ada', email: 'ada@x.org', institution: 'Oxford', role: 'Fellow', invitedBy: 'U1', inviterTyped: 'Pat', contact: 'Pat', interests: 'RL', startDate: '2026-10-01', endDate: '', whyJoin: 'To work with BOLD' };
   assert.deepStrictEqual(fields(base), ['jn-end']);
   assert.deepStrictEqual(fields(Object.assign({}, base, { endDate: '2027-10-01' })), []);
 
