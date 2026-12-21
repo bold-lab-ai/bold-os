@@ -12,6 +12,7 @@ const commitmentModel = require('./project-commitment');
 const makeRegisteredCard = require('./make-registered-card');
 const research = require('./research-map');
 const pitchModel = require('./project-pitch');
+const B = require('./blockers');
 
 // The web app's public key (src/_data/site.js): it names the project, grants nothing.
 const WEB_API_KEY = 'AIzaSyDNKEMYuV0gehbKoM2acafzVbBQL489yDY';
@@ -35,7 +36,7 @@ function toFields(o){
 const lists = require('./collections');
 const via = require('./agent-via');
 module.exports = function(ctx){
-  const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, SITE_URL, fetchImpl, checkTool } = ctx;
+  const { db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent, access, SITE_URL, fetchImpl, checkTool } = ctx;
   const doFetch = fetchImpl || fetch;
 
   // ---------- writing as the person, under the rules ----------
@@ -427,6 +428,108 @@ module.exports = function(ctx){
     }
     await asUser(who, 'set', col + '/' + id, next);
     return { ok: true };
+  }
+
+  // ---------- project decision blockers (functions/blockers.js) ----------
+  function cleanBlockerOutput(v){
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'string') return B.stripEmails(v);
+    if (Array.isArray(v)) return v.map(cleanBlockerOutput);
+    if (typeof v === 'object') {
+      const out = {};
+      Object.keys(v).forEach((k) => {
+        if (/emails?$/i.test(k)) return;
+        out[k] = cleanBlockerOutput(v[k]);
+      });
+      return out;
+    }
+    return v;
+  }
+  async function blockers(who, a){
+    if (a.action === 'list') {
+      const me = String(who.email || '').toLowerCase();
+      let q = db.collection('projectBlockers');
+      const pidFilter = a.project_id ? String(a.project_id).trim() : '';
+      if (pidFilter) q = q.where('projectId', '==', pidFilter);
+      const [snap, full, seeAllProjects] = await Promise.all([
+        q.get(),
+        isFullWrite(who.email),
+        access && typeof access.can === 'function' ? access.can(who.email, 'projects', 'view') : false,
+      ]);
+      const wsMembers = new Map();
+      if (!full && !seeAllProjects && snap.docs.length) {
+        const wss = await lab.workspaces();
+        wss.forEach((w) => {
+          wsMembers.set(w._id, new Set((w.members || []).map((e) => String(e || '').toLowerCase())));
+        });
+      }
+      const statusFilter = a.status ? String(a.status).trim().toLowerCase() : '';
+      const rows = [];
+      for (const doc of snap.docs) {
+        const b = doc.data() || {};
+        const byEmail = String((b.by && b.by.email) || '').toLowerCase();
+        const approverEmails = Array.isArray(b.approverEmails) ? b.approverEmails.map((e) => String(e || '').toLowerCase()) : [];
+        const onProject = wsMembers.has(b.projectId) && wsMembers.get(b.projectId).has(me);
+        const canSee = full || seeAllProjects || onProject || (!!me && byEmail === me) || (!!me && approverEmails.indexOf(me) >= 0);
+        if (!canSee) continue;
+        const st = String(b.status || 'open').toLowerCase();
+        if (statusFilter === 'all') { /* keep all */ }
+        else if (statusFilter) { if (st !== statusFilter) continue; }
+        else { if (st === 'withdrawn') continue; }
+        const approvers = Array.isArray(b.approvers)
+          ? b.approvers.map((x) => (x && typeof x === 'object' ? B.stripEmails(x.name || '') : B.stripEmails(x || ''))).filter((x) => x && x !== '[email]')
+          : (b.approverName ? [B.stripEmails(b.approverName)] : []);
+        const decidedBy = b.decidedByName
+          ? B.stripEmails(b.decidedByName)
+          : (b.decidedBy && typeof b.decidedBy === 'object' ? B.stripEmails(b.decidedBy.name || '') : '');
+        const pid = String(b.projectCardId || b.projectId || '');
+        const blockerUrl = pid
+          ? url('project.html#id=' + encodeURIComponent(pid) + (b.boardId ? '&board=' + encodeURIComponent(b.boardId) : '') + '&tab=blockers&blocker=' + encodeURIComponent(doc.id))
+          : '';
+        rows.push({
+          id: doc.id,
+          project_id: b.projectId || '',
+          project_title: B.stripEmails(b.projectTitle || ''),
+          title: B.stripEmails(b.title || ''),
+          kind: b.kind || 'code',
+          status: b.status || 'open',
+          summary: B.stripEmails(b.summary || ''),
+          proposed_fix: B.stripEmails(b.proposedFix || ''),
+          decision_note: B.stripEmails(b.decisionNote || ''),
+          output: cleanBlockerOutput(b.output),
+          raised_by: B.stripEmails((b.by && b.by.name) || ''),
+          approvers,
+          decided_by: decidedBy,
+          at: b.at || 0,
+          decided_at: b.decidedAt || 0,
+          by_agent: !!b.byAgent,
+          url: blockerUrl,
+        });
+      }
+      rows.sort((x, y) => (y.at || 0) - (x.at || 0));
+      return { total: rows.length, blockers: rows };
+    }
+    if (a.action === 'raise') {
+      return act(who, 'projectBlocker', {
+        action: 'raise',
+        projectId: need(a.project_id, 'the project_id'),
+        title: need(a.title, 'the title'),
+        summary: a.summary || '',
+        proposedFix: a.proposed_fix || '',
+        kind: a.kind || 'code',
+        targetPage: a.target_page || '',
+      });
+    }
+    if (['approve', 'decline', 'withdraw', 'resolve'].indexOf(a.action) >= 0) {
+      return act(who, 'projectBlocker', {
+        action: a.action,
+        id: need(a.blocker_id, 'the blocker_id'),
+        decisionNote: a.decision_note || '',
+        outputMode: a.output_mode || '',
+        targetPage: a.target_page || '',
+      });
+    }
+    throw httpError(400, 'Unknown action.');
   }
 
   // ---------- projects ----------
@@ -964,6 +1067,21 @@ module.exports = function(ctx){
         milestone: str('add, update: the milestone it’s in, by name (list gives the board’s milestones; "" for none).'),
         labels: { type: 'array', items: { type: 'string' }, description: 'add, update: its labels, the whole list (several a card, unlike its one milestone; e.g. "Good first issue"; [] for none).' },
         links: { type: 'array', items: { type: 'string' }, description: 'add, update: https://… links: a GitHub pull request or issue, a proposal, anything.' } }, ['action', 'project_id']) },
+    { name: 'blockers', run: blockers,
+      description: 'List, raise, approve, decline, withdraw or resolve decision blockers on a project. Approving an open blocker spins out a BOLD.OS board card, a draft GitHub pull request built by Jude, or a site-branch proposal.',
+      inputSchema: S({
+        action: ACTIONS(['list', 'raise', 'approve', 'decline', 'withdraw', 'resolve']),
+        project_id: str('For list (optional) or raise (required): the project id (list_projects).'),
+        blocker_id: str('Required for approve, decline, withdraw or resolve: the blocker id (action: list).'),
+        status: str('Optional filter for list: open, approved, declined, resolved, withdrawn, or all.'),
+        title: str('For raise: short title of the decision blocker.'),
+        summary: str('For raise: what is blocked and why.'),
+        proposed_fix: str('Optional, for raise: proposed BOLD.OS change or decision.'),
+        kind: ACTIONS(['code', 'policy', 'resource', 'other']),
+        target_page: str('Optional, for raise or approve: e.g. "guides/...".'),
+        decision_note: str('Optional, for approve, decline or resolve: note for the raiser and builder.'),
+        output_mode: ACTIONS(['auto', 'github_pr', 'board_card', 'site_proposal']),
+      }) },
     { name: 'presentations', run: presentations,
       description: 'A project’s presentations (its page’s Meetings): add, update or remove a talk about it, with where it was given (one of the site’s events, a venue, or a name) and its slides and recording links.',
       inputSchema: S({ action: ACTIONS(['add', 'update', 'remove']), project_id: str('The project id.'), presentation_id: str('update, remove (get_project lists them).'),

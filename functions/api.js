@@ -459,7 +459,7 @@ module.exports = function(deps){
   // ---------- the tools ----------
   // The tools the lab adds, from the Tools pages (agentTools), run in mcpSandbox (functions/api-tools.js).
   const added = require('./api-tools')({ db, httpError, builtins: () => TOOLS, idTokenFor: (e) => actions.idTokenFor(e), fetchImpl: deps.fetchImpl, sandboxUrl: deps.sandboxUrl, SITE_URL });
-  const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
+  const actions = require('./api-actions')({ db, admin, logger, httpError, act, resolve, cardOf, lab, words, fold, matches, url, isFullWrite, seesEvent: access.seesIt, access, SITE_URL, fetchImpl: deps.fetchImpl, checkTool: (n, d) => added.check(n, d) });
   const SCOPES = ['boldiquette', 'guides', 'skills', 'events', 'rota', 'projects', 'problems', 'benchmarks', 'gpu-servers', 'people', 'partnerships', 'board', 'conversations', 'comments'].concat(OWN_LISTS.map((d) => d.key));
   const TOOLS = [
     {
@@ -564,7 +564,7 @@ module.exports = function(deps){
   // Who can see what (functions/access.js): each reading tool reads one page, and answers
   // only if its person may view that page. Acting goes through the rules and callables,
   // which check it themselves.
-  const TOOL_PAGE = { pan_projects: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
+  const TOOL_PAGE = { pan_projects: 'projects', blockers: 'projects', list_conversation_topics: 'conversations', list_benchmarks: 'problem-bank', register_benchmark: 'problem-bank', create_open_problem: 'problem-bank', edit_problem: 'problem-bank', search: 'search', list_group_rota: 'events', list_projects: 'projects', get_project: 'projects', find_people: 'people', get_person: 'people',
     calendar: 'calendar', my_items: 'profile', list_introduction_offers: 'service-desk', list_gpu_servers: 'gpu-servers', list_partnerships: 'partnerships', list_tools: 'tools', list_skills: 'skills', get_skill: 'skills' };
   const pageOfTool = (name, args) => { const p = String((args || {}).page || '').trim().toLowerCase();
     return name === 'read_page' ? (p === 'boldiquette' ? 'boldiquette' : require('./access').guideArea(p)) : TOOL_PAGE[name]; };
@@ -1069,6 +1069,7 @@ module.exports = function(deps){
     const out = {}, put = (k, v) => { if (v) out[k] = String(v); };
     for (const k of ['project_id', 'id']) if (a[k]) put(k, await cardOf(a[k]).then((c) => c.data.title, () => ''));
     if (a.card_id && a.project_id) put('card_id', ((await db.doc('projectWorkspaces/' + String(a.project_id) + '/work/' + String(a.card_id)).get()).data() || {}).title);
+    if (a.blocker_id) put('blocker_id', ((await db.collection('projectBlockers').doc(String(a.blocker_id)).get()).data() || {}).title);
     const change = a.proposal_id || a.branch;
     if (change) put(a.proposal_id ? 'proposal_id' : 'branch', ((await db.collection('branches').doc(String(change)).get()).data() || {}).title);
     if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);

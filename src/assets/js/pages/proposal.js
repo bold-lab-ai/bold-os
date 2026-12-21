@@ -288,7 +288,7 @@
   function changesHtml(){
     return (b.pages || []).map(function(p, i){
       var st = stateOf(p), q = props[p], go = BOLD.targetPage(p);
-      var diff = !q ? '<p class="pr-muted">Loading…</p>' : isWhole(p)
+      var diff = q === undefined ? '<p class="pr-muted">Loading…</p>' : !q ? '<p class="pr-muted">No edits to this page yet — View site to add them.</p>' : isWhole(p)
         ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
         : BoldHistory.changesHtml(P.flatten(mainOf(p)), P.flatten(afterOf(p)), {});
       return '<section class="pr-page" id="pr-page-' + i + '"><h3 class="pr-page-head"><button type="button" class="pr-fold" data-i="' + i + '" aria-expanded="' + !isShut(p) + '" aria-controls="pr-in-' + i + '">' + esc(pageName(p)) + '</button>' +

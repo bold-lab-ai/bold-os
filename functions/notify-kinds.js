@@ -22,6 +22,7 @@ const KINDS = [
     { id: 'rota', label: 'Group meeting slots offered to me, or asked to swap', features: ['rota-offers', 'rota-swaps'] },
     { id: 'setup', label: 'My projects and problems missing something', features: ['project-setup', 'problem-verifier'], was: 'proj-people-mine' },
     { id: 'organise', label: 'Event series I organise: one to release, or an edition due', features: ['series-added', 'series-due'], was: 'events' },
+    { id: 'blocker-approval', label: 'Decision blockers waiting for my approval', features: ['blocker-approval'] },
     { id: 'probation', label: 'Someone objecting to what I added to a list', features: ['probation-objected'] },
     { id: 'first-week', label: 'My first week in a new group', features: ['group-trial'], was: 'group' },
   ] },
@@ -36,6 +37,7 @@ const KINDS = [
   { section: 'What I asked for', items: [
     { id: 'answers', label: 'Answers to my requests', features: ['ask-answered', 'project-decided'], was: 'asks' },
     { id: 'proposal-decided', label: 'Proposed changes accepted or declined, and commits to mine', features: ['proposal-decided', 'proposal-commit'] },
+    { id: 'blocker-decided', label: 'My decision blockers approved, declined or resolved', features: ['blocker-decided'] },
     { id: 'probation-kept', label: 'What I added to a list, kept', features: ['probation-kept'] },
   ] },
   { section: 'Conversations and comments', items: [

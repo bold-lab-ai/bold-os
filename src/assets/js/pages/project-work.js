@@ -280,7 +280,7 @@ var ProjectWork = (function(){
 
   function days(t){ return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : 0; }
   // Its reference, small: PR #23, Issue #5, the request's kind; nothing for a card.
-  var REQUEST_KINDS = { group: 'Group', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', event: 'Event', hackathon: 'Hackathon' };
+  var REQUEST_KINDS = { group: 'Group', introduction: 'Introduction', supervision: 'Supervision', agent: 'Agent', venue: 'Venue', event: 'Event', hackathon: 'Hackathon', blocker: 'Blocker' };
   // Its reference, small: BOLD.OS's own number (#123, one sequence for all of BOLD.OS,
   // projectWork) and what it is; a GitHub item by its repository and GitHub's number (bold-os#23).
   function refLabel(x){
@@ -935,6 +935,11 @@ var ProjectWork = (function(){
         ' <span class="detail-muted">· a few minutes after each change, longer if it needs a copy of the data</span>');
     }
     if (links.length) rows += row('Linked', '<ul class="wk-linked">' + links.join('') + '</ul>');
+    if (c && !canBuild() && window.ProjectBlockers) {
+      rows += row('Decision blocker', '<button type="button" class="btn-box wk-raise-blocker"' +
+        (canAdd() ? '' : ' disabled title="' + esc(BOLD.cannotReason('projects', 'edit')) + '"') +
+        '>Raise decision blocker</button>');
+    }
     // Its column, a badge too: how long it's been there in its title.
     var colBadge = col ? '<span class="badge wk-badge-col"' + (x.since && x.column !== 'done' ? ' title="' + esc('In ' + col[1] + ' for ' + (n === 1 ? '1 day' : n + ' days')) + '"' : '') + '>' + esc(col[1]) + '</span>' : '';
     var badges = '<span class="badge wk-badge-' + t[0] + '">' + t[1] + '</span>' + (x.num ? '<span class="badge">#' + x.num + '</span>' : '') + colBadge + meta;
@@ -1036,6 +1041,8 @@ var ProjectWork = (function(){
     });
     var adopt = el('.wk-adopt');
     if (adopt) adopt.addEventListener('click', function(){ adoptItem(x, adopt); });
+    var raiseBlocker = el('.wk-raise-blocker');
+    if (raiseBlocker) raiseBlocker.addEventListener('click', function(){ if (window.ProjectBlockers) ProjectBlockers.openFromCard(c); });
   }
   // To the reader's own agent (local-agent.js): the card is theirs and, from To do, in progress; their agent opens on
   // it. Nothing says an agent is on it: only its person knows whether it started, and what it does here says it's AI.

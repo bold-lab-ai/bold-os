@@ -31,6 +31,7 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ 'functions/local-time.js': 'assets/js/local-time.js' });
 
   eleventyConfig.addPassthroughCopy({ 'functions/conversation-topics.js': 'assets/js/conversation-topics.js' });
+  eleventyConfig.addPassthroughCopy({ 'functions/blockers.js': 'assets/js/blockers.js' });
 
   // The theme tool (tools/theme, at /theme/): the ground truth for the site's colours, live but
   // not in the sidebar. It reads the CSS and JS it finds uses of each colour in from this list.

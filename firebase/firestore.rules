@@ -328,6 +328,32 @@ service cloud.firestore {
       allow write: if hasFullWrite() && request.resource.data.keys().hasOnly(['on', 'updatedBy', 'updatedAt']) && request.resource.data.on is bool
         && request.resource.data.updatedBy == email().lower() && request.resource.data.updatedAt is number;
     }
+    // Project decision blockers' policy (Settings › Blockers; functions/blockers.js):
+    // auto-detection triggers, approver routing, and approval spin-out output.
+    match /settings/blockers {
+      allow read: if isSignedIn();
+      allow write: if hasFullWrite()
+        && request.resource.data.keys().hasOnly(['triggers', 'approverMode', 'outputMode', 'updatedAt', 'updatedBy'])
+        && request.resource.data.approverMode in ['scope', 'exec', 'project_lead', 'named']
+        && request.resource.data.outputMode in ['auto', 'github_pr', 'board_card', 'site_proposal']
+        && request.resource.data.triggers is map
+        && request.resource.data.triggers.keys().hasOnly(['boardLabels', 'stalledCards', 'stalledDays', 'conversations', 'slashAndAgents'])
+        && request.resource.data.triggers.boardLabels is bool
+        && request.resource.data.triggers.stalledCards is bool
+        && request.resource.data.triggers.stalledDays is int
+        && request.resource.data.triggers.stalledDays >= 2
+        && request.resource.data.triggers.stalledDays <= 60
+        && request.resource.data.triggers.conversations is bool
+        && request.resource.data.triggers.slashAndAgents is bool
+        && request.resource.data.updatedAt is int
+        && (request.resource.data.updatedBy == email() || request.resource.data.updatedBy == email().lower());
+    }
+    // Project decision blockers (functions/project-blockers.js): all writes go through
+    // the projectBlocker callable and server triggers.
+    match /projectBlockers/{id} {
+      allow read: if isSignedIn() && (hasFullWrite() || seesProject(resource.data.projectId) || resource.data.get('by', {}).get('email', '').lower() == email().lower() || email().lower() in resource.data.get('approverEmails', []));
+      allow write: if false;
+    }
     // Which of BOLD's AI agents have a key (functions/agent-tags.js): the server's.
     match /agents/{id} {
       allow read: if isSignedIn();

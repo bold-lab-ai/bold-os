@@ -18,7 +18,7 @@ const { seed } = require('./prompts');
 const { fitted } = require('./sofya');
 const OUT_CHARS = 30000, ARGS_CHARS = 200000, MAX_ASKED = 5, DAYS = 7, DAY = 86400000;
 // The actions of acting tools that only read.
-const READS = { pan_projects: ['choices', 'snapshot', 'preview'], work: ['list', 'comments'], meetings: ['channels', 'invitees'], requests: ['list'] };
+const READS = { pan_projects: ['choices', 'snapshot', 'preview'], work: ['list', 'comments'], blockers: ['list'], meetings: ['channels', 'invitees'], requests: ['list'] };
 const acts = (tool, args) => !!tool.write && (READS[tool.name] || []).indexOf((args || {}).action) < 0;
 
 // What each would do, in words: "Jude would like to …". Any other says its tool and action.
@@ -27,6 +27,7 @@ const TITLES = {
   'proposals.propose': 'Propose a change', 'proposals.withdraw': 'Withdraw a proposed change', 'proposals.accept': 'Accept a proposed change', 'proposals.decline': 'Decline a proposed change',
   'projects.register': 'Propose a new project', 'projects.update': 'Change a project', 'projects.remove': 'Remove a project', 'projects.join': 'Join a project', 'projects.leave': 'Leave a project',
   'work.add': 'Add a card to a project’s board', 'work.update': 'Change a card', 'work.move': 'Move a card', 'work.remove': 'Remove a card', 'work.comment': 'Comment on a card', 'work.to_conversation': 'Start a card’s conversation',
+  'blockers.raise': 'Raise a project decision blocker', 'blockers.approve': 'Approve blocker and spin out a BOLD.OS fix', 'blockers.decline': 'Decline a project decision blocker', 'blockers.withdraw': 'Withdraw a project decision blocker', 'blockers.resolve': 'Mark a project decision blocker resolved',
   'presentations.add': 'Add a presentation', 'presentations.update': 'Change a presentation', 'presentations.remove': 'Remove a presentation',
   'meetings.add': 'Set up a meeting', 'letters.ask': 'Ask for a recommendation letter', 'introductions.ask': 'Ask for an introduction', 'supervision.ask_to_join': 'Ask to join a supervision meeting',
   'profile.update': 'Change your profile', create_open_problem: 'Add a problem to the Problem Bank', edit_problem: 'Change a problem', register_benchmark: 'Register a benchmark', 'pan_projects.apply': 'Change a pan-project'
@@ -40,7 +41,8 @@ function titleOf(name, args){
 // What to know before approving it: it can't be undone, or it reaches people.
 const REACHES = { 'meetings.add': 'Google emails an invitation to everyone in the channel.', 'lab_meetings.release': 'Google invites everyone it’s for.', 'events.release': 'Google invites its group.',
   'projects.register': 'PIs and admins are told on Slack.', 'letters.ask': 'They get a message.', 'introductions.ask': 'They get a message.', 'supervision.ask_to_join': 'They get a message.',
-  'requests.approve_join': 'They’re emailed, and join BOLD.', 'requests.decline_join': 'They’re told.', 'requests.ask_join_changes': 'They’re emailed.', 'comments.to_conversation': 'Everyone who sees Conversations can read it.' };
+  'requests.approve_join': 'They’re emailed, and join BOLD.', 'requests.decline_join': 'They’re told.', 'requests.ask_join_changes': 'They’re emailed.', 'comments.to_conversation': 'Everyone who sees Conversations can read it.',
+  'blockers.raise': 'Its approvers are notified.', 'blockers.approve': 'The raiser is notified, and approving spins out a BOLD.OS board card, a public draft GitHub pull request on bold-os, or a site-branch proposal.', 'blockers.decline': 'The raiser is notified.', 'blockers.withdraw': 'The approvers are notified.', 'blockers.resolve': 'The raiser is notified.' };
 function warnOf(tool, args){
   const a = (args || {}).action || '';
   if (/^(delete|remove)/.test(a) || (args || {}).remove === true) return 'This can’t be undone.';
