@@ -42,7 +42,10 @@ const spoken = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB',
   await rota.groupRotaSaveMeeting(req(boss, { rota: RG, date: day, seasonId: 'rg-messages-live', slotCount: 1 }));
   await rota.groupRotaAssign(req(boss, { rota: RG, slotId, revision: 0, presenterSlackId: 'P1' }));
   await rota.groupRotaEdit(req(mail('P1'), { rota: RG, slotId, revision: 1, topic: 'The paper' }));
-  assert.deepEqual(taken(), [], 'setting a presenter and a paper tell nobody');
+  // Whoever an organiser puts on a slot is told, by the rota's own word for what they add; adding the paper tells nobody.
+  const set = taken();
+  assert.deepEqual(set.map(x => [x.key, x.to]), [['rota-assigned', mail('P1')]]);
+  assert.match(set[0].text, /^You present at the reading group on Monday 2 March: .* put you on the rota\. .*where you add your paper, swap with someone, or decline/);
   await rota.groupRotaRecuse(req(mail('P1'), { rota: RG, slotId, revision: 2, reason: 'At a conference that week' }));
   let out = taken();
   // The organisers, once, together: who, when, why, and where to fix it.

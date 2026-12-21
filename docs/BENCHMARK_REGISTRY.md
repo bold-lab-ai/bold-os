@@ -26,7 +26,7 @@ On **Add problem**, select any broader objectives or problems and, separately, a
 
 ## Problem categories
 
-Requested by the owner on 27 November 2026. Each problem has one category. The member chooses it when they add the problem, in the conversation with Sofya or in the form, and can change it on the problem's page.
+Requested by the owner on 27 November 2026. Each problem has one category. The member chooses it when they add the problem, in the conversation with Jude or in the form, and can change it on the problem's page.
 
 | Category | Meaning | Verifier |
 | --- | --- | --- |

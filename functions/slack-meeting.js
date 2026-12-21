@@ -281,6 +281,44 @@ function calendarOf(m){
   return { meeting, eventStart: date };
 }
 
+// Pure: whether it's over: a one-off one once it has ended, a repeating one never.
+const isOver = (rec, now) => !rec.every && rec.start + rec.minutes * 60000 <= now;
+// Pure: a meeting (oneOffMeetings) changed from the Calendar, to: { title, time (London), minutes, and date (once) or
+// day (repeating: 'MO'…, every date from the next one on) } → { error }, or { patch (the record's), event (Google's) },
+// both empty when nothing changed, and the times only when they did (a new title emails nobody).
+function changeOf(rec, to, now){
+  to = to || {};
+  if (isOver(rec, now)) return { error: 'It’s over.' };
+  const was = calendarOf(rec), time = String(to.time || ''), hm = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time), minutes = Number(to.minutes);
+  const title = String(to.title || '').trim().slice(0, 200), day = rec.every ? String(to.day || '') : '', date = rec.every ? '' : String(to.date || '');
+  if (!title) return { error: 'Give it a title.' };
+  const days = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  if (!hm || (rec.every ? days.indexOf(day) < 0 : !/^\d{4}-\d{2}-\d{2}$/.test(date))) return { error: 'Choose a day and a time.' };
+  const patch = {}, event = {};
+  if (title !== rec.title) { patch.title = title; event.summary = title; }
+  if (time === was.meeting.time && minutes === rec.minutes && (rec.every ? day === was.meeting.day : date === was.eventStart)) return { patch, event };
+  const at = (iso) => { const p = iso.split('-').map(Number); return wallToMs(p[0], p[1] - 1, p[2], +hm[1], +hm[2], 0, TZ); };
+  let start;
+  if (!rec.every) start = at(date);
+  else {
+    // The week of its next date, so one every few weeks keeps its weeks; that day gone already, its next week on.
+    const add = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const old = was.meeting.time.split(':').map(Number);
+    const oldAt = (iso) => { const p = iso.split('-').map(Number); return wallToMs(p[0], p[1] - 1, p[2], old[0], old[1], 0, TZ); };
+    let next = was.eventStart;
+    while (oldAt(next) <= now) next = add(next, 7 * rec.every);
+    let iso = add(next, days.indexOf(day) - days.indexOf(was.meeting.day));
+    while (at(iso) <= now) iso = add(iso, 7 * rec.every);
+    start = at(iso);
+  }
+  const m = checkMeeting({ title, start, minutes, link: rec.link, every: rec.every }, now);
+  if (m.errors) return { error: Object.values(m.errors).join(' ') };
+  Object.assign(patch, { start, minutes }, calendarOf({ start, minutes, every: rec.every, link: rec.link }));
+  const t = eventOf({ title, start, minutes, link: rec.link, every: rec.every }, [], '', '');
+  event.start = t.start; event.end = t.end;
+  return { patch, event };
+}
+
 // Pure: "Thu 12 Nov, 14:00–15:00 (London)", then ", every 2 weeks" when it repeats.
 function whenText(start, minutes, every){
   const f = function(t, o){ return new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: TZ }, o)).format(new Date(t)); };
@@ -289,4 +327,4 @@ function whenText(start, minutes, every){
     f(start, hm) + '–' + f(start + minutes * 60000, hm) + ' (London)' + (every ? ', ' + repeatText(every) : '');
 }
 
-module.exports = { REPEATS, checkMeeting, calendarOf, londonWall, repeatText, TZ, LENGTHS, SUGGEST, PICK, viewOf, slotText, withSuggestions, withWhen, minutesOf, parseText, MAX_GUESTS, CALLBACK, inviteesOf, nextSlot, namesText, defaultTitle, formView, meetingOf, eventOf, whenText };
+module.exports = { isOver, changeOf, REPEATS, checkMeeting, calendarOf, londonWall, repeatText, TZ, LENGTHS, SUGGEST, PICK, viewOf, slotText, withSuggestions, withWhen, minutesOf, parseText, MAX_GUESTS, CALLBACK, inviteesOf, nextSlot, namesText, defaultTitle, formView, meetingOf, eventOf, whenText };

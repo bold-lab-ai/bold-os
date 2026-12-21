@@ -1,4 +1,4 @@
-// Proposing a project with Sofya (functions/project-interview.js): what she's asked for by level, the draft she may
+// Proposing a project with Jude (functions/project-interview.js): what she's asked for by level, the draft she may
 // return, and one turn against a stand-in.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -79,4 +79,48 @@ test('it looks things up first, then answers; not in JSON, it’s asked again fo
   assert.ok(sent[0].tools && !sent[0].response_format && sent[2].response_format && !sent[2].tools);
   assert.match(sent[0].messages[0].content, /"id":"p"[\s\S]* MORE/);
   assert.equal(sent[2].messages.at(-1).content, 'A project');
+});
+
+test('a one-liner: from the title and abstract, as data; one sentence within its length, nothing else', async () => {
+  const prompt = I.oneLinerPrompt({title: 'Trust', abstract: 'Planners "drift".'});
+  assert.ok(prompt.includes('{"title":"Trust","abstract":"Planners \\"drift\\"."}') && prompt.includes('in the news') && !prompt.includes('another angle'));
+  assert.ok(I.oneLinerPrompt({title: 'Trust', abstract: 'A', current: 'Robots that plan.'}).includes('another angle'));
+  const says = (v) => async () => ({message: {content: '<think>hm</think>' + JSON.stringify(v)}});
+  assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: ' \u201cRobots that\n know when to ask.\u201d '}), said, jsonOf), {oneLiner: 'Robots that know when to ask.'});
+  const long = await I.oneLiner({title: 'T', abstract: 'A'}, says({one_liner: 'word '.repeat(90)}), said, jsonOf);
+  assert.ok(long.oneLiner.length > 200 && long.oneLiner.length <= 250 && long.oneLiner.endsWith('word'));
+  await assert.rejects(I.oneLiner({title: 'T', abstract: 'A'}, says({}), said, jsonOf), /No one-liner/);
+});
+
+test('a one-liner talked through: the turns and the one on the page go with it; hers comes back clean', async () => {
+  let sent;
+  const reply = (v) => async (body) => { sent = body; return {message: {content: JSON.stringify(v)}}; };
+  const turns = [{role: 'user', content: 'Propose one'}, {role: 'assistant', content: 'A'}, {role: 'user', content: 'Shorter'}];
+  const out = await I.talkOneLiner(turns, {title: 'T', abstract: 'A'}, reply({reply: '**B.** Shorter.', draft: {one_liner: '“B.”'}}), said, jsonOf, {one_liner: 'Mine'});
+  assert.deepEqual(out, {reply: '**B.** Shorter.', draft: {one_liner: 'B.'}});
+  assert.match(sent.messages[0].content, /"one_liner":"Mine"/);
+  assert.equal(sent.messages.at(-1).content, 'Shorter');
+  await assert.rejects(I.talkOneLiner([], {title: 'T', abstract: 'A'}, reply({}), said, jsonOf), /Start again/);
+});
+
+test('what a one-liner is proposed from: the pitch before the abstract; nothing for one that has it, an empty or a private project', () => {
+  assert.deepEqual(I.oneLinerSource({title: 'T', abstractText: ' A '}), {title: 'T', abstract: 'A'});
+  assert.match(I.oneLinerSource({title: 'T', abstractText: 'A', pitch: PITCH}).abstract, /^Problem and motivation\nP\n/);
+  for (const card of [null, {title: 'T'}, {abstractText: 'A', oneLiner: 'Mine'}, {abstractText: 'A', projectKind: 'pan'}]) assert.equal(I.oneLinerSource(card), null);
+});
+
+test('a proposed one-liner is asked for without thinking first, and once more if the answer can’t be read', async () => {
+  const sent = [];
+  const complete = async (body) => { sent.push(body); return {message: {content: sent.length === 1 ? '' : '{"one_liner":"B."}'}}; };
+  assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, complete, said, jsonOf), {oneLiner: 'B.'});
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every((b) => b.chat_template_kwargs.enable_thinking === false && !b.reasoning_effort));
+});
+
+test('a proposed one-liner is asked for without thinking first, and once more if the answer can’t be read', async () => {
+  const sent = [];
+  const complete = async (body) => { sent.push(body); return {message: {content: sent.length === 1 ? '' : '{"one_liner":"B."}'}}; };
+  assert.deepEqual(await I.oneLiner({title: 'T', abstract: 'A'}, complete, said, jsonOf), {oneLiner: 'B.'});
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every((b) => b.chat_template_kwargs.enable_thinking === false && !b.reasoning_effort));
 });

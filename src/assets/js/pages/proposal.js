@@ -1,9 +1,10 @@
 // A proposed change's own page (proposal.html?b=<id>; #324, 2026-11-11), as a pull request on GitHub: a branch of
 // the site (branches/<id>, functions/branches.js) and its part of each page it changes (<page>/proposals/<id>).
-// Its title and description (whoever has committed to it, or a PI or admin, edits them), who opened it and who has
+// On the left of every tab the pages it edits, on the right its details (who it's by, its reviewer, its dates, what
+// decides it). Its title and description (whoever has committed to it, or a PI or admin, edits them), who opened it and who has
 // committed to it, and three tabs: Conversation (its description, its commits and what became of it, then its
-// conversation: talk.js), Commits (each, by day, with what it changed) and Changes (each page as it would leave it,
-// against main, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
+// conversation: talk.js), Commits (each, by day, with what it changed) and Changes (the pages it edits on the left, and
+// each as it would leave it, against main, which folds, and is marked as seen, and where it stands: behind main, in conflict). View site puts this tab on it (bold.js
 // BOLD.setBranch), where every page shows it and what you change is committed to it. Accept and Decline: anyone
 // BOLD-internal who hasn't committed to it (a PI or admin for the BOLDiquette) (decideBranch: all its pages together); Withdraw: whoever opened it, or a PI or admin.
 (function(){
@@ -17,7 +18,7 @@
   if (!/^[A-Za-z0-9]{1,40}$/.test(id)) { root.innerHTML = '<div class="hero"><h1>Not found</h1><p class="hero-note">That isn’t a proposed change’s address.</p></div>'; return; }
 
   var me = null, b = null, loaded = false, error = '', num = 0, tab = 'conversation', editing = false, busy = false, notice = '';
-  var pages = {}, props = {}, unsubs = [], open = {}, talk = null;
+  var pages = {}, props = {}, unsubs = [], open = {}, shut = {}, seen = {}, talk = null;
   var TABS = [['conversation', 'Conversation'], ['commits', 'Commits'], ['changes', 'Changes']];
   var SKILL = { title: 'Title', description: 'Description', body: 'Instructions (SKILL.md)', files: 'File' };
   var TOOL = { title: 'Title', description: 'Description', acting: 'Acts', input: 'Inputs', code: 'Code' };
@@ -27,7 +28,7 @@
   function pageName(p){
     var d = pages[p], c = p.split('/')[0], s = p.slice(c.length + 1), q = props[p];
     var t = (d && d.title) || (q && q.after && q.after.title) || s;
-    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? 'Skill: ' + t : BoldCollections.of(c) ? t : 'Tool: ' + t;
+    return c === 'handbook' ? 'BOLDiquette' : c === 'guides' ? t : c === 'skills' ? (BoldPrompts.of(s) ? 'Prompt: ' + BoldPrompts.of(s).title : 'Skill: ' + t) : BoldCollections.of(c) ? t : 'Tool: ' + t;
   }
   var isWhole = function(p){ return !/^(handbook|guides)\//.test(p); };
   // An item of a list (collections.js), by its fields.
@@ -116,13 +117,44 @@
   var picking = false, people = null, reviewerError = '';
   function reviewerHtml(){
     var r = b.reviewer, mine = r && String(r.email || '').toLowerCase() === me, can = canEdit() && !editing;
-    if (picking) return '<div class="pr-reviewer event-form"><label>Preferred reviewer <select class="pr-reviewer-in">' +
-        (people ? BoldPeopleSelect.options(people, r && r.slackId, 'Nobody in particular') : '<option>Loading…</option>') + '</select></label>' +
+    if (picking) return '<div class="pr-reviewer event-form"><select class="pr-reviewer-in" aria-label="Preferred reviewer">' +
+        (people ? BoldPeopleSelect.options(people, r && r.slackId, 'Nobody in particular') : '<option>Loading…</option>') + '</select>' +
         '<p class="ev-error"' + (reviewerError ? '' : ' hidden') + '>' + esc(reviewerError) + '</p>' +
         '<div class="event-form-actions"><button type="button" class="ev-save pr-reviewer-save"' + (busy || !people ? ' disabled' : '') + '>Save</button><button type="button" class="ev-cancel pr-reviewer-cancel">Cancel</button></div></div>';
-    if (!r && !(can && live())) return '';
-    return '<p class="pr-reviewer">' + (r ? (mine && b.status === 'open' ? '<strong>You’re asked to review it.</strong>' : 'Preferred reviewer: <strong>' + esc(r.name || 'someone') + '</strong>') : '') +
-      (can && live() ? ' <button type="button" class="btn-text pr-reviewer-pick">' + (r ? 'Change' : 'Ask someone to review it') + '</button>' : '') + '</p>';
+    // The owners of the pages it changes, asked by themselves (functions/page-owners.js), then whoever was chosen.
+    var link = function(x){ var n = esc(x.name || 'Someone'); return x.slackId ? '<a href="person.html?id=' + encodeURIComponent(x.slackId) + '">' + n + '</a>' : n; };
+    var owners = b.owners || [], own = owners.map(function(o){
+      return '<div class="pr-owner">' + link(o) + '<span class="pr-owns">Owns ' + o.pages.map(function(p){ return esc(pageName(p)); }).join(', ') + '</span></div>';
+    }).join('');
+    var isOwner = r && owners.some(function(o){ return o.email === String(r.email || '').toLowerCase(); });
+    mine = mine || owners.some(function(o){ return o.email === me; });
+    return own + (r && !isOwner ? link(r) : own ? '' : 'Nobody in particular') +
+      (can ? BOLD.pencilButton(' data-reviewer', '', r ? 'the reviewer' : own ? 'who else reviews it' : 'who reviews it', 'pr-reviewer-pick') : '') +
+      (mine && b.status === 'open' ? '<br><strong>You’re asked to review it.</strong>' : '');
+  }
+  // When it's accepted by itself, if nobody declines it, or why it won't be.
+  function autoHtml(prompts){
+    if (prompts) return 'Never: it changes Jude’s prompts, so someone has to accept it';
+    if (b.status === 'draft') return '7 days after it’s marked ready for review';
+    if ((b.pages || []).some(function(p){ return stateOf(p) === 'conflict' || stateOf(p) === 'gone'; })) return 'Not until it’s rebased on main';
+    var t = P.autoAt(Math.max(b.readyAt || b.at || 0, b.editedAt || 0), Date.now()), days = Math.round((t - Date.now()) / 86400000);
+    return '<strong>' + esc(new Date(t).toLocaleDateString('en-GB', Object.assign({ timeZone: 'Europe/London' }, DAY))) + ', 09:00 London time</strong>' +
+      '<br>' + (days > 1 ? 'In ' + days + ' days, if' : 'If') + ' nobody declines it. A new commit starts the 7 days again.';
+  }
+  // Beside every tab, on the right: who it's by and who reviews it, then the rest, each name over its value.
+  function detailsHtml(){
+    var st = b.status, list = commits(), names = [], last = list.length ? list[list.length - 1].at : 0;
+    list.forEach(function(x){ var n = who(x.by); if (names.indexOf(n) < 0) names.push(n); });
+    var on = function(t){ return esc(dayOf(t)); }, row = function(k, v){ return v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : ''; };
+    var prompts = (b.pages || []).some(function(p){ return /^skills\//.test(p) && BoldPrompts.of(p.slice(7)); }), boldiquette = (b.pages || []).some(function(p){ return /^handbook\//.test(p); });
+    return '<aside class="side-col pr-details" aria-label="Details"><section class="side-box"><h2 class="side-box-title">Details</h2><dl class="pr-facts">' +
+      row('Author', who(b.by) + (b.byAgent ? BOLD.agents.byHtml(b) : '')) + row((b.owners || []).length + (b.reviewer ? 1 : 0) > 1 ? 'Reviewers' : 'Reviewer', reviewerHtml()) +
+      row('Committed by', names.join('<br>')) +
+      row('Opened', on(b.at || 0)) + row('Ready for review', b.readyAt ? on(b.readyAt) : '') + row('Last commit', last ? on(last) : '') +
+      (live() ? row('Who can accept it', boldiquette ? 'A PI or admin who hasn’t committed to it' : 'Anyone BOLD-internal who hasn’t committed to it') : '') +
+      row('Accepted automatically', live() ? autoHtml(prompts) : '') +
+      (!live() ? row({ accepted: 'Accepted by', declined: 'Declined by', withdrawn: 'Withdrawn by' }[st] || 'Decided by', esc(b.decidedByName || b.decidedBy || 'Someone')) + row('On', b.decidedAt ? on(b.decidedAt) : '') : '') +
+      '</dl></section></aside>';
   }
   function pickReviewer(){
     picking = true; reviewerError = ''; render();
@@ -136,7 +168,7 @@
     });
   }
   function headHtml(){
-    var st = b.status, n = (b.pages || []).length, people = (b.contributors || []).length;
+    var st = b.status;
     var chip = '<span class="pr-state pr-' + esc(st) + '">' + esc({ open: 'Open', draft: 'Draft', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' }[st] || st) + '</span>';
     var title = editing ? '<div class="event-form pr-edit" data-draft-scope="proposal"><label>Title<input type="text" class="pr-title-in" maxlength="120" value="' + esc(b.title || '') + '"></label>' +
         '<label>Description<textarea class="pr-desc-in md-field" rows="6" data-preview-class="md-desc">' + esc(b.description || '') + '</textarea></label>' +
@@ -144,13 +176,7 @@
       : '<h1 class="pr-title">' + esc(b.title || 'A proposed change') + (num ? ' <span class="pr-num">#' + num + '</span>' : '') + '</h1>';
     var off = decideOff(), wd = canWithdraw();
     return '<div class="hero pr-hero"><a class="back-link" href="proposals.html">&larr; All proposed changes</a><div><span class="eyebrow">Proposed change</span></div>' + title +
-      '<p class="pr-meta">' + chip + ' <span><strong>' + who(b.by) + '</strong> ' + (st === 'open' ? 'wants to change' : st === 'draft' ? 'is drafting changes to' : 'proposed changing') + ' ' +
-        (b.pages || []).map(function(p){ return '<a href="#changes" data-tab="changes">' + esc(pageName(p)) + '</a>'; }).join(', ') +
-        ' · ' + (people > 1 ? people + ' people committed' : '1 person committed') + ' · opened ' + esc(dayOf(b.at || 0)) +
-        (b.decidedAt && st !== 'open' ? ' · ' + esc(st) + ' by ' + esc(b.decidedByName || b.decidedBy || '') + ' on ' + esc(dayOf(b.decidedAt)) : '') +
-        // With no decision, accepted by itself (functions/branches.js dueAt: 7 days from its opening or its last commit).
-        (st === 'open' ? ' · <strong class="pr-due">accepted by itself on ' + esc(dayOf(Math.max(b.readyAt || b.at || 0, b.editedAt || 0) + 7 * 86400000)) + '</strong> unless someone decides first' : '') + '</span></p>' +
-      reviewerHtml() +
+      '<p class="pr-meta">' + chip + '</p>' +
       (editing ? '' : '<div class="pr-actions">' +
         // On it, the site shows its changes and your edits are committed to it.
         (live() ? (BOLD.branchId() === id ? '<button type="button" class="btn-box pr-main">Back to main</button>'
@@ -208,18 +234,72 @@
     });
     return out + '</ol>';
   }
+  var STATES = { behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' };
+  // What they've marked as seen, theirs alone, on every device (readPoints/{uid}/docs/{key}): the version of the page's
+  // edits they saw, so it's to be seen again once those change. Seen, it's folded, unless they've opened it since (shut).
+  function versionOf(p){ var q = props[p]; return q ? String(q.editedAt || q.at || 0) : ''; }
+  function isSeen(p){ return !!versionOf(p) && seen[p] === versionOf(p); }
+  function isShut(p){ return p in shut ? shut[p] : isSeen(p); }
+  function seenRef(p){ var u = BOLD.getAuth().currentUser; return u && db.collection('readPoints').doc(u.uid).collection('docs').doc('branch~' + id + '~' + p.replace(/\//g, '~')); }
+  function editedText(){ var l = b.pages || [], n = l.filter(isSeen).length; return l.length + (l.length === 1 ? ' page' : ' pages') + ' edited' + (n ? ' · ' + n + ' seen' : ''); }
+  // The pages it edits, on the left of every tab: a click goes to its edits (Changes), open.
+  function filesHtml(){
+    var list = b.pages || [];
+    return '<aside class="side-col pr-files" aria-label="Pages it edits"><section class="side-box"><h2 class="side-box-title">' + editedText() + '</h2><ul class="left-list">' +
+      list.map(function(p, i){ var st = stateOf(p); return '<li' + (isSeen(p) ? ' class="is-seen"' : '') + '><a href="#pr-page-' + i + '" data-go="' + i + '">' + esc(pageName(p)) + '</a>' + (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+      (list.length > 1 && tab === 'changes' ? '<button type="button" class="btn-text pr-fold-all">' + foldAllText() + '</button>' : '') + '</section></aside>';
+  }
+  function allShut(){ return (b.pages || []).every(isShut); }
+  function foldAllText(){ return allShut() ? 'Expand all' : 'Collapse all'; }
+  // Page i as it is now, folded or not, seen or not, where it is: nothing else is drawn again.
+  function show(i){
+    var p = b && (b.pages || [])[i], el = document.getElementById('pr-page-' + i), at = root.querySelector('.pr-files [data-go="' + i + '"]');
+    if (!p || !at) return;
+    at.parentNode.classList.toggle('is-seen', isSeen(p));
+    root.querySelector('.pr-files .side-box-title').textContent = editedText();
+    if (!el) return;   // another tab: its edits aren't there
+    var to = isShut(p), was = el.querySelector('.pr-page-in').hidden, box = el.querySelector('.pr-seen-in');
+    el.querySelector('.pr-fold').setAttribute('aria-expanded', String(!to));
+    el.querySelector('.pr-page-in').hidden = to;
+    box.checked = isSeen(p); box.nextElementSibling.textContent = seenText(p);
+    var all = root.querySelector('.pr-fold-all');
+    if (all) all.textContent = foldAllText();
+    // Folded from its middle: its head stays in sight, the next page's under it.
+    if (to && !was && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'instant' });
+  }
+  // As it would be anyway (seen: folded): not kept, so it opens again once its edits change.
+  function fold(i, to){
+    var p = (b.pages || [])[i];
+    if (to === isSeen(p)) delete shut[p]; else shut[p] = to;
+    show(i);
+  }
+  function seenText(p){ return isSeen(p) ? 'Seen' : 'Mark as seen'; }
+  function markSeen(i, yes){
+    var p = (b.pages || [])[i], ref = seenRef(p), v = versionOf(p), was = seen[p];
+    if (!ref || !v) { show(i); return; }
+    delete shut[p]; seen[p] = yes ? v : ''; show(i);
+    (yes ? ref.set({ version: v, at: Number(v), readAt: firebase.firestore.FieldValue.serverTimestamp() }) : ref.delete()).catch(function(err){
+      console.error('[BOLD Proposal] marking it as seen failed', err);
+      seen[p] = was; show(i);
+      var t = document.querySelector('#pr-page-' + i + ' .pr-seen-in + span');
+      if (t) t.textContent = 'Couldn’t save — try again';
+    });
+  }
   function changesHtml(){
-    return (b.pages || []).map(function(p){
+    return (b.pages || []).map(function(p, i){
       var st = stateOf(p), q = props[p], go = BOLD.targetPage(p);
       var diff = !q ? '<p class="pr-muted">Loading…</p>' : isWhole(p)
         ? (q.kind === 'delete' ? '<p class="hist-note">Removes it.</p>' : BoldHistory.changesHtml(q.kind === 'new' ? {} : wholeContent(p, mainOf(p)), wholeContent(p, afterOf(p)), {}))
         : BoldHistory.changesHtml(P.flatten(mainOf(p)), P.flatten(afterOf(p)), {});
-      return '<section class="pr-page"><h3 class="pr-page-head"><a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">' + esc(pageName(p)) + '</a>' +
-          (st !== 'current' ? ' <span class="pr-state pr-' + st + '">' + esc({ behind: 'Behind main', conflict: 'Conflict', gone: 'Part removed' }[st]) + '</span>' : '') + '</h3>' +
+      return '<section class="pr-page" id="pr-page-' + i + '"><h3 class="pr-page-head"><button type="button" class="pr-fold" data-i="' + i + '" aria-expanded="' + !isShut(p) + '" aria-controls="pr-in-' + i + '">' + esc(pageName(p)) + '</button>' +
+          (st !== 'current' ? '<span class="pr-state pr-' + st + '">' + STATES[st] + '</span>' : '') +
+          '<a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '" aria-label="Open ' + esc(pageName(p)) + '">Open page</a>' +
+          '<label class="pr-seen"><input type="checkbox" class="tick pr-seen-in" data-i="' + i + '"' + (isSeen(p) ? ' checked' : '') + (q ? '' : ' disabled') + '><span>' + seenText(p) + '</span></label></h3>' +
+        '<div class="pr-page-in" id="pr-in-' + i + '"' + (isShut(p) ? ' hidden' : '') + '>' +
         (st !== 'current' ? '<p class="pr-page-note">' + esc(STATE[st]) + (st === 'conflict' && canEdit() ? ' <a href="' + esc(go) + '" class="pr-page-link" data-page="' + esc(p) + '">Rebase it on its page</a>.' : '') + '</p>' : '') +
         // A tool: Claude's review of it as it is now (functions/reviewer.js).
         (q && /^agentTools\//.test(p) ? '<p class="pr-page-note">' + (q.review && q.review.of === (q.editedAt || q.at) ? '<strong>Reviewer: ' + esc(q.review.verdict) + '.</strong> ' + esc(q.review.summary || '') : 'Claude is reviewing it…') + '</p>' : '') +
-        '<div class="pr-diff">' + diff + '</div></section>';
+        '<div class="pr-diff">' + diff + '</div></div></section>';
     }).join('');
   }
 
@@ -229,7 +309,8 @@
     if (!b) { root.innerHTML = '<div class="hero"><h1>Not found</h1><p class="hero-note">No proposed change has this address.</p></div>'; return; }
     document.title = (num ? '#' + num + ' ' : '') + (b.title || 'Proposed change') + ' | BOLD Lab';
     var keep = talk && talk.el.parentNode ? talk.el : null;
-    root.innerHTML = headHtml() + '<main>' + tabsHtml() + '<div class="pr-body">' + (tab === 'commits' ? commitsHtml() : tab === 'changes' ? changesHtml() : conversationHtml()) + '</div></main>';
+    root.innerHTML = headHtml() + '<div class="pr-tabs-at">' + tabsHtml() + '</div><main class="left-page pr-parts"><div class="side-cols"><div class="pr-sides">' + filesHtml() + detailsHtml() + '</div>' +
+      '<div class="pr-body">' + (tab === 'commits' ? commitsHtml() : tab === 'changes' ? changesHtml() : conversationHtml()) + '</div></div></main>';
     if (tab === 'conversation') mountTalk(keep);
   }
   // Its conversation (talk.js): a thread in Conversations, started by its first message. A branch made from a
@@ -280,15 +361,20 @@
     });
   }
 
+  function goTab(t){ tab = t; try { history.replaceState(null, '', location.pathname + location.search + '#' + tab); } catch (err){} render(); }
   root.addEventListener('click', function(e){
     var a = e.target.closest('[data-tab]');
-    if (a) { e.preventDefault(); tab = a.getAttribute('data-tab'); try { history.replaceState(null, '', location.pathname + location.search + '#' + tab); } catch (err){} render(); return; }
+    if (a) { e.preventDefault(); goTab(a.getAttribute('data-tab')); return; }
+    var to = e.target.closest('[data-go]');
+    if (to) { e.preventDefault(); var i = Number(to.getAttribute('data-go')); if (tab !== 'changes') goTab('changes'); fold(i, false); document.getElementById('pr-page-' + i).scrollIntoView(); document.querySelector('#pr-page-' + i + ' .pr-fold').focus({ preventScroll: true }); return; }
     // A page it changes: opened with the site on it.
     var pl = e.target.closest('.pr-page-link');
     if (pl && live()) { e.preventDefault(); BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: [pl.getAttribute('data-page')].concat(b.pages || []) }, { go: true }); return; }
     var t = e.target.closest('button');
     if (!t || t.disabled) return;
     if (t.classList.contains('pr-commit-head')) { var k = t.getAttribute('data-key'); open[k] = !open[k]; render(); return; }
+    if (t.classList.contains('pr-fold')) { fold(Number(t.getAttribute('data-i')), t.getAttribute('aria-expanded') === 'true'); return; }
+    if (t.classList.contains('pr-fold-all')) { var every = !allShut(); (b.pages || []).forEach(function(p, n){ fold(n, every); }); return; }
     if (t.classList.contains('pr-main')) { BOLD.setBranch(null); return; }
     if (t.classList.contains('pr-browse')) { BOLD.setBranch({ id: id, num: num, title: b.title, draft: b.status === 'draft', targets: b.pages || [] }, { go: true }); return; }
     if (t.classList.contains('pr-reviewer-pick')) { pickReviewer(); return; }
@@ -303,6 +389,8 @@
     if (t.classList.contains('pr-save')) { saveMeta(); return; }
   });
 
+  root.addEventListener('change', function(e){ if (e.target.classList.contains('pr-seen-in')) markSeen(Number(e.target.getAttribute('data-i')), e.target.checked); });
+
   // Drawn again as what it shows changes, but not over its title and description being edited.
   function draw(){ if (!editing) render(); }
   // Each page it changes, and its part of it there, followed.
@@ -313,6 +401,7 @@
       followed[p] = true;
       unsubs.push(db.doc(p).onSnapshot(function(s){ pages[p] = s.exists ? s.data() : null; draw(); }, function(err){ console.error('[BOLD Proposal] reading ' + p + ' failed', err); }));
       unsubs.push(db.doc(p + '/proposals/' + id).onSnapshot(function(s){ props[p] = s.exists ? s.data() : null; draw(); }, function(err){ console.error('[BOLD Proposal] reading its part on ' + p + ' failed', err); }));
+      unsubs.push(seenRef(p).onSnapshot(function(s){ seen[p] = s.exists ? s.data().version : ''; show((b.pages || []).indexOf(p)); }, function(err){ console.error('[BOLD Proposal] reading what they’ve seen failed', err); }));
     });
   }
   var h = location.hash.replace(/^#/, '');
@@ -320,7 +409,7 @@
   BOLD.onAccess(function(){ if (loaded) draw(); });
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ if (typeof u === 'function') u(); }); unsubs = [];
-    pages = {}; props = {}; followed = {};
+    pages = {}; props = {}; seen = {}; shut = {}; followed = {};
     me = user ? String(user.email || '').toLowerCase() : null;
     if (!user) { root.innerHTML = '<div class="hero"><h1>Proposed change</h1><p class="hero-note">Sign in to see it.</p></div>'; return; }
     unsubs.push(db.collection('branches').doc(id).onSnapshot(function(s){

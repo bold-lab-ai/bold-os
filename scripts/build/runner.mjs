@@ -64,7 +64,7 @@ function config(port){
   return { $schema: 'https://opencode.ai/config.json', autoupdate: false, share: 'disabled', enabled_providers: ['sofya', 'claude'],
     model: 'sofya/' + MODELS.sofya, small_model: 'sofya/' + MODELS.sofya,
     provider: {
-      sofya: { npm: '@ai-sdk/openai-compatible', name: 'Sofya', options: { baseURL: at + '/sofya/v1', apiKey: 'none' }, models: { [MODELS.sofya]: own({ context: 262144, output: 32000 }) } },
+      sofya: { npm: '@ai-sdk/openai-compatible', name: 'Jude', options: { baseURL: at + '/sofya/v1', apiKey: 'none' }, models: { [MODELS.sofya]: own({ context: 262144, output: 32000 }) } },
       claude: { npm: '@ai-sdk/anthropic', name: 'Claude', options: { baseURL: at + '/claude/v1', apiKey: 'none' }, models: { [MODELS.claude]: own({ context: 200000, output: 32000 }) } },
     },
     permission: { '*': 'allow', external_directory: 'deny', task: 'deny', question: 'deny', webfetch: 'deny', websearch: 'deny' } };
@@ -125,7 +125,7 @@ async function main(){
     const home = (await run('git', 'rev-parse', '--show-toplevel')).trim();
     oc = await agent(await models());
     const sid = (await oc.call('POST', '/session', {})).id;
-    const system = fs.readFileSync(path.join(here, 'instructions.md'), 'utf8');
+    const system = job.instructions;
 
     // ---- What the agent says and does, as it goes ----
     let cur = null, sent = '', model = 'sofya', sending = Promise.resolve(), error = '', idle = null;

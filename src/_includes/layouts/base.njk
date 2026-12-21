@@ -14,12 +14,13 @@
 {% endif %}<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="{{ site.fonts }}" rel="stylesheet">
+<link rel="icon" type="image/png" href="assets/img/icon-192.png">
 {% for name in [ 'app', 'auth', 'firestore', 'functions' ] | concat(sdk or []) | concat(['functions'] if site.testMode else []) | uniq %}<script src="https://www.gstatic.com/firebasejs/{{ site.firebaseSdkVersion }}/firebase-{{ name }}-compat.js"></script>
 {% endfor %}<link rel="stylesheet" href="assets/css/bold.css?v={{ build.stamp }}">
 {% if headExtra %}{{ headExtra | safe }}
 {% endif %}{% for name in styles or [] %}<link rel="stylesheet" href="assets/css/{{ name }}.css?v={{ build.stamp }}">
 {% endfor %}{% if css %}<link rel="stylesheet" href="assets/css/pages/{{ css }}.css?v={{ build.stamp }}">
-{% endif %}<script>window.BOLD_CONFIG = {{ site.firebase | dump | safe }}; window.BOLD_SLACK_TEAM = {{ site.slackTeam | dump | safe }}; window.BOLD_WEB_PUSH_KEY = {{ (site.webPushKey or '') | dump | safe }}; window.BOLD_AGENTS = {{ agents | jsonScript | safe }}; window.BOLD_FOUNDED = {{ (site.founded or '') | dump | safe }};</script>
+{% endif %}<script>window.BOLD_CONFIG = {{ site.firebase | dump | safe }}; window.BOLD_SLACK_TEAM = {{ site.slackTeam | dump | safe }}; window.BOLD_WEB_PUSH_KEY = {{ (site.webPushKey or '') | dump | safe }}; window.BOLD_OS_BOARD = {{ site.osBoard | dump | safe }}; window.BOLD_PAGE = {{ { input: page.inputPath, scripts: scripts or [], css: css or '' } | dump | safe }}; window.BOLD_AGENTS = {{ agents | jsonScript | safe }}; window.BOLD_FOUNDED = {{ (site.founded or '') | dump | safe }};</script>
 {% if site.testMode %}<script>window.BOLD_TEST = true;</script>
 {% endif %}{% if site.preview %}<meta name="robots" content="noindex">
 <script>window.BOLD_PREVIEW = {{ site.preview | jsonScript | safe }};</script>
@@ -47,7 +48,8 @@
 <script src="assets/js/search-box.js?v={{ build.stamp }}"></script>
 <script src="assets/js/eggs.js?v={{ build.stamp }}"></script>
 <script src="assets/js/form-drafts.js?v={{ build.stamp }}"></script>
-{% if not bare %}<script src="assets/js/monitor-things.js?v={{ build.stamp }}"></script><script src="assets/js/monitor.js?v={{ build.stamp }}"></script>
+{% if not bare %}<script src="assets/js/monitor-things.js?v={{ build.stamp }}"></script><script src="assets/js/page-owners.js?v={{ build.stamp }}"></script><script src="assets/js/page-owner.js?v={{ build.stamp }}"></script><script src="assets/js/monitor.js?v={{ build.stamp }}"></script>
+{% endif %}{% if not bare and not public %}<script src="assets/js/select-bar.js?v={{ build.stamp }}"></script><script src="assets/js/change-request.js?v={{ build.stamp }}"></script>
 {% endif %}{% for script in scripts %}<script src="assets/js/{{ script }}?v={{ build.stamp }}"></script>
 {% endfor %}{% if not public %}<script src="assets/js/mentions.js?v={{ build.stamp }}"></script><script src="assets/js/emoji.js?v={{ build.stamp }}"></script>
 {% if not ('markdown.js' in (scripts or [])) %}<script src="assets/js/markdown.js?v={{ build.stamp }}"></script>

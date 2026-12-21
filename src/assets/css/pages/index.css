@@ -103,7 +103,8 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 /* The letter, and beside it one column of margin notes (theirs, then the lab's), its top level with the letter's.
    The letter keeps every page's left edge. */
 #homeFeed{max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
-/* Its two columns: bold.css .side-cols, .side-col, .side-box. */
+/* Its two columns: bold.css .side-cols, .side-col, .side-box; here the notes start right after the letter's text. */
+@media (min-width:1101px){ #homeFeed .side-cols{grid-template-columns:minmax(0, var(--article-max)) 230px;} }
 .home-box-sub{margin:6px 0 0; color:var(--muted); font-size:13px;}
 .home-box-sub a, .home-more a{color:var(--link); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;}
 .home-list{list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:9px;}
@@ -144,33 +145,3 @@ body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
 .home-side .home-steps .ob-steps li{padding:3px 0; border-bottom:0; gap:8px;}
 .home-side .home-steps .home-box-sub{font-size:11px;}
 
-/* Talking to BOLD (a preview, hidden): a line under the letter that opens into the box. */
-/* Under the conversation: where it's kept (a private conversation of theirs). */
-.home-ask .ha-saved{margin:8px 0 0; font-size:12px; color:var(--muted);}
-.home-ask .ha-saved[hidden]{display:none;}
-.home-ask .ha-saved a{color:var(--muted);}
-.home-ask .ha-saved a:hover{color:var(--link);}
-.home-ask{max-width:var(--article-max, 40em); margin:18px 0 0; font-family:var(--sans);}
-.home-ask[hidden]{display:none;}
-/* The exchange's messages (.ha-log, .ha-msg): bold.css, shared with problem-new.html. */
-
-/* Talking to Sofya: starters under the box (the first two, about BOLD.OS itself, a touch apart), and while
-   reporting, the way to the card and the card itself. */
-.ha-starters{list-style:none; margin:0 0 14px; padding:0; display:flex; flex-wrap:wrap; gap:8px;}
-.ha-starters[hidden]{display:none;}
-.ha-starter{font:inherit; font-size:12.5px; line-height:1.3; color:var(--ink-soft); background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:5px 12px; cursor:pointer; text-align:left;}
-.ha-starter:hover, .ha-starter:focus-visible{border-color:var(--accent); color:var(--link); outline:none;}
-.ha-starter.is-os{border-style:dashed;}
-.ha-starters li:nth-child(2){margin-right:8px;}
-.home-ask .ha-new{font-size:13px; color:var(--muted);}
-/* Thinking: how much Sofya thinks first, quiet, at the left of the actions. */
-.ha-effort{margin-right:auto;}
-.ha-report{margin:12px 0 0; font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;}
-.ha-report[hidden]{display:none;}
-.ha-card{margin:14px 0 0; padding:14px 16px; border:1px solid var(--line); border-radius:6px; background:var(--surface); display:flex; flex-direction:column; gap:10px;}
-.ha-card[hidden]{display:none;}
-.ha-card-head{margin:0; font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-.ha-card label{display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted);}
-.ha-card input, .ha-card textarea{font:inherit; font-size:14px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:4px; padding:6px 8px; box-sizing:border-box; width:100%;}
-.ha-card textarea{font-family:var(--serif); font-size:15px; line-height:1.5; resize:vertical;}
-.ha-card .ha-actions{margin-top:0;}

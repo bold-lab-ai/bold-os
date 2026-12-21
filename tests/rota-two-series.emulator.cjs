@@ -121,8 +121,8 @@ const ids = xs => xs.map(x => x.id).sort();
   await rota.groupRotaSaveMeeting(req(boss, { rota: RG, date: '2099-01-19', seasonId: 'rg-season', slotCount: 1 }));
   const r3 = rg + '-2099-01-19-slot-1';
   const offer = await rota.groupRotaOfferShort(req(boss, { rota: RG, slotId: r3, recipientSlackId: 'U2' }));
-  assert.equal(sends.at(-1).text, 'A reading group presentation slot is available for you.');
-  assert.match(sends.at(-1).blocks[0].text.text, /reading-group\.html\?date=2099-01-19&slot=1\|Review the slot>/);
+  assert.equal(sends.at(-1).text, 'A reading group presentation slot on Monday 19 January is offered to you. <https://bold-lab-ai.github.io/bold-os/reading-group.html?date=2099-01-19&slot=1|Accept or decline it on the rota>.');
+  assert.equal(sends.at(-1).blocks[0].text.text, sends.at(-1).text);
   await rota.slackAction({ user: { id: 'U2' }, actions: [{ action_id: 'rota_offer_accept', value: offer.id }] });
   assert.equal((await slot(r3)).presenterSlackId, 'U2');
 

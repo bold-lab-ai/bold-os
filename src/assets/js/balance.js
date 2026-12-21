@@ -92,7 +92,7 @@
     made: 'What someone made or did on BOLD.OS, in points by effort. A change to a page counts once it’s proposed, unless it’s declined or withdrawn; a card, once it’s done, for whoever it’s assigned to; a series of events, once.',
     used: 'What others made that they viewed (on their screen for 10 seconds) or used (copied it, opened its code, slides, paper or a link, or read it through their agent). Each thing counts once, for the most they did with it, and never what they work on themselves.',
     reach: 'Reach, the size of a dot: how many other people viewed or used what they made. What isn’t a page of its own, like a card or a reply, has none.',
-    neither: 'What someone’s own agent does counts as theirs. Not counted: anything private (letters, requests, private conversations, hidden events), profiles, pages that only list things, going to meetings, and what Sofya writes by itself. The points are a rough guide to effort, not a ranking.'
+    neither: 'What someone’s own agent does counts as theirs. Not counted: anything private (letters, requests, private conversations, hidden events), profiles, pages that only list things and going to meetings. The points are a rough guide to effort, not a ranking.'
   };
   // Every way, with its points and its numbers (rows: [[what, points, n, …]]), and everyone as a table.
   function waysHtml(title, means, heads, rows){

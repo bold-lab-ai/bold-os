@@ -1,0 +1,22 @@
+---
+area: "people"
+title: "Page owners | BOLD Lab"
+description: "Every page of BOLD.OS and who is responsible for it."
+css: "owners"
+sdk: ["firestore", "functions"]
+scripts: ["people-select.js", "prompt-list.js", "pages/owners.js"]
+permalink: "owners.html"
+nav: "owners.html"
+---
+<div class="hero">
+  <h1>Page owners</h1>
+  <p class="hero-note">Who is responsible for each page. They&rsquo;re asked to review every change proposed to it, here or on GitHub. A page can have several, and one without its own has its section&rsquo;s, if there are any. Projects and problems are their submitter&rsquo;s.</p>
+</div>
+
+<main>
+  <div class="ow-bar" role="search">
+    <input type="search" id="owSearch" placeholder="Search pages" aria-label="Search pages" autocomplete="off">
+    <select id="owWho" aria-label="Filter by owner"><option value="">All owners</option></select>
+  </div>
+  <div id="owners"><p class="proj-msg">Loading&hellip;</p></div>
+</main>

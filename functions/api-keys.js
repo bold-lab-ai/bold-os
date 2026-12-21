@@ -1,15 +1,15 @@
 'use strict';
 
-// The lab's API keys for Claude, GPT and Gemini (Settings › BOLD Agent, settings.html#bold-agent): one for each.
+// The lab's API keys for Jude, Claude, GPT and Gemini (Settings › BOLD Agent, settings.html#bold-agent): one for each.
 // PIs and admins add, replace and remove them; nobody reads one back, only its last four characters.
 // apiKeys/lab (firestore.rules: no client reads or writes it): { keys: { <provider>: { enc, last4, by, at } } }.
 // enc: AES-256-GCM under the API_KEYS_SECRET secret (32 bytes, as hex), tied to its provider.
 // The code asks for one with keyFor(provider, fallback).
 const crypto = require('node:crypto');
 
-const PROVIDERS = ['claude', 'gpt', 'gemini'];
+const PROVIDERS = ['sofya', 'claude', 'gpt', 'gemini'];
 // What BOLD.OS does with each now.
-const USES = { claude: 'Home letters, Talking to BOLD and reviewing the tools proposed for agents' };
+const USES = { sofya: 'Everything Jude does, and the embeddings, on Jude’s server', claude: 'Home letters, Talking to BOLD and reviewing the tools proposed for agents' };
 
 // The master secret → 32 bytes, or null when it isn't set up (a preview's stand-in, say).
 function master(hex){ return /^[0-9a-f]{64}$/i.test(String(hex || '').trim()) ? Buffer.from(String(hex).trim(), 'hex') : null; }
@@ -28,6 +28,7 @@ function open(secret, enc, aad){
 
 // Asks the provider whether the key works (listing its models costs nothing): 'ok', 'bad', or 'unknown' when it can't say.
 const CHECKS = {
+  sofya: (key) => ['https://llm.bold-lab.ai/v1/models', { authorization: 'Bearer ' + key }],
   claude: (key) => ['https://api.anthropic.com/v1/models', { 'x-api-key': key, 'anthropic-version': '2023-06-01' }],
   gpt: (key) => ['https://api.openai.com/v1/models', { authorization: 'Bearer ' + key }],
   gemini: (key) => ['https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { 'x-goog-api-key': key }],
@@ -62,7 +63,7 @@ module.exports = function({ db, secret, FieldValue, HttpsError, logger, fetch: f
     PROVIDERS.forEach((p) => { const k = saved[p]; if (k) keys[p] = { last4: k.last4, by: k.by, at: k.at }; });
     return { ready: !!master(secret()), uses: USES, keys };
   }
-  const providerOf = (p) => { if (PROVIDERS.indexOf(p) < 0) throw bad('Claude, GPT or Gemini?'); return p; };
+  const providerOf = (p) => { if (PROVIDERS.indexOf(p) < 0) throw bad('Jude, Claude, GPT or Gemini?'); return p; };
 
   // What a PI or admin does (apiKeys in index.js checks they are one) → the list, as it now is.
   async function run(data, by){

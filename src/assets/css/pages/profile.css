@@ -6,6 +6,14 @@
 /* ---------- profile settings ---------- */
 .profile-photo-style{margin:0; padding:0; border:0; min-width:0;}
 .profile-photo-style legend{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-soft);}
+.profile-signin{margin:0 0 24px; max-width:640px;}
+.profile-signin[hidden]{display:none;}
+.ps-row{display:grid; grid-template-columns:84px 1fr auto; align-items:baseline; gap:2px 16px; padding:10px 0; border-bottom:1px solid var(--rule); font-family:var(--sans); font-size:14px; line-height:1.4;}
+.ps-name{font-weight:600;}
+.ps-state{color:var(--ink-soft);}
+.ps-do{display:flex; gap:16px; white-space:nowrap;}
+.ps-row + .event-form-hint{margin-top:10px;}
+@media (max-width:560px){ .ps-row{grid-template-columns:1fr auto;} .ps-state{grid-column:1 / -1; grid-row:2;} }
 .profile-photo-style label{display:inline-flex; align-items:center; gap:6px; margin:4px 20px 4px 0; font-family:var(--sans); font-size:14px; cursor:pointer;}
 .profile-photo-style input{margin:0; accent-color:var(--accent);}
 /* ---------- article ---------- */
@@ -35,6 +43,7 @@ section.block:first-of-type{margin-top:28px;}
 .pp-person-row .member-photo{width:68px;height:68px;margin-top:3px;font-size:19px;}
 .facts{margin:0;}
 .fact{display:flex; gap:24px; padding:3px 0; border-bottom:1px solid var(--rule);}
+.fact[hidden]{display:none;}
 .fact dt{flex:0 0 150px; font-family:var(--sans); font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted); padding-top:5px;}
 .fact dd{margin:0; font-size:16px; color:var(--ink); overflow-wrap:anywhere;}
 /* Same badges as the board's card page (audit-board.css .detail .badge):
@@ -314,24 +323,32 @@ a.btn-box{text-decoration:none; display:inline-block;}
 .ak-state{flex:1; min-width:140px;}
 .ak-do{flex:none; display:inline-flex; gap:12px;}
 .ak-form{margin-top:10px;}
+.ak-state code{overflow-wrap:anywhere;}
+.join-form label.si-mode{display:flex; flex-direction:row; align-items:baseline; gap:8px; margin:0 0 10px; font-weight:400;}
+.join-form .si-mode input{flex:none; width:auto; margin:0;}
+.si-setup{margin:0 0 10px 24px; font-family:var(--sans); font-size:14px;}
+.join-form .si-setup label{display:inline-flex; flex-direction:row; align-items:center; gap:8px; margin:0;}
+.join-form .si-setup input{width:auto; margin:0;}
+.nt-steps{list-style:none; margin:0 0 20px; padding:0; max-width:560px;}
+.nt-step{padding:16px 0; border-bottom:1px solid var(--rule);}
+.nt-step h2{margin:0 0 4px; font-size:20px; font-weight:500;}
+.nt-step.is-done h2{color:var(--muted);}
+.nt-tick{color:var(--success-text);}
+.ak-keys + .si-mode{margin-top:12px;}
+.si-list{margin:0; padding-left:18px;}
+.si-list li{margin:0 0 6px;}
+.si-pick{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;}
 .ak-note{margin:0 0 12px; font-family:var(--sans); font-size:14px; color:var(--success-text);}
-#stKeys > div > .event-form{margin-top:16px;}
+#stKeys > div > .event-form, #stEndpoints .event-form{margin-top:16px;}
 .al-add{margin-top:12px;}
 
-/* An agent's page (agent.html): what it may do and its token, then its log, one call a line. */
+/* An agent's page (agent.html): what it may do and its token, then its log, one call a line (.ag-log: bold.css). */
 .ag-facts{display:grid; grid-template-columns:max-content 1fr; gap:6px 20px; margin:0 0 28px; font-family:var(--sans); font-size:14px;}
 .ag-facts dt{color:var(--muted);}
 .ag-facts dd{margin:0;}
 .ag-facts code, .ag-what code{font-size:12.5px; color:var(--ink-soft);}
 .ag-head{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 8px;}
-.ag-log{list-style:none; margin:0; padding:0; border-top:1px solid var(--line);}
-.ag-log li{display:flex; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); font-family:var(--sans); font-size:14px;}
-.ag-when{flex:0 0 150px; color:var(--muted);}
-.ag-what{min-width:0; overflow-wrap:anywhere;}
 #agentName .type-badge{vertical-align:middle; font-size:12px;}
-@media (max-width:600px){ .ag-log li{flex-direction:column; gap:2px;} .ag-when{flex:none;} }
 /* Agents › Activity (agents.html): Everyone's · Yours, and whose agent made each call. */
 .ag-whose{margin:0 0 14px; font-family:var(--sans); font-size:14px; color:var(--muted);}
 .ag-whose a.is-current{color:var(--ink); font-weight:600; text-decoration:none;}
-.ag-who{display:block; margin-top:2px; font-size:13px; color:var(--muted);}
-.ag-who a{color:inherit;}

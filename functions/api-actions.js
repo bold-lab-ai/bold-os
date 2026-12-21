@@ -114,6 +114,11 @@ module.exports = function(ctx){
     const proposals = (await db.collection(pg.col).doc(pg.slug).collection('proposals').where('status', '==', 'open').get()).docs
       .map((d) => { const q = d.data(); return { id: d.id, commits: q.kind === 'batch' ? (q.changes || []).map((c) => ({ kind: c.kind, part_id: c.partId || '', note: c.note || '', by: (c.by && c.by.name) || '' })) : undefined,
         kind: q.kind, part_id: q.partId || '', title: (q.after && q.after.title) || (q.before && q.before.title) || '', note: q.note || '', by: (q.by && q.by.name) || '', url: url('proposal.html?b=' + encodeURIComponent(d.id)) }; });
+    if (a.part) {
+      const p = partOf(pg, String(a.part));
+      return { title: pg.data.title, url: url(pg.href + '#' + (pg.col === 'guides' ? 'p-' : '') + p.id), parts: [{ id: p.id, section: p.section || '', title: p.title, body: p.body }],
+        open_proposals: proposals.filter((q) => q.part_id === p.id || (q.commits || []).some((c) => c.part_id === p.id)) };
+    }
     return {
       title: pg.data.title, description: pg.data.description || '', url: url(pg.href),
       parts: (pg.data.parts || []).map((p) => ({ id: p.id, section: p.section || '', title: p.title, body: p.body })),
@@ -180,7 +185,7 @@ module.exports = function(ctx){
     // Its preferred reviewer, asked to review it (branchMeta checks they may decide it).
     if (a.reviewer) await act(who, 'branchMeta', { id: r.id, reviewer: String(a.reviewer) });
     return { branch: r.id, number: r.num ? '#' + r.num : '', url: url('proposal.html?b=' + encodeURIComponent(r.id)),
-      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit.' };
+      note: a.branch ? 'Committed to it.' : 'Opened a proposed change with it, on its own page: commit more to it with branch "' + r.id + '"; someone BOLD-internal who hasn’t committed to it (a PI or admin, for the BOLDiquette) accepts or declines it; with no decision it’s accepted by itself 7 days after its last commit (one of Jude’s prompts never is: it waits).' };
   }
   // Withdraw, accept or decline a proposed change (a branch), by its id (proposal_id).
   async function decideBranchAs(who, a){
@@ -460,6 +465,7 @@ module.exports = function(ctx){
       const ch = stone || a.slack_channel ? await act(who, 'projectChannel', { name: (pan ? 'pan-' + need(a.slack_channel, 'its Slack channel (pan-…)').replace(/^#/, '').replace(/^(pan-|proj-)/, '').toLowerCase().replace(/\s+/g,'-') : need(a.slack_channel, 'its Slack channel (proj-…)')), mode: 'check' }) : null;
       const card = makeRegisteredCard(user, { title, abstractText: abstract, keywords: (a.keywords || []).map(String), slackChannel: '' });
       if (pitchParts) card.pitch = pitchParts;
+      if (a.one_liner) card.oneLiner = oneLinerOf(a.one_liner);
       if (pan) { card.projectKind = 'pan'; card.linkedProjectIds = a.linked_project_ids || []; }
       if (stone) { card.openProblemId = problem; if (a.verification_plan !== undefined) card.verificationPlan = a.verification_plan; }
       Object.assign(card, stone ? {} : { level: links.level }, { parents: links.parents, problems: links.problems, connection: links.connection });
@@ -492,6 +498,7 @@ module.exports = function(ctx){
         } else if (patch.abstractText !== undefined && isPitched && !c.boardId && pitchModel.has(c.data.pitch)) {
           throw httpError(400, 'A stepping stone’s abstract is its pitch: change pitch_parts.');
         }
+        if (a.one_liner !== undefined) patch.oneLiner = oneLinerOf(a.one_liner);
         if (a.keywords !== undefined) patch.keywords = (a.keywords || []).map(String);
         // Its level and what it's part of (#248): the whole set, checked as on the page.
         if (a.level !== undefined || a.parents !== undefined || a.problems !== undefined || a.connection !== undefined) {
@@ -532,12 +539,19 @@ module.exports = function(ctx){
         if (!b) throw httpError(404, 'No venue “' + v + '”. Venues: ' + boards.filter((x) => (x.status || 'approved') !== 'pending').map((x) => x.label).join(', '));
         const d = c.data;
         const next = makeRegisteredCard(user, { title: d.title, abstractText: d.abstractText, keywords: d.keywords, slackChannel: d.slackChannel, computeEstimate: d.computeEstimate });
-        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
+        ['authors', 'authorEmails', 'overleafLink', 'arxivLink', 'pitchLink', 'pitch', 'oneLiner', 'level', 'parents', 'problems', 'connection'].forEach((k) => { if (d[k]) next[k] = d[k]; });
         const r = await act(who, 'projectWorkspace', Object.assign({ action: 'submit', venue: b._id, card: next }, ws));
         return { ok: true, url: url('project.html#id=' + encodeURIComponent(r.cardId) + '&board=' + encodeURIComponent(r.boardId)) };
       }
     }
     throw httpError(400, 'Unknown action.');
+  }
+
+  // A project's one-liner, refused rather than cut when too long.
+  function oneLinerOf(v){
+    const t = String(v || '').replace(/\s+/g, ' ').trim();
+    if (t.length > pitchModel.ONE_LINER_MAX) throw httpError(400, 'The headline (one_liner) can be at most ' + pitchModel.ONE_LINER_MAX + ' characters.');
+    return t;
   }
 
   async function presentations(who, a){
@@ -809,14 +823,16 @@ module.exports = function(ctx){
       request_swap: ['RequestSwap', ['slotId', 'otherSlotId']],
       cancel_swap: ['CancelSwap', ['id']], retry_swap: ['RetrySwap', ['id']],
       outcome: ['Outcome', ['slotId', 'revision', 'outcome']],
+      assign: ['Assign', ['slotId', 'revision', 'presenterSlackId', 'name', 'tell']], tell_assigned: ['TellAssigned', ['date']],
       offer_slot: ['OfferShort', ['slotId', 'recipientSlackId']], offer_short: ['OfferShort', ['slotId', 'recipientSlackId']], cancel_offer: ['CancelOffer', ['id']],
+      answer_offer: ['AnswerOffer', ['id', 'decision']],
       save_season: ['SaveSeason', ['id', 'label', 'regularTime', 'location', 'rotationDescription', 'publicationState']],
       save_meeting: ['SaveMeeting', ['date', 'seasonId', 'slotCount', 'location']],
       configure_slot: ['ConfigureSlot', ['slotId', 'revision', 'slotType', 'topic']],
-      assign: ['Assign', ['slotId', 'revision', 'presenterSlackId', 'name']], move: ['Move', ['slotId', 'otherSlotId', 'revision', 'otherRevision']],
+      move: ['Move', ['slotId', 'otherSlotId', 'revision', 'otherRevision']],
       pool: ['Pool', ['poolAction', 'slackId', 'slackIds', 'role']], ask: ['Ask', ['askAction', 'slotId', 'slackId']], shift: ['Shift', ['date']], draft: ['Draft', ['draftAction', 'seasonId', 'label', 'start', 'spare', 'tell']],
       create_slot: ['CreateSlot', ['date', 'slotNumber']],
-      delete_slot: ['DeleteSlot', ['slotId']], delete_meeting: ['DeleteMeeting', ['date']],
+      delete_slot: ['DeleteSlot', ['slotId', 'tell']], delete_meeting: ['DeleteMeeting', ['date']],
     };
     const spec = table[action];
     if (!spec) throw httpError(400, 'Unknown rota action.');
@@ -880,8 +896,8 @@ module.exports = function(ctx){
         return act(who,'benchmarkRegistry',{action:views[view],cursor});
       } },
 
-    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes.',
-      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).') }, ['page']), run: readPage },
+    { name: 'read_page', description: 'The BOLDiquette or a how-to guide in full, with each part’s id (for commenting and proposing changes) and the open proposed changes; or one part of it.',
+      inputSchema: S({ page: str('"boldiquette", or a guide’s slug (in its url: guide.html?guide=<slug>).'), part: str('Only this part: its id.') }, ['page']), run: readPage },
     { name: 'list_skills', description: 'The lab’s Claude skills (Skills page).', inputSchema: S({}, []), run: listSkills },
     { name: 'get_skill', description: 'One skill: its SKILL.md and files, to use or install it.', inputSchema: S({ name: str('The skill’s name.') }, ['name']), run: getSkill },
   ];
@@ -894,14 +910,14 @@ module.exports = function(ctx){
         return clean(result);
       }},
     { name: 'group_rota', run: groupRota,
-      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, or request a confirmed slot swap. Series organisers, PIs and admins can set outcomes, offer slots (and withdraw an offer), manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions send a Slack message. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE + ' Where organisers set the presenters (the reading group), they assign a slot to someone in the roster (presenterSlackId) or outside it (name), or to nobody, and move a presenter with their paper to another slot (otherSlotId, otherRevision); nobody is messaged. Its presenter pool (action pool, with poolAction): anyone who sees the rota nominates themselves, withdraws or leaves; organisers add people (slackId, slackIds) or everyone BOLD-internal with a role (addRole), remove them, and accept or dismiss a nomination. There an open slot isn’t claimed but asked for (action ask, with askAction and slotId): anyone who sees the rota asks or withdraws, which sends its organisers a Slack message; an organiser approves (slackId: whose request), which puts them on the slot and in the pool, or declines, each sending whoever asked a Slack message. shift pushes everyone from a date on back a week, up to the first meeting with nobody on it. draft (with draftAction) draws a draft rota from the pool (label, start, spare; or seasonId to draw one again), seen by organisers only, then publishes or discards it (seasonId); publishing shows it to everyone who sees the rota and sends each presenter a Slack message with their date (tell: false to leave that for later, then draftAction tell). Declining a slot there tells its organisers, with the reason.',
-      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'offer_slot', 'cancel_offer', 'save_season', 'save_meeting', 'configure_slot', 'assign', 'move', 'pool', 'ask', 'shift', 'draft', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
+      description: 'The group meeting rota: BOLD-internal members and above are included automatically; register resumes participation after leaving. Presenters can edit their assigned talk, claim an open presentation slot, decline a slot with a private reason, request a confirmed slot swap, or accept or decline a slot offered to them (answer_offer: the slot’s pending action id and a decision; it is also in their To do). Series organisers, PIs and admins can set outcomes, put someone on a slot at once (assign: presenterSlackId from the roster, or name for someone outside it; neither opens the slot; whoever is put on or taken off a slot of a meeting to come is told), offer slots (and withdraw an offer), remove a slot of a meeting to come, manage seasons and meetings, configure an empty slot as a BOLD group discussion with a title, skip an upcoming meeting, or remove an untouched new meeting. BOLD discussions have no Slack presenter and cannot be claimed or swapped. Skipping uses the Calendar cancellation flow, which may email Google Calendar guests. Swap and offer actions tell the other person, on BOLD.OS and Slack. All actions use the same callables and permissions as the rota page. ' + ROTA_NOTE + ' Where organisers set the presenters (the reading group), assign takes anyone in the roster, and they move a presenter with their paper to another slot (otherSlotId, otherRevision), which messages nobody; nobody is told of a meeting in a draft. Its presenter pool (action pool, with poolAction): anyone who sees the rota nominates themselves, withdraws or leaves; organisers add people (slackId, slackIds) or everyone BOLD-internal with a role (addRole), remove them, and accept or dismiss a nomination. There an open slot isn’t claimed but asked for (action ask, with askAction and slotId): anyone who sees the rota asks or withdraws, which sends its organisers a Slack message; an organiser approves (slackId: whose request), which puts them on the slot and in the pool, or declines, each sending whoever asked a Slack message. shift pushes everyone from a date on back a week, up to the first meeting with nobody on it. draft (with draftAction) draws a draft rota from the pool (label, start, spare; or seasonId to draw one again), seen by organisers only, then publishes or discards it (seasonId); publishing shows it to everyone who sees the rota and sends each presenter a Slack message with their date (tell: false to leave that for later, then draftAction tell). Declining a slot there tells its organisers, with the reason.',
+      inputSchema: S({ rota: ROTA_ARG, action: ACTIONS(['register', 'leave', 'edit', 'claim', 'recuse', 'request_swap', 'cancel_swap', 'retry_swap', 'outcome', 'assign', 'tell_assigned', 'offer_slot', 'cancel_offer', 'answer_offer', 'save_season', 'save_meeting', 'configure_slot', 'move', 'pool', 'ask', 'shift', 'draft', 'create_slot', 'delete_slot', 'delete_meeting', 'skip_meeting']),
         slotId: str('Stable slot id, from the rota.'), otherSlotId: str('Swap target slot id.'), id: str('Swap id, offer id (the slot’s pending action) or season id, depending on action.'),
         revision: { type: 'integer', description: 'The slot revision shown by the rota; stale edits fail.' }, otherRevision: { type: 'integer', description: 'For move: the other slot’s revision.' },
-        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), askAction: ACTIONS(['ask', 'withdraw', 'approve', 'decline']), slackId: str('For pool add, remove, accept and dismiss, and ask approve and decline: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), draftAction: ACTIONS(['draw', 'publish', 'discard', 'tell']), tell: { type: 'boolean', description: 'For draft publish: false publishes without messaging the presenters.' }, start: str('For draft draw: the first date, YYYY-MM-DD, one of the rota’s own.'), spare: { type: 'integer', minimum: 0, maximum: 12, description: 'For draft draw: open weeks at the end.' }, name: str('For assign: a presenter outside the roster, by name.'),
+        presenterSlackId: str('For assign: the presenter’s Slack id, from the roster.'), poolAction: ACTIONS(['nominate', 'withdraw', 'leave', 'add', 'addRole', 'remove', 'accept', 'dismiss']), askAction: ACTIONS(['ask', 'withdraw', 'approve', 'decline']), slackId: str('For pool add, remove, accept and dismiss, and ask approve and decline: whose.'), slackIds: { type: 'array', items: { type: 'string' }, description: 'For pool add: several people.' }, role: str('For pool addRole: the members’ role, e.g. PhD student.'), draftAction: ACTIONS(['draw', 'publish', 'discard', 'tell']), tell: { type: 'boolean', description: 'For assign and delete_slot on a meeting to come: false to not tell whoever is put on the slot or taken off it (they are told by default; tell_assigned with the meeting’s date tells them later). For draft publish: false publishes without messaging the presenters.' }, name: str('For assign: someone outside the roster, by name.'), start: str('For draft draw: the first date, YYYY-MM-DD, one of the rota’s own.'), spare: { type: 'integer', minimum: 0, maximum: 12, description: 'For draft draw: open weeks at the end.' }, name: str('For assign: a presenter outside the roster, by name.'),
         topic: str('Talk topic, up to 140 characters (a paper’s title, up to 300, on a paper rota).'), projectId: str('Optional linked project id.'), slidesUrl: str('Optional HTTPS slides link.'), paperUrl: str('A paper rota’s slot (the reading group): the paper’s HTTPS link.'), abstract: str('A paper rota’s slot: the paper’s abstract, up to 5,000 characters.'), why: str('A paper rota’s slot: why this paper, one or two sentences.'), auditNote: str('Administrator correction note.'),
         reason: str('Recusal reason: private on the group meetings, seen by the organisers where they set the presenters.'),
-        outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'),
+        outcome: ACTIONS(['unconfirmed', 'presented', 'did-not-present']), recipientSlackId: str('Verified recipient Slack id.'), decision: ACTIONS(['accept', 'decline']),
         date: str('Meeting date, YYYY-MM-DD.'), slotNumber: { type: 'integer' }, slotCount: { type: 'integer', minimum: 1, maximum: 12, description: 'Number of meeting slots, for save_meeting.' }, slotType: ACTIONS(['presentation', 'discussion']), seasonId: str('Season id.'),
         location: str('Meeting location.'), label: str('Season label.'), regularTime: str('Season regular time.'),
         rotationDescription: str('Season rotation description.'), publicationState: ACTIONS(['draft', 'published']) }) },
@@ -947,7 +963,8 @@ module.exports = function(ctx){
       inputSchema: S({ problem_id:str('Required to register a stepping stone. Choose an active problem from list_benchmarks(view=problem_choices).'),
         verification_plan:{type:'object',description:'A stepping stone\u2019s. Link releases from list_benchmarks(view=releases), explain why and when you will add a verifier, or choose benchmark if the project builds one. Choose the project verification plan explicitly, independently of its problem. For an open-question problem, open_question is also available and requires no verifier.',properties:{mode:ACTIONS(['linked','deferred','benchmark','open_question']),releaseIds:{type:'array',items:{type:'string'}},reason:str('Required for deferral.'),expectedOnboarding:str('Required for deferral: expected date or time frame.')},required:['mode']}, action: ACTIONS(['register', 'update', 'remove', 'join', 'leave', 'start', 'plan', 'complete', 'reopen', 'set_commitment', 'follow', 'unfollow', 'set_meeting', 'remove_meeting', 'pause_meeting', 'resume_meeting', 'submit_to_venue']),
         project_kind:ACTIONS(['normal','pan']), linked_project_ids:{type:'array',items:{type:'string'},description:'register: pan-project links, approved projects you can edit.'}, id: str('The project id (list_projects), for all but register.'), title: str(''), abstract: str('A pan-project’s, moonshot’s or northstar’s (a stepping stone has pitch_parts).'),
-        pitch_parts: { type: 'object', description: 'register, update: a stepping stone’s pitch (BOLDiquette › Research Project Lifecycle › Write the pitch), every part required to register; update changes the parts given. Its abstract is the parts joined.', properties: Object.fromEntries(pitchModel.PIECES.map((x) => [x.key, str(x.label + ' (about ' + x.words + ' words, at most ' + pitchModel.MAX_CHARS + ' characters): ' + x.ask)])) }, keywords: { type: 'array', items: { type: 'string' } },
+        one_liner: str('register, update: the one sentence you’d say of it, should it be in the news; one line, its Markdown only bold, italic, links and $LaTeX$, at most ' + pitchModel.ONE_LINER_MAX + ' characters (optional).'),
+        pitch_parts: { type: 'object', description: 'register, update: a stepping stone’s pitch (BOLDiquette › Research Project Lifecycle › Write the pitch), every part required to register; update changes the parts given. Markdown. Its abstract is the parts joined, as plain text.', properties: Object.fromEntries(pitchModel.PIECES.map((x) => [x.key, str(x.label + ' (about ' + x.words + ' words, at most ' + pitchModel.MAX_CHARS + ' characters): ' + x.ask)])) }, keywords: { type: 'array', items: { type: 'string' } },
         slack_channel: str('register, update: "proj-…".'), gpu_hours: { type: 'number', description: 'register: only if it needs more than the standard compute allowance, the GPU hours it needs' }, overleaf: str('update'), arxiv: str('update'), pitch: str('update: the pitch deck link'), compute: str('update: the compute estimate'),
         commitment: {type: 'object', description: 'Your own commitment, required to register, join or set_commitment.', required: ['roles', 'hoursPerWeek'],
           properties: {roles: {type: 'array', minItems: 1, uniqueItems: true, items: ACTIONS(commitmentModel.roles)}, hoursPerWeek: {type: 'number', minimum: 0, description: 'Total across all selected roles.'}}},
@@ -964,7 +981,7 @@ module.exports = function(ctx){
         labels: { type: 'array', items: { type: 'string' }, description: 'add, update: its labels, the whole list (several a card, unlike its one milestone; e.g. "Good first issue"; [] for none).' },
         links: { type: 'array', items: { type: 'string' }, description: 'add, update: https://… links: a GitHub pull request or issue, a proposal, anything.' } }, ['action', 'project_id']) },
     { name: 'presentations', run: presentations,
-      description: 'A project’s presentations (its Meetings tab): add, update or remove a talk about it, with where it was given (one of the site’s events, a venue, or a name) and its slides and recording links.',
+      description: 'A project’s presentations (its page’s Meetings): add, update or remove a talk about it, with where it was given (one of the site’s events, a venue, or a name) and its slides and recording links.',
       inputSchema: S({ action: ACTIONS(['add', 'update', 'remove']), project_id: str('The project id.'), presentation_id: str('update, remove (get_project lists them).'),
         title: str(''), type: ACTIONS(['research-talk', 'pitch', 'keynote']), date: str('YYYY-MM-DD'), presenter: str('Who gave it (default: you).'),
         event: str('Where: one of the site’s events (name or slug).'), venue: str('Or: a venue on the board.'), where: str('Or: anywhere else, by name.'), slides: str('https://…'), recording: str('https://…') }, ['action', 'project_id']) },
@@ -990,7 +1007,7 @@ module.exports = function(ctx){
         invite: ACTIONS(['join', 'everyone', 'associate', 'internal', 'staff', 'exec']), visible: ACTIONS(['public', 'everyone', 'associate', 'internal', 'staff', 'exec']) }) },
     { name: 'meetings', run: (who, a) => act(who, 'meeting', { action: a.action === 'invitees' ? 'invitees' : a.action === 'add' ? 'add' : 'channels', channel: a.channel,
         title: a.title, date: a.date, time: a.time, minutes: a.minutes || 60, every: a.every || 0, notes: a.description || '', link: a.link || '' }),
-      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, any guest edits it in Google Calendar.',
+      description: 'Set up a meeting with everyone in one of your Slack channels, as /meeting in Slack and + Add meeting on the Calendar do: list your channels, see whom a meeting in one would invite (its members with a BOLD.OS account), or add one, once or every 1–4 weeks, from the lab’s Google account with a new Google Meet unless you give a link. Adding has Google Calendar email the invitations to all of them: tell your person that, and who (invitees), before you do it. To change or cancel it afterwards, your person does on the Calendar (calendar.html).',
       inputSchema: S({ action: ACTIONS(['channels', 'invitees', 'add']), channel: str('invitees, add: its id (channels lists them) or #name'), title: str('add'), date: str('add: YYYY-MM-DD'), time: str('add: HH:MM, London time'),
         minutes: { type: 'integer', description: 'add: 5–480, in 5s (default 60)' }, every: { type: 'integer', description: 'add: 0 once (default), or every 1–4 weeks' },
         description: str('add: what it’s about, an agenda (optional)'), link: str('add: its own meeting link (https), instead of a new Google Meet') }) },

@@ -8,7 +8,7 @@ function setUp(stored, opts = {}){
   const did = [], ls = new Map(Object.entries(stored));
   const fstore = { enablePersistence: async (o) => { did.push(['enable', o]); }, terminate: async () => { did.push('terminate'); }, clearPersistence: async () => { did.push('clear'); if (opts.held) throw new Error('held'); } };
   const ctx = { window: { indexedDB: {}, addEventListener(){}, BOLD_PREVIEW: opts.preview }, indexedDB: { deleteDatabase: (n) => did.push(['drop', n]) }, location: { reload: () => did.push('reload') }, console: { warn(){} },
-    localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) }, firebase: { firestore: () => fstore }, app: { name: '[DEFAULT]', options: { projectId: 'p' } } };
+    localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) }, firebase: { firestore: () => fstore }, BOLD: { viewAs: () => opts.viewAs || null }, current: opts.user || null, setTimeout, app: { name: '[DEFAULT]', options: { projectId: 'p' } } };
   vm.createContext(ctx); vm.runInContext(part, ctx);
   return { did, ls, ctx, go: () => ctx.keepCopy(ctx.app), wait: () => new Promise((r) => setTimeout(r, 5)) };
 }
@@ -36,4 +36,18 @@ test('their access changing starts a new one on the next page, whichever tab hea
   s.ctx.copyAccess(a); assert.equal(s.ls.get('boldCopy'), 'ann@x.com');
   s.ctx.copyAccess(a); assert.equal(s.ls.get('boldCopy'), 'ann@x.com');
   s.ctx.copyAccess(Object.assign({}, a, { group: 'internal' })); assert.equal(s.ls.get('boldCopy'), '-');
+});
+test('what a page keeps whole (BOLD.kept) goes as they sign out, for someone else, and when their access changes', async () => {
+  const drop = [['drop', 'boldKept']], mine = { boldKept: 'ann@x.com' };
+  const same = setUp(mine); same.ctx.copyFor({ email: 'ann@x.com' }); assert.deepEqual(same.did, []);
+  const out = setUp(mine); out.ctx.copyFor(null); assert.deepEqual(out.did, drop); assert.equal(out.ls.has('boldKept'), false);
+  const bo = setUp(mine); bo.ctx.copyFor({ email: 'bo@x.com' }); assert.deepEqual(bo.did, drop);
+  const a = { e: 'ann@x.com', group: 'internal', pages: {} }, less = setUp(mine);
+  less.ctx.copyAccess(a); less.ctx.copyAccess(a); assert.deepEqual(less.did, []);
+  less.ctx.copyAccess(Object.assign({}, a, { group: 'pan' })); assert.deepEqual(less.did, drop);
+});
+test('nothing is kept or shown of someone else’s, in a preview, or while viewing as a group', async () => {
+  const user = { email: 'ann@x.com' };
+  for (const s of [setUp({ boldKept: 'bo@x.com' }, { user }), setUp({ boldKept: 'ann@x.com' }, { user, viewAs: 'pan' }), setUp({ boldKept: 'ann@x.com' }, { user, preview: { db: 'pr-1' } }), setUp({ boldKept: 'ann@x.com' })]) assert.equal(await s.ctx.BOLD.kept.get('network'), null);
+  const as = setUp({}, { user, viewAs: 'pan' }); await as.ctx.BOLD.kept.set('network', 1); assert.equal(as.ls.has('boldKept'), false);
 });

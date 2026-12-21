@@ -1,7 +1,7 @@
 // Proposing a project (#226): a compute budget in GPU hours, Proposed until a PI or admin approves it.
 const test = require('node:test');
 const assert = require('node:assert');
-const { normalizeGpuHours, proposalPending, allProjectsFromCards, proposalRoute, proposalHours, asksForMore, splitRequests } = require('../functions/index.js')._internal;
+const { normalizeGpuHours, proposalPending, allProjectsFromCards, proposalRoute, proposalHours, asksForMore, splitRequests, boardRequests } = require('../functions/index.js')._internal;
 
 test('a compute budget is a whole number of GPU hours, more than none', () => {
   assert.strictEqual(normalizeGpuHours(2000), 2000);
@@ -64,4 +64,10 @@ test('a proposed project is never in a PI’s or admin’s To do (they’re noti
   assert.deepStrictEqual(kinds(splitRequests(items, 'pi@x.org', true).forYou), ['group']);
   assert.deepStrictEqual(kinds(splitRequests(items, 'ada@x.org', false).byYou), ['project-proposal', 'group']);
   assert.deepStrictEqual(kinds(splitRequests(items, 'ada@x.org', true).byYou), ['project-proposal', 'group']);
+});
+
+test('the board leaves out Internal Review, invitations to confirm, proposed projects, letters and joining; notifications keep them', () => {
+  const items = ['review', 'invite', 'project-proposal', 'letter', 'join', 'group', 'venue'].map((kind) => ({ kind, column: 'review', on: [{ email: 'pi@x.org' }] }));
+  assert.deepStrictEqual(boardRequests(items).map((x) => x.kind), ['group', 'venue']);
+  assert.strictEqual(splitRequests(items, 'pi@x.org', true).forYou.length, 7);
 });

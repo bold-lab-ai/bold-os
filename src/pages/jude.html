@@ -1,0 +1,31 @@
+---
+area: "conversations"
+title: "Chat with Jude | BOLD Lab"
+description: "Talk to Jude, BOLD’s own AI, and pick up where you left off."
+css: "skill"
+styles: ["jude-chat"]
+sdk: ["firestore", "functions"]
+scripts: ["markdown.js", "effort.js", "jude-chat.js", "pages/jude.js"]
+permalink: "jude.html"
+nav: "jude.html"
+---
+<div class="hero">
+  <h1>Chat</h1>
+  <p class="hero-note">Jude is BOLD&rsquo;s own AI. They see what you can see on BOLD.OS, and ask you before they change anything. Only you see your chats here; what you write is logged for training.</p>
+</div>
+
+<main class="left-page jude-page">
+  <div class="side-cols">
+    <aside class="side-col" aria-label="Your chats">
+      <section class="side-box">
+        <h2 class="side-box-title">Your chats</h2>
+        <ul class="left-list jude-past" id="judePast"></ul>
+        <button type="button" class="btn-text jude-more" id="judeMore" hidden></button>
+      </section>
+    </aside>
+    <div class="jude-talk">
+      <p class="jude-msg" id="judeMsg" role="status">Loading&hellip;</p>
+      <section class="home-ask ha-box is-open" id="judeBox" aria-label="Talk to Jude" hidden></section>
+    </div>
+  </div>
+</main>

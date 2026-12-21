@@ -61,6 +61,13 @@
   }
 
   var state = {}, unsubs = [], asked = '', user = null;
+  // A document as the server has it, however long the connection takes → Promise of its snapshot.
+  function fromServer(ref){
+    return new Promise(function(ok, no){
+      var off = ref.onSnapshot({ includeMetadataChanges: true }, function(s){ if (s.metadata && s.metadata.fromCache) return; ok(s); setTimeout(function(){ off(); }); }, no);
+      unsubs.push(off);
+    });
+  }
   function stop(){ unsubs.forEach(function(u){ u(); }); unsubs = []; state = {}; asked = ''; }
 
   // Their meetings in the next 7 days (as the Calendar's: every N weeks from its first date).
@@ -243,13 +250,15 @@
     letterAt = al ? state.llmLetter.at : (ruleAt = ruleAt || Date.now());
     drawToday();
     if (al) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + al); return; }
+    // Who writes it isn't known yet (the database hasn't answered): the greeting, and no claim that the rules wrote it.
+    if (!state.letterChoice) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>'); return; }
     // While BOLD LLM writes it: only the greeting (and a meeting on now), and that it's being written; no other letter.
     if (state.letterChoice === 'bold' && state.letterWriting) { put(el, '<p>' + hello + (live ? ' ' + you[0] : '') + '</p>' + writingHtml()); return; }
     put(el, '<p>' + hello + ' ' + you.join(' ') + '</p>' + (lab.length ? '<p>' + lab.join(' ') + '</p>' : '') +
       // Who wrote it, always: the rules (the lab's choice, or BOLD LLM couldn't).
       '<p class="hl-by">Written by the rules' + (state.letterChoice === 'bold' ? '. BOLD LLM couldn’t write today’s.' : '.') + '</p>');
   }
-  // While BOLD LLM writes their letter, one line: "Sofya is writing today's letter · " and what it's doing (made up, the
+  // While BOLD LLM writes their letter, one line: "Jude is writing today's letter · " and what it's doing (made up, the
   // lab's; another, at random, every 5 to 9 seconds), a wave of bold running along it, then the seconds so far.
   var VERBS = ['Reading what waits on you', 'Counting GPU hours', 'Checking your calendar', 'Consulting the BOLDiquette',
     'Skimming Conversations', 'Following the deadlines', 'Weighing what matters', 'Finding the bold bits',
@@ -392,211 +401,31 @@
   }
   function drawSides(){ drawSubmitting(); drawDone(); drawEvents(); drawWeek(); drawProjects(); drawInbox(); drawSteps(); drawStarters(); }
 
-  // ---- Talking to Sofya ----
-  // Under the letter, open: a dialog with Sofya (BOLD LLM): they write (Markdown, md-field.js), it answers, as Markdown.
+  // ---- Talking to Jude ----
+  // Under the letter, open: a dialog with Jude (BOLD LLM): they write (Markdown, md-field.js), it answers, as Markdown.
   // On for everyone while BOLD LLM writes the letters (state.chatOn: the lab's choice), answered by homeLetter 'ask'
   // (functions/bold-llm.js) with the conversation so far. Otherwise hidden; #ask in the address shows it in this
   // browser as a preview (localStorage boldHomeAsk; #ask-off hides it), whose answer says BOLD LLM isn't on for them
-  // and offers a search. Kept for the visit only (sessionStorage).
-  // Starters under it, while nothing's been said: something wrong with BOLD.OS, something new for it (both a talk that
-  // ends in a card for BOLD OS's board, functions/os-report.js, which they check and add), then a few from their day.
+  // and offers a search. The talk itself is the Chat page's too (jude-chat.js).
   var mountAsk = function(){}, drawStarters = function(){};
   (function(){
     var box = document.getElementById('homeAskBox');
     if (!box) return;
-    var KEY = 'boldHomeAsk', LOG = 'boldHomeAskLog', INTENT = 'boldHomeAskIntent', on = false, log = [], intent = '';
+    var KEY = 'boldHomeAsk', on = false;
     try {
       if (/[#&]ask-off\b/.test(location.hash)) localStorage.removeItem(KEY);
       else if (/[#&]ask\b/.test(location.hash)) localStorage.setItem(KEY, '1');
       on = localStorage.getItem(KEY) === '1';
-      log = JSON.parse(sessionStorage.getItem(LOG) || '[]') || [];
-      intent = sessionStorage.getItem(INTENT) || '';
     } catch (e){}
     var mounted = false;
     // A fault in the box never takes the letter with it (mountAsk runs in the letter's own setup).
-    mountAsk = function(){ if (!mounted) { mounted = true; try { mount(); } catch (e){ console.error('[BOLD Lab] Talking to Sofya failed', e); box.hidden = true; } } };
+    mountAsk = function(){ if (!mounted) { mounted = true; try { mount(); } catch (e){ console.error('[BOLD Lab] Talking to Jude failed', e); box.hidden = true; } } };
     if (on) mountAsk();
     function mount(){
-    box.hidden = false;
-    var list = box.querySelector('.ha-log'), form = box.querySelector('.ha-form'), text = form.querySelector('textarea');
-    var send = form.querySelector('button[type="submit"]'), fresh = box.querySelector('.ha-new');
-    var starters = box.querySelector('.ha-starters'), report = box.querySelector('.ha-report'), reportGo = box.querySelector('.ha-report-go');
-    // How much Sofya thinks first (homeLetter 'ask' effort): their choice, kept in this browser; off by default.
-    box.querySelector('.ha-effort').innerHTML = BoldEffort.html({ value: 'off', aria: 'How much ' + BOLD.agents.name('sofya') + ' thinks before answering' });
-    var EFFORT = 'boldHomeAskEffort', effortPick = box.querySelector('.effort-select');
-    try { var kept = localStorage.getItem(EFFORT); if (kept && effortPick.querySelector('option[value="' + kept + '"]')) effortPick.value = kept; } catch (e){}
-    effortPick.addEventListener('change', function(){ try { localStorage.setItem(EFFORT, effortPick.value); } catch (e){} });
-    var card = box.querySelector('.ha-card'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function md(t){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: true }) : '<p>' + esc(t) + '</p>'; }
-    function item(m, isNew){
-      return '<li class="ha-msg ha-' + m.who + (isNew ? ' is-new' : '') + '"><p class="ha-who">' + (m.who === 'you' ? 'You' : esc(BOLD.agents.name('sofya'))) + '</p><div class="ha-text md-desc">' + md(m.text) + '</div>' + BOLD.agents.actionsHtml(m.actions) + '</li>';
-    }
-    function save(){ try { sessionStorage.setItem(LOG, JSON.stringify(log.slice(-40))); sessionStorage.setItem(INTENT, intent); } catch (e){} }
-    // BOLD LLM's answer (homeLetter 'ask'), or what went wrong. The talk is kept as a private conversation of theirs
-    // (functions/bold-llm.js), its id for the visit (sessionStorage), so the next message goes on in it.
-    var CONV = 'boldHomeAskConv', conv = '';
-    try { conv = sessionStorage.getItem(CONV) || ''; } catch (e){}
-    var saved = document.createElement('p');
-    saved.className = 'ha-saved';
-    function drawSaved(){
-      saved.hidden = !conv;
-      saved.innerHTML = conv ? '<a href="conversations.html#post=' + encodeURIComponent(conv) + '">In your Conversations</a>, only you see it' : '';
-    }
-    box.insertBefore(saved, form.parentNode.nextSibling);
-    // What shows around the talk: the starters before it, New conversation during it, and while they're reporting,
-    // the way to the card once Sofya has answered.
-    function drawAround(){
-      list.hidden = !log.length;
-      starters.hidden = !!log.length;
-      fresh.hidden = !log.length;
-      report.hidden = !intent || !conv || !log.some(function(m){ return m.who === 'bold'; }) || !card.hidden;
-      var may = !window.BOLD || !BOLD.can || BOLD.can('projects', 'edit');
-      reportGo.disabled = !may;
-      reportGo.title = may ? '' : BOLD.cannotReason('projects', 'edit');
-      drawSaved();
-    }
-    function draw(){ list.innerHTML = log.map(function(m){ return item(m); }).join(''); drawAround(); }
-    function reset(){
-      log = []; intent = ''; conv = '';
-      try { sessionStorage.removeItem(CONV); } catch (e){}
-      card.hidden = true; save(); draw();
-    }
-    fresh.addEventListener('click', function(){ reset(); try { text.focus({ preventScroll: true }); } catch (e){ text.focus(); } });
-    // Without BOLD LLM on for them (the #ask preview): that it isn't, and a way to what they asked meanwhile.
-    function placeholder(q){
-      var words = q.replace(/[#*_`>\[\]()?!.,;:]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ');
-      return BOLD.agents.name('sofya') + ' isn’t on: PIs and admins turn it on in Settings › BOLD Agent.' +
-        (words ? '\n\nMeanwhile, [search BOLD.OS for “' + words + '”](search.html?q=' + encodeURIComponent(words) + ').' : '');
-    }
-    function fn(){ return firebase.app().functions('europe-west2').httpsCallable('homeLetter', { timeout: 300000 }); }
-    function answer(q){
-      if (!state.chatOn) return Promise.resolve(placeholder(q));
-      // Up to 5 minutes: it may read several things first.
-      return fn()({ action: 'ask', text: q, conversation: conv || null, intent: intent || null, effort: effortPick.value || 'off' })
-        .then(function(r){
-          var d = r.data || {};
-          if (d.conversation && d.conversation !== conv) { conv = d.conversation; try { sessionStorage.setItem(CONV, conv); } catch (e){} }
-          return { text: String(d.text || ''), actions: d.actions || [] };
-        })
-        .catch(function(err){ console.error('[BOLD Lab] Sofya’s answer failed', err); return (err && err.message && err.code !== 'functions/internal') ? err.message : 'Sofya couldn’t answer just now — try again.'; });
-    }
-    // Sofya's answer writes itself out, word by word, as a model streams.
-    function stream(full, actions){
-      var m = { who: 'bold', text: full, actions: actions || [] };
-      log.push(m); save();
-      list.hidden = false;
-      list.insertAdjacentHTML('beforeend', item({ who: 'bold', text: '', actions: actions }, true));
-      var el = list.lastElementChild.querySelector('.ha-text'), parts = full.split(/(\s+)/), n = 0;
-      drawAround();
-      if (still) { el.innerHTML = md(full); return; }
-      el.classList.add('is-streaming');
-      var tick = setInterval(function(){
-        n += 2;
-        el.innerHTML = md(parts.slice(0, n).join(''));
-        if (n >= parts.length) { clearInterval(tick); el.classList.remove('is-streaming'); el.innerHTML = md(full); }
-      }, 35);
-    }
-    function say(q){
-      log.push({ who: 'you', text: q }); save();
-      list.insertAdjacentHTML('beforeend', item({ who: 'you', text: q }, true));
-      drawAround();
-      // While it thinks: a quiet line, replaced by the answer as it writes itself out.
-      list.insertAdjacentHTML('beforeend', '<li class="ha-msg ha-bold ha-pending"><p class="ha-who">' + esc(BOLD.agents.name('sofya')) + '</p><div class="ha-text"><p>Thinking…</p></div></li>');
-      send.disabled = true;
-      answer(q).then(function(a){
-        var p = list.querySelector('.ha-pending');
-        if (p) p.remove();
-        send.disabled = false;
-        if (typeof a === 'string') a = { text: a };
-        stream(a.text || 'Nothing to say to that.', a.actions);
-      });
-    }
-    form.addEventListener('submit', function(e){
-      e.preventDefault();
-      var q = text.value.trim();
-      if (!q || send.disabled) return;
-      text.value = ''; text.dispatchEvent(new Event('input'));
-      say(q);
-    });
-    // Enter sends; Shift+Enter is a new line.
-    text.addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-    // r: to the box, from anywhere but a field.
-    document.addEventListener('keydown', function(e){
-      var t = e.target, tag = t && t.tagName;
-      if (e.key !== 'r' || e.metaKey || e.ctrlKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
-      e.preventDefault(); text.focus();
-    });
-
-    // The starters: one click says it. The first two start a report (a new conversation, with its intent).
-    var STARTERS = [
-      { label: 'Something’s wrong with BOLD.OS', say: 'Something’s wrong with BOLD.OS.', intent: 'bug' },
-      { label: 'I’d like BOLD.OS to do something new', say: 'I’d like BOLD.OS to do something it doesn’t yet.', intent: 'feature' }
-    ];
-    function day(){
-      var xs = [{ label: 'What’s on my plate this week?', say: 'What’s on my plate this week?' }];
-      var mine = state.mine ? [].concat(state.mine.owner || [], state.mine.author || [], state.mine.member || []).filter(function(p){ return p && p.title; }) : [];
-      if (mine.length) xs.push({ label: 'What’s new on ' + mine[0].title + '?', say: 'What’s new on ' + mine[0].title + '?' });
-      else xs.push({ label: 'Which projects could use my help?', say: 'Which projects could use my help?' });
-      xs.push({ label: 'What is the lab talking about?', say: 'What is the lab talking about lately?' });
-      return xs;
-    }
-    var shown = [];
-    drawStarters = function(){
-      shown = STARTERS.concat(day());
-      starters.innerHTML = shown.map(function(x, i){
-        return '<li><button type="button" class="ha-starter' + (x.intent ? ' is-os' : '') + '" data-i="' + i + '">' + esc(x.label) + '</button></li>';
-      }).join('');
-    };
-    starters.addEventListener('click', function(e){
-      var b = e.target.closest('.ha-starter'), x = b && shown[Number(b.getAttribute('data-i'))];
-      if (!x || send.disabled) return;
-      if (x.intent) { reset(); intent = x.intent; save(); }
-      say(x.say);
-    });
-    drawStarters();
-
-    // The card: drafted by Sofya from the talk, edited here, added to BOLD OS's board as them (firestore.rules
-    // projectWorkspaces/{id}/work), after asking: the board posts each new card in its project's channel.
-    var draft = null;
-    reportGo.addEventListener('click', function(){
-      if (!conv || !intent) return;
-      reportGo.disabled = true; reportGo.textContent = 'Drafting…';
-      fn()({ action: 'card', conversation: conv, intent: intent }).then(function(r){
-        draft = r.data || {};
-        card.querySelector('.ha-card-title').value = draft.title || '';
-        card.querySelector('.ha-card-notes').value = draft.notes || '';
-        card.hidden = false; drawAround();
-        card.querySelector('.ha-card-title').focus();
-      }).catch(function(err){
-        console.error('[BOLD Lab] drafting the card failed', err);
-        stream((err && err.message) || 'Sofya couldn’t draft the card just now — try again.');
-      }).then(function(){ reportGo.textContent = 'Add it to the board'; drawAround(); });
-    });
-    card.querySelector('.ha-card-cancel').addEventListener('click', function(){ card.hidden = true; drawAround(); });
-    card.addEventListener('submit', function(e){
-      e.preventDefault();
-      var title = card.querySelector('.ha-card-title').value.trim().slice(0, 200), notes = card.querySelector('.ha-card-notes').value.trim().slice(0, 20000);
-      if (!title || !draft || !user) return;
-      var go = card.querySelector('button[type="submit"]');
-      BOLD.confirmAlways({ title: 'Add “' + title + '” to BOLD OS’s board?', go: 'Add it',
-        effects: [{ key: 'announce', text: 'Post it in #proj-bold-os on Slack, for everyone in the channel' }] }).then(function(ok){
-        if (!ok) return;
-        go.disabled = true;
-        var now = Date.now(), email = String(user.email || '').toLowerCase();
-        return firebase.firestore(BOLD.getApp()).collection('projectWorkspaces').doc(draft.board).collection('work').add({
-          title: title, notes: notes, kind: draft.kind === 'request' ? 'request' : 'code', column: 'todo',
-          assignees: [], assigneeEmails: [], links: [], announce: !(ok.skip && ok.skip.announce),
-          by: { email: email, name: user.displayName || email }, at: now, updatedAt: now, updatedBy: email, movedAt: now
-        }).then(function(){
-          card.hidden = true; intent = ''; save();
-          stream('Added to [BOLD OS’s board](project.html#id=' + encodeURIComponent(draft.board) + '&tab=board): thank you. The people who build BOLD.OS pick it up from there.');
-        });
-      }).catch(function(err){
-        console.error('[BOLD Lab] adding the card failed', err);
-        stream('That card couldn’t be added — try again.');
-      }).then(function(){ go.disabled = false; });
-    });
-    draw();
+      box.hidden = false;
+      var chat = BoldJudeChat.mount(box, { keep: 'boldHomeAsk', user: function(){ return user; }, on: function(){ return state.chatOn; }, mine: function(){ return state.mine; },
+        note: function(id){ return 'Kept in <a href="jude.html?c=' + encodeURIComponent(id) + '">your chats with ' + esc(BOLD.agents.name('sofya')) + '</a>: only you see it'; } });
+      drawStarters = chat.drawStarters;
     }
   })();
 
@@ -636,9 +465,12 @@
     // (settings/homeLetter, Settings › BOLD Agent; functions/home-letter.js ladderOf, as here). Its letter is followed
     // (homeLetters/{email}); without one since they were last due, one is asked for (homeLetter 'write'), written in the
     // background (onLetterJob, letterJobs/{email}, followed too), the rule-based one meanwhile, and if no model can.
-    db.collection('settings').doc('homeLetter').get().then(function(lab){
+    // Followed until the server answers, not read once: a read gives up after 10 seconds without a connection, and the
+    // letter stayed the rule-based one.
+    fromServer(db.collection('settings').doc('homeLetter')).then(function(lab){
+      if (asked !== mine) return;
       var x = lab.exists ? lab.data() : {};
-      var first = Array.isArray(x.ladder) && x.ladder.length ? x.ladder[0] : x.writer === 'claude' ? (x.model === 'sofya' ? 'sofya' : 'claude') : 'rules';
+      var first = BoldJudeChat.firstOf(x);
       var c = first === 'sofya' || first === 'claude' ? 'bold' : 'rules';
       state.letterFirst = first;
       state.chatOn = c === 'bold';
@@ -648,8 +480,8 @@
       // The current letter: written since the letters were last due (letter-due.js), not just in the last day.
       state.letterRefresh = x.refresh;
       var freshNow = function(){ return BoldLetterDue.isFresh(state.llmLetter, x.refresh); };
-      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot(function(x){
-        if (asked !== mine) return;
+      unsubs.push(db.collection('homeLetters').doc(me).onSnapshot({ includeMetadataChanges: true }, function(x){
+        if (asked !== mine || (!x.exists && x.metadata && x.metadata.fromCache)) return;   // no connection yet, not no letter
         state.llmLetter = x.exists ? x.data() : null;
         if (freshNow()) state.letterWriting = false;
         set('letterChoice')(c);
@@ -669,7 +501,7 @@
         if (asked !== mine || !v || !askedAt) return;
         if (v.state === 'failed' && (v.endedAt || 0) >= askedAt - 60000 && !freshNow()) { state.letterWriting = false; set('letterChoice')(c); }
       }, function(){}));
-    }).catch(fail('who writes your letter'));
+    }).catch(fail('who writes your letter', function(){ set('letterChoice')('rules'); }));
     call('myRequests').then(function(r){
       set('forYou')((r.data || {}).forYou || []);
       if (BOLD.setTodoCount) BOLD.setTodoCount((state.forYou || []).length);

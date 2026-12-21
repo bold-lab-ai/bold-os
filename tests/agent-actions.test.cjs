@@ -1,5 +1,5 @@
 'use strict';
-// Sofya's tools, the same everywhere, and what it asks to do (functions/agent-actions.js).
+// Jude's tools, the same everywhere, and what it asks to do (functions/agent-actions.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const A = require('../functions/agent-actions.js');
@@ -13,7 +13,7 @@ function setUp(){
   const tools = [tool('search', false), tool('work', true), tool('comments', true, () => { Object.assign(docs['guides/g/comments/c1'], via.on('guides/g/comments', 'create')); return { url: 'https://b.example/guide.html' }; }, ['page']),
     tool('projects', true, () => { throw Object.assign(new Error('The title can’t be blank.'), { status: 400 }); })];
   const api = { list: async (who) => tools.filter((x) => !x.write || who.write), named: async (who, name) => tools.find((x) => x.name === name), describe: async (a) => (a.project_id ? { project_id: 'World models' } : {}), log: (who, name) => logged.push([who.prefix, name]) };
-  return { docs, ran, logged, later: (ms) => { t += ms; }, m: A({ db, logger: { error(){}, warn(){} }, api, agentName: () => 'Sofya', now: () => t }) };
+  return { docs, ran, logged, later: (ms) => { t += ms; }, m: A({ db, logger: { error(){}, warn(){} }, api, agentName: () => 'Jude', now: () => t }) };
 }
 const ANN = { email: 'Ann@x.com', name: 'Ann' };
 
@@ -59,7 +59,7 @@ test('declined, old, or failing: nothing is done, and it says why', async () => 
 });
 test('what’s said while it runs is marked once; outside it, never', async () => {
   assert.equal(via.marked('Hi'), 'Hi'); assert.deepEqual(via.field(), {});
-  await via.run({ name: 'Sofya', approvedBy: 'Ann' }, async () => { await null; assert.equal(via.marked(via.marked('Hi')), 'Hi · by Sofya (AI), approved by Ann'); });
+  await via.run({ name: 'Jude', approvedBy: 'Ann' }, async () => { await null; assert.equal(via.marked(via.marked('Hi')), 'Hi · by Jude (AI), approved by Ann'); });
   assert.equal(A.warnOf({ name: 'work' }, { action: 'remove' }), 'This can’t be undone.');
   assert.equal(A.titleOf('lab_meetings', { action: 'release' }), 'Lab meetings: release');
 });

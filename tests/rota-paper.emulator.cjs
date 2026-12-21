@@ -81,11 +81,14 @@ const PAPER = { topic: 'A long paper title', paperUrl: 'https://example.org/pape
   v = await slot(r1);
   assert.deepEqual([v.presenterSlackId, v.topic, v.paperUrl, v.abstract, v.why], ['U2', '', '', '', '']);
 
-  // With a paper, a slot isn't an untouched one: it can't become a discussion, nor be removed.
+  // With a paper, a slot isn't an untouched one: it can't become a discussion. Of a meeting to come, its
+  // organisers still remove it, as any slot (tests/rota-assign.emulator.cjs); of one already held, they don't.
   await db.collection('groupRotaSlots').doc(r1).update({ presenterSlackId: '', abstract: 'Left behind' });
   await refused(rota.groupRotaConfigureSlot, req(boss, { rota: RG, slotId: r1, revision: (await slot(r1)).revision, slotType: 'discussion', topic: 'Talk' }), 'failed-precondition');
   await db.collection('groupRotaSlots').doc(r1).update({ revision: 0, origin: 'site', outcome: 'unconfirmed' });
-  await refused(rota.groupRotaDeleteSlot, req(boss, { rota: RG, slotId: r1 }), 'failed-precondition');
+  await db.collection('groupRotaSlots').doc('rg-paper-held').set({ ...(await slot(r1)), meetingId: '2020-01-06', date: '2020-01-06' });
+  await db.collection('groupRotaMeetings').doc(rg + '-2020-01-06').set({ ...(await db.collection('groupRotaMeetings').doc(rg + '-' + (await slot(r1)).meetingId).get()).data(), date: '2020-01-06' });
+  await refused(rota.groupRotaDeleteSlot, req(boss, { rota: RG, slotId: 'rg-paper-held' }), 'failed-precondition');
 
   // Declining opens the slot with no paper, and keeps what was declined (the paper too) with the reason.
   const before = await slot(r2);

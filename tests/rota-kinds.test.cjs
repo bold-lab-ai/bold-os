@@ -43,7 +43,10 @@ test('the changelog lists a slot’s change only where members see its meeting',
   const slot = { seriesId: 'rg', meetingId: '2099-01-05', slotNumber: 1 };
   const series = { page: 'reading-group.html', hidden: false }, meeting = { date: '2099-01-05', seasonId: 's' }, season = { publicationState: 'published' };
   assert.deepEqual(rotaChangelog(slot, 'Talk details updated', series, meeting, season),
-    { date: '2099-01-05', slotNumber: 1, page: 'reading-group.html', title: 'Reading group 2099-01-05, slot 1', anonymous: false });
+    { date: '2099-01-05', slotNumber: 1, page: 'reading-group.html', title: 'Reading group 2099-01-05, slot 1', anonymous: false, visibleTo: 'internal' });
+  // It carries its series' audience (BOLD-internal where the series names none): who may read the entry.
+  assert.equal(rotaChangelog(slot, '', { ...series, visibleTo: 'staff' }, meeting, season).visibleTo, 'staff');
+  assert.equal(rotaChangelog(slot, '', { ...series, visibleTo: 'nonsense' }, meeting, season).visibleTo, 'internal');
   assert.equal(rotaChangelog(slot, '', { page: 'group-meetings.html' }, meeting, season).title, 'Group meeting 2099-01-05, slot 1');
   // A declined slot says not who declined it.
   assert.equal(rotaChangelog(slot, 'Slot opened', series, meeting, season).anonymous, true);
@@ -279,4 +282,20 @@ test('what the presenter hasn’t given yet is left out, not written as blank', 
   assert.match(Rotas.announcement('reading-group.html', {}, '2026-12-21', '2026-12-20'), /someone will present a paper at the reading group\.$/);
   assert.equal(Rotas.announcement('nothing.html', paper, '2026-12-21', '2026-12-20'), '');
   assert.equal(Rotas.announcement('reading-group.html', paper, 'not a date', '2026-12-20'), '');
+});
+
+test('moving the rotas’ changes out of the site’s changelog: each goes with its series and that series’ audience', () => {
+  const { planEntry } = require('../scripts/migrate-rota-changelog.cjs');
+  const gm = { id: 'gm', page: 'group-meetings.html', visibleTo: 'internal' }, rg = { id: 'rg', page: 'reading-group.html', visibleTo: 'staff' };
+  const byPage = new Map([[gm.page, gm], [rg.page, rg]]), byId = new Map([['gm', gm], ['rg', rg]]);
+  const entry = { collection: 'groupRotaSlots', docId: 's', at: 1, title: 'A slot' };
+  // By its slot's series; a slot from before slots named one, or deleted since, by its page (none: the first rota's).
+  assert.deepEqual(planEntry({ ...entry, page: 'group-meetings.html' }, { seriesId: 'rg' }, byPage, byId).move, { ...entry, page: 'group-meetings.html', series: 'rg', visibleTo: 'staff' });
+  assert.deepEqual(planEntry({ ...entry, page: 'reading-group.html' }, null, byPage, byId).move, { ...entry, page: 'reading-group.html', series: 'rg', visibleTo: 'staff' });
+  assert.deepEqual(planEntry(entry, {}, byPage, byId).move, { ...entry, series: 'gm', visibleTo: 'internal' });
+  // A series that names no audience is BOLD-internal's, as everywhere.
+  assert.equal(planEntry(entry, null, new Map([[gm.page, { id: 'gm', page: gm.page }]]), new Map()).move.visibleTo, 'internal');
+  // Nothing is kept of a hidden series, or of a rota with no series.
+  assert.equal(planEntry(entry, null, new Map([[gm.page, { ...gm, hidden: true }]]), new Map()).drop, 'its series is hidden');
+  assert.equal(planEntry({ ...entry, page: 'reading-group.html' }, null, new Map([[gm.page, gm]]), new Map()).drop, 'no rota series for it');
 });

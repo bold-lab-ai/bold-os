@@ -138,7 +138,8 @@ const slot = async id => (await db.collection('groupRotaSlots').doc(id).get()).d
   await refused(rota.groupRotaShift, req(boss, { rota: RG, date: days[3] }), 'failed-precondition', /The meeting on 2099-04-06 has no slot 2/);
   assert.deepEqual(await order(), ['-', '-', '-', 'P1', 'P2', 'A Guest']);
 
-  assert.equal(sends.length, 0, 'the pool and pushing back message nobody');
+  // (Whoever an organiser put on a slot was told of that: tests/rota-assign.emulator.cjs.)
+  assert.equal(sends.filter(x => x[1] !== 'rota-assigned').length, 0, 'the pool and pushing back message nobody');
   console.log('Rota pool emulator test passed: the reading group’s pool, self-nominations and pushing presenters back a week.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

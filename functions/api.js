@@ -148,12 +148,12 @@ module.exports = function(deps){
       const ref = db.collection('apiTokens').doc(id), snap = await ref.get();
       if (!snap.exists) return { ok: true };
       if (snap.data().email !== email && !(await isFullWrite(email))) throw new HttpsError('permission-denied', 'That’s not your token.');
-      // Sofya's access (sofyaAccess): kept, off, so using the chat doesn't make it again.
+      // Jude's access (sofyaAccess): kept, off, so using the chat doesn't make it again.
       if (snap.data().kind === 'sofya') await ref.update({ revoked: true, write: false, revokedAt: Date.now(), revokedBy: email });
       else await ref.delete();
       return { ok: true };
     }
-    // People › Agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
+    // People › Personal agents: every agent on BOLD.OS, one for each token, with whose it is. One nobody owns goes by its own name.
     if (d.action === 'agents') {
       await access.requireAccess(email, 'people', 'view');
       const [tokens, people] = await Promise.all([db.collection('apiTokens').get(), lab.people()]);
@@ -176,7 +176,7 @@ module.exports = function(deps){
     if (d.action === 'activity') {
       // agents.html (Agents › Activity): what your agents did; with `all`, every agent's (whoever can view Agents:
       // everyone signed in once the table is Page | Edit, 2026-11-05). Each call names its token, `id` opening its page (agent.html).
-      // Keyed by owner and prefix: every Sofya token's prefix is 'sofya'.
+      // Keyed by owner and prefix: every Jude token's prefix is 'sofya'.
       const all = d.all === true;
       if (all) await access.requireAccess(email, 'agents', 'view');
       const [tokenDocs, logDocs] = await Promise.all([
@@ -209,7 +209,7 @@ module.exports = function(deps){
   }
 
   // The token in the request → its owner's email, or an error with an HTTP status. A BOLD.OS token (bold_…), or the
-  // Keycloak sign-in of whoever is using Sofya's chat (chat.bold-lab.ai: functions/keycloak.js; sofyaAccess).
+  // Keycloak sign-in of whoever is using Jude's chat (chat.bold-lab.ai: functions/keycloak.js; sofyaAccess).
   async function authorize(req){
     const jwt = /^Bearer\s+(\S+)\s*$/.exec(req.get('authorization') || '');
     if (jwt && keycloak.looksLikeJwt(jwt[1])) return sofyaAccess(jwt[1]);
@@ -236,20 +236,20 @@ module.exports = function(deps){
     if (!currentLiteService && !(await personByEmail(t.email))) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS.');
     return { liteService: currentLiteService || t.liteVerifierOnly === true, currentLiteService, email: t.email, prefix: t.prefix, name: t.name || '', label: t.label || '', write: !!t.write };
   }
-  // Someone using BOLD.OS through Sofya's chat: their access is an entry among their tokens (apiTokens/<sha of
+  // Someone using BOLD.OS through Jude's chat: their access is an entry among their tokens (apiTokens/<sha of
   // 'sofya:' + email>, kind 'sofya', made the first time), so their profile's Agents tab shows it and its activity, and
   // acting is asked for and approved as for any token. Revoked, it stays, off (revoked: true), so it isn't made again.
   async function sofyaAccess(token){
     let p;
     try { p = await keycloak.verify(token); }
-    catch (err){ throw httpError(401, 'Sofya’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
+    catch (err){ throw httpError(401, 'Jude’s sign-in couldn’t be checked: ' + String((err && err.message) || err).slice(0, 120)); }
     const person = await personByEmail(p.email);
     if (!person) throw httpError(403, 'Only people in the BOLD Slack can use BOLD.OS (no BOLD.OS member has ' + p.email + ').');
     const ref = db.collection('apiTokens').doc(sha('sofya:' + p.email)), minute = Math.floor(Date.now() / 60000);
     const t = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) {
-        const x = { email: p.email, name: person.name || p.name || '', label: 'Sofya (chat.bold-lab.ai)', kind: 'sofya', write: false, prefix: 'sofya', createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
+        const x = { email: p.email, name: person.name || p.name || '', label: 'Jude (chat.bold-lab.ai)', kind: 'sofya', write: false, prefix: 'sofya', createdAt: Date.now(), lastUsedAt: Date.now(), minute, count: 1 };
         tx.set(ref, x);
         return x;
       }
@@ -262,9 +262,9 @@ module.exports = function(deps){
       tx.update(ref, { minute, count, lastUsedAt: Date.now() });
       return x;
     });
-    if (t.revoked) throw httpError(403, 'You turned off Sofya’s access to BOLD.OS (your profile, Agents tab).');
+    if (t.revoked) throw httpError(403, 'You turned off Jude’s access to BOLD.OS (your profile, Agents tab).');
     if (t.limited) throw httpError(429, 'At most ' + RATE_PER_MINUTE + ' requests a minute: wait a moment.');
-    return { email: t.email, prefix: 'sofya', name: t.name || '', label: t.label || 'Sofya', write: !!t.write };
+    return { email: t.email, prefix: 'sofya', name: t.name || '', label: t.label || 'Jude', write: !!t.write };
   }
   function httpError(status, message){ const e = new Error(message); e.status = status; return e; }
 
@@ -485,7 +485,7 @@ module.exports = function(deps){
     },
     {
       name: 'get_project',
-      description: 'One project in full: abstract (a stepping stone’s pitch, its parts joined; pitch: the parts), authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
+      description: 'One project in full: one_liner (what you’d say of it, should it be in the news), abstract (a stepping stone’s pitch, its parts joined; pitch: the parts), authors, members and their project roles and weekly hours, keywords, stage, venues, its Slack channel, weekly meeting, slides, notes, paper links and presentations. Takes the id from list_projects or search.',
       inputSchema: { type: 'object', properties: {
         id: { type: 'string', description: 'The project id (its card id).' },
       }, required: ['id'] },
@@ -851,7 +851,7 @@ module.exports = function(deps){
       group: projectGroupForCards(mine, !!w.completedAt, workspaceStarted(w)),
       stage: card.status || '', outcome: card.outcome || '',
       venues: mine.map((c) => ({ venue: c.boardId ? labels[c.boardId] : 'No venue yet', stage: c.data.status || '', outcome: c.data.outcome || '' })),
-      abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
+      one_liner: card.oneLiner || '', abstract: card.abstractText || '', pitch: pitchModel.has(card.pitch) ? pitchModel.normalize(card.pitch) : null, keywords: card.keywords || [],
       project_kind: card.projectKind || 'normal',
       level: card.level || 'project', part_of: card.parents || [], problems: card.problems || [], connection: card.connection || '',
       parts: all.filter((c) => (c.data.parents || []).indexOf(pid) >= 0).map((c) => ({ id: c.data.projectId || c.id, title: c.data.title || 'Untitled', level: c.data.level || 'project' }))
@@ -979,6 +979,50 @@ module.exports = function(deps){
       you: dir && dir.you, waiting, calendar: cal, events: evs, mine, notes, conversations: convs, changes,
       directory: dir && { projects: dir.projects, people: dir.people, max: 25000 } });
   }
+  // What's new since their last visit, for their home letter (home-letter.js newsOf): read as the person, each part only if
+  // they may view its page.
+  const whatsNew = require('./whats-new'), siteChanges = whatsNew.reader({ SITE_URL, logger, fetchImpl: deps.fetchImpl });
+  const CHANGED_PAGE = { handbook: () => 'boldiquette.html', guides: guideHref, skills: (id) => 'skill.html?skill=' + encodeURIComponent(id) };
+  async function letterNews(who, since){
+    const HL = require('./home-letter'), now = Date.now();
+    const when = async (page, fn) => ((await access.can(who.email, page, 'view')) ? fn() : []);
+    const soft = (what, p) => p.catch((err) => { logger.warn('letterNews: ' + what + ' failed', { error: String((err && err.message) || err) }); return []; });
+    const [me, full, name, waiting, notes, conversations, projects, problems, people, events, changes, features] = await Promise.all([
+      getPerson(who, { _email: who.email }), isFullWrite(who.email), nameOf(),
+      soft('what waits on them', act(who, 'myRequests', {}).then((r) => r.forYou || [])),
+      db.collection('notifications').where('to', '==', who.email).where('read', '==', false).limit(100).get().then((x) => x.docs.map((d) => d.data())),
+      when('conversations', () => db.collection('conversations').where('private', '==', false).get().then((x) => x.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+        .map((c) => Object.assign(c, { yours: String(c.createdBy || '').toLowerCase() === who.email, url: url('conversations.html#post=' + encodeURIComponent(c.id)) })))),
+      when(pageOfTool('list_projects'), () => newProjects(since)),
+      when('problem-bank', () => db.collection('problemBank').where('createdAt', '>', since).get().then((x) => x.docs.filter((d) => !d.data().archived)
+        .map((d) => ({ title: d.data().title || '', by: String(d.data().createdBy || ''), at: d.data().createdAt, url: url('problem.html?problem=' + encodeURIComponent(d.id)) })))),
+      when(pageOfTool('find_people'), () => Promise.all([lab.members(), profileUrlOf()]).then(([ms, profile]) => ms.filter((m) => m.approvedAt > since && String(m.email || m._id).toLowerCase() !== who.email)
+        .map((m) => { const r = personRow(m, profile); return { name: r.name, pronouns: r.pronouns || undefined, role: r.role || undefined, interests: String(r.interests || '').slice(0, 200) || undefined, at: m.approvedAt, url: r.profile }; }))),
+      when('events', () => lab.eventsFor(who.email).then((l) => l.filter((x) => x.hidden === false && x.createdAt > since)
+        .map((x) => ({ title: x.title || '', start: x.startDate || '', at: x.createdAt, url: url(x.page || 'event.html?event=' + encodeURIComponent(x._id)) })))),
+      when('changelog', () => db.collection('changelog').where('at', '>', since).get().then((x) => x.docs.map((d) => d.data())
+        .map((c) => Object.assign({}, c, { url: CHANGED_PAGE[c.collection] ? url(CHANGED_PAGE[c.collection](c.docId)) : '' })))),
+      // For everyone: the list is public, on the site.
+      siteChanges().then((x) => whatsNew.features(x.changes, since)),
+    ]);
+    // The pages a change can be linked to: the menu's they may see.
+    const pages = [];
+    if (features.length) for (const [title, href, area] of (await siteChanges()).pages) if (!area || await access.can(who.email, area, 'view')) pages.push({ title, url: url(href) });
+    problems.forEach((x) => { x.by = x.by ? name(x.by) : ''; });
+    return HL.newsOf({ now, since, person: { first_name: String(me.name || who.name || '').split(' ')[0], group: me.group || '', pi_or_admin: !!full },
+      waiting, notes, conversations, projects, problems, people, events, changes, features, pages });
+  }
+  // The projects registered since, as list_projects shows them.
+  async function newProjects(since){
+    const [g, cards, unassigned, workspaces, name] = await Promise.all([allProjects(), lab.cards(), lab.unassigned(), lab.workspaces(), nameOf()]);
+    const made = {}, team = {};
+    cards.concat(unassigned).forEach((c) => [c.id, c.data.projectId].filter(Boolean).forEach((id) => { made[id] = Math.min(made[id] || Infinity, c.data.createdAt || Infinity); }));
+    workspaces.forEach((w) => { team[w._id] = (w.members || []).map(name); });
+    return [].concat(...['ongoing', 'submission', 'planned', 'proposed'].map((stage) => (g[stage] || []).map((p) => {
+      const id = p.pid || p.projectId || p.cardId;
+      return { title: p.title, stage, keywords: (p.keywords || []).slice(0, 6), members: (team[id] || []).slice(0, 8), at: made[id] || made[p.cardId] || 0, url: url(projectHref(p.projectId || p.cardId, p.boardId)) };
+    }))).filter((p) => p.at > since && p.at < Infinity);
+  }
   // The lab as the home letter sees it (who they could help, who could help them), as the person: the projects they may
   // see (as list_projects) but completed ones, with their work boards' open cards; the people (as find_people) but them;
   // and their own interests. Trimmed in home-letter.js (directoryOf).
@@ -1026,7 +1070,7 @@ module.exports = function(deps){
     if (a.comment_id && a.page) put('comment_id', ((await db.collection(a.page === 'boldiquette' ? 'handbook' : 'guides').doc(String(a.page)).collection('comments').doc(String(a.comment_id)).get()).data() || {}).text);
     return out;
   }
-  // Sofya's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
+  // Jude's tools wherever it's talked to, and what it asks to do (functions/agent-actions.js).
   const agentActions = require('./agent-actions')({ db, logger, agentName: (id) => (require('./agent-list').agent(id) || { name: id }).name, api: { list: toolsAs, named: toolNamed, describe, log } });
   // One, for its person only ({ id }), and their decision on it ({ id, yes }) → the action as it is now. Read here rather
   // than by a rule: agentActions is closed to every page.
@@ -1039,7 +1083,7 @@ module.exports = function(deps){
     catch (err){ if (err.status) throw new HttpsError(err.status === 404 ? 'not-found' : 'failed-precondition', err.message); throw err; }
   });
 
-  // BOLD.OS's own reading tools, each with the page it reads, for Sofya unasked (sofya-watch.js), who has no person.
+  // BOLD.OS's own reading tools, each with the page it reads, for Jude unasked (sofya-watch.js), who has no person.
   const readingTools = () => TOOLS.filter((t) => !t.write && !t.setup && t.name !== 'list_tools').map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema, pageOf: (a) => pageOfTool(t.name, a) }));
   async function runReading(who, name, args){
     if (!readingTools().some((t) => t.name === name)) throw httpError(404, 'No such tool.');
@@ -1130,7 +1174,7 @@ module.exports = function(deps){
       }
       case 'ping': return reply({});
       case 'tools/list': {
-        // Sofya's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
+        // Jude's chat has every tool its person has: what changes anything waits for their approval (agent-actions.js).
         return reply({ tools: (await toolsAs(who.prefix === 'sofya' ? Object.assign({}, who, { write: true }) : who)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.write && !t.setup, destructiveHint: !!t.destructive || (!!t.added && !!t.write), idempotentHint: !t.write && !t.setup, openWorldHint: !!t.write } })) });
       }
@@ -1247,6 +1291,6 @@ module.exports = function(deps){
     }
   });
 
-  return { apiTokens, boldApi, calendarFeed, letterInputs, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
+  return { apiTokens, boldApi, calendarFeed, letterInputs, letterNews, chatTools, runChatTool, readingTools, runReading, agentAction, agentActions, toolSecrets: deps.secrets, checkTool: (name, def) => added.check(name, def), _internal: { meetingText, TOOLS, mcp, resolve, added } };
 };
 module.exports.agentRows = agentRows;

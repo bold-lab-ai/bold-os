@@ -40,8 +40,7 @@ const who = v => [v.presenterSlackId, v.legacyName, v.topic, v.paperUrl, v.outco
   const g1 = day + '-slot-1', r1 = rg + '-' + day + '-slot-1', r1b = rg + '-' + day + '-slot-2', r2 = rg + '-' + next + '-slot-1';
 
   // ---------- setting a presenter ----------
-  // Only on a rota whose organisers set them, and only by its organisers.
-  await refused(rota.groupRotaAssign, req(boss, { slotId: g1, revision: 0, presenterSlackId: 'U1' }), 'failed-precondition', /claim their own slots/);
+  // Setting one: by a rota's organisers, on any rota (tests/rota-assign.emulator.cjs). Moving: only where organisers set them.
   await refused(rota.groupRotaMove, req(boss, { slotId: g1, otherSlotId: r1, revision: 0, otherRevision: 0 }), 'failed-precondition', /claim their own slots/);
   await refused(rota.groupRotaAssign, req(one, { rota: RG, slotId: r1, revision: 0, presenterSlackId: 'U1' }), 'permission-denied');
   await refused(rota.groupRotaAssign, req(boss, { rota: RG, slotId: g1, revision: 0, presenterSlackId: 'U1' }), 'not-found');
@@ -137,7 +136,9 @@ const who = v => [v.presenterSlackId, v.legacyName, v.topic, v.paperUrl, v.outco
   assert.equal((await names(boss, {})).includes('U3'), false);
   assert.equal((await names(one, { rota: RG })).includes('U3'), false);
 
-  assert.equal(sends.length, 0, 'setting and moving presenters messages nobody');
+  // Whoever an organiser puts on a slot of a meeting to come, or takes off one, is told (tests/rota-assign.emulator.cjs);
+  // moving them, and a meeting already held, tell nobody.
+  assert.equal(sends.filter(x => x[1] !== 'rota-assigned').length, 0, 'moving presenters messages nobody');
   console.log('Rota organiser emulator test passed: organisers set and move presenters and record past meetings, on the reading group only.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -15,6 +15,8 @@
 // what changed; PIs/admins restore one). Each save can carry a note. A skill
 // that doesn't exist yet but is proposed (kind 'new', e.g. by an agent) shows its
 // proposal instead, with its contents, for another PI or admin to accept or decline.
+// One of Jude's prompts (prompt-list.js; prompt.html?prompt=<key>, where skill.html sends it) is the same, but for its
+// words alone: shown with the gaps BOLD.OS fills in marked, and only they change.
 (function(){
   var esc = BOLD.escapeHtml;
   var S = window.BoldSkills;
@@ -24,15 +26,19 @@
   try { db = firebase.firestore(BOLD.getApp()); } catch (e){ return; }
   var params = new URLSearchParams(location.search);
   var isNew = params.has('new');
-  var name = params.get('skill') || '';
+  var name = params.get('skill') || params.get('prompt') || '';
+  var P = !isNew && BoldPrompts.of(name);
+  if (P && !params.has('prompt')) { location.replace('prompt.html?prompt=' + encodeURIComponent(name) + location.hash); return; }
   var ref = !isNew && S.NAME.test(name) ? db.collection('skills').doc(name) : null;
   // Firestore keeps a document under 1 MiB; leave room for the rest of it.
   var MAX_SIZE = 900000;
 
-  var x = null, loaded = false, editing = isNew || location.hash === '#edit', fullWrite = false, me = null, open = 'SKILL.md';
+  var x = null, loaded = false, editing = isNew || (location.hash === '#edit' && !(P && P.locked)), fullWrite = false, me = null, open = 'SKILL.md';
   // Open proposed changes to it (each a branch's part here); a notice.
   var proposals = [], notice = '';
-  var BACK = '<a class="back-link" href="skills.html">&larr; All agent skills</a>';
+  var BACK = P ? '<a class="back-link" href="prompts.html">&larr; All prompts</a>' : '<a class="back-link" href="skills.html">&larr; All agent skills</a>';
+  var EYEBROW = '<div><span class="eyebrow">' + (P ? 'Prompt' : 'Agent skill') + '</span></div>';
+  function heading(){ return '<h1>' + esc(P ? P.title : x.title || x.name) + '</h1>' + (P ? '' : '<p class="skill-name"><code>' + esc(x.name) + '</code></p>'); }
   var CONTENT = ['title', 'description', 'body', 'files'];
   var historyWrap = document.getElementById('skillHistoryWrap'), histPanel = null;
 
@@ -48,6 +54,8 @@
   }
 
   function controls(){
+    if (P) return '<div class="event-controls"><button type="button" class="btn-text sk-edit"' + (P.locked ? ' disabled title="' + esc(P.locked) + '"' : '') + '>Propose a change</button></div>' +
+      (P.locked ? '<p class="event-form-hint">' + esc(P.locked) + '</p>' : '');
     var off = fullWrite ? '' : ' disabled title="Only PIs and admins can delete a skill"';
     return '<div class="event-controls"><button type="button" class="btn-text sk-edit">Propose a change</button>' +
       '<button type="button" class="btn-text danger sk-delete"' + off + '>Delete</button></div>';
@@ -87,7 +95,7 @@
     var b = BOLD.branch();
     if (!b) return '';
     return '<p class="sk-branch">You’re on <a href="' + esc(BOLD.branchPage(b.id)) + '">' + esc((b.num ? '#' + b.num + ' ' : '') + (b.title || 'a proposed change')) + '</a>: ' +
-      (branchQ() ? 'the skill is shown as it makes it, and what you change is added to it.' : 'it doesn’t change this skill yet; what you change is added to it.') + '</p>';
+      (branchQ() ? 'the ' + (P ? 'prompt' : 'skill') + ' is shown as it makes it, and what you change is added to it.' : 'it doesn’t change this ' + (P ? 'prompt' : 'skill') + ' yet; what you change is added to it.') + '</p>';
   }
 
   // The Claude Code command, ready to copy.
@@ -97,6 +105,18 @@
       '</section>';
   }
 
+  // A prompt's words, and the gaps in them.
+  function gapsHtml(){
+    var g = P.gaps || {}, names = Object.keys(g);
+    return names.length ? '<dl class="prompt-gaps">' + names.map(function(n){ return '<dt><code>{{' + esc(n) + '}}</code></dt><dd>' + esc(g[n]) + (P.needs.indexOf(n) >= 0 ? ' <strong>Needed.</strong>' : '') + '</dd>'; }).join('') + '</dl>' +
+      '<p class="event-form-hint">BOLD.OS fills these in. <code>{{#name}}…{{/name}}</code> is there only when that’s so, <code>{{^name}}…{{/name}}</code> only when it isn’t.</p>' : '';
+  }
+  function promptHtml(){
+    var gaps = gapsHtml();
+    return '<section class="block"><div class="block-head"><h2>What Jude is told</h2></div><pre class="prompt-text">' +
+      esc(x.body || '').replace(/\{\{[^{}]*\}\}/g, function(m){ return '<span class="prompt-gap">' + m + '</span>'; }) + '</pre></section>' +
+      (gaps ? '<section class="block"><div class="block-head"><h2>Filled in</h2></div>' + gaps + '</section>' : '');
+  }
   function filesHtml(){
     return '<section class="block"><div class="block-head"><h2>Content</h2></div><ul class="skill-files">' +
       allFiles().map(function(f){
@@ -115,9 +135,20 @@
       '<textarea class="sk-content mono no-tags" rows="8" spellcheck="false">' + esc(f.content || '') + '</textarea></div>';
   }
 
+  function noteHtml(){
+    return '<label>What you changed and why, for whoever reviews it<input type="text" class="sk-note" maxlength="300" placeholder="' + (P ? 'e.g. Shorter answers' : 'e.g. Clearer figure rules') + '"></label>' +
+      '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>';
+  }
+  function actionsHtml(){
+    return '<p class="ev-error" hidden></p>' +
+      '<div class="event-form-actions"><button type="button" class="ev-save">' + (isNew ? 'Add skill' : BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose change') + '</button>' +
+        (isNew || BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage sk-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div>';
+  }
   function formHtml(){
     // An existing skill's form commits a change to it as the branch you're on shows it.
     return withShown(function(){
+    if (P) return '<div class="event-form skill-form" data-draft-scope="skill">' +
+      '<label>What Jude is told<textarea class="sk-body mono no-tags no-emoji" rows="24" spellcheck="false">' + esc(x.body || '') + '</textarea></label>' + gapsHtml() + noteHtml() + actionsHtml() + '</div>';
     return '<div class="event-form skill-form" data-draft-scope="skill">' +
       '<div class="sk-import"><span>Have the skill already?</span>' +
         '<label class="btn-text">Import a folder<input type="file" class="sk-import-folder" webkitdirectory hidden></label>' +
@@ -130,11 +161,7 @@
         '<label class="btn-text sk-add-upload">+ Add from your computer<input type="file" multiple hidden></label></div>' +
       '<p class="event-form-hint">Text files only (Markdown, HTML, code, …), under about 900 KB in all. Adding a SKILL.md fills in the description and instructions above.</p>' +
       (isNew ? '<label>What changed (optional)<input type="text" class="sk-note" maxlength="300" placeholder="Added the skill"></label>'
-        : '<label>What you changed and why, for whoever reviews it<input type="text" class="sk-note" maxlength="300" placeholder="e.g. Clearer figure rules"></label>' +
-          '<p class="event-form-hint">' + (BOLD.branch() ? 'It’s added to the proposed change you’re on.' : 'Propose change opens a proposed change for someone else BOLD-internal to accept. Save draft opens it as a draft: nobody is asked yet.') + '</p>') +
-      '<p class="ev-error" hidden></p>' +
-      '<div class="event-form-actions"><button type="button" class="ev-save">' + (isNew ? 'Add skill' : BOLD.branch() ? 'Commit to ' + esc(BOLD.branch().num ? '#' + BOLD.branch().num : 'it') : 'Propose change') + '</button>' +
-        (isNew || BOLD.branch() ? '' : '<button type="button" class="ev-save ev-stage sk-draft">Save draft</button>') + '<button type="button" class="ev-cancel">Cancel</button></div></div>';
+        : noteHtml()) + actionsHtml() + '</div>';
     });
   }
 
@@ -181,6 +208,7 @@
 
   function bindForm(){
     var form = body.querySelector('.skill-form');
+    if (P) return bindSave(form);
     var list = form.querySelector('.sk-files');
     function addRow(f){
       var wrap = document.createElement('div');
@@ -235,6 +263,9 @@
     var folderInput = form.querySelector('.sk-import-folder');
     folderInput.addEventListener('change', function(){ if (folderInput.files.length) importSkill(SkillImport.fromFolder(folderInput.files)); folderInput.value = ''; });
 
+    bindSave(form);
+  }
+  function bindSave(form){
     form.querySelector('.ev-cancel').addEventListener('click', function(){
       if (isNew) { location.href = 'skills.html'; return; }
       editing = false; history.replaceState(null, '', location.pathname + location.search); render(); });
@@ -243,9 +274,11 @@
     if (dr) dr.addEventListener('click', function(){ asDraft = true; form.querySelector('.ev-save').click(); asDraft = false; });
     form.querySelector('.ev-save').addEventListener('click', function(){
       var draftIt = asDraft;
-      var r = S.readMeta(form, isNew);
+      var r = P ? { fields: { title: x.title || P.title, description: x.description || P.what } } : S.readMeta(form, isNew);
       if (r.error) { S.showError(form, r.error); return; }
-      var f = readFiles(form);
+      var wrong = P && BoldPrompts.issue(name, form.querySelector('.sk-body').value);
+      if (wrong) { S.showError(form, wrong); return; }
+      var f = P ? { files: x.files || [] } : readFiles(form);
       if (f.error) { S.showError(form, f.error); return; }
       var fields = Object.assign(r.fields, { body: form.querySelector('.sk-body').value, files: f.files,
         changeNote: form.querySelector('.sk-note').value.trim(), updatedAt: Date.now(), updatedBy: me.email });
@@ -255,7 +288,7 @@
       var failed = function(err){
         if (err && err.cancelled) { save.disabled = false; return; }
         console.error('[BOLD Skills] saving the skill failed', err);
-        S.showError(form, 'Couldn’t save — try again.');
+        S.showError(form, err && err.code === 'functions/invalid-argument' ? err.message : 'Couldn’t save — try again.');
         save.disabled = false;
       };
       if (isNew) {
@@ -289,8 +322,8 @@
     if (!on || histPanel) return;
     histPanel = BoldHistory.mount(document.getElementById('skillHistory'), {
       ref: ref,
-      fields: { title: 'Title', description: 'Description', body: 'Instructions (SKILL.md)', files: 'File' },
-      canRestore: function(){ return fullWrite; },
+      fields: { title: 'Title', description: 'Description', body: P ? 'What Jude is told' : 'Instructions (SKILL.md)', files: 'File' },
+      canRestore: function(){ return fullWrite && !(P && P.locked); },
       restore: function(v){
         var back = {};
         CONTENT.forEach(function(k){ back[k] = v.data[k] !== undefined ? v.data[k] : (k === 'files' ? [] : ''); });
@@ -310,6 +343,11 @@
       return;
     }
     var newQ = proposals.filter(function(q){ return q.kind === 'new'; })[0];
+    if (!x && P) {
+      document.title = P.title + ' | BOLD Lab';
+      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P.what) + '</p><p class="event-form-hint">It’s put here the first time Jude uses their prompts.</p></div>';
+      return;
+    }
     if (!x && !newQ) {
       document.title = 'Agent skill not found | BOLD Lab';
       body.innerHTML = '<div class="hero">' + BACK + '<h1>Agent skill not found</h1><p class="hero-note">It may have been deleted.</p></div>';
@@ -324,9 +362,8 @@
         '<main>' + proposalsHtml() + '</main>';
       return;
     }
-    document.title = (x.title || x.name) + ' | BOLD Lab';
-    var head = '<div class="hero">' + BACK + '<div><span class="eyebrow">Agent skill</span></div><h1>' + esc(x.title || x.name) + '</h1>' +
-      '<p class="skill-name"><code>' + esc(x.name) + '</code></p>';
+    document.title = (P ? P.title : x.title || x.name) + ' | BOLD Lab';
+    var head = '<div class="hero">' + BACK + EYEBROW + heading();
     if (editing) {
       body.innerHTML = head + '</div><main>' + formHtml() + '</main>';
       bindForm();
@@ -335,10 +372,9 @@
     // On a branch that changes it: shown as proposed, with no controls but the way back.
     var bq = branchQ(), qsHtml = proposalsHtml();   // measured against the skill as it is
     withShown(function(){
-      body.innerHTML = '<div class="hero">' + BACK + '<div><span class="eyebrow">Agent skill</span></div><h1>' + esc(x.title || x.name) + '</h1>' +
-        '<p class="skill-name"><code>' + esc(x.name) + '</code></p><p class="hero-note">' + esc(x.description || '') + '</p>' +
+      body.innerHTML = '<div class="hero">' + BACK + EYEBROW + heading() + '<p class="hero-note">' + esc(P ? P.what : x.description || '') + '</p>' +
         (notice ? '<p class="event-form-hint sk-notice">' + esc(notice) + '</p>' : '') + branchHtml() + controls() + '</div>' +
-        '<main>' + qsHtml + installHtml() + filesHtml() + '</main>';
+        '<main>' + qsHtml + (P ? promptHtml() : installHtml() + filesHtml()) + '</main>';
     });
     var ed = body.querySelector('.sk-edit');
     if (ed) ed.addEventListener('click', function(){ notice = ''; editing = true; render(); });
@@ -352,7 +388,7 @@
         window.alert('Couldn’t delete the skill — try again.');
       });
     });
-    body.querySelector('.skill-files').addEventListener('click', function(e){
+    if (!P) body.querySelector('.skill-files').addEventListener('click', function(e){
       var pv = e.target.closest('.sk-preview');
       if (pv) {
         var f = withShown(function(){ return allFiles().filter(function(f){ return f.path === pv.getAttribute('data-path'); })[0]; });

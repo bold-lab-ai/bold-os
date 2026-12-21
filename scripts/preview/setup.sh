@@ -55,6 +55,12 @@ grant preview-deployer projects/$P/roles/previewDeployer --condition=None
 CHECK=(gcloud iam roles describe previewPublisher --project=$P)
 new gcloud iam roles create previewPublisher --project=$P --title="Previews: who may call a function" --permissions=run.services.getIamPolicy,run.services.setIamPolicy
 grant preview-deployer projects/$P/roles/previewPublisher --condition=None
+# Copying the live database checks the permission on it too (since 2026-12-17), not only on the copy: clone, nothing
+# else, and only there.
+CHECK=(gcloud iam roles describe previewCloner --project=$P)
+new gcloud iam roles create previewCloner --project=$P --title="Previews: copy the live database" --permissions=datastore.databases.clone
+live="$T/live.yaml"; printf 'title: live-database-only\nexpression: %s\n' "'resource.name == \"projects/$P/databases/(default)\"'" > "$live"
+grant preview-deployer projects/$P/roles/previewCloner --condition-from-file="$live"
 for a in build runtime; do
   run gcloud iam service-accounts add-iam-policy-binding "$(sa preview-$a)" --project=$P --member="serviceAccount:$(sa preview-deployer)" --role=roles/iam.serviceAccountUser
 done

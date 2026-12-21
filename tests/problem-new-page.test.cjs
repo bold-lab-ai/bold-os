@@ -50,7 +50,7 @@ async function setup(search = '', stored = {}, opts = {}){
     matchMedia: () => ({matches: true}),
     firebase: {app: () => ({functions: () => ({httpsCallable: callable})}), firestore},
     BoldMarkdown: {render: (t) => '<p>' + t + '</p>'},
-    BOLD: { agents: { get: () => null, name: () => 'Sofya', actionsHtml: () => '' },escapeHtml: String, can: () => true, cannotReason: () => '', onAccess: (f) => f(), onUser: (f) => { onUser = f; },
+    BOLD: { agents: { get: () => null, name: () => 'Jude', actionsHtml: () => '' },escapeHtml: String, can: () => true, cannotReason: () => '', onAccess: (f) => f(), onUser: (f) => { onUser = f; },
       confirmAction: async () => ({skip: {}})}};
   ctx.window.matchMedia = ctx.matchMedia;
   vm.createContext(ctx);
@@ -138,7 +138,7 @@ test('the form way: the fields at once, no conversation, saved with the person a
   assert.equal(f.$('pbChatPart').hidden, true);
   assert.equal(f.$('pbReview').hidden, false);
   assert.equal(f.$('pbReviewHead').textContent, 'Describe the problem');
-  assert.equal(f.$('pbSwitch').textContent, 'Talk it through with Sofya instead');
+  assert.equal(f.$('pbSwitch').textContent, 'Talk it through with Jude instead');
   f.$('pbTitle').value = 'T'; f.$('pbWhy').value = 'W'; f.$('pbDifficulties').value = 'D'; f.$('pbExisting').value = 'E';
   f.$('pbCategory').value = 'method';
   f.$('pbReview').dispatchEvent(new f.window.Event('submit', {cancelable: true}));

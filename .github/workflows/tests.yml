@@ -1,0 +1,32 @@
+name: Tests
+
+# Every pull request, forks' too, and main itself. main's protection asks for the check "Tests" by its job's name: renaming the job stops every merge.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4   # a pull request: merged into main, as it would be
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cp src/assets/js/card-model.js src/assets/js/search-rank.js functions/ && npm ci --prefix functions
+      - run: npm test

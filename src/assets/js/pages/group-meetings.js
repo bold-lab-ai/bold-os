@@ -104,12 +104,20 @@
       '<div class="rota-person-row"><p class="rota-person">BOLD</p>' + (controls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), controls) : '') + '</div>' +
       '<p class="rota-topic">' + esc(s.topic || 'Group discussion') + '</p></div></div></article>';
   }
+  // A slot's open offer, as the server gives it: to whoever it's for (`mine`), and to the rota's organisers.
+  function offerOn(s){ return (access && access.offers || []).filter(function(o){ return o.slotId === s.id; })[0]; }
+  function answerHtml(o){
+    return '<button type="button" class="btn-text" data-action="answerOffer" data-decision="accept" data-id="' + esc(o.id) + '">Accept</button> · <button type="button" class="btn-text" data-action="answerOffer" data-decision="decline" data-id="' + esc(o.id) + '">Decline</button>';
+  }
+  // How an offer's message went, for its organisers: it's answered on the rota whatever Slack did.
+  var OFFER_SENT = { sent: 'sent on Slack too', pilot: 'in pilot, so the Slack message went to its testers only', site: 'on BOLD.OS only, as they have these Slack messages off',
+    failed: 'the Slack message failed, so it’s on BOLD.OS only', uncertain: 'the Slack message may not have arrived', queued: 'sending' };
   function slotHtml(s){
     if (isDiscussion(s)) return discussionHtml(s);
     var assigned = !!s.presenterSlackId || !!s.legacyMemberId || !!s.legacyName;
     var project = s.projectId ? projects.filter(function(p){ return p.id === s.projectId; })[0] : null;
     var m = meetings.filter(function(x){ return x.date === s.meetingId; })[0];
-    var own = mine(s), admin = access && access.admin;
+    var own = mine(s), admin = access && access.admin, offer = offerOn(s);
     var can = able(s), adminEdit = admin && assigned && !s.pendingActionId, open = !assigned && future(m) && !s.pendingActionId;
     var alreadyPresenting = access && slots.some(function(x){ return x.meetingId === s.meetingId && x.presenterSlackId === access.slackId; });
     var claimant = open && !alreadyPresenting && access && (access.registered && access.eligible || access.preview);
@@ -137,24 +145,31 @@
     var presenterHtml = hasProfile ? '<a href="person.html?id=' + encodeURIComponent(profileId) + '">' + esc(presenter) + '</a>' : esc(presenter);
     var sharedPhoto = assigned && !!s.presenterSlackId && !!BOLD.photo;
     var outcome = assigned && !future(m) ? (s.outcome === 'presented' ? 'Presented' : s.outcome === 'did-not-present' ? 'Did not present' : 'Unconfirmed') : '';
-    var assignControls = ASSIGN && admin ? '<button type="button" class="btn-text" data-action="assign" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>' + (assigned ? 'Change presenter' : 'Set presenter') + '</button>' +
-      (assigned ? '<button type="button" class="btn-text" data-action="move" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>Move presenter</button>' : '') : '';
+    // An organiser sets, changes or clears a slot's presenter at once (groupRotaAssign), beside claims and offers;
+    // where organisers set the presenters, they move them too.
+    var assignControls = admin ? '<button type="button" class="btn-text" data-action="assign" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>' + (assigned ? 'Change presenter' : 'Set presenter') + '</button>' +
+      (ASSIGN && assigned ? '<button type="button" class="btn-text" data-action="move" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A change is already pending') + '>Move presenter</button>' : '') : '';
     // A paper rota's organisers draft the session's announcement from its paper, to post themselves.
     var announceControl = PAPER && admin && assigned && future(m) ? '<button type="button" class="btn-text" data-action="announce" data-id="' + esc(s.id) + '"' + disabled(!!s.topic, 'Its presenter hasn’t given the paper’s title yet') + '>Draft announcement</button>' : '';
     assignControls += announceControl;
+    // Removed by an organiser: an untouched open slot, or any slot of a meeting to come with nothing pending.
+    var untouched = s.origin === 'site' && s.revision === 0 && !assigned;
     var menuControls = assignControls + (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
       (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
       (!own && !future(m) && admin ? '<button type="button" class="btn-text" data-action="outcome" data-id="' + esc(s.id) + '">Set outcome</button>' : '') +
-      (s.origin === 'site' && s.revision === 0 && !assigned && admin ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '">Remove slot</button>' : '') +
+      (admin && (untouched || future(m)) ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A swap or an offer is pending') + '>Remove slot</button>' : '') +
       (!assigned && admin ? '<button type="button" class="btn-text" data-action="configureSlot" data-id="' + esc(s.id) + '"' + disabled(future(m) && !s.pendingActionId && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why, 'Only an empty upcoming slot can become a BOLD discussion') + '>Set as BOLD discussion</button>' : '');
-    var slotActions = (own ? declineHtml(s, can, why) + (assignControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), assignControls) : '') : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
+    var slotActions = (own ? declineHtml(s, can, why) + (ASSIGN && assignControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), assignControls) : '') : menuControls ? actionsHtml('rota-actions-' + s.id, 'Actions for ' + slotLabel(s), menuControls) : '') + (!own && s.presenterSlackId ? swapHtml(s, swapReady, swapReason) : '');
     // Where organisers set the presenters and a session has one slot, "Slot 1" says nothing: left out.
     var alone = ASSIGN && slots.filter(function(x){ return x.meetingId === s.meetingId; }).length === 1;
     return '<article class="rota-slot" id="slot-' + esc(s.meetingId) + '-' + esc(s.slotNumber) + '"><div class="rota-slot-head">' + (alone ? '' : '<h3>' + esc(slotLabel(s)) + '</h3>') + (outcome ? own && admin ? '<button type="button" class="rota-outcome rota-outcome-edit" data-action="outcome" data-id="' + esc(s.id) + '" title="Set outcome">' + esc(outcome) + '</button>' : '<span class="rota-outcome">' + esc(outcome) + '</span>' : '') + '</div>' +
       '<div class="rota-slot-content"><span class="rota-avatar' + (assigned ? ' member-photo' : ' rota-avatar--open') + '"' + (sharedPhoto ? ' data-id="' + esc(s.presenterSlackId) + '" data-name="' + esc(presenter) + '"' : '') + ' aria-hidden="true">' + (assigned ? esc(initials(presenter)) : '+') + '</span><div class="rota-slot-details">' +
-      '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile && !(ASSIGN && !s.presenterSlackId && s.legacyName) ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
-      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml : (ASSIGN ? askHtml(s, open, alreadyPresenting) : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>')) + '</div></div></article>';
+      '<div class="rota-person-row"><p class="rota-person">' + presenterHtml + (assigned && !hasProfile && (s.presenterSlackId || s.legacyMemberId) ? ' <span class="rota-muted">(unresolved account)</span>' : '') + '</p>' + slotActions + '</div>' +
+      (assigned ? (topic ? '<p class="rota-topic">' + topic + '</p>' : '') + (slide || projectLink ? '<p class="rota-resources">' + slide + projectLink + '</p>' : '') + paperHtml :
+        offer && offer.mine ? '<p class="rota-offer">Offered to you. ' + answerHtml(offer) + '</p>' :
+        (offer && admin ? '<p class="rota-offer rota-muted">Offered to ' + esc(name(offer.recipientSlackId)) + ', awaiting their answer: ' + esc(OFFER_SENT[offer.notificationState] || OFFER_SENT.queued) + '.</p>' : '') +
+        (ASSIGN ? askHtml(s, open, alreadyPresenting) : '<button type="button" class="btn-text rota-claim" data-action="claim" data-id="' + esc(s.id) + '"' + disabled(claimant, alreadyPresenting ? 'You already present at this meeting' : access && access.reason || 'This slot is unavailable') + '>Claim slot</button>')) + '</div></div></article>';
   }
   // An open slot where organisers set the presenters: asked for, not claimed. Whoever sees it asks (or has, and
   // can withdraw); its organisers see who asks, and approve or decline.
@@ -170,10 +185,23 @@
     var button = function(what, label){ return ' <button type="button" class="btn-text" data-action="askDecide" data-do="' + what + '" data-id="' + esc(x.slotId) + '" data-slack="' + esc(x.slackId) + '">' + label + '</button>'; };
     return button('approve', 'Approve') + button('decline', 'Decline');
   }
+  // Whom a meeting's organisers have still to tell of changes they made without telling (the server's `untold`,
+  // by slot number): whoever is still on the slot they were put on, and whoever was taken off one. Never themselves.
+  function untoldOf(m){
+    var out = [], me = access && access.slackId;
+    Object.keys(m.untold || {}).forEach(function(n){
+      var u = m.untold[n], row = slots.filter(function(s){ return s.meetingId === m.date && String(s.slotNumber) === String(n); })[0];
+      if (u.on && u.on !== me && u.on !== u.off && row && row.presenterSlackId === u.on) out.push('Tell ' + name(u.on) + ' they present on ' + fmt(m.onDate || m.date));
+      if (u.off && u.off !== me && u.on !== u.off) out.push('Tell ' + name(u.off) + ' they no longer present that day');
+    });
+    return out;
+  }
   function meetingHtml(m, index){
     var rows = slots.filter(function(s){ return s.meetingId === m.date; }).sort(function(a,b){ return a.slotNumber - b.slotNumber; });
     var removable = m.origin === 'site' && rows.every(function(s){ return s.origin === 'site' && s.revision === 0 && !s.presenterSlackId && !s.legacyMemberId && !s.legacyName && !s.topic && !s.projectId && !s.slidesUrl && !s.paperUrl && !s.abstract && !s.why && !s.pendingActionId && s.outcome === 'unconfirmed'; });
-    var controls = access && access.admin ? '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' +
+    var untold = access && access.admin && !past(m) ? untoldOf(m) : [];
+    var controls = access && access.admin ? (untold.length ? '<button type="button" class="btn-text" data-action="tellPending" data-date="' + esc(m.date) + '">Tell ' + untold.length + (untold.length === 1 ? ' person' : ' people') + ' of the changes</button>' : '') +
+      '<button type="button" class="btn-text" data-action="meeting" data-date="' + esc(m.date) + '">Edit meeting</button>' +
       '<button type="button" class="btn-text" data-action="skipMeeting" data-date="' + esc(m.date) + '"' + disabled(!past(m) && m.status !== 'skipped', m.status === 'skipped' ? 'This meeting is already skipped' : 'Only upcoming meetings can be skipped') + '>Skip meeting</button>' +
       (ASSIGN ? '<button type="button" class="btn-text" data-action="shift" data-date="' + esc(m.date) + '"' + disabled(!past(m) && rows.some(function(s){ return s.presenterSlackId || s.legacyName; }), past(m) ? 'Only meetings to come can be pushed back' : 'Nobody presents at this meeting') + '>Push presenters back a week</button>' : '') +
       '<button type="button" class="btn-text" data-action="deleteMeeting" data-date="' + esc(m.date) + '"' + disabled(removable, 'Only a new meeting with untouched open slots can be removed') + '>Remove meeting</button>' : '';
@@ -187,8 +215,7 @@
     if (changesFailed) return '<p>Could not load the history. Reload the page to try again.</p>';
     if (changesLoading && !changesLoaded) return '<p>Loading changes…</p>';
     if (!changesLoaded) return '';
-    // The changelog keeps every rota's slots together: this one's (`page`; none, from before there were several: the first's).
-    var own = changes.filter(function(e){ return (e.page || FIRST_PAGE) === PAGE; });
+    var own = changes;
     if (!own.length && !changesMore) return '<p>No changes recorded yet.</p>';
     return '<ol class="rota-changelog-list">' + own.map(function(e){
       var label = e.date && e.slotNumber ? fmt(e.date) + ' · Slot ' + e.slotNumber : e.title || e.docId || 'Slot';
@@ -276,7 +303,8 @@
     changesLoading = true; changesFailed = false;
     var root = document.getElementById('rotaChangelogContent');
     if (root) root.innerHTML = changesHtml();
-    var query = db.collection('changelog').where('collection', '==', 'groupRotaSlots').orderBy('at', 'desc');
+    // This rota's own, as far as the viewer sees its series (firestore.rules rotaChangelog).
+    var query = db.collection('rotaChangelog').where('series', '==', access.seriesId).where('visibleTo', 'in', BOLD.visibleLevels()).orderBy('at', 'desc');
     if (more && changesLast) query = query.startAfter(changesLast);
     query.limit(51).get().then(function(q){
       var page = q.docs.slice(0, 50);
@@ -314,7 +342,9 @@
     var notice = meetingTab && access && !access.eligible && !ASSIGN ? '<p class="rota-alert">BOLD-internal members and above can present. Everyone with Events access can view released meeting details.</p>' : '';
     var pendingSwaps = access ? (access.swaps || []).filter(function(s){ return s.status === 'pending'; }) : [];
     var meetingList = (filtered.length ? visible.map(meetingHtml).join('') + more : '<p>' + (search ? 'No meetings match.' : archive ? 'No past meetings yet.' : 'No upcoming meetings.') + '</p>');
+    var offered = (access && access.offers || []).filter(function(o){ return o.mine; }).map(function(o){ return { o: o, s: slots.filter(function(s){ return s.id === o.slotId; })[0] }; }).filter(function(x){ return x.s; });
     var content = meetingTab ? notice +
+      (offered.length ? '<section class="rota-pending"><h2>Offered to you</h2><ul>' + offered.map(function(x){ var m = meetings.filter(function(y){ return y.date === x.s.meetingId; })[0]; return '<li>' + esc(fmt(m && m.onDate || x.s.meetingId) + ', ' + slotLabel(x.s)) + ' · ' + answerHtml(x.o) + '</li>'; }).join('') + '</ul></section>' : '') +
       (pendingSwaps.length ? '<section class="rota-pending"><h2>Pending swaps</h2><ul>' + pendingSwaps.map(function(s){ return '<li>' + esc(s.slotId + ' ↔ ' + s.otherSlotId) + ' · Slack: ' + esc(s.notificationState || 'queued') + (s.requesterSlackId === access.slackId ? ' <button type="button" class="btn-text" data-action="cancelSwap" data-id="' + esc(s.id) + '">Cancel request</button>' + (s.notificationState === 'failed' ? ' <button type="button" class="btn-text" data-action="retrySwap" data-id="' + esc(s.id) + '">Retry message</button>' : '') : ' · Respond in Slack') + '</li>'; }).join('') + '</ul></section>' : '') + meetingList
       : tab === 'organisers' ? organisersHtml() : infoHtml();
     body.innerHTML = '<div id="rotaPanel"></div>' + content;
@@ -374,14 +404,6 @@
       showPanel('<h2>Edit talk</h2><form id="rotaForm" data-submit="Edit" data-id="' + esc(s.id) + '" data-draft-scope="rota:Edit:' + esc(s.id) + '"><label>Title <input name="topic" maxlength="140" value="' + esc(s.topic || '') + '"></label><label>Project <select name="projectId">' + projectOptions(s.projectId) + '</select></label><label>Slides URL <input name="slidesUrl" type="url" value="' + esc(s.slidesUrl || '') + '" placeholder="https://…"></label>' + (access.admin && !mine(s) ? '<label>Correction note <textarea name="auditNote" required maxlength="300"></textarea></label>' : '') + '<button type="submit">Save</button></form>');
       if (['topic', 'projectId', 'slidesUrl'].includes(focusField)) document.getElementById('rotaForm').elements[focusField].focus({ preventScroll: true });
     }
-    if (action === 'assign') {
-      var taken = slots.filter(function(x){ return x.meetingId === s.meetingId && x.id !== s.id; }).map(function(x){ return x.presenterSlackId; });
-      var roster = people.filter(function(p){ return taken.indexOf(p.slackId) === -1; }).sort(function(x, y){ return String(x.name).localeCompare(String(y.name)); });
-      showPanel('<h2>Presenter on ' + esc(fmt(s.meetingId)) + '</h2><form id="rotaForm" data-submit="Assign" data-id="' + esc(s.id) + '" data-draft-scope="rota:Assign:' + esc(s.id) + '">' +
-        '<label>From the roster <select name="presenterSlackId"><option value="">Nobody</option>' + roster.map(function(p){ return '<option value="' + esc(p.slackId) + '"' + (p.slackId === s.presenterSlackId ? ' selected' : '') + '>' + esc(p.name || p.slackId) + '</option>'; }).join('') + '</select></label>' +
-        '<label>Or someone outside it, by name <input name="name" maxlength="120" value="' + esc(s.presenterSlackId ? '' : s.legacyName || '') + '"></label>' +
-        '<p class="event-form-hint">Nobody and no name opens the slot. A new presenter starts with no ' + (PAPER ? 'paper' : 'talk') + '. On a meeting already held, they are recorded as having presented.</p><button type="submit">Save presenter</button></form>');
-    }
     if (action === 'move') {
       var others = slots.filter(function(x){ return x.id !== s.id && !isDiscussion(x) && !x.pendingActionId; }).sort(function(x, y){ return x.meetingId.localeCompare(y.meetingId) || x.slotNumber - y.slotNumber; });
       var upcomingFirst = others.filter(function(x){ return !past(meetings.filter(function(m){ return m.date === x.meetingId; })[0]); });
@@ -404,6 +426,17 @@
       showPanel('<h2>Request swap</h2><p>Ask ' + esc(name(s.presenterSlackId)) + ' to swap their ' + esc(fmt(s.meetingId)) + ' slot with yours. They can confirm or decline in Slack.</p><form id="rotaForm" data-submit="RequestSwap" data-id="' + esc(s.id) + '" data-draft-scope="rota:RequestSwap:' + esc(s.id) + '"><label>Your slot <select name="slotId" required>' + sources.map(function(x){ return '<option value="' + esc(x.id) + '">' + esc(fmt(x.meetingId) + ' · Slot ' + x.slotNumber) + '</option>'; }).join('') + '</select></label><button type="submit"' + disabled(sources.length && !(access && access.preview), access && access.preview ? 'Changes are unavailable in the local preview' : 'No upcoming slot to swap') + '>Send request</button></form>');
     }
     if (action === 'outcome') showPanel('<h2>Presentation outcome</h2><form id="rotaForm" data-submit="Outcome" data-id="' + esc(s.id) + '" data-draft-scope="rota:Outcome:' + esc(s.id) + '"><label>Outcome <select name="outcome">' + ['unconfirmed','presented','did-not-present'].map(function(v){ return '<option value="' + v + '"' + (s.outcome === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label><button type="submit">Save</button></form>');
+    if (action === 'assign') {
+      // Whoever presents on this rota (anyone in the roster, where organisers set the presenters) and isn't on
+      // another slot that day, by name.
+      var taken = slots.filter(function(x){ return x.meetingId === s.meetingId && x.id !== s.id; }).map(function(x){ return x.presenterSlackId; });
+      var roster = people.filter(function(p){ return (ASSIGN || p.eligible || p.slackId === s.presenterSlackId) && taken.indexOf(p.slackId) === -1; }).sort(function(x, y){ return String(x.name).localeCompare(String(y.name)); });
+      showPanel('<h2>Presenter on ' + esc(fmt(s.meetingId)) + ' · ' + esc(slotLabel(s)) + '</h2><form id="rotaForm" data-submit="Assign" data-id="' + esc(s.id) + '" data-draft-scope="rota:Assign:' + esc(s.id) + '">' +
+        '<label>From the roster <select name="presenterSlackId"><option value="">Nobody</option>' + roster.map(function(p){ return '<option value="' + esc(p.slackId) + '"' + (p.slackId === s.presenterSlackId ? ' selected' : '') + '>' + esc(p.name || p.slackId) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Or someone outside it, by name <input name="name" maxlength="120" value="' + esc(s.presenterSlackId ? '' : s.legacyName || '') + '"></label>' +
+        '<p class="event-form-hint">They are on the slot at once, with nothing to accept. Nobody and no name opens the slot. A new presenter starts with no ' + (PAPER ? 'paper' : 'talk') + '. On a meeting already held, they are recorded as having presented.</p><button type="submit">Save presenter</button></form>');
+      return;
+    }
     if (action === 'offer') {
       var options = members.filter(function(m){ return m.active && !slots.some(function(x){ return x.meetingId === s.meetingId && x.presenterSlackId === m.id; }); });
       showPanel('<h2>Offer slot</h2><form id="rotaForm" data-submit="OfferShort" data-id="' + esc(s.id) + '" data-draft-scope="rota:OfferShort:' + esc(s.id) + '"><label>Presenter <select name="recipientSlackId" required>' + options.map(function(m){ return '<option value="' + esc(m.id) + '">' + esc(name(m.id)) + '</option>'; }).join('') + '</select></label><button type="submit"' + disabled(options.length, 'No available registered presenter') + '>Send offer</button></form>');
@@ -462,10 +495,30 @@
     if (action === 'moreChangelog') { loadChangelog(true); return; }
     if (action === 'close') { panel = null; render(); return; }
     if (action === 'cancelSwap') { act('CancelSwap', { id: button.dataset.id }); return; }
+    if (action === 'answerOffer') { act('AnswerOffer', { id: button.dataset.id, decision: button.dataset.decision }); return; }
     if (action === 'cancelOffer') { act('CancelOffer', { id: button.dataset.pending }); return; }
     if (action === 'retrySwap') { act('RetrySwap', { id: button.dataset.id }); return; }
     if (action === 'claim') { act('Claim', { slotId: s.id }); return; }
-    if (action === 'deleteSlot') { act('DeleteSlot', { slotId: s.id }); return; }
+    if (action === 'tellPending') {
+      var pendingMeeting = meetings.filter(function(x){ return x.date === button.dataset.date; })[0];
+      if (!pendingMeeting) return;
+      BOLD.confirmAction({ title: 'Tell them of the changes on ' + fmt(pendingMeeting.onDate || pendingMeeting.date) + '?', go: 'Tell them', effects: untoldOf(pendingMeeting) })
+        .then(function(ok){ if (ok) act('TellAssigned', { date: pendingMeeting.date }); });
+      return;
+    }
+    if (action === 'deleteSlot') {
+      // Untouched: gone at once, as before. Otherwise it asks: someone may lose their slot.
+      var onIt = s.presenterSlackId || s.legacyName || s.legacyMemberId;
+      if (s.revision === 0 && !onIt) { act('DeleteSlot', { slotId: s.id }); return; }
+      // Nobody is told of a meeting in a draft, which only its organisers see.
+      var itsMeeting = meetings.filter(function(x){ return x.date === s.meetingId; })[0];
+      var tellThem = !!s.presenterSlackId && s.presenterSlackId !== access.slackId && future(itsMeeting) && !isDraft(itsMeeting);
+      BOLD.confirmAlways({ title: 'Remove ' + slotLabel(s).toLowerCase() + ' on ' + fmt(s.meetingId) + '?', go: 'Remove slot',
+        effects: [onIt ? 'Take ' + name(s.presenterSlackId, s.legacyName) + ' off the rota for that date, with their ' + (PAPER ? 'paper' : 'talk') : 'Remove this slot from the rota']
+          .concat(tellThem ? [{ key: 'tell', text: 'Tell ' + name(s.presenterSlackId) + ' they no longer present that day' }] : []) })
+        .then(function(ok){ if (ok) act('DeleteSlot', Object.assign({ slotId: s.id }, ok.skip && ok.skip.tell ? { tell: false } : {})); });
+      return;
+    }
     if (action === 'deleteMeeting') {
       var removeDate = button.dataset.date;
       BOLD.confirmAlways({ title: 'Remove the meeting on ' + fmt(removeDate) + '?', go: 'Remove meeting', effects: ['Remove this meeting and its untouched open slots from the rota'] })
@@ -583,8 +636,19 @@
       BOLD.confirmAction({ title: 'Decline your slot on ' + fmt(s.meetingId) + '?', go: 'Decline slot', effects: ['Open the slot' + (PAPER ? ' and clear your paper from it' : ''), 'Tell the organisers, with your reason'] }).then(function(ok){ if (ok) act('Recuse', data); });
       return;
     }
+    if (s && f.dataset.submit === 'Assign') {
+      // Whoever is put on a slot of a meeting to come, or taken off it, is told: it asks first, and can be left out.
+      var mt = meetings.filter(function(x){ return x.date === s.meetingId; })[0], on = data.presenterSlackId || '', off = s.presenterSlackId || '', me = access.slackId;
+      // Nobody is told of a meeting in a draft: its presenters are told as it's published.
+      var told = !future(mt) || isDraft(mt) || on === off ? [] : [on && on !== me ? 'Tell ' + name(on) + ' they present on ' + fmt(s.meetingId) : '', off && off !== me ? 'Tell ' + name(off) + ' they no longer present that day' : ''].filter(Boolean);
+      if (told.length) {
+        BOLD.confirmAction({ title: 'Change who presents on ' + fmt(s.meetingId) + '?', go: 'Save presenter', effects: [{ key: 'tell', text: told.join(', and ') }] })
+          .then(function(ok){ if (ok) act('Assign', Object.assign(data, ok.skip && ok.skip.tell ? { tell: false } : {})); });
+        return;
+      }
+    }
     if (f.dataset.submit === 'OfferShort') {
-      BOLD.confirmAction({ title: 'Offer this slot to ' + name(data.recipientSlackId) + '?', go: 'Send offer', effects: ['Send ' + name(data.recipientSlackId) + ' a Slack message with Accept and Decline buttons'] }).then(function(ok){ if (ok) act('OfferShort', data); });
+      BOLD.confirmAction({ title: 'Offer this slot to ' + name(data.recipientSlackId) + '?', go: 'Send offer', effects: ['Tell ' + name(data.recipientSlackId) + ' on BOLD.OS and Slack, as they chose: they accept or decline it on the rota, in their To do or in Slack', 'Hold the slot for them until they answer, for up to 7 days'] }).then(function(ok){ if (ok) act('OfferShort', data); });
       return;
     }
     act(f.dataset.submit, data);

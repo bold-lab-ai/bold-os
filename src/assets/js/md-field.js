@@ -6,11 +6,13 @@
 //
 // On the textarea:
 // - data-md="abstract": an abstract (plain text, $LaTeX$, images: card-model.js
-//   renderAbstractHtml) rather than Markdown (markdown.js).
+//   renderAbstractHtml) rather than Markdown (markdown.js); "line": one line of Markdown, with no
+//   lists or images (a project's one-liner).
 // - data-preview-class: the preview's classes, so it looks as the text will where it's
 //   shown (default md-desc; guide-text on a guide).
 // - data-md-breaks="true": a single line break kept as one, as where it's shown (Conversations,
 //   markdown.js render(text, { breaks: true })), so the preview matches.
+// - data-md-count="true": how many characters it has, of its maxlength, under it.
 // A disabled or read-only box greys out its image button, with the reason.
 //
 // Images (#193): pasting or dropping an image or an SVG (a file, or an SVG's own text),
@@ -24,11 +26,13 @@ window.BoldMdField = (function(){
   var MAX_MB = 10;
   var HINT = {
     markdown: 'Markdown: **bold**, *italic*, [links](https://…), - lists, $x^2$ for maths, @ to tag someone, :name for emoji.',
-    abstract: 'Plain text, with $inline$ or $$block$$ LaTeX.'
+    abstract: 'Plain text, with $inline$ or $$block$$ LaTeX.',
+    line: 'Markdown: **bold**, *italic*, [links](https://…), $x^2$ for maths.'
   };
   var RENDER = {
     markdown: function(t, ta){ return window.BoldMarkdown ? BoldMarkdown.render(t, { breaks: !!(ta && ta.getAttribute('data-md-breaks') === 'true') }) : '<p>' + esc(t) + '</p>'; },
-    abstract: function(t){ return typeof renderAbstractHtml === 'function' ? renderAbstractHtml(t) : esc(t); }
+    abstract: function(t){ return typeof renderAbstractHtml === 'function' ? renderAbstractHtml(t) : esc(t); },
+    line: function(t){ return '<p>' + (window.BoldMarkdown ? BoldMarkdown.inline(t.replace(/\s+/g, ' ').trim()) : esc(t)) + '</p>'; }
   };
   function kind(ta){ return RENDER[ta.getAttribute('data-md')] ? ta.getAttribute('data-md') : 'markdown'; }
 
@@ -47,12 +51,17 @@ window.BoldMdField = (function(){
     preview.hidden = true;
     var line = document.createElement('span');
     line.className = 'mdf-line';
-    line.innerHTML = esc(HINT[k]) + ' Paste or drop an image or SVG, or <button type="button" class="btn-text mdf-pick">choose one</button>.' +
+    line.innerHTML = k === 'line' ? esc(HINT[k]) + '<span class="mdf-msg" aria-live="polite"></span>' : esc(HINT[k]) + ' Paste or drop an image or SVG, or <button type="button" class="btn-text mdf-pick">choose one</button>.' +
       '<input type="file" class="mdf-file" hidden multiple accept="' + TYPES.join(',') + '"><span class="mdf-msg" aria-live="polite"></span>';
     ta.insertAdjacentElement('beforebegin', tabs);
     ta.insertAdjacentElement('afterend', line);
     ta.insertAdjacentElement('afterend', preview);
-    ta.addEventListener('input', function(){ if (!preview.hidden) draw(ta); });
+    if (ta.getAttribute('data-md-count') === 'true') {
+      var n = document.createElement('span');
+      n.className = 'mdf-count';
+      line.insertAdjacentElement('afterend', n);
+    }
+    ta.addEventListener('input', function(){ if (!preview.hidden) draw(ta); count(ta); });
     sync(ta);
   }
   function partsOf(ta){
@@ -74,8 +83,13 @@ window.BoldMdField = (function(){
     ta.hidden = previewing; p.preview.hidden = !previewing;
     if (!previewing) ta.focus();
   }
-  // The image button is greyed out with the box.
+  function count(ta){
+    var p = partsOf(ta), n = p && p.line.nextElementSibling;
+    if (n && n.classList.contains('mdf-count')) n.textContent = ta.value.length + ' / ' + ta.maxLength + ' characters';
+  }
+  // The image button is greyed out with the box; the count follows its text.
   function sync(ta){
+    count(ta);
     var p = partsOf(ta), b = p && p.line.querySelector('.mdf-pick');
     if (!b) return;
     var off = ta.disabled || ta.readOnly;
@@ -169,7 +183,7 @@ window.BoldMdField = (function(){
     }).then(done);
   }
   function imagesIn(dt){ return Array.prototype.filter.call((dt && dt.files) || [], function(f){ return /^image\//.test(f.type); }); }
-  function box(t){ return t && t.tagName === 'TEXTAREA' && t.classList.contains('md-field') ? t : null; }
+  function box(t){ return t && t.tagName === 'TEXTAREA' && t.classList.contains('md-field') && kind(t) !== 'line' ? t : null; }   // where images go
 
   document.addEventListener('paste', function(e){
     var ta = box(e.target);
@@ -215,6 +229,6 @@ window.BoldMdField = (function(){
   }).observe(document.body, { childList: true, subtree: true });
 
   // render(kind, text): the HTML a field of that kind shows; sync(textarea): after a page
-  // disables or enables a box.
+  // disables or enables a box, or writes in it.
   return { render: function(k, t){ return (RENDER[k] || RENDER.markdown)(t); }, sync: sync };
 })();

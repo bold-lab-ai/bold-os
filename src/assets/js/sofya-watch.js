@@ -1,7 +1,7 @@
 "use strict";
-// Unprompted Replies (functions/sofya-watch.js): voting on every decision Sofya made, for whoever may edit Agents (Who can
-// do what: BOLD-internal and above today), on experiment-sofya.html. Blind first: each person answers "Should Sofya reply
-// here?" from the post alone, and only then sees what Sofya decided, and rates its reply up or down. One vote a person, on
+// Unprompted Replies (functions/sofya-watch.js): voting on every decision Jude made, for whoever may edit Agents (Who can
+// do what: BOLD-internal and above today), on experiment-sofya.html. Blind first: each person answers "Should Jude reply
+// here?" from the post alone, and only then sees what Jude decided, and rates its reply up or down. One vote a person, on
 // the record (sofyaWatch/{id}.marks, by uid: { should: 'yes' | 'no', rating: '' | 'up' | 'down', name, at }).
 window.BoldWatch = (function(){
   var esc = BOLD.escapeHtml;
@@ -40,18 +40,18 @@ window.BoldWatch = (function(){
       label + (count ? ' · ' + count : '') + '</button>';
   }
   function tally(r, field, value){ return votes(r).filter(function(v){ return v[field] === value; }).length; }
-  // One decision to vote on: the question, and, once voted, what Sofya decided.
+  // One decision to vote on: the question, and, once voted, what Jude decided.
   function voteHtml(r){
     var v = mine(r), id = r.id;
-    if (!judged(r)) return '<p class="sw-note">' + (r.state === 'failed' ? 'Sofya couldn’t decide: the call failed.' : 'Sofya is deciding…') + '</p>';
-    var html = '<p class="sw-ask">Should Sofya reply here?</p><p class="sw-marks">' +
+    if (!judged(r)) return '<p class="sw-note">' + (r.state === 'failed' ? 'Jude couldn’t decide: the call failed.' : r.state === 'waiting' ? 'Waiting for Jude.' : 'Jude is deciding…') + '</p>';
+    var html = '<p class="sw-ask">Should Jude reply here?</p><p class="sw-marks">' +
       btn(id, 'should', 'yes', 'Yes', v && v.should === 'yes', v && tally(r, 'should', 'yes')) +
       btn(id, 'should', 'no', 'No', v && v.should === 'no', v && tally(r, 'should', 'no')) + '</p>';
     if (!v) return html;
-    if (r.state === 'quiet') return html + '<div class="sw-box"><p class="sw-who">Sofya stayed quiet</p><p class="sw-note">' + esc(r.why || '') + '</p>' +
+    if (r.state === 'quiet') return html + '<div class="sw-box"><p class="sw-who">Jude stayed quiet</p><p class="sw-note">' + esc(r.why || '') + '</p>' +
       (r.answered ? '<p class="sw-note">' + esc(r.answered.name || 'Someone') + ' replied later.</p>' : '') + '</div>';
     var x = replyReward(r);
-    return html + '<div class="sw-box"><p class="sw-who">Sofya would reply</p>' +
+    return html + '<div class="sw-box"><p class="sw-who">Jude would reply</p>' +
       '<div class="bs-text md-desc sw-answer">' + BoldMarkdown.render(r.answer || '', { breaks: true }) + '</div>' +
       '<p class="sw-note"><strong>' + esc(REASONS[r.reason] || '') + '.</strong> ' + esc(r.why || '') + '</p>' +
       '<p class="sw-note">Based on ' + (r.evidence || []).map(function(u){ return /^https:\/\/[^\s"'<>]+$/.test(u) ? '<a href="' + esc(u) + '">' + esc(u.replace(/^https:\/\/[^/]+\/(bold-os\/)?/, '')) + '</a>' : ''; }).filter(Boolean).join(', ') + '</p>' +

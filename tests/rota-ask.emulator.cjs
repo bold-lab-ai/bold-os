@@ -140,6 +140,8 @@ const slot = async id => (await db.collection('groupRotaSlots').doc(id).get()).d
   assert.deepEqual((await access(boss)).asks, []);
   assert.deepEqual((await access(mail('P2'))).asked, []);
   await refused(rota.groupRotaAsk, req(boss, { rota: RG, action: 'approve', slotId: s2, slackId: 'P2' }), 'failed-precondition', /no longer ask/);
+  // (P3 was told they present, then that they no longer do: tests/rota-assign.emulator.cjs.)
+  assert.deepEqual(taken().map(x => [x.key, x.to]), [['rota-assigned', mail('P3')], ['rota-assigned', mail('P3')]]);
   // An organiser asking tells the other organiser only.
   await rota.groupRotaAsk(req(boss, { rota: RG, action: 'ask', slotId: s2 }));
   assert.deepEqual(taken().map(x => [x.key, x.to]), [['rota-organisers', second]]);

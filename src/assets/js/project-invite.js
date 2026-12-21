@@ -1,4 +1,4 @@
-// Inviting someone to a project (#148, 2026-11-02), on its page (project.js): on its Team tab,
+// Inviting someone to a project (#148, 2026-11-02), on its page (project.js): in Team,
 // "Invite someone" (the project's submitter, authors, PIs and admins; greyed for everyone
 // else), by email, picked from the people on BOLD's Slack or typed. Someone on BOLD.OS gets a
 // Slack message; someone who isn't gets an email to ask to join BOLD, and is put on the
@@ -8,7 +8,7 @@
 // the message's link) with Join and Decline: joining makes them one of its people, so they
 // see it in full whatever their group.
 // BoldProjectInvite.init({ db, root, id, board, canEdit(), people(), me(), onJoined, notEditor })
-// once; .html() under the team, on the Team tab (redrawn with the page); .banner(el) for the invitation.
+// once; .html() under the team (redrawn with the page); .banner(el) for the invitation.
 window.BoldProjectInvite = (function(){
   var esc = BOLD.escapeHtml;
   var o = null, invites = null, open = false, busy = false, msg = '', loading = false;
