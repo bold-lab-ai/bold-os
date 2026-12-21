@@ -86,19 +86,6 @@
           .concat(r[2].docs.map(function(d){ var x = d.data(); return item(x.title, 'Talk' + (x.speaker ? ' · ' + x.speaker : ''), talk(x), 'talk.html?talk=' + encodeURIComponent(d.id)); }));
       });
     },
-    rota: function(){
-      return Promise.all([firebase.app().functions('europe-west2').httpsCallable('groupRotaSnapshot')({}),
-        db.collection('people').get().catch(function(){ return { docs: [] }; })]).then(function(r){
-        var snapshot = r[0].data, names = {}, dates = new Set((snapshot.meetings || []).map(function(m){ return m.date; }));
-        r[1].docs.forEach(function(d){ names[d.id] = d.data().name || ''; });
-        if (!dates.size) return [];
-        return [item('Group meetings', 'Rota', (snapshot.seasons || []).map(function(s){ return s.label || ''; }).join(' '), 'group-meetings.html')]
-          .concat((snapshot.slots || []).filter(function(s){ return dates.has(s.meetingId); }).map(function(s){ var person = names[s.presenterSlackId] || s.legacyName || 'Open slot';
-            return item(s.topic || person, 'Group meeting · ' + (s.date || s.meetingId) + ' · Slot ' + s.slotNumber,
-              [person, s.topic, s.format].join(' '), 'group-meetings.html?date=' + encodeURIComponent(s.date || s.meetingId) + '&slot=' + encodeURIComponent(s.slotNumber));
-          }));
-      }).catch(function(){ return []; });
-    },
     projects: function(){
       return firebase.app().functions('europe-west2').httpsCallable('getAllProjects')({}).then(function(r){
         var d = r.data || {};
@@ -189,6 +176,19 @@
   BoldCollections.all.filter(function(d){ return d.own; }).forEach(function(d){
     LOAD[d.key] = function(){
       return BoldLists.get(db, d).then(function(rows){ return rows.map(function(r){ return item(r.title, d.title, d.search.filter(function(k){ return k !== 'title'; }).map(function(k){ return r.data[k]; }).filter(Boolean).join(' '), r.href); }); });
+    };
+  });
+  // The rotas (rota-kinds.js): each a section of its own, read through its page's own callable.
+  BoldRotas.all.forEach(function(rota){
+    LOAD[rota.search] = function(){
+      return Promise.all([firebase.app().functions('europe-west2').httpsCallable('groupRotaSnapshot')(rota.first ? {} : { rota: rota.page }),
+        db.collection('people').get().catch(function(){ return { docs: [] }; })]).then(function(r){
+        var snapshot = r[0].data, names = {}, dates = new Set((snapshot.meetings || []).map(function(m){ return m.date; }));
+        r[1].docs.forEach(function(d){ names[d.id] = d.data().name || ''; });
+        if (!dates.size) return [];
+        return BoldRotas.searchItems(rota.page, '', snapshot.seasons, (snapshot.slots || []).filter(function(s){ return dates.has(s.meetingId); }), names)
+          .map(function(x){ return item(x.title, x.label, x.text, x.href); });
+      }).catch(function(){ return []; });
     };
   });
 

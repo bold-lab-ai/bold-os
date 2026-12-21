@@ -1648,6 +1648,7 @@ const PILOTS = {
   'channel-alignment': 'Slack channels follow BOLD.OS: removing whoever isn’t meant to be in one, and telling them',
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
+  'rota-assigned': 'A rota’s organiser puts someone on a slot, or takes them off: they’re told',
   'rota-reminders': 'Group meeting rota reminders',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
@@ -6562,6 +6563,8 @@ async function requestWork(email, full, person){
       by: person(b.proposedBy && b.proposedBy.email, b.proposedBy && b.proposedBy.name), on: [], waiting: PIS_ADMINS, state: 'open' },
     { column: 'review', since: b.createdAt || 0 });
   });
+  // A rota slot offered to them, to accept or decline on the rota; one they offered, waiting on whoever it's for.
+  if (await access.can(email, 'events', 'view')) (await groupRota.offerWork(email, person)).forEach(function(x){ add(x, { column: x.column, since: x.since }); });
   return items;
 }
 
@@ -7984,6 +7987,7 @@ exports.skillPackage = onRequest(
 // { at, by, note, kind, proposedBy, collection, docId, title }; clients only read it.
 
 const TRACKED = ['skills', 'guides', 'handbook', 'agentTools', 'groupRotaSlots'];
+const rotaKinds = require('./rota-kinds');
 // probation: a guide's, kept or run out, isn't an edit of it.
 const VERSION_META = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy', 'changeNote', 'proposedBy', 'pendingActionId', 'probation', 'byAgent', 'agentEdit'];
 
@@ -8012,6 +8016,21 @@ async function personFor(email){
   return { email, name };
 }
 
+// Pure: what the changelog says of a change to a rota's slot, or null for one it doesn't list: nothing from a
+// hidden series, nor of a meeting members don't see (none on the rota for that date, or its season still a
+// draft). series, meeting, season: the slot's own documents' data, null where there is none.
+// → { date, slotNumber, page (its rota's, rota-kinds.js, for the link), title, anonymous (a declined slot,
+// 'Slot opened', says not who declined it), visibleTo (the series' audience: who may read the entry) }.
+// A rota's entries are kept apart from the site's (`rotaChangelog`, not `changelog`), which everyone with the
+// changelog's View reads whole: these only by whoever sees the series (firestore.rules).
+function rotaChangelog(slot, note, series, meeting, season){
+  const rota = series ? rotaKinds.rotaOf(series.page) : null;
+  if (!slot || !rota || series.hidden || !meeting || !season || season.publicationState !== 'published') return null;
+  return { date: slot.meetingId, slotNumber: slot.slotNumber, page: series.page,
+    title: rotaKinds.capital(rota.one) + ' ' + slot.meetingId + ', slot ' + slot.slotNumber, anonymous: note === 'Slot opened',
+    visibleTo: require('./access').visibilityOf(series) };
+}
+
 function recordVersions(collection){
   return onDocumentWrittenWithAuthContext({ document: collection + '/{id}', region: 'europe-west2' }, async (event) => {
     const before = event.data.before.exists ? event.data.before.data() : null;
@@ -8038,15 +8057,17 @@ function recordVersions(collection){
       collection, docId: event.params.id, title: String(src.title || src.name || event.params.id), ...agentVia.field(),
     };
     if (collection === 'groupRotaSlots') {
-      // The changelog is read more widely than the rota: nothing from a hidden series
-      // or meeting, and a declined slot ('Slot opened') says not who declined it.
-      const [series, edition] = await Promise.all([db.collection('eventSeries').doc(String(src.seriesId || '_')).get(),
-        db.collection('events').doc(String(src.seriesId || '_') + '-' + String(src.meetingId || '_')).get()]);
-      if (!series.exists || series.data().hidden || !edition.exists || edition.data().hidden) return;
-      if (version.note === 'Slot opened') entry.by = null;
-      entry.date = src.meetingId;
-      entry.slotNumber = src.slotNumber;
-      entry.title = 'Group meeting ' + src.meetingId + ', slot ' + src.slotNumber;
+      // What it says of a slot, and whether it lists it at all: rotaChangelog.
+      const sid = String(src.seriesId || '_');
+      const [series, meeting] = await Promise.all([db.collection('eventSeries').doc(sid).get(),
+        db.collection('groupRotaMeetings').doc(sid + '-' + String(src.meetingId || '_')).get()]);
+      const season = meeting.exists ? await db.collection('groupMeetingSeasons').doc(String(meeting.data().seasonId || '_')).get() : null;
+      const listed = rotaChangelog(src, version.note, series.exists ? series.data() : null, meeting.exists ? meeting.data() : null, season && season.exists ? season.data() : null);
+      if (!listed) return;
+      if (listed.anonymous) entry.by = null;
+      Object.assign(entry, { date: listed.date, slotNumber: listed.slotNumber, page: listed.page, title: listed.title, series: sid, visibleTo: listed.visibleTo });
+      await db.collection('rotaChangelog').doc(added.id).set(entry);
+      return;
     }
     await db.collection('changelog').doc(added.id).set(entry);
   });
@@ -8057,9 +8078,9 @@ TRACKED.forEach((c) => { exports['history' + c.charAt(0).toUpperCase() + c.slice
 const groupRota = require('./group-rota')({
   db, admin, HttpsError, onCall, onSchedule, signedInEmail, rolesEmails,
   requireAccess: access.requireAccess, seesEvent: access.seesIt, groupFor: access.groupFor,
-  isFullWrite, viewingAs, pilotSlack, botToken: SLACK_BOT_TOKEN, logger
+  isFullWrite, viewingAs, pilotSlack, botToken: SLACK_BOT_TOKEN, logger, numberTag
 });
-Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' && k !== '_internal').forEach(k => { exports[k] = groupRota[k]; });
+Object.keys(groupRota).filter(k => k !== 'slackAction' && k !== 'slackCommand' && k !== 'offerWork' && k !== '_internal').forEach(k => { exports[k] = groupRota[k]; });
 // ---------- Joining BOLD: requests, approval, the welcome email ----------
 // Anyone can ask to join on join.html (requestToJoin; no sign-in, since they
 // aren't in the Slack yet). The PIs and admins are told in Slack and decide on
@@ -10861,4 +10882,5 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
 
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).
 exports._internal.letterInputs = (who, since) => agentApi.letterInputs(who, since);
+exports._internal.rotaChangelog = rotaChangelog;
 exports._internal.letterNews = (who, since) => agentApi.letterNews(who, since);

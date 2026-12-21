@@ -143,6 +143,14 @@ service cloud.firestore {
         allow write: if false;
       }
     }
+    // What changed on a rota's slots (functions/index.js rotaChangelog; server only writes): each entry carries its
+    // series' audience, and is read by whoever sees that series. Pages query with
+    // where('visibleTo', 'in', BOLD.visibleLevels()), as for the series themselves. No default for an entry
+    // without one: with a default, a list that names no level would pass as that level's.
+    match /rotaChangelog/{id} {
+      allow read: if may('events', 'view') && resource.data.visibleTo in visibleLevels();
+      allow write: if false;
+    }
     match /groupRotaMembers/{slackId} {
       allow read: if hasFullWrite();
       allow write: if false;

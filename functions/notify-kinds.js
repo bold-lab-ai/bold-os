@@ -19,7 +19,7 @@ const KINDS = [
     { id: 'review-do', label: 'Internal Review: a paper to review, changes to make, reviews out', features: ['irb-to-do', 'irb-author-cap', 'irb-reviews-out'], was: 'review' },
     { id: 'page-question', label: 'Questions about a page I own', features: ['page-question'] },
     { id: 'page-owner', label: 'Being made the owner of a page, or someone claiming one of mine', features: ['page-owner'] },
-    { id: 'rota', label: 'Group meeting slots offered to me, or asked to swap', features: ['rota-offers', 'rota-swaps'] },
+    { id: 'rota', label: 'Rota slots offered to me, asked to swap, or that an organiser puts me on or takes me off', features: ['rota-offers', 'rota-swaps', 'rota-assigned'] },
     { id: 'setup', label: 'My projects and problems missing something', features: ['project-setup', 'problem-verifier'], was: 'proj-people-mine' },
     { id: 'organise', label: 'Event series I organise: one to release, or an edition due', features: ['series-added', 'series-due'], was: 'events' },
     { id: 'probation', label: 'Someone objecting to what I added to a list', features: ['probation-objected'] },

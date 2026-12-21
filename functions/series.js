@@ -41,6 +41,7 @@ module.exports = function series(deps){
     GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople, onReleased } = deps;
   const via = require('./agent-via');
   const { rank, VISIBILITY, VIS_RANK, VISIBILITY_NAMES } = require('./access');
+  const Rotas = require('./rota-kinds');
   const INVITE_GROUPS = ['everyone', 'associate', 'internal', 'staff', 'exec'];
   const seriesUrl = (id) => SITE_URL + 'series.html?series=' + encodeURIComponent(id);
   const lower = (e) => String(e || '').trim().toLowerCase();
@@ -90,6 +91,9 @@ module.exports = function series(deps){
     out.organisers = organisers;
     return out;
   }
+
+  // Pure: whether a series as normalizeSeries gives it can keep a rota: a meeting, every week.
+  function rotaShape(n){ return !!n && n.kind === 'meeting' && !!n.meeting && Number(n.meeting.every || 1) === 1; }
 
   // Pure: 'YYYY-MM-DD' plus `months` (the same day, or the month's last).
   function addMonths(iso, months){
@@ -290,7 +294,8 @@ module.exports = function series(deps){
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins change it.');
         const n = normalizeSeries(d, null);
         if (n.error) throw new HttpsError('invalid-argument', n.error);
-        if (s.page === 'group-meetings.html' && (n.kind !== 'meeting' || n.meeting.every !== 1)) throw new HttpsError('invalid-argument', 'Keep the group meeting weekly, at a set day and time.');
+        // A rota's series (rota-kinds.js) is one weekly meeting: what group-rota.js needs of it.
+        if (Rotas.rotaOf(s.page) && !rotaShape(n)) throw new HttpsError('invalid-argument', 'Keep the ' + Rotas.rotaOf(s.page).one + ' weekly, at a set day and time.');
         if (!n.organisers.length) throw new HttpsError('invalid-argument', 'Keep at least one organiser.');
         if ((n.requiredFor || '') !== (s.requiredFor || '') && !full) throw new HttpsError('permission-denied', 'Only PIs and admins change who must join it.');
         // What the other kind had goes (the invite's Calendar series is cancelled by syncSeries).
@@ -315,7 +320,7 @@ module.exports = function series(deps){
         break;
       case 'nextEdition': {
         if (s.kind !== 'editions') throw new HttpsError('invalid-argument', 'One with a Google Calendar invite takes its dates from the invite.');
-        if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'Add group meetings from the rota page.');
+        if (Rotas.rotaOf(s.page)) throw new HttpsError('failed-precondition', 'Add its meetings from the rota page.');
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins schedule its editions.');
         const start = String(d.startDate || ''), end = String(d.endDate || d.startDate || '');
         if (!isoDay.test(start) || !isoDay.test(end) || end < start) throw new HttpsError('invalid-argument', 'Give its first and last day, the last on or after the first.');
@@ -349,7 +354,7 @@ module.exports = function series(deps){
         break;
       case 'delete':
         if (!change) throw new HttpsError('permission-denied', 'Only its organisers, PIs and admins delete it.');
-        if (s.page === 'group-meetings.html') throw new HttpsError('failed-precondition', 'The rota series has meeting editions and assignments. Hide it instead.');
+        if (Rotas.rotaOf(s.page)) throw new HttpsError('failed-precondition', 'The rota series has meetings and assignments. Hide it instead.');
         await removeSeries(id);
         return { ok: true };
       default:
@@ -455,5 +460,5 @@ module.exports = function series(deps){
     }
   });
 
-  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue } };
+  return { eventSeries, onMemberGroupChanged, onOccurrenceWritten, seriesNudges, syncSeries, syncOccurrence, newSeries, tellOrganisers, removeSeries, _internal: { normalizeSeries, inviteesOf, addMonths, addPeriod, nextDue, rotaShape } };
 };

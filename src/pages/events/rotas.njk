@@ -1,27 +1,34 @@
----
-title: "Group meetings | BOLD Lab"
-description: "The weekly group meeting rota."
-sdk: ["firestore", "functions"]
-css: "group-meetings"
-styles: ["pages/event-collaboration-week"]
-nav: "events.html"
-area: "events"
-scripts: ["markdown.js", "pages/group-meetings.js"]
-permalink: "group-meetings.html"
+---js
+{
+  // Every rota's page (functions/rota-kinds.js): the group meetings', the reading group's. pages/group-meetings.js
+  // fills it in, told which rota it is, and how to speak of it, by #rota's data attributes.
+  pagination: { data: "rotas", size: 1, alias: "rota" },
+  permalink: "{{ rota.page }}",
+  sdk: ["firestore", "functions"],
+  css: "group-meetings",
+  styles: ["pages/event-collaboration-week"],
+  nav: "events.html",
+  area: "events",
+  scripts: ["markdown.js", "pages/group-meetings.js"],
+  eleventyComputed: {
+    title: (d) => d.rota.title + " | BOLD Lab",
+    description: (d) => "The weekly " + d.rota.one + " rota.",
+  },
+}
 ---
 <div class="hero rota-hero">
   <div class="rota-hero-copy">
     <a class="back-link" href="events.html">← All events</a>
-    <span class="eyebrow">Group meeting rota</span>
+    <span class="eyebrow">{{ rota.one | capitalize }} rota</span>
     <div class="rota-heading-row">
-      <h1>Group meetings</h1>
+      <h1>{{ rota.title }}</h1>
       <div class="rota-hero-tools">
         <label for="rotaSearch">Find a presenter or topic</label>
         <input id="rotaSearch" type="search" placeholder="Search talks" autocomplete="off">
       </div>
     </div>
     <p class="hero-when" id="rotaMeta"></p>
-    <div class="tabs rota-tabs" role="tablist" aria-label="Group meetings">
+    <div class="tabs rota-tabs" role="tablist" aria-label="{{ rota.title }}">
       <button class="tab rota-tab active" type="button" role="tab" id="rotaTab-upcoming" data-tab="upcoming" aria-selected="true" aria-controls="rotaBody">Upcoming</button>
       <button class="tab rota-tab" type="button" role="tab" id="rotaTab-archive" data-tab="archive" aria-selected="false" aria-controls="rotaBody" tabindex="-1">Archive</button>
       <button class="tab rota-tab" type="button" role="tab" id="rotaTab-info" data-tab="info" aria-selected="false" aria-controls="rotaBody" tabindex="-1">Info</button>
@@ -29,7 +36,7 @@ permalink: "group-meetings.html"
     </div>
   </div>
 </div>
-<main class="rota" id="rota">
+<main class="rota" id="rota" data-rota="{{ rota.page }}" data-one="{{ rota.one }}" data-the="{{ rota.the }}" data-about="{{ rota.about }}"{% if rota.first %} data-first="true"{% endif %}>
   <p id="rotaMessage" role="status">Loading&hellip;</p>
   <div id="rotaBody" class="tab-panel" role="tabpanel" aria-labelledby="rotaTab-upcoming" hidden></div>
 </main>

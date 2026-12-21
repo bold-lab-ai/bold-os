@@ -80,7 +80,8 @@
       return;
     }
     document.title = s.title + ' | BOLD Lab';
-    if (s.page === 'group-meetings.html' && !editMode) { location.replace(s.page); return; }
+    // A rota's series (rota-kinds.js) is shown on its rota; this page is only its form.
+    if (window.BoldRotas && BoldRotas.rotaOf(s.page) && !editMode) { location.replace(s.page); return; }
     if (isEditions(s)) {
       if (editMode) { if (!accessKnown) return; if (canChange()) { startEditing(); return; } }
       if (editions === null) return;
