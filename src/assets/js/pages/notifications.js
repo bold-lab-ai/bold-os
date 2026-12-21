@@ -14,7 +14,7 @@
   var esc = BOLD.escapeHtml;
   // Inbox zero: the cat lives in the masthead now (eggs.js).
   var KINDS = { join: 'Joining BOLD', group: 'Changing group', letter: 'Recommendation letter', introduction: 'Introduction', supervision: 'Supervision meetings',
-    agent: 'Agent acting', invite: 'Invitation', review: 'Internal Review', event: 'Event', hackathon: 'Hackathon', venue: 'Venue', proposal: 'Proposed change' };
+    agent: 'Agent acting', invite: 'Invitation', review: 'Internal Review', event: 'Event', hackathon: 'Hackathon', venue: 'Venue', proposal: 'Proposed change', blocker: 'Decision blocker' };
   var SOURCES = [['', 'All'], ['bold', 'BOLD.OS'], ['conversations', 'Conversations'], ['slack', 'Slack']];
   var SOURCE_LABEL = { bold: 'BOLD.OS', conversations: 'Conversations', slack: 'Slack' };
   var reqs = null, reqError = false, notes = null, noteError = false, source = '', me = '';

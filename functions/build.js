@@ -168,6 +168,41 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     }
   }
 
+  // Extracts the core start logic so both buildSession and project-blockers can start a build for a card.
+  async function startBuildForCard({ pid, cardId, by, model = 'sofya', effort = DEFAULT_LEVEL }){
+    if (!/^[\w-]{1,100}$/.test(String(pid || '')) || !/^[\w-]{1,100}$/.test(String(cardId || ''))) throw new HttpsError('invalid-argument', 'Which card?');
+    const ws = (await db.doc('projectWorkspaces/' + pid).get()).data() || {};
+    if (!ws.work || !ws.work.on || (ws.work.repos || []).concat(ws.repoName || []).indexOf(REPO) < 0) throw new HttpsError('failed-precondition', 'Only cards on BOLD.OS’s own board can be built.');
+    const ref = sessionRef(pid, cardId), cardRef = ref.parent.parent, c = (await cardRef.get()).data();
+    if (!c) throw new HttpsError('not-found', 'This card isn’t on the board any more.');
+    const m = MODELS[model];
+    if (!m || m.off || !Object.prototype.hasOwnProperty.call(MODELS, model)) throw new HttpsError('invalid-argument', 'That model isn’t available.');
+    const lvl = LEVELS.indexOf(effort) >= 0 ? effort : DEFAULT_LEVEL;
+    const who = by && typeof by === 'object' ? { email: String(by.email || '').toLowerCase(), name: String(by.name || '') } : { email: '', name: 'Someone' };
+    const s = (await ref.get()).data();
+    // What was built is merged or closed: that chat's done, and another can start.
+    const over = async () => {
+      if (!s || !s.pr) return false;
+      const pr = await githubApp('GET', base + '/pulls/' + s.pr.number);
+      return pr.state !== 'open';
+    };
+    const now = Date.now(), max = await limits();
+    // Started, but its machine never came (GitHub failed, or the day's limit): its first message is still waiting.
+    if (s && s.kick && !awake(s, now)){ await wake(ref); return {}; }
+    if (s && !(await over())) throw new HttpsError('already-exists', 'It’s being built already.');
+    if (!(await talkOf(ref).get()).exists) throw new HttpsError('failed-precondition', 'This card has no conversation yet: it starts when someone who can write in Conversations opens the card.');
+    await db.runTransaction(async (tx) => {
+      const [fresh, today] = [(await tx.get(ref)).data(), (await tx.get(dayRef())).data() || {}];
+      if ((fresh && fresh.at) !== (s && s.at)) throw new HttpsError('already-exists', 'It’s being built already.');
+      if ((today.starts || 0) >= max.startsADay) throw new HttpsError('resource-exhausted', 'That’s today’s limit for the whole lab (' + max.startsADay + ' cards): try again tomorrow.');
+      tx.set(dayRef(), { starts: (today.starts || 0) + 1 }, { merge: true });
+      tx.set(ref, { at: now, by: who, model, effort: lvl, state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + cardId.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1, readAt: now, seen: [], kick: who.name });
+      if (c.column === 'todo') tx.update(cardRef, { column: 'doing', movedAt: now, updatedAt: now, updatedBy: who.email });
+    });
+    await wake(ref);
+    return {};
+  }
+
   const buildSession = onCall({ secrets: [GITHUB_APP], timeoutSeconds: 60 }, async (req) => {
     const email = callerEmail(req), d = req.data || {}, pid = String(d.project || ''), card = String(d.card || ''), action = String(d.action || '');
     await access.requireAccess(email, 'projects', 'edit');
@@ -181,29 +216,9 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     const levelOf = () => LEVELS.indexOf(d.effort) >= 0 ? d.effort : DEFAULT_LEVEL;
     const modelOf = () => { const m = MODELS[d.model]; if (!m || m.off || !Object.prototype.hasOwnProperty.call(MODELS, d.model)) throw new HttpsError('invalid-argument', 'That model isn’t available.'); return d.model; };
     const s = (await ref.get()).data();
-    // What was built is merged or closed: that chat's done, and another can start.
-    const over = async () => {
-      if (!s || !s.pr) return false;
-      const pr = await githubApp('GET', base + '/pulls/' + s.pr.number);
-      return pr.state !== 'open';
-    };
 
     if (action === 'start'){
-      const model = modelOf(), now = Date.now(), max = await limits();
-      // Started, but its machine never came (GitHub failed, or the day's limit): its first message is still waiting.
-      if (s && s.kick && !awake(s, now)){ await wake(ref); return {}; }
-      if (s && !(await over())) throw new HttpsError('already-exists', 'It’s being built already.');
-      if (!(await talkOf(ref).get()).exists) throw new HttpsError('failed-precondition', 'This card has no conversation yet: it starts when someone who can write in Conversations opens the card.');
-      await db.runTransaction(async (tx) => {
-        const [fresh, today] = [(await tx.get(ref)).data(), (await tx.get(dayRef())).data() || {}];
-        if ((fresh && fresh.at) !== (s && s.at)) throw new HttpsError('already-exists', 'It’s being built already.');
-        if ((today.starts || 0) >= max.startsADay) throw new HttpsError('resource-exhausted', 'That’s today’s limit for the whole lab (' + max.startsADay + ' cards): try again tomorrow.');
-        tx.set(dayRef(), { starts: (today.starts || 0) + 1 }, { merge: true });
-        tx.set(ref, { at: now, by, model, effort: levelOf(), state: 'asleep', seenAt: now, stop: false, error: '', branch: 'build/' + card.toLowerCase().slice(0, 40) + '-' + now.toString(36), pr: null, round: ((fresh && fresh.round) || 0) + 1, readAt: now, seen: [], kick: by.name });
-        if (c.column === 'todo') tx.update(cardRef, { column: 'doing', movedAt: now, updatedAt: now, updatedBy: email });
-      });
-      await wake(ref);
-      return {};
+      return await startBuildForCard({ pid, cardId: card, by, model: modelOf(), effort: levelOf() });
     }
     if (!s) throw new HttpsError('failed-precondition', 'It isn’t being built: press Build this.');
     if (action === 'stop') await ref.update({ stop: true });
@@ -474,6 +489,6 @@ module.exports = function({ db, prompts, onCall, onRequest, onDocumentCreated, F
     }
   });
 
-  return { buildSession, buildRunner, buildModel, onBuildTalk };
+  return { buildSession, buildRunner, buildModel, onBuildTalk, startBuildForCard };
 };
 Object.assign(module.exports, { MODELS, effortFor, quiet, plain, replyParent, awake, badFile, badFiles, prBody, cleanTurn, tokensIn, sha });

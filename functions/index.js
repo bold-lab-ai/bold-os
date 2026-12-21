@@ -1176,6 +1176,7 @@ async function mayAddBoard(email, board){
 function slashMilestones(ws){ return ((ws && ws.work) || {}).milestones || []; }
 async function handleSlashCommand(token, body){
   if (body.command === '/meeting') return handleMeetingCommand(token, body);
+  if (body.command === '/blocker') return projectBlockers.openBlockerModal(token, body);
   const c = SLASH_CARDS[body.command];
   const say = (text) => ({ response_type: 'ephemeral', text });
   if (!c) return say('BOLD.OS doesn’t know ' + body.command + '.');
@@ -1558,6 +1559,7 @@ async function changeMeeting(email, d){
 async function handleInteractivity(token, payload){
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingSubmit(token, payload);
+  if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'project_blocker') return projectBlockers.submitBlockerModal(token, payload);
   if (payload.type === 'block_actions' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingAction(token, payload);
   // Take it to the BOLD OS, a message shortcut (functions/slack-thread.js).
   if (payload.type === 'message_action' && payload.callback_id === 'send_to_conversations') return conversationsSlack.handleShortcut(payload);
@@ -1649,6 +1651,7 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'project-blockers': 'Project decision blockers',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -6562,6 +6565,8 @@ async function requestWork(email, full, person){
       by: person(b.proposedBy && b.proposedBy.email, b.proposedBy && b.proposedBy.name), on: [], waiting: PIS_ADMINS, state: 'open' },
     { column: 'review', since: b.createdAt || 0 });
   });
+  const blockerItems = await projectBlockers.blockerRequestItems(email, full, person, now);
+  blockerItems.forEach(function(item){ items.push(item); });
   return items;
 }
 
@@ -10684,6 +10689,26 @@ exports.buildRunner = build.buildRunner;
 exports.buildModel = build.buildModel;
 exports.onBuildTalk = build.onBuildTalk;
 
+// Project Decision Blockers (functions/project-blockers.js): bridges project bottlenecks into approver-gated
+// decisions that spin out a draft GitHub PR via Jude Build, a BOLD.OS board card, or a draft site proposal.
+const projectBlockers = require('./project-blockers')({
+  db, onCall, onSchedule, onDocumentWritten, plainOnDocumentWritten: plainTriggers.onDocumentWritten,
+  FieldValue, HttpsError, logger, callerEmail, isFullWrite, access, requireSeesProject, seesProject,
+  rolesEmails, nameOf: nameForEmail, emailForSlackId,
+  deliver, pilotSlack, slackFetch, SLACK_BOT_TOKEN, GITHUB_APP,
+  BOLD_LLM_KEY, API_KEYS_SECRET,
+  numberFor, logActivity, pageOwners, guideArea: accessLib.guideArea,
+  projectPageUrl, readProjectCard, startBuildForCard: build.startBuildForCard,
+  sofyaEndpoint, prompts, SITE_URL, requestColumn, PIS_ADMINS,
+  branchLib, agentVia, slashBoard
+});
+exports.projectBlocker = projectBlockers.projectBlocker;
+exports.scanProjectBlockers = projectBlockers.scanProjectBlockers;
+exports.checkProjectBlockers = projectBlockers.checkProjectBlockers;
+exports.onProjectCardBlocker = projectBlockers.onProjectCardBlocker;
+exports.onConversationBlockerWatch = projectBlockers.onConversationBlockerWatch;
+exports.onConversationPostBlockerWatch = projectBlockers.onConversationPostBlockerWatch;
+
 // Adding a problem by talking it through with BOLD-LLM (problem-new.html, functions/problem-interview.js): one turn of
 // the conversation → { reply, ready, draft }. Jude, thinking off. What it may link to is read as the person, through the
 // Problem Bank's own callable (its family tree and projects), so it never sees more than they do. Saving is the page's,
@@ -10862,3 +10887,5 @@ exports._internal = { slackTz, projectVia, leavingBlock, withoutAuthor, ownDocs,
 // For tests and the test copy: the home letter's inputs as someone (functions/bold-llm.js).
 exports._internal.letterInputs = (who, since) => agentApi.letterInputs(who, since);
 exports._internal.letterNews = (who, since) => agentApi.letterNews(who, since);
+exports._internal.blockerPrNumberOf = projectBlockers._internal.prNumberOf;
+exports._internal.blockerNewPrLink = projectBlockers._internal.newPrLink;

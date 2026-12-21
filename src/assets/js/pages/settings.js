@@ -48,10 +48,10 @@
   // BOLD Agent (#bold-agent): who writes the lab's home letters (settings/homeLetter, functions/bold-llm.js), saved as it's chosen; the
   // lab's API keys.
   // Apps (#apps): what Apps in the menu lists (settings-apps.js). One element, kept through redraws.
-  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['sign-in', 'Sign-in'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
+  var TABS = [['slack', 'Slack'], ['join', 'Join form'], ['sign-in', 'Sign-in'], ['notifications', 'Notifications'], ['apps', 'Apps'], ['blockers', 'Blockers'], ['bold-agent', 'BOLD Agent'], ['features', 'Features']];
   // And there, the lab's API keys for Jude, Claude, GPT and Gemini (settings-keys.js). One element, kept through redraws.
   // So are Jude's and the embeddings' endpoints (settings-endpoints.js).
-  var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null, signEl = null, signTab = null;
+  var keysEl = null, keysTab = null, endsEl = null, endsTab = null, appsEl = null, blockersEl = null, signEl = null, signTab = null;
   var letterLab = null, letterBusy = false, letterError = '';
   // Who writes the home letters: a ladder (settings/homeLetter.ladder; functions/home-letter.js ladderOf, as here): each
   // tried in turn until one writes it; the rule-based letter always does, so whatever is below it is never reached.
@@ -197,6 +197,7 @@
       '<label>Web Push key<input type="text" class="jr-push-key" maxlength="200" spellcheck="false" autocomplete="off" value="' + esc((webPush || {}).publicKey || '') + '" placeholder="B…"></label></fieldset>' +
       save + '</div></section>' +
       '</div><section class="profile-panel" id="apps"></section>' +
+      '<section class="profile-panel" id="blockers"></section>' +
       '<section class="profile-panel" id="sign-in"></section>' +
       '<section class="profile-panel" id="bold-agent"><div id="stLetter">' + letterHtml() + '</div><div id="stKeys"></div><div id="stEndpoints"></div></section>' +
       '<section class="profile-panel" id="features">' + pilotHtml() + '</section>';
@@ -219,7 +220,7 @@
   // The features (functions/index.js PILOTS and LIVE_FEATURES) by what they're about, in this
   // order; one in no group shows under Other.
   var GROUPS = [
-    ['Projects and boards', ['project-announce', 'problem-verifier', 'card-added', 'card-comments', 'card-done', 'project-invites', 'supervision-requests']],
+    ['Projects and boards', ['project-announce', 'problem-verifier', 'card-added', 'card-comments', 'card-done', 'project-invites', 'supervision-requests', 'project-blockers']],
     ['Internal Review', ['irb-board', 'irb-reviews-out', 'irb-author-cap', 'venue-proposed', 'venue-calls']],
     ['Proposed changes and comments', ['proposals', 'proposal-decided', 'proposal-reviewer', 'guide-comments', 'tags']],
     ['Requests', ['join-requests', 'inviter-confirm', 'group-requests', 'invite-link-reminder', 'agent-requests']],
@@ -361,12 +362,14 @@
     // Settings being changed aren't redrawn over: only the Features tab is.
     if (editing) { var pp = document.getElementById('features'); if (pp) pp.innerHTML = pilotHtml(); return; }
     if (!appsEl) { appsEl = document.createElement('div'); unsubs.push(BoldAppsList.mount(appsEl, { db: db, me: me.email })); }
+    if (!blockersEl) { blockersEl = document.createElement('div'); unsubs.push(BoldBlockersSettings.mount(blockersEl, { db: db, me: me.email })); }
     if (!keysEl) { keysEl = document.createElement('div'); keysTab = BoldApiKeys.mount(keysEl, { nameOf: nameOf }); }
     if (!endsEl) { endsEl = document.createElement('div'); endsTab = BoldEndpoints.mount(endsEl, { nameOf: nameOf }); }
     if (!signEl) { signEl = document.createElement('div'); signTab = BoldSignIn.mount(signEl, { nameOf: nameOf }); }
-    var typing = [keysEl, endsEl, appsEl, signEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
+    var typing = [keysEl, endsEl, appsEl, blockersEl, signEl].some(function(x){ return x.contains(document.activeElement); }) ? document.activeElement : null;
     main.innerHTML = settingsHtml();
     document.getElementById('apps').appendChild(appsEl);
+    document.getElementById('blockers').appendChild(blockersEl);
     document.getElementById('sign-in').appendChild(signEl);
     signTab.show();
     document.getElementById('stKeys').appendChild(keysEl);
@@ -525,7 +528,7 @@
   BOLD.onUser(function(user){
     unsubs.forEach(function(u){ u(); }); unsubs = [];
     me = user ? { email: (user.email || '').toLowerCase() } : null;
-    keysEl = keysTab = endsEl = endsTab = appsEl = signEl = signTab = null;
+    keysEl = keysTab = endsEl = endsTab = appsEl = blockersEl = signEl = signTab = null;
     staff = null; invite = null; form = null;
     if (!user) return;
     render();

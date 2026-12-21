@@ -279,7 +279,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // Conversations: Conversations' own forum (conversations-forum.js), only those about this project.
   // Research: the project as a living paper (pages/project-research.js).
   // Activity: everything that happened to it, newest first (pages/project-activity.js).
-  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['activity', 'Activity']];
+  var TABS = [['overview', 'Overview'], ['research', 'Research'], ['conversations', 'Conversations'], ['blockers', 'Blockers'], ['activity', 'Activity']];
   // Overview's right bar (2026-12-18; Team, Meetings and Papers were tabs): every field of each section, set or not, a
   // line each. What can be long (people, presentations, what it's made of) is cut short, with Show all, in the bar.
   // Each is edited where it is.
@@ -302,8 +302,28 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
   // And Board, on a project with a board (pages/project-work.js).
   function hasBoard(){ return !!(ws && ws.work && ws.work.on); }
   // Named Board; its hash stays #…&tab=work (links keep working), and &tab=board works too.
-  function tabs(){ return hasBoard() ? TABS.concat([['work', 'Board']]) : TABS; }
+  function tabs(){
+    var list = hasBoard() ? TABS.concat([['work', 'Board']]) : TABS;
+    var n = window.ProjectBlockers ? ProjectBlockers.openCount() : 0;
+    if (!n) return list;
+    return list.map(function(t){ return t[0] === 'blockers' ? ['blockers', 'Blockers (' + n + ')'] : t; });
+  }
+  function isLead(){
+    if (card && card.submittedBy && isMe(card.submittedBy.email)) return true;
+    var e = me && me.email ? me.email.toLowerCase() : '';
+    var c = e ? commitments[e] : null;
+    return !!(c && Array.isArray(c.roles) && (c.roles.indexOf('Leader') >= 0 || c.roles.indexOf('Supervisor') >= 0));
+  }
+  function blockerCtx(){
+    return {
+      db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; },
+      fullWrite: function(){ return fullWrite; }, canEdit: canEdit, isLead: isLead,
+      members: memberEmails, setTab: setTab,
+      redraw: function(){ if (card && !editing) render(); }
+    };
+  }
   var tab = (location.hash.match(/[#&]tab=([^&]+)/) || [])[1];
+  if (!tab && /[#&]blocker=/.test(location.hash)) tab = 'blockers';
   if (tab === 'board') tab = 'work';
   // &tab=acknowledgments, from before they moved: the Research tab, at its Acknowledgments.
   var acksWanted = tab === 'acknowledgments';
@@ -324,7 +344,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
 
   function setTab(name, focus){
     if (name === tab) return;
-    var hash = location.hash.replace(/&(tab|card|item|post|msg)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
+    var hash = location.hash.replace(/&(tab|card|item|post|msg|blocker)=[^&]*/g, '') + (name === 'overview' ? '' : '&tab=' + name);
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e){}
     BOLD.switchTab('.tabs', el('projectBody'), function(){ tab = name; editing = false; render(); });
     if (focus) document.querySelector('.tab.active').focus();
@@ -497,6 +517,8 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       needTalks();
       return withSide(ProjectActivity.html({ db: db, pid: wsKey, card: card, talks: talks, redraw: function(){ if (tab === 'activity' && !editing) render(); } }));
     },
+    // Its decision blockers: kept across redraws (project-blockers.js).
+    blockers: function(){ return wsKey ? '<div id="blockersMount"></div>' : '<p class="detail-muted">Loading\u2026</p>'; },
     // Its work board: the board keeps its own drawing (project-work.js), put back in here on each render.
     work: function(){ return '<div id="workMount"></div>'; },
     // Its conversations: the forum keeps its own drawing, put back in here on each render.
@@ -572,6 +594,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     // What Join, Leave, a role's change and the rest said.
     if (wsMsg) html += '<p class="detail-hint">' + wsMsg + '</p>';
     html += setupPanelHtml();
+    if (wsKey && window.ProjectBlockers) html += ProjectBlockers.bannerHtml(blockerCtx());
     html += '<div class="tabs" role="tablist" aria-label="Project">' + tabs().map(function(t){
       var on = t[0] === tab;
       return '<button class="tab' + (on ? ' active' : '') + '" type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + on + '"' +
@@ -587,6 +610,9 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
     if (tab !== 'research' && window.ProjectResearch) ProjectResearch.stop();
     if (tab === 'research' && window.ProjectResearch) ProjectResearch.wire(el('projectPanel'), researchOpts(), function(){ if (tab === 'research') render(); });
     if (acksWanted && tab === 'research' && el('lp-acknowledgments')) { acksWanted = false; el('lp-acknowledgments').scrollIntoView({ block: 'start' }); }
+    if (tab === 'blockers' && wsKey && window.ProjectBlockers) {
+      ProjectBlockers.mount(el('blockersMount'), blockerCtx());
+    }
     if (tab === 'work') {
       ProjectWork.start({ db: db, pid: wsKey, me: function(){ return me; }, ws: function(){ return ws; }, fullWrite: function(){ return fullWrite; },
         canEdit: canEdit, members: memberEmails, callWorkspace: callWorkspace });
@@ -2100,6 +2126,7 @@ function escapeHtml(s){ return BOLD.escapeHtml(s); }
       if (cardUnsub) { cardUnsub(); cardUnsub = null; }
       if (wsUnsub) { wsUnsub(); wsUnsub = null; wsKey = ''; }
       stopTalks();
+      if (window.ProjectBlockers) ProjectBlockers.stop();
       if (commitmentsUnsub) commitmentsUnsub();
       commitmentsUnsub = null; commitments = {}; commitmentsLoaded = false; commitmentsError = false;
       return cacheClear();

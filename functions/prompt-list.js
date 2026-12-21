@@ -47,6 +47,10 @@
       needs: ['pitch_parts', 'answer_shape', 'project'] },
     { key: 'sofya-problem', group: 'Projects and problems', title: 'Adding a problem', what: 'Helps someone add an open problem to the Problem Bank, by conversation.',
       gaps: { answer_shape: SHAPE, objectives: 'The northstars and moonshots.', problems: 'The problems already there.', projects: 'The projects.' }, needs: ['answer_shape', 'objectives', 'problems', 'projects'] },
+    { key: 'sofya-blocker', group: 'Projects and problems', title: 'Spotting a decision blocker',
+      what: 'Reads a project conversation to tell whether it has hit a decision bottleneck that needs an approver and a change to BOLD.OS.',
+      gaps: { project: 'The project’s title and headline.', existing: 'Open blockers already raised on this project.', thread: 'The conversation messages, without email addresses.', answer_shape: SHAPE },
+      needs: ['project', 'thread', 'answer_shape'] },
     { key: 'sofya-build', group: 'Building BOLD.OS', title: 'Building a card', what: 'Builds a change to BOLD.OS from a card, with the people who asked for it.', gaps: {}, needs: [] },
     { key: 'sofya-unprompted', group: 'Experiments', title: 'Unprompted Replies', what: 'Decides whether to speak when nobody asked.', gaps: {}, needs: [],
       locked: 'It stays as it is while Jude’s decisions are voted on, or the votes wouldn’t be on the same thing.' }
