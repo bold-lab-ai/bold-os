@@ -652,7 +652,7 @@
       return;
     }
     if (f.dataset.submit === 'Recuse' && ARRANGED) {
-      BOLD.confirmAction({ title: 'Decline your slot on ' + fmt(s.meetingId) + '?', go: 'Decline slot', effects: ['Open the slot' + (PAPER ? ' and clear your paper from it' : ''), 'Tell the organisers, with your reason'] }).then(function(ok){ if (ok) act('Recuse', data); });
+      BOLD.confirmAction({ title: 'Decline your slot on ' + fmt(s.meetingId) + '?', go: 'Decline slot', effects: ['Open the slot' + (PAPER ? ' and clear your paper from it' : ''), 'Tell the organisers the slot is open: they read your reason on the rota'] }).then(function(ok){ if (ok) act('Recuse', data); });
       return;
     }
     if (s && f.dataset.submit === 'Assign') {

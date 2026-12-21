@@ -681,7 +681,7 @@ test('declining on such a rota asks first, saying the organisers are told; the g
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(p.confirms.length, 1);
   assert.ok(!p.confirms[0].always, 'one or two people hear of it: “Don’t ask me again” may skip it');
-  assert.deepEqual(plain(p.confirms[0].effects), ['Open the slot and clear your paper from it', 'Tell the organisers, with your reason']);
+  assert.deepEqual(plain(p.confirms[0].effects), ['Open the slot and clear your paper from it', 'Tell the organisers the slot is open: they read your reason on the rota']);
   assert.deepEqual(plain(p.calls.find(c => c.name === 'groupRotaRecuse').data), { rota: 'reading-group.html', reason: 'Away', slotId: 'slot-1', revision: 1 });
   const g = await organiserPage([{ presenterSlackId: 'U1', topic: 'A talk' }], false, null);
   send(g);
