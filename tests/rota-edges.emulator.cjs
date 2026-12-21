@@ -1,5 +1,5 @@
 // Edge cases of a rota whose organisers set the presenters (rota-kinds.js `assign`): swapping as someone who
-// isn't BOLD-internal, a draft with a swap pending, pushing back at a published rota's end, publishing a drawn
+// isn't BOLD-internal, a draft that takes no swap or offer and counts as nobody's history, pushing back at a published rota's end, publishing a drawn
 // draft by its details, drawing again after its first date, and moving between a held meeting and one to come.
 // Against the Firestore emulator, as tests/rota-draft.emulator.cjs:
 // `firebase emulators:exec --only firestore --project demo-test 'node tests/rota-edges.emulator.cjs'`.
@@ -51,15 +51,28 @@ const check = async (name, fn) => { try { await fn(); console.log('ok    ' + nam
 
   await rota.groupRotaPool(req(boss, { action: 'add', slackIds: ['INT1', 'INT2'] }));
 
-  await check('2  a draft with a swap pending isn’t drawn again or discarded until it’s settled', async () => {
-    const d = await draw({ label: 'Pending', start: '2099-03-02', spare: 0 });
-    const asked = await rota.groupRotaRequestSwap(req(mail((await read('2099-03-02')).presenterSlackId), { slotId: slot('2099-03-02'), otherSlotId: slot('2099-03-09') }));
-    await refused(rota.groupRotaDraft, req(boss, { action: 'discard', seasonId: d.id }), 'failed-precondition', /pending/);
-    await refused(rota.groupRotaDraft, req(boss, { action: 'draw', seasonId: d.id }), 'failed-precondition', /pending/);
-    assert.ok(await read('2099-03-02'), 'its slots are still there');
-    await rota.groupRotaCancelSwap(req(mail((await read('2099-03-02')).presenterSlackId), { id: asked.id }));
+  await check('2  a draft takes no swap and no offer, so nobody is contacted about it and it is drawn again or discarded freely', async () => {
+    const d = await draw({ label: 'Pending', start: '2099-03-02', spare: 1 });
+    const first = (await read('2099-03-02')).presenterSlackId, email = first === 'UA' ? boss : mail(first);
+    // Between two of its slots; and between one of its slots and a published one.
+    await refused(rota.groupRotaRequestSwap, req(email, { slotId: slot('2099-03-02'), otherSlotId: slot('2099-03-09') }), 'failed-precondition', /still a draft/);
+    await meeting('2099-09-07', 'rg-edges-live'); await put('2099-09-07', first === 'INT2' ? 'INT1' : 'INT2');
+    await refused(rota.groupRotaRequestSwap, req(email, { slotId: slot('2099-03-02'), otherSlotId: slot('2099-09-07') }), 'failed-precondition', /still a draft/);
+    await refused(rota.groupRotaRequestSwap, req(mail(first === 'INT2' ? 'INT1' : 'INT2'), { slotId: slot('2099-09-07'), otherSlotId: slot('2099-03-02') }), 'failed-precondition', /still a draft/);
+    // Its spare week's open slot isn't offered either.
+    const open = (await db.collection('groupRotaSlots').where('seriesId', '==', rg).get()).docs.find(s => s.data().meetingId > '2099-03-02' && s.data().meetingId < '2099-09-01' && !s.data().presenterSlackId);
+    await refused(rota.groupRotaOfferShort, req(boss, { slotId: open.id, recipientSlackId: 'UA' }), 'failed-precondition', /still a draft/);
+    assert.deepEqual([(await db.collection('groupRotaSwaps').get()).docs.filter(s => s.data().status === 'pending').length, (await db.collection('groupRotaOffers').get()).size], [0, 0]);
+    assert.ok(!(await read('2099-03-02')).pendingActionId);
+    // Nothing holds it up.
+    await rota.groupRotaDraft(req(boss, { action: 'draw', seasonId: d.id }));
     await rota.groupRotaDraft(req(boss, { action: 'discard', seasonId: d.id }));
     assert.equal(await read('2099-03-02'), undefined);
+    // Published, the same swap goes through.
+    const live = await draw({ label: 'Then published', start: '2099-03-02', spare: 0 });
+    await rota.groupRotaDraft(req(boss, { action: 'publish', seasonId: live.id, tell: false }));
+    const who = (await read('2099-03-02')).presenterSlackId;
+    await rota.groupRotaRequestSwap(req(who === 'UA' ? boss : mail(who), { slotId: slot('2099-03-02'), otherSlotId: slot('2099-03-09') }));
   });
 
   await check('3  pushing back at a published rota’s end doesn’t put its presenter in a draft nobody sees', async () => {
@@ -97,6 +110,25 @@ const check = async (name, fn) => { try { await fn(); console.log('ok    ' + nam
     assert.ok(start >= today && start < new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10), 'the next Monday, not ' + start);
     assert.equal(new Date(start + 'T12:00:00Z').getUTCDay(), 1);
     await rota.groupRotaDraft(req(boss, { action: 'discard', seasonId: d.id }));
+  });
+
+  await check('5b a draft whose date has passed is nobody’s presentation history: only published meetings decide who is drawn first', async () => {
+    const held = async (date, seasonId, who) => {
+      await db.collection('groupRotaMeetings').doc(rg + '-' + date).set({ date, seasonId, series: rg, status: 'scheduled', origin: 'site' });
+      await db.collection('groupRotaSlots').doc(slot(date)).set({ seriesId: rg, meetingId: date, date, slotNumber: 1, presenterSlackId: who, outcome: 'unconfirmed', revision: 1, origin: 'site' });
+    };
+    // INT2 presented in 2020, on the published rota. INT1 was only ever on a draft, later, that nobody saw.
+    await db.collection('groupMeetingSeasons').doc('rg-edges-stale').set({ series: rg, label: 'Never published', publicationState: 'draft' });
+    await held('2020-03-02', 'rg-edges-live', 'INT2');
+    await held('2021-03-01', 'rg-edges-stale', 'INT1');
+    // Were the draft counted, INT1 would be the more recent presenter and come last. Never having presented, they come first, every time.
+    for (let i = 0; i < 6; i++) {
+      const d = await draw({ label: 'History', start: '2099-12-07', spare: 0 });
+      assert.deepEqual([(await read('2099-12-07')).presenterSlackId, (await read('2099-12-14')).presenterSlackId], ['INT1', 'INT2']);
+      await rota.groupRotaDraft(req(boss, { action: 'discard', seasonId: d.id }));
+    }
+    await db.collection('groupRotaSlots').doc(slot('2021-03-01')).delete(); await db.collection('groupRotaMeetings').doc(rg + '-2021-03-01').delete();
+    await db.collection('groupRotaSlots').doc(slot('2020-03-02')).delete(); await db.collection('groupRotaMeetings').doc(rg + '-2020-03-02').delete();
   });
 
   await check('6  moving presenters between a held meeting and one to come leaves each meeting its own outcome', async () => {

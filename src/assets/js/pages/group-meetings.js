@@ -79,7 +79,8 @@
   function future(m){ return !!m && !m.hidden && m.status !== 'skipped' && !past(m); }
   function mine(s){ return !!access && !!access.slackId && !!s.presenterSlackId && s.presenterSlackId === access.slackId; }
   function able(s){ return !!access && mine(s) && future(meetings.filter(function(m){ return m.date === s.meetingId; })[0]) && !s.pendingActionId; }
-  function ownSlots(){ return slots.filter(function(s){ return mine(s) && !s.pendingActionId && future(meetings.filter(function(m){ return m.date === s.meetingId; })[0]); }); }
+  // Their slots to swap from: upcoming, with nothing pending, and not in a draft (isDraft).
+  function ownSlots(){ return slots.filter(function(s){ var m = meetings.filter(function(x){ return x.date === s.meetingId; })[0]; return mine(s) && !s.pendingActionId && future(m) && !isDraft(m); }); }
   function disabled(ok, reason){ return ok ? '' : ' disabled title="' + esc(reason) + '"'; }
   function slotLabel(s){ return 'Slot ' + s.slotNumber; }
   function isDiscussion(s){ return s.slotType === 'discussion'; }
@@ -123,8 +124,9 @@
     var claimant = open && !alreadyPresenting && access && (access.registered && access.eligible || access.preview);
     var why = !access ? 'Sign in to use this action' : access.reason || 'Only the assigned presenter may use this action for an upcoming slot';
     var swapSources = !own ? ownSlots() : [];
-    var swapReason = !s.presenterSlackId ? 'This slot has no presenter' : !future(m) ? 'Only upcoming slots can be swapped' : s.pendingActionId ? 'A change is already pending' : !swapSources.length ? 'You need your own upcoming slot' : access && access.reason || 'An active eligible rota registration is required';
-    var swapReady = !!s.presenterSlackId && future(m) && !s.pendingActionId && !!swapSources.length && !!access && (ASSIGN || access.registered && access.eligible || access.preview);
+    var draft = !!m && isDraft(m);
+    var swapReason = !s.presenterSlackId ? 'This slot has no presenter' : !future(m) ? 'Only upcoming slots can be swapped' : draft ? 'This rota is still a draft: swaps open once it is published' : s.pendingActionId ? 'A change is already pending' : !swapSources.length ? 'You need your own upcoming slot' : access && access.reason || 'An active eligible rota registration is required';
+    var swapReady = !!s.presenterSlackId && future(m) && !draft && !s.pendingActionId && !!swapSources.length && !!access && (ASSIGN || access.registered && access.eligible || access.preview);
     var editAllowed = can || admin && assigned && !s.pendingActionId;
     var editButton = function(field, label, missing){ return '<button type="button" class="rota-field-button' + (missing ? ' is-missing' : '') + '" data-action="edit" data-focus="' + field + '" data-id="' + esc(s.id) + '" aria-label="' + esc(missing ? label : 'Edit ' + ({ topic: 'title', projectId: 'project', paperUrl: 'paper link', abstract: 'abstract', why: 'reason' }[field] || 'slides')) + '"' + disabled(editAllowed, why) + '>' + esc(label) + '</button>'; };
     var slide = s.slidesUrl ? '<a data-rota-slides-link href="' + esc(s.slidesUrl) + '" target="_blank" rel="noopener">Slides <span class="rota-resource-arrow" aria-hidden="true">↗</span></a>' : own ? editButton('slidesUrl', 'Add slides', true) : '';
@@ -155,7 +157,7 @@
     // Removed by an organiser: an untouched open slot, or any slot of a meeting to come with nothing pending.
     var untouched = s.origin === 'site' && s.revision === 0 && !assigned;
     var menuControls = assignControls + (!own && admin && assigned ? '<button type="button" class="btn-text" data-action="edit" data-id="' + esc(s.id) + '"' + disabled(adminEdit, why) + '>' + (PAPER ? 'Edit paper' : s.slidesUrl ? 'Edit talk' : 'Add slides URL / edit talk') + '</button>' : '') +
-      (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'An offer is already pending') + '>Offer slot</button>' : '') +
+      (!assigned && future(m) && admin ? '<button type="button" class="btn-text" data-action="offer" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId && !draft, draft ? 'This rota is still a draft: set its presenters yourself, or publish it first' : 'An offer is already pending') + '>Offer slot</button>' : '') +
       (!assigned && s.pendingActionId && admin ? '<button type="button" class="btn-text" data-action="cancelOffer" data-pending="' + esc(s.pendingActionId) + '">Withdraw offer</button>' : '') +
       (!own && !future(m) && admin ? '<button type="button" class="btn-text" data-action="outcome" data-id="' + esc(s.id) + '">Set outcome</button>' : '') +
       (admin && (untouched || future(m)) ? '<button type="button" class="btn-text" data-action="deleteSlot" data-id="' + esc(s.id) + '"' + disabled(!s.pendingActionId, 'A swap or an offer is pending') + '>Remove slot</button>' : '') +

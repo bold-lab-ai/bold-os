@@ -198,6 +198,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (!left.exists || !right.exists) error('not-found', 'Slot not found.');
       const x = left.data(), y = right.data();
       const [mx, my] = await Promise.all([tx.get(meetingRef(a.seriesId, x.meetingId)), tx.get(meetingRef(a.seriesId, y.meetingId))]);
+      // A rota still a draft is its organisers' alone: nobody is asked to swap on it, and nothing pending holds its redrawing up.
+      if (mx.exists && my.exists && ((await draftSeason(tx, mx.data())) || (await draftSeason(tx, my.data())))) error('failed-precondition', 'This rota is still a draft: swaps open once it is published.');
       if (x.seriesId !== a.seriesId || y.seriesId !== a.seriesId || discussion(x) || discussion(y) || x.presenterSlackId !== a.slackId || !y.presenterSlackId || y.presenterSlackId !== target.data().presenterSlackId || y.presenterSlackId === a.slackId || !maySwap(a.series, recipient) || pending(x) || pending(y) || !mx.exists || !my.exists || !upcoming(mx.data(), a.series) || !upcoming(my.data(), a.series)) error('failed-precondition', 'These slots cannot be swapped.');
       const deadline = Math.min(expiresAt, Date.parse(mx.data().date + 'T00:00:00Z'), Date.parse(my.data().date + 'T00:00:00Z'));
       tx.create(swapRef, { slotId: first.id, otherSlotId: second.id, slotRevision: x.revision, otherRevision: y.revision, requesterSlackId: a.slackId, recipientSlackId: y.presenterSlackId, createdAt: now(), expiresAt: deadline, status: 'pending', notificationState: 'queued' });
@@ -260,6 +262,8 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       const snap = await tx.get(ref);
       if (!snap.exists) error('not-found', 'Slot not found.');
       const s = snap.data(), [m, peers] = await Promise.all([tx.get(meetingRef(a.seriesId, s.meetingId)), tx.get(slotsOn(a.seriesId, s.meetingId))]);
+      // Nor is a slot of a draft offered: whoever it's for can't see it. Its organisers set its presenters themselves.
+      if (m.exists && (await draftSeason(tx, m.data()))) error('failed-precondition', 'This rota is still a draft: set its presenters yourself, or publish it first.');
       if (s.seriesId !== a.seriesId || discussion(s) || !m.exists || !upcoming(m.data(), a.series) || s.presenterSlackId || pending(s) || !target.registered || peers.docs.some(x => x.data().presenterSlackId === recipient)) error('failed-precondition', 'This vacancy cannot be offered to that presenter.');
       tx.create(offerRef, { slotId: ref.id, expectedRevision: s.revision, recipientSlackId: recipient, offeredBy: a.email, createdAt: now(), expiresAt: Math.min(now() + 7 * 86400000, Date.parse(s.date + 'T00:00:00Z')), status: 'pending', notificationState: 'queued' });
       tx.update(ref, { pendingActionId: offerRef.id });
@@ -733,14 +737,16 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
       if (!Moves.isOccurrence(a.series.meeting, a.series.eventStart || '', start)) error('failed-precondition', 'The first date must be one of ' + a.series.rota.the + '’s own dates.');
       if (!label || label.length > 120) error('invalid-argument', 'Give the rota a name (up to 120 characters).');
       if (!Number.isInteger(spare) || spare < 0 || spare > 12) error('invalid-argument', 'Choose between 0 and 12 spare weeks.');
-      const [poolSnap, memberDocs, slotDocs, meetingDocs] = await Promise.all([pools.doc(a.seriesId).get(), allMembers(a), allSlots(a), seriesMeetings(a)]);
+      const [poolSnap, memberDocs, slotDocs, meetingDocs, seasonDocs] = await Promise.all([pools.doc(a.seriesId).get(), allMembers(a), allSlots(a), seriesMeetings(a), allSeasons(a)]);
       const inPool = Object.keys((poolSnap.exists && poolSnap.data().members) || {});
       const institutions = new Map(memberDocs.docs.map(m => [m.id, clean(m.data().institution)]));
       const people = a.people.filter(p => inPool.includes(p.slackId)).map(p => ({ id: p.slackId, institution: institutions.get(p.email) || '' }));
       if (!people.length) error('failed-precondition', 'Nobody is in the presenter pool yet.');
       if (people.length + spare > DRAFT_WEEKS) error('failed-precondition', 'At most ' + DRAFT_WEEKS + ' weeks at a time.');
-      // When each last presented: a meeting already held (not skipped), unless recorded as not having presented.
-      const held = new Map(meetingDocs.docs.map(m => [m.data().date, when(m.data(), a.series)]).filter(([, m]) => m.status !== 'skipped' && !upcoming(m, a.series)));
+      // When each last presented: a meeting already held (not skipped) of a published rota, unless recorded as not
+      // having presented. A draft whose dates have passed was never held: nobody saw it.
+      const live = new Set(seasonDocs.docs.filter(s => s.data().publicationState === 'published').map(s => s.id));
+      const held = new Map(meetingDocs.docs.filter(m => live.has(m.data().seasonId)).map(m => [m.data().date, when(m.data(), a.series)]).filter(([, m]) => m.status !== 'skipped' && !upcoming(m, a.series)));
       const last = {};
       slotDocs.docs.map(s => s.data()).forEach(s => { if (s.presenterSlackId && held.has(s.meetingId) && s.outcome !== 'did-not-present' && !(last[s.presenterSlackId] > s.meetingId)) last[s.presenterSlackId] = s.meetingId; });
       order = Rotas.draftOrder(people, last, Math.random);

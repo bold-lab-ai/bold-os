@@ -1000,3 +1000,21 @@ test('an organiser sees whom an offer awaits and what became of its Slack messag
   const own = await page(false, true, { access: { people: controlRoster, offers: [{ id: 'offer-1', slotId: 'slot-1', mine: true, recipientSlackId: 'U1', notificationState: 'pilot' }] }, snapshot });
   assert.match(own.body.innerHTML, /<p class="rota-offer">Offered to you\. /);
 });
+
+test('a rota still a draft takes no swap and no offer: both are greyed out, with why', async () => {
+  const season = publicationState => [{ id: 'season-1', label: 'Next term', publicationState }];
+  const snapshot = publicationState => ({ seasons: season(publicationState), members: [],
+    meetings: [{ date: '2099-03-02', seasonId: 'season-1', startTime: '15:00', status: 'scheduled', origin: 'site' }, { date: '2099-03-09', seasonId: 'season-1', startTime: '15:00', status: 'scheduled', origin: 'site' }],
+    slots: [{ id: 'mine', meetingId: '2099-03-02', date: '2099-03-02', slotNumber: 1, revision: 1, outcome: 'unconfirmed', presenterSlackId: 'U1' },
+      { id: 'theirs', meetingId: '2099-03-09', date: '2099-03-09', slotNumber: 1, revision: 1, outcome: 'unconfirmed', presenterSlackId: 'U2' },
+      { id: 'open', meetingId: '2099-03-09', date: '2099-03-09', slotNumber: 2, revision: 0, outcome: 'unconfirmed', origin: 'site', presenterSlackId: '' }] });
+  const drafted = (await page(false, true, { dataset: ASSIGN_PAGE, people: roster, snapshot: snapshot('draft') })).body.innerHTML;
+  assert.match(drafted, /data-rota-hint="Request Swap · This rota is still a draft: swaps open once it is published"[^>]*><button type="button" class="rota-swap-trigger" data-action="swap" data-id="theirs" aria-label="Request swap" disabled>/);
+  assert.match(drafted, /data-action="offer" data-id="open" disabled title="This rota is still a draft: set its presenters yourself, or publish it first">Offer slot</);
+  // Setting its presenters is how a draft is settled: that stays.
+  assert.match(drafted, /data-action="assign" data-id="open">Set presenter</);
+  // Published, both open.
+  const live = (await page(false, true, { dataset: ASSIGN_PAGE, people: roster, snapshot: snapshot('published') })).body.innerHTML;
+  assert.match(live, /data-rota-hint="Request Swap"><button type="button" class="rota-swap-trigger" data-action="swap" data-id="theirs" aria-label="Request swap">/);
+  assert.match(live, /data-action="offer" data-id="open">Offer slot</);
+});
