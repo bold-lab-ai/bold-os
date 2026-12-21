@@ -9,13 +9,15 @@ class HttpsError extends Error { constructor(code, message) { super(message); th
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 admin.initializeApp({ projectId: 'demo-rota-messages' });
 const db = admin.firestore();
-let sends = [];
+let sends = [], failing = new Set();
 const rota = require('../functions/group-rota')({
   db, admin, HttpsError, onCall: (opts, fn) => fn || opts, onSchedule: (opts, fn) => fn,
   signedInEmail: r => r.email, requireAccess: async () => {}, seesEvent: async () => true, rolesEmails: async () => [],
   groupFor: async email => (await db.collection('members').doc(email).get()).data()?.category || 'pan',
   isFullWrite: async () => false, viewingAs: () => '',
-  pilotSlack: async (token, key, label, message) => { assert.equal(token, 'mock-token'); sends.push({ key, label, to: message.emails.slice().sort().join(','), text: message.text }); return { pilot: true }; },
+  pilotSlack: async (token, key, label, message) => { assert.equal(token, 'mock-token'); const to = message.emails.slice().sort().join(',');
+    if (failing.has(to)) throw new Error('Slack is down');
+    sends.push({ key, label, to, text: message.text, ...(message.noticeId ? { noticeId: message.noticeId } : {}) }); return { pilot: true }; },
   botToken: { value: () => 'mock-token' }, logger: { error: () => {}, warn: () => {} }
 });
 const RG = 'reading-group.html';
@@ -54,6 +56,7 @@ const spoken = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB',
   assert.deepEqual([out[0].key, out[0].to], ['rota-organisers', [boss, second].sort().join(',')]);
   assert.equal(out[0].text, 'Person P1 can’t present at the reading group on ' + spoken(day) + ', so the slot is open. <https://bold-lab-ai.github.io/bold-os/reading-group.html?tab=organisers&show=declined|See their reason, and choose who presents>.');
   assert.doesNotMatch(JSON.stringify(out), /conference/, 'the reason is in nothing that is sent');
+  assert.equal('noticeId' in out[0], false, 'a message to several people names no single Inbox note');
   assert.doesNotMatch(JSON.stringify((await db.collection('groupRotaNotifications').get()).docs.map(x => x.data())), /conference/, 'nor in the record of what was sent');
   // Nobody but its organisers is given it: not whoever declined, nor another presenter.
   assert.equal((await rota.groupRotaAccess(req(mail('P1'), { rota: RG }))).declines, undefined);
@@ -97,9 +100,42 @@ const spoken = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB',
   assert.deepEqual(taken(), []);
   assert.equal((await rota.groupRotaSnapshot(req(boss, { rota: RG }))).seasons.find(s => s.id === quiet.id).told, 'skipped');
   await refused(rota.groupRotaDraft, req(mail('P1'), { rota: RG, action: 'tell', seasonId: quiet.id }), 'permission-denied');
-  assert.equal((await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id }))).told, 3);
-  assert.equal(taken().length, 3);
-  assert.equal((await db.collection('groupMeetingSeasons').doc(quiet.id).get()).data().told, 'sent');
+  // One of its meetings was moved to the Tuesday: its presenter is told the day it is held. Another's message
+  // fails: the rota says who couldn't be told, to its organisers only, and isn't marked as sent.
+  const summer = (await db.collection('groupRotaSlots').where('seriesId', '==', rg).get()).docs.map(x => x.data()).filter(x => x.meetingId >= '2099-06-01' && x.presenterSlackId);
+  const movedSlot = summer.find(x => x.presenterSlackId === 'P1'), heldOn = new Date(new Date(movedSlot.meetingId + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10);
+  await db.collection('eventSeries').doc(rg).update({ meetingMoved: { [movedSlot.meetingId]: { date: heldOn, time: '11:00', minutes: 60 } } });
+  failing.add(mail('P2'));
+  assert.deepEqual(await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id })), { ok: true, id: quiet.id, told: 2, failed: 1 });
+  out = taken();
+  assert.deepEqual(out.map(x => x.to).sort(), [mail('P1'), mail('P3')]);
+  assert.match(out.find(x => x.to === mail('P1')).text, new RegExp('you present on ' + spoken(heldOn) + '\\. '));
+  assert.ok(out.every(x => /^rota-published-/.test(x.noticeId)), 'each has its Inbox note’s id, so a retry keeps no second note');
+  let summerSeason = (await db.collection('groupMeetingSeasons').doc(quiet.id).get()).data();
+  assert.deepEqual([summerSeason.told, summerSeason.toldFailed], ['failed', ['P2']]);
+  assert.deepEqual((await rota.groupRotaSnapshot(req(boss, { rota: RG }))).seasons.find(x => x.id === quiet.id).toldFailed, ['P2']);
+  assert.equal('toldFailed' in (await rota.groupRotaSnapshot(req(mail('P1'), { rota: RG }))).seasons.find(x => x.id === quiet.id), false);
+  // Still failing: still recorded. Then tried again once it works: only whoever wasn't told hears, once.
+  assert.deepEqual(await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id })), { ok: true, id: quiet.id, told: 0, failed: 1 });
+  assert.deepEqual(taken(), []);
+  failing.clear();
+  assert.deepEqual(await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id })), { ok: true, id: quiet.id, told: 1, failed: 0 });
+  out = taken();
+  assert.deepEqual(out.map(x => x.to), [mail('P2')]);
+  summerSeason = (await db.collection('groupMeetingSeasons').doc(quiet.id).get()).data();
+  assert.deepEqual([summerSeason.told, summerSeason.toldFailed], ['sent', []]);
+  assert.equal((await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id }))).told, 0);
+  assert.deepEqual(taken(), []);
+  await db.collection('eventSeries').doc(rg).update({ meetingMoved: {} });
+  // A message cut short (still `sending`) goes again only once it has been so for 10 minutes; one to several
+  // people has no single Inbox note to name.
+  const stuck = db.collection('groupRotaNotifications').doc('published-' + quiet.id + '-' + rg + '-' + movedSlot.meetingId + '-slot-1-P1');
+  assert.equal((await stuck.get()).data().status, 'pilot');
+  await stuck.set({ kind: 'published', status: 'sending', at: Date.now() });
+  assert.equal((await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id }))).told, 0);
+  await stuck.set({ kind: 'published', status: 'sending', at: Date.now() - 11 * 60 * 1000 });
+  assert.equal((await rota.groupRotaDraft(req(boss, { rota: RG, action: 'tell', seasonId: quiet.id }))).told, 1);
+  assert.deepEqual(taken().map(x => x.to), [mail('P1')]);
 
   // ---------- the reminders, the week before ----------
   // A week in this test's world: Monday 2099-08-03 to Friday 2099-08-07; the meetings are the week after.

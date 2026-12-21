@@ -1027,3 +1027,18 @@ test('the address a decline’s message gives opens the Organisers tab at the De
   const member = await page(false, false, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, search: '?tab=organisers&show=declined' });
   assert.doesNotMatch(member.body.innerHTML, /rota-declined|Away that week/);
 });
+
+test('a published rota says whom it couldn’t tell, and tries only them again, asking first', async () => {
+  const snapshot = { ...draftSnapshot, seasons: [{ id: 'live', label: 'Now', publicationState: 'published', told: 'failed', toldFailed: ['U2'] },
+    { id: 'cut', label: 'Cut short', publicationState: 'published', told: 'sending' }, { id: 'old', label: 'Then', publicationState: 'published', told: 'sent', toldFailed: [] }] };
+  const p = await page(false, true, { dataset: ASSIGN_PAGE, people: roster, pool: withPool, snapshot });
+  tabTo(p, 'organisers');
+  assert.match(p.body.innerHTML, /1 presenter of “Now” couldn’t be told: [^<.]+\. <button[^>]*data-action="draftTell" data-season="live">Try again</);
+  assert.match(p.body.innerHTML, /Telling the presenters of “Cut short” didn’t finish\. <button[^>]*data-action="draftTell" data-season="cut">Try again</);
+  assert.doesNotMatch(p.body.innerHTML, /“Then”/);
+  click(p, { action: 'draftTell', season: 'live' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.confirms[0].always, true);
+  assert.match(p.confirms[0].effects.join(' '), /each presenter still to come who hasn’t been told\. Whoever was told already gets nothing more/);
+  assert.deepEqual(draftCalls(p), [{ rota: 'reading-group.html', action: 'tell', seasonId: 'live' }]);
+});

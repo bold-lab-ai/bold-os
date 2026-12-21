@@ -278,6 +278,8 @@
       (nominations.length ? '<h3>Put themselves forward (' + nominations.length + ')</h3><ul class="rota-pool-list">' + nominations.map(function(id){ return row(id, button('accept', id, 'Add to pool') + button('dismiss', id, 'Dismiss')); }).join('') + '</ul>' : '') +
       '<h3>In the pool (' + members.length + ')</h3>' + (members.length ? '<ul class="rota-pool-list">' + members.slice().sort(byName).map(function(id){ return row(id, button('remove', id, 'Remove')); }).join('') + '</ul>' : '<p>Nobody yet.</p>') + '</section>';
   }
+  // A published rota whose presenters haven't all been told (the season's `told`): what its button says.
+  var UNTOLD = { skipped: 'Tell them', failed: 'Try again', sending: 'Try again' };
   // Drawing a rota from the pool: the drafts, each to rearrange on the rota itself, draw again, publish or discard.
   function draftsHtml(){
     var inPool = (access && access.pool && access.pool.members || []).length;
@@ -290,9 +292,12 @@
         return '<li><span>' + esc(s.label || s.id) + ' · ' + own.length + ' meeting' + (own.length === 1 ? '' : 's') + (own.length ? ' from ' + esc(fmt(own[0])) : '') + '</span>' +
           button('draftAgain', s.id, 'Draw again') + button('draftPublish', s.id, 'Publish') + button('draftDiscard', s.id, 'Discard') + '</li>';
       }).join('') + '</ul><p class="event-form-hint">Rearrange a draft on the Upcoming tab: Move presenter and Change presenter work on it.</p>' : '') +
-      // Published without telling its presenters: offered here until it's done.
-      seasons.filter(function(s){ return s.publicationState === 'published' && s.told === 'skipped'; }).map(function(s){
-        return '<p>“' + esc(s.label || s.id) + '” was published without telling its presenters.' + button('draftTell', s.id, 'Tell them') + '</p>'; }).join('') + '</section>' + declinesHtml();
+      // Published without telling its presenters, or with some who couldn't be told: offered here until it's done.
+      seasons.filter(function(s){ return s.publicationState === 'published' && UNTOLD[s.told]; }).map(function(s){
+        var missed = s.toldFailed || [], label = '“' + esc(s.label || s.id) + '”';
+        return '<p>' + (s.told === 'skipped' ? label + ' was published without telling its presenters.'
+          : s.told === 'failed' && missed.length ? missed.length + (missed.length === 1 ? ' presenter' : ' presenters') + ' of ' + label + ' couldn’t be told: ' + missed.map(function(id){ return esc(name(id)); }).join(', ') + '.'
+          : 'Telling the presenters of ' + label + ' didn’t finish.') + button('draftTell', s.id, UNTOLD[s.told]) + '</p>'; }).join('') + '</section>' + declinesHtml();
   }
   // Who declined a slot and why: the organisers', where they set the presenters.
   function declinesHtml(){
@@ -587,8 +592,10 @@
       return;
     }
     if (action === 'draftTell') {
-      var tellId = button.dataset.season, tellName = (seasons.filter(function(x){ return x.id === tellId; })[0] || {}).label || 'this rota';
-      BOLD.confirmAction({ title: 'Tell the presenters of “' + tellName + '”?', go: 'Send messages', always: true, effects: ['Send each presenter still to come a Slack message with their date'] })
+      var tellId = button.dataset.season;
+      var tellSeason = seasons.filter(function(x){ return x.id === tellId; })[0] || {}, tellName = tellSeason.label || 'this rota';
+      BOLD.confirmAction({ title: 'Tell the presenters of “' + tellName + '”?', go: 'Send messages', always: true,
+        effects: [tellSeason.told === 'skipped' ? 'Send each presenter still to come a Slack message with their date' : 'Send a Slack message with their date to each presenter still to come who hasn’t been told. Whoever was told already gets nothing more'] })
         .then(function(ok){ if (ok) act('Draft', { action: 'tell', seasonId: tellId }); });
       return;
     }

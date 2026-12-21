@@ -308,19 +308,28 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     organisers: ['rota-organisers', 'A rota’s organisers told a presenter declined, someone asks to present, or a paper or presenter is missing'],
   };
   const day = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  // → whether it went now (false: sent before, nobody to send to, or it failed, which is logged, never thrown).
-  async function tell(kind, id, emails, text) {
+  // → 'sent' (it went now), 'before' (it went before, or is going), 'none' (nobody to send to) or 'failed'
+  // (logged, never thrown). One that failed, or was cut short (still `sending` after 10 minutes), goes again
+  // when asked again; to one person it has their Inbox note's id (`noticeId`), so that is never kept twice.
+  const STUCK = 10 * 60 * 1000;
+  async function tellState(kind, id, emails, text) {
     emails = [...new Set((emails || []).filter(Boolean))];
-    if (!emails.length) return false;
-    const nref = notifications.doc(id.slice(0, 200));
-    const reserved = await db.runTransaction(async tx => { const n = await tx.get(nref); if (n.exists) return false; tx.create(nref, { kind, status: 'sending', at: now() }); return true; });
-    if (!reserved) return false;
+    if (!emails.length) return 'none';
+    const key = id.slice(0, 200), nref = notifications.doc(key);
+    const reserved = await db.runTransaction(async tx => {
+      const n = await tx.get(nref), v = n.exists ? n.data() : null;
+      if (v && !(v.status === 'failed' || (v.status === 'sending' && Date.now() - new Date(v.at).getTime() > STUCK))) return false;
+      tx.set(nref, { kind, status: 'sending', at: now() }); return true;
+    });
+    if (!reserved) return 'before';
     try {
-      const sent = await pilotSlack(botToken.value(), TELLS[kind][0], TELLS[kind][1], { emails, text });
+      const sent = await pilotSlack(botToken.value(), TELLS[kind][0], TELLS[kind][1], { emails, text, ...(emails.length === 1 ? { noticeId: 'rota-' + key } : {}) });
       await nref.update({ status: sent.pilot ? 'pilot' : 'sent', at: now() });
-      return true;
-    } catch (e) { await nref.update({ status: 'failed', error: String(e).slice(0, 300), at: now() }); logger.error('Rota message failed', { id, error: String(e) }); return false; }
+      return 'sent';
+    } catch (e) { await nref.update({ status: 'failed', error: String(e).slice(0, 300), at: now() }); logger.error('Rota message failed', { id, error: String(e) }); return 'failed'; }
   }
+  // → whether it went now.
+  const tell = async (kind, id, emails, text) => await tellState(kind, id, emails, text) === 'sent';
   // Whoever an organiser put on a slot of a meeting to come, or took off one, is told (never the organiser
   // themselves, nor someone outside the roster). `slot`: { meetingId, slotNumber }; `m`: its meeting; `on`, `off`:
   // Slack ids; `key`: what makes this telling one of its own (each message goes once).
@@ -635,20 +644,25 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
   // ---------- messages ----------
   // What a rota tells its presenters and organisers: `tell` and TELLS, above.
   const organisersOf = series => (series.organisers || []).map(x => clean(x).toLowerCase()).filter(Boolean);
-  // A published rota's presenters, each told their date (those still to come). → how many.
+  // A published rota's presenters, each told the day they present (those still to come): the day the meeting
+  // is held, where it was moved. The season then says how it went: `told: 'sent'` once everyone has been told,
+  // else 'failed' with `toldFailed`, the Slack ids of whoever couldn't be (nobody in the roster to tell, or
+  // the message failed). Asked again, only they are told: whoever was told already hears nothing more.
+  // → { told: how many now, failed: how many couldn't be }.
   async function tellPublished(a, seasonId) {
     const [ms, ss] = await Promise.all([meetings.where('series', '==', a.seriesId).get(), slots.where('seriesId', '==', a.seriesId).get()]);
-    const dates = new Set(ms.docs.map(m => m.data()).filter(m => m.seasonId === seasonId && upcoming(m, a.series)).map(m => m.date));
-    const mine = ss.docs.filter(s => dates.has(s.data().meetingId) && s.data().presenterSlackId);
+    const held = new Map(ms.docs.map(m => m.data()).filter(m => m.seasonId === seasonId && upcoming(m, a.series)).map(m => [m.date, when(m, a.series).onDate]));
+    const mine = ss.docs.filter(s => held.has(s.data().meetingId) && s.data().presenterSlackId);
     const email = new Map(a.people.map(p => [p.slackId, p.email]));
-    let told = 0;
+    let told = 0; const failed = new Set();
     for (let i = 0; i < mine.length; i += 5) {
       const went = await Promise.all(mine.slice(i, i + 5).map(s => { const v = s.data();
-        return tell('published', 'published-' + seasonId + '-' + s.id + '-' + v.presenterSlackId, [email.get(v.presenterSlackId)],
-          'You’re on the rota of ' + a.series.rota.the + ': you present on ' + day(v.meetingId) + '. <' + link(v, a.series) + '|See the rota>, where you can swap with someone, or decline if you can’t make it.'); }));
-      told += went.filter(Boolean).length;
+        return tellState('published', 'published-' + seasonId + '-' + s.id + '-' + v.presenterSlackId, [email.get(v.presenterSlackId)],
+          'You’re on the rota of ' + a.series.rota.the + ': you present on ' + day(held.get(v.meetingId)) + '. <' + link(v, a.series) + '|See the rota>, where you can swap with someone, or decline if you can’t make it.'); }));
+      went.forEach((state, n) => { if (state === 'sent') told += 1; else if (state !== 'before') failed.add(mine[i + n].data().presenterSlackId); });
     }
-    return told;
+    await seasons.doc(seasonId).set({ told: failed.size ? 'failed' : 'sent', toldFailed: [...failed] }, { merge: true });
+    return { told, failed: failed.size };
   }
   // For every paper rota, the week before a meeting: on the Monday its presenter is asked for their paper, by
   // that Friday (and the organisers told if nobody presents); on the Wednesday, if the paper is still missing
@@ -716,16 +730,15 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
     // Telling a published rota's presenters their dates, when publishing left that for later.
     if (action === 'tell') {
       if (had.data().publicationState !== 'published') error('failed-precondition', 'Publish the rota first.');
-      const told = await tellPublished(a, id);
-      await seasons.doc(id).set({ told: 'sent' }, { merge: true });
-      return { ok: true, id, told };
+      return { ok: true, id, ...await tellPublished(a, id) };
     }
     if (had && had.data().publicationState !== 'draft') error('failed-precondition', 'That rota is published already: change it on the rota itself.');
     if (action === 'publish') {
-      // `tell: false`: publish without telling them; the page then offers to (told: 'skipped').
+      // `tell: false`: publish without telling them; the page then offers to (told: 'skipped'). Otherwise
+      // it is 'sending' until tellPublished says how it went, so one cut short is offered again too.
       const quiet = d.tell === false;
-      await seasons.doc(id).set({ publicationState: 'published', told: quiet ? 'skipped' : 'sent', ...stamp(a, 'Rota published') }, { merge: true });
-      return { ok: true, id, told: quiet ? 0 : await tellPublished(a, id) };
+      await seasons.doc(id).set({ publicationState: 'published', told: quiet ? 'skipped' : 'sending', ...stamp(a, 'Rota published') }, { merge: true });
+      return { ok: true, id, ...(quiet ? { told: 0, failed: 0 } : await tellPublished(a, id)) };
     }
     // What a drawing starts from: asked for now, or as the draft was drawn before (Draw again).
     const drawn = (had && had.data().drawn) || {};
@@ -1008,7 +1021,7 @@ module.exports = function rota({ db, admin, HttpsError, onCall, onSchedule, sign
         ['meetingId', 'date', 'slotNumber', 'slotType', 'presenterSlackId', 'legacyMemberId', 'legacyName', 'topic', 'slidesUrl', 'projectId', ...Rotas.PAPER_FIELDS, 'outcome', 'revision', 'pendingActionId', 'origin'])),
       members: projectId ? [] : a.people.filter(p => siteRole(p.email, admins, pis) || internalCategory((byEmail.get(p.email) || {}).category))
         .map(p => ({ id: p.slackId, active: !bySlack.has(p.slackId) || bySlack.get(p.slackId).active !== false })),
-      seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState', 'drawn', 'told']))
+      seasons: seasonDocs.docs.filter(doc => published.has(doc.id)).map(doc => pick(doc.id, doc.data(), ['label', 'regularTime', 'location', 'rotationDescription', 'publicationState', 'drawn', 'told'].concat(a.admin ? ['toldFailed'] : [])))
     };
   }
   async function register(request) {
