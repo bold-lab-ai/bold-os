@@ -56,6 +56,7 @@ const admin = require('firebase-admin');
 const crypto = require('crypto');
 const { createPhotoService } = require('./profile-photos');
 const { createServiceDesk } = require('./service-desk');
+const { createTextLibrary } = require('./text-library');
 const { isPastPaper, papersByProblem } = require('./past-paper');
 const { createGpuServers } = require('./gpu-servers');
 
@@ -68,6 +69,7 @@ const photoService = createPhotoService({
 });
 
 const serviceDesk = createServiceDesk({ db, bucket: { file: path => admin.storage().bucket().file(path) } });
+const textLibrary = createTextLibrary({ db, bucket: { file: path => admin.storage().bucket().file(path) } });
 
 // ---------- View as (#172) and branches (#177): a PI or admin previews the site ----------
 // The browser (bold.js) adds `viewAs` (a group: the eye chip's View as) and `branch` (an
@@ -3669,6 +3671,54 @@ exports.serviceDeskFile = onCall(
       if (err && err.deskCode) throw new HttpsError(err.deskCode, err.message);
       logger.error('serviceDeskFile failed', { action: data.action, error: String(err && err.stack || err) });
       throw new HttpsError('internal', 'Couldn’t do that. Try again.');
+    }
+  }
+);
+
+// The Text library's files (functions/text-library.js, text-library.html): the original kept
+// with an entry (a PDF, Word or text), downloaded by anyone with the Text library's View
+// through a short-lived link, and uploaded, removed or read (its text, before the entry
+// exists) by whoever has its Edit.
+exports.textFile = onCall(
+  { timeoutSeconds: 60, memory: '512MiB' },
+  async request => {
+    const email = signedInEmail(request).toLowerCase();
+    const data = request.data || {};
+    try {
+      await access.requireAccess(email, 'text-library', 'view');
+      // Awaited, so their errors reach the catch below.
+      if (data.action === 'link') return await textLibrary.link(data.id);
+      await access.requireAccess(email, 'text-library', 'edit');
+      const by = { email, name: (request.auth.token && request.auth.token.name) || email };
+      if (data.action === 'upload') return await textLibrary.upload(data.id, data.name, data.file, by);
+      if (data.action === 'remove') return await textLibrary.remove(data.id, by);
+      if (data.action === 'extract') return await textLibrary.extract(data.name, data.file);
+      throw new HttpsError('invalid-argument', 'Unknown action.');
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      if (err && err.libCode) throw new HttpsError(err.libCode, err.message);
+      logger.error('textFile failed', { action: data.action, error: String(err && err.stack || err) });
+      throw new HttpsError('internal', 'Couldn’t do that. Try again.');
+    }
+  }
+);
+
+// The text of a page, copied as-is for an entry added from a link (text-library.html):
+// whatever has the Text library's Edit, a link they say they'll keep with the entry. When
+// the page can't be read (a 404, a page drawn by the browser, as LinkedIn and X are), it
+// says so, and the page asks for the text to be pasted instead.
+exports.textFetch = onCall(
+  { timeoutSeconds: 30, memory: '512MiB' },
+  async request => {
+    const email = signedInEmail(request).toLowerCase();
+    try {
+      await access.requireAccess(email, 'text-library', 'edit');
+      return await textLibrary.fetch(String(((request.data || {}).url) || ''));
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      if (err && err.libCode) throw new HttpsError(err.libCode, err.message);
+      logger.error('textFetch failed', { error: String(err && err.stack || err) });
+      throw new HttpsError('internal', 'Couldn’t read that page. Try again, or paste the text.');
     }
   }
 );

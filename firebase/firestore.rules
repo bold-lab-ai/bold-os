@@ -305,6 +305,35 @@ service cloud.firestore {
         && deskCard(request.resource.data);
       allow delete: if may('service-desk', 'view') && hasFullWrite();
     }
+    // The Text library's entries (text-library.html): BOLD-exec's reusable texts (job
+    // descriptions, key emails, …), the text copied exactly from where it comes from. Read
+    // and changed by the Text library's row in Who can do what (BOLD-exec and above when
+    // it's set; BOLD-internal until, like a page without a row). `file` — the original kept
+    // with the entry (PDF, Word or text) — is the server's alone (textFile,
+    // functions/text-library.js), as the Service desk's is.
+    match /texts/{id} {
+      function textEntry(d) {
+        return d.title is string && d.title.size() > 0 && d.title.size() <= 120
+          && d.type in ['job', 'email', 'lab', 'bio', 'ack', 'other']
+          && d.tags is string && d.tags.size() <= 200
+          && d.text is string && d.text.size() > 0 && d.text.size() <= 200000
+          && d.source is string && d.source.size() <= 2000 && (d.source == '' || d.source.matches('^https://.+'))
+          && d.createdAt is number && d.updatedAt is number
+          && d.createdBy is string && d.createdName is string && d.createdName.size() <= 120
+          && d.updatedBy is string && d.updatedName is string && d.updatedName.size() <= 120
+          && d.get('changeNote', '') is string && d.get('changeNote', '').size() <= 300;
+      }
+      allow read: if may('text-library', 'view');
+      allow create: if may('text-library', 'edit')
+        && request.resource.data.keys().hasOnly(['title', 'type', 'tags', 'text', 'source', 'createdAt', 'createdBy', 'createdName', 'updatedAt', 'updatedBy', 'updatedName', 'changeNote'])
+        && textEntry(request.resource.data)
+        && request.resource.data.createdBy == email().lower() && request.resource.data.updatedBy == email().lower();
+      allow update: if may('text-library', 'edit')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'type', 'tags', 'text', 'source', 'updatedAt', 'updatedBy', 'updatedName', 'changeNote'])
+        && textEntry(request.resource.data)
+        && request.resource.data.updatedBy == email().lower();
+      allow delete: if may('text-library', 'edit');
+    }
     // The lab's API keys, encrypted (functions/api-keys.js, Settings › BOLD Agent): server only.
     match /apiKeys/{scope} {
       allow read, write: if false;

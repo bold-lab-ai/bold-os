@@ -926,6 +926,9 @@
     { label: 'Meeting', href: 'meeting-new.html', can: may('calendar', 'view') },
     // What's added to a list (collections.js).
     { lists: true },
+    // BOLD-exec's reusable texts (text-library.html): its sidebar link is written in in
+    // textLibraryNav, so the menu of this file needs no row in site.js's nav.
+    { label: 'Text library', href: 'text-library.html#new', can: may('text-library', 'edit') },
     // Skills and tools are both for agents (MCP): side by side, named so.
     { label: 'Agent skill', href: 'skill.html?new', can: pi },
     { label: 'Agent tool', href: 'tool.html?new', can: may('tools', 'edit') },
@@ -1436,7 +1439,8 @@
   var AREA_NAMES = { boldiquette: 'BOLDiquette', projects: 'Projects', 'problem-bank': 'Problem Bank', profile: 'Your profile', calendar: 'Calendar', 'ml-cycle': 'ML Conference Cycle',
     people: 'People', requests: 'Requests', events: 'Events', agents: 'Agents', tools: 'Tools', skills: 'Skills', guides: 'How to',
     'service-desk': 'Service desk', 'get-started': 'Get started', search: 'Search', changelog: 'Changes',
-    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships' };
+    experimental: 'Experimental', conversations: 'Conversations', 'gpu-servers': 'GPU servers', partnerships: 'Partnerships',
+    'text-library': 'Text library' };
   BoldCollections.all.forEach(function(d){ if (!AREA_NAMES[d.area]) AREA_NAMES[d.area] = d.title; });
   BOLD.areaName = function(a){ return AREA_NAMES[a] || a; };
   var WHAT = ['view', 'edit'];
@@ -1879,6 +1883,22 @@
     });
   }
 
+  // The Text library (text-library.html): BOLD-exec's reusable texts. Its link is written in
+  // here, not in site.js's nav — one group, shown only to whoever may view it (sidebarAccess's
+  // [data-area] keeps it out of everyone else's menu).
+  function textLibraryNav(){
+    var groups = document.querySelector('#sidebar .nav-groups');
+    if (!groups || groups.querySelector('.nav-group[data-area="text-library"]')) return;
+    var on = (location.pathname.split('/').pop() || 'index.html') === 'text-library.html';
+    var g = document.createElement('div');
+    g.className = 'nav-group';
+    g.setAttribute('data-area', 'text-library');
+    g.innerHTML = '<div class="nav-group-head">' +
+      '<a class="nav-group-label' + (on ? ' active' : '') + '" href="text-library.html">Text library</a>' +
+      '<button class="nav-group-toggle" type="button" aria-label="Open or close Text library"></button></div>';
+    groups.appendChild(g);
+  }
+
   // The lists (collections.js): each entry's sub-links are the list's items, loaded and in the order of its page
   // (lists.js BoldLists), a hidden one marked so for whoever sees it.
   function listsNav(){
@@ -1946,7 +1966,7 @@
 
     var shell = document.getElementById('shell');
     if (!shell) return;
-    if (BOLD.getAuth()) { sidebarAccess(); listsNav(); deskNav(); appsNav(); experimentsNav(); }
+    if (BOLD.getAuth()) { textLibraryNav(); sidebarAccess(); listsNav(); deskNav(); appsNav(); experimentsNav(); }
     var toggle = document.getElementById('navToggle');
     var collapse = document.getElementById('sidebarCollapse');
     var backdrop = document.getElementById('sidebarBackdrop');

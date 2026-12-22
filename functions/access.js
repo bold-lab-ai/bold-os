@@ -34,6 +34,7 @@ const PAGES = [
   ['conversations', 'Conversations'],
   ['gpu-servers', 'GPU servers'],
   ['partnerships', 'Partnerships'],
+  ['text-library', 'Text library'],
 ];
 // A list of BOLD.OS with no row above (functions/collections.js: its `area`) is a page of its own.
 const lists = require('./collections');
