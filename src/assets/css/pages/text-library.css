@@ -1,0 +1,40 @@
+/* The Text library (text-library.html): BOLD-exec's reusable texts, each its block of the
+   page, with its text to copy and, from a file, the original to download. */
+
+.tl-bar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 16px;}
+.tl-search{flex:1; min-width:200px; font-family:var(--sans); font-size:14px; padding:8px 10px;
+  border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+.tl-filter{font-family:var(--sans); font-size:14px; padding:8px 10px; border:1px solid var(--line);
+  border-radius:var(--radius); background:var(--surface); color:var(--ink);}
+.tl-count{font-family:var(--sans); font-size:13px; color:var(--muted);}
+.tl-add{margin-left:auto; font-family:var(--sans); font-size:14px; color:var(--link); background:none; border:none; padding:0;
+  cursor:pointer; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;}
+.tl-add:disabled{color:var(--muted); text-decoration:none; opacity:.6; cursor:default;}
+
+.tl-list{display:flex; flex-direction:column; gap:18px; margin:0; padding:0; list-style:none;}
+.tl-item{border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:14px 16px;}
+.tl-head{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap;}
+.tl-head h3{margin:0; font-size:19px;}
+.tl-type{font-family:var(--sans); font-size:12px; font-weight:600; color:var(--accent);
+  border:1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius:999px; padding:1px 8px;}
+.tl-tags{font-family:var(--sans); font-size:12px; color:var(--muted);}
+.tl-meta{margin:4px 0 10px; font-family:var(--sans); font-size:12.5px; color:var(--muted);}
+.tl-item .copy-box pre{max-height:320px; overflow:auto;}
+.tl-links{display:flex; gap:12px; flex-wrap:wrap; margin-top:10px;}
+.tl-links .btn-text{font-size:13px;}
+
+/* The form: one wider than the shared event-form, its text the thing checked before saving. */
+.tl-form{max-width:none;}
+.tl-way{margin-bottom:10px; padding:10px 12px; border:1px dashed var(--line); border-radius:var(--radius);}
+.tl-way p{margin:0 0 8px; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.tl-drop{display:block; cursor:pointer; font-family:var(--sans); font-size:13px; color:var(--ink);
+  padding:10px; text-align:center; border:1px dashed var(--line); border-radius:var(--radius);
+  background:color-mix(in srgb, var(--ink) 3%, transparent);}
+.tl-drop.is-drag{border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent);}
+.tl-file-chosen{font-family:var(--sans); font-size:13px; color:var(--ink); margin-top:8px;}
+.tl-link-row{display:flex; gap:8px; flex-wrap:wrap;}
+.tl-link-row input{flex:1; min-width:200px;}
+.tl-msg{margin:8px 0 0; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.tl-msg.is-error{color:var(--danger-text);}
+.tl-form .tl-textarea{min-height:180px; font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace; font-size:13px; line-height:1.5;}
+.tl-note{margin:2px 0 0; font-family:var(--sans); font-size:12.5px; color:var(--muted);}

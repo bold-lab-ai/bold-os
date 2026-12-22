@@ -50,6 +50,12 @@ service firebase.storage {
     match /service-desk/{allPaths=**} {
       allow read, write: if false;
     }
+    // Text library files (functions/text-library.js): the original kept with an entry
+    // (PDF, Word or text); written and read by the server only, which gives whoever has the
+    // Text library's View a short-lived link.
+    match /texts/{allPaths=**} {
+      allow read, write: if false;
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }
