@@ -163,6 +163,12 @@ const SLACK_BOT_TOKEN = defineSecret('SLACK_BOT_TOKEN');
 const SLACK_SIGNING_SECRET = defineSecret('SLACK_SIGNING_SECRET');
 // The lab's Google account (googleToken): up here as `meeting` takes it too.
 const GOOGLE_OAUTH = defineSecret('GOOGLE_OAUTH');
+// Jude, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent,
+// set with firebase functions:secrets:set. Up here as slackEvents (its /event's reading of an announcement) takes it too.
+const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
+// The lab's API keys for Jude, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
+// under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
+const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 
 // Same region as the Firestore database (europe-west2, see firebase.json)
 // — keeps the trigger close to the data it reads/writes. maxInstances is
@@ -1556,6 +1562,8 @@ async function changeMeeting(email, d){
 }
 
 async function handleInteractivity(token, payload){
+  // /event's form (functions/event-from-slack.js): the announcement, fixed and confirmed.
+  if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === eventFromSlack.CALLBACK) return eventFromSlack.handleView(token, payload);
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === 'work_card') return addCardFromSlack(token, payload);
   if (payload.type === 'view_submission' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingSubmit(token, payload);
   if (payload.type === 'block_actions' && payload.view && payload.view.callback_id === slackMeeting.CALLBACK) return handleMeetingAction(token, payload);
@@ -1649,6 +1657,7 @@ const PILOTS = {
   'rota-swaps': 'Group meeting slot swap requests',
   'rota-offers': 'Group meeting slot offers',
   'rota-reminders': 'Group meeting rota reminders',
+  'event-from-slack': 'Events: an announcement with /event in Slack becomes an event',
 };
 // Every Slack feature from before Pilots: listed too, and live unless switched off there
 // (listPilots sets each one live the first time; until then it counts as live). Each sends
@@ -3353,7 +3362,8 @@ exports.slackEvents = onRequest(
   // its own, only its request signature (verified first thing below); GCP
   // now requires HTTP functions to say explicitly they allow unauthenticated
   // invocation, otherwise `firebase deploy` stops to ask interactively.
-  { secrets: [SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET], invoker: 'public' },
+  // BOLD_LLM_KEY and API_KEYS_SECRET too: /event's reading of an announcement (functions/event-from-slack.js).
+  { secrets: [SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET, BOLD_LLM_KEY, API_KEYS_SECRET], invoker: 'public' },
   async function(req, res){
     // Temporary diagnostic breadcrumb (2026-09-12) — logged unconditionally,
     // before signature verification, so it's possible to tell "Slack never
@@ -3470,11 +3480,14 @@ exports.slackEvents = onRequest(
       return;
     }
     // A reply in Slack to a thread moved to Conversations: a note to whoever wrote it to reply there
-    // (slack-thread.js nudgeMoved, pilot conversation-moved). Needs the message.channels and
+    // (slack-thread.js nudgeMoved, pilot conversation-moved); and /event in a message, a reply in
+    // one of its events' threads (functions/event-from-slack.js). Needs the message.channels and
     // message.groups event subscriptions. Every other message: nothing.
     if (body.type === 'event_callback' && body.event && body.event.type === 'message'){
       try { await conversationsSlack.nudgeMoved(token, body.event); }
       catch (err){ logger.error('nudgeMoved threw', { channel: body.event.channel, error: String(err) }); }
+      try { await eventFromSlack.onMessage(token, body.event); }
+      catch (err){ logger.error('eventFromSlack.onMessage threw', { channel: body.event.channel, error: String(err) }); }
       res.status(200).send('');
       return;
     }
@@ -10594,11 +10607,6 @@ Object.keys(partNotes).forEach((k) => { exports[k] = partNotes[k]; });
 exports.mcpSandbox = require('./sandbox')({ onRequest, logger }).mcpSandbox;
 // Claude reviews each proposed tool for whoever decides (functions/reviewer.js); needs ANTHROPIC_API_KEY.
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-// Jude, BOLD's own LLM (llm.bold-lab.ai, functions/sofya.js): its key until one is saved in Settings › BOLD Agent, set with firebase functions:secrets:set.
-const BOLD_LLM_KEY = defineSecret('BOLD_LLM_KEY');
-// The lab's API keys for Jude, Claude, GPT and Gemini (Settings › BOLD Agent, functions/api-keys.js). Encrypted
-// under API_KEYS_SECRET (`openssl rand -hex 32 | firebase functions:secrets:set API_KEYS_SECRET --data-file -`).
-const API_KEYS_SECRET = defineSecret('API_KEYS_SECRET');
 const apiKeys = require('./api-keys')({ db, secret: () => API_KEYS_SECRET.value(), FieldValue, HttpsError, logger });
 // BOLD's single login (Settings › Sign-in, functions/logins.js): everyone's account on the lab's Keycloak, kept in line with the roster and the groups.
 const loginsLib = require('./logins');
@@ -10708,6 +10716,12 @@ exports.problemTrial = onCall(async (request) => {
 });
 const problemInterview = require('./problem-interview');
 const sofyaForProblems = require('./sofya')({ endpoint: sofyaEndpoint });
+// /event: an announcement on Slack becomes an event (functions/event-from-slack.js): its reading, its
+// preview and its form, its making, and a reply in its thread's agenda.
+const eventFromSlack = require('./event-from-slack')({ db, logger, SITE_URL, slackFetch, slackText, linkedTitle, emailForSlackId, slackAuthInfo,
+  pilotState, postInChannel, pilotSlack, access, isFullWrite, rolesEmails, groupOf,
+  prompts, sofyaComplete: sofyaForProblems.complete, said: require('./sofya').said, jsonOf: require('./sofya').jsonOf,
+  probationStarts: (now, name) => listItemsLib.starts(false, now, name, ''), tellStarted: listItemsLib.tellStarted });
 // Jude's tools in a guided conversation, as everywhere (functions/agent-actions.js): `turns` says what it asked to do in
 // it before (each turn's `actions`); `what`: what they're making, which the page saves.
 async function guidedKit(request, turns, what){

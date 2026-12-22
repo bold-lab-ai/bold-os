@@ -310,7 +310,8 @@ module.exports = function(deps){
     studies: () => cached('studies', async () => docs(await db.collection('studies').get())),
     series: () => cached('series', async () => docs(await db.collection('eventSeries').get())),
     // Only the events and series `email` sees (their visibleTo; access.seesEvent), for everything that lists them.
-    eventsFor: async (email) => { const g = await access.eventGroup(email); return (await lab.events()).filter((x) => seesEvent(g, x)); },
+    // A pilot's event (functions/event-from-slack.js): its testers alone, as the rules.
+    eventsFor: async (email) => { const g = await access.eventGroup(email); const who = String(email || '').toLowerCase(); return (await lab.events()).filter((x) => seesEvent(g, x) && (x.pilot ? ((x.pilotTesters || []).map((t) => String(t).toLowerCase()).indexOf(who) >= 0) : true)); },
     seriesFor: async (email) => { const g = await access.eventGroup(email); return (await lab.series()).filter((x) => seesEvent(g, x)); },
     skills: () => cached('skills', async () => docs(await db.collection('skills').get())),
     guides: () => cached('guides', async () => docs(await db.collection('guides').get())),
