@@ -39,21 +39,25 @@ window.BoldEvents = (function(){
   }
   function isPast(x){ return (x.endDate || x.startDate) < today(); }
 
-  // The add/edit form's fields, filled from x (an event, or {} for a new one).
+  // The add/edit form's fields, filled from x (an event, or {} for a new one). An event whose agenda
+  // isn't in yet (added from Slack, /event: agendaTbc) offers it here; saving it with one sets agendaTbc false.
   function formHtml(x){
     return '<label>Title<input type="text" class="ev-title" value="' + esc(x.title || '') + '"></label>' +
       '<div class="ev-row"><label>Starts<input type="date" class="ev-start" value="' + esc(x.startDate || '') + '"></label>' +
       '<label>Ends<input type="date" class="ev-end" value="' + esc(x.endDate && x.endDate !== x.startDate ? x.endDate : '') + '" placeholder="optional"></label></div>' +
-      '<label>Place<input type="text" class="ev-place" value="' + esc(x.place || '') + '" placeholder="e.g. Oxford"></label>' +
+      '<label>Place<input type="text" class="ev-place" value="' + esc(x.place || '') + '"></label>' +
       '<label>Description<textarea class="ev-description md-field" rows="5">' + esc(x.description || '') + '</textarea></label>' +
+      (x.agendaTbc ? '<label>Agenda<input type="text" class="ev-agenda" value="' + esc(x.agenda || '') + '" placeholder="its details, or a link to it"></label>' +
+        '<p class="event-form-hint">While it’s empty, its days are marked “(Agenda TBC)” in the Calendar.</p>' : '') +
       '<p class="ev-error" hidden></p>';
   }
 
   // → { fields } or { error }.
   function read(form){
-    var v = function(c){ return form.querySelector(c).value.trim(); };
+    var v = function(c){ return form.querySelector(c) ? form.querySelector(c).value.trim() : ''; };
     var f = { title: v('.ev-title'), startDate: v('.ev-start'), endDate: v('.ev-end') || v('.ev-start'),
       place: v('.ev-place'), description: v('.ev-description') };
+    if (form.querySelector('.ev-agenda')) f.agenda = v('.ev-agenda');
     var error = !f.title ? 'Give the event a title.' : !f.startDate ? 'Set when it starts.' :
       f.endDate < f.startDate ? 'It has to end on or after the day it starts.' : '';
     return error ? { error: error } : { fields: f };

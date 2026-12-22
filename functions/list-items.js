@@ -158,6 +158,6 @@ module.exports = function listItems({ db, HttpsError, onCall, logger, access, si
     }
     throw bad('Unknown action.');
   });
-  return { listItems: call, release, tellStarted };
+  return { listItems: call, release, tellStarted, starts };
 };
 Object.assign(module.exports, { starts, release, cannotJudge });

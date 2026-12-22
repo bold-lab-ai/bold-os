@@ -70,6 +70,19 @@
   function paragraphs(s){
     return String(s || '').trim() ? '<div class="hero-note md-desc">' + BoldMarkdown.render(s) + '</div>' : '';
   }
+  // Its agenda, once it's in (added from Slack, /event): on the page and in its Calendar invitation;
+  // while it isn't, its days are marked "(Agenda TBC)".
+  function agendaLine(){
+    if (!x) return '';
+    if (x.agenda) return '<p class="event-series">Agenda: ' + (/^https?:\/\//.test(x.agenda)
+      ? '<a href="' + esc(x.agenda) + '" target="_blank" rel="noopener">' + esc(x.agenda) + '</a>' : esc(x.agenda)) + '</p>';
+    if (x.agendaTbc) return '<p class="event-series">Agenda: not in yet — its days are marked “(Agenda TBC)” in the Calendar.</p>';
+    return '';
+  }
+  // Where it was announced (/event): the thread it links back to.
+  function threadLine(){
+    return x && x.slackThread ? '<p class="event-series">Announced in <a href="' + esc(x.slackThread) + '" target="_blank" rel="noopener">Slack</a></p>' : '';
+  }
 
   // Whoever added it edits and deletes it, if the table still lets them edit Events.
   function mine(){
@@ -111,6 +124,8 @@
         if (inv && !inv.disabled) r.fields.inviteGroup = inv.value;
         var vis = form.querySelector('.ev-visible');
         if (vis && !vis.disabled) r.fields.visibleTo = vis.value;
+        // Its agenda is in: out of "(Agenda TBC)" in its Calendar invitation.
+        if (x.agendaTbc && r.fields.agenda) r.fields.agendaTbc = false;
         ref.update(Object.assign(r.fields, { updatedAt: Date.now(), updatedBy: me.email })).then(function(){
           editing = false; render();
         }).catch(function(err){
@@ -132,6 +147,8 @@
       (x.inviteGroup && x.inviteGroup !== 'none' ? '<p class="event-series">Google Calendar ' + (x.hidden ? 'will invite ' : 'invites ') + esc(E.inviteText(x.inviteGroup)) + (x.hidden ? ', once it’s released' : '') + '.</p>' : '') +
       seriesLine() +
       paragraphs(x.description) +
+      agendaLine() +
+      threadLine() +
       controls() + (links && !projectsEl ? links.lineHtml() : '');
     // A series' page lists them in its Projects tab instead.
     if (projectsEl && links) projectsEl.innerHTML = links.panelHtml();

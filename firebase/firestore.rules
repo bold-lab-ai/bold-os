@@ -87,10 +87,17 @@ service cloud.firestore {
         : r >= 2 ? ['public', 'everyone', 'associate']
         : r >= 1 ? ['public', 'everyone'] : ['public'];
     }
+    // A pilot's event (functions/event-from-slack.js, while its feature isn't live): made with pilot: true
+    // and pilotTesters, its invitation goes to them alone (functions/series.js), and it's theirs alone to see —
+    // PIs and admins excepted, as for a hidden one.
+    function pilotEvent(d) {
+      return d.get('pilot', false) == true && !(isSignedIn() && email().lower() in d.get('pilotTesters', []));
+    }
     // A released one the viewer sees: its level is theirs, and, unless it's for anyone, Events is open to them.
     function seesEvent(d) {
       return d.hidden == false && d.get('visibleTo', 'internal') in visibleLevels()
-        && (d.get('visibleTo', 'internal') == 'public' || may('events', 'view'));
+        && (d.get('visibleTo', 'internal') == 'public' || may('events', 'view'))
+        && !pilotEvent(d);
     }
     // Signed in (with Slack) and allowed by the table.
     function may(page, what)   { return isSignedIn() && need(page, what); }
@@ -921,7 +928,10 @@ service cloud.firestore {
         && request.resource.data.hidden is bool
         && request.resource.data.get('visibleTo', 'internal') in ['public', 'everyone', 'associate', 'internal', 'staff', 'exec']
         && (request.resource.data.get('series', '') == '' || request.resource.data.get('visibleTo', 'internal') == resource.data.get('visibleTo', 'internal'))
-        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']));
+        && request.resource.data.get('inviteGroup', 'none') in ['none', 'everyone', 'associate', 'internal', 'staff', 'exec']
+        // A pilot's marker is the server's: its event is for its testers alone until it's live.
+        && request.resource.data.get('pilot', null) == resource.data.get('pilot', null)
+        && request.resource.data.get('pilotTesters', null) == resource.data.get('pilotTesters', null)));
       allow delete: if hasFullWrite() || (may('events', 'edit') && mine(resource.data));
     }
 
@@ -943,6 +953,11 @@ service cloud.firestore {
     match /eventSeries/{id} {
       allow read: if seesEvent(resource.data) || (isSignedIn() && (hasFullWrite() || email().lower() in resource.data.get('organisers', [])));
       allow write: if false;
+    }
+    // A /event preview's draft (functions/event-from-slack.js): the announcement as read, kept until its
+    // form is confirmed or dropped. Only the server writes and reads it.
+    match /eventDrafts/{id} {
+      allow read, write: if false;
     }
 
     // Claude skills (skills/{name}; see skillPackage in functions/index.js).

@@ -40,6 +40,7 @@ module.exports = function series(deps){
     normalizeMeeting, googleAddressesFor, groupOf, tellStaff, slackText, linkedTitle, SITE_URL,
     GOOGLE_OAUTH, SLACK_BOT_TOKEN, FieldValue, crypto, onSchedule, tellPeople, onReleased } = deps;
   const via = require('./agent-via');
+  const { eventSummary } = require('./event-from-slack');
   const { rank, VISIBILITY, VIS_RANK, VISIBILITY_NAMES } = require('./access');
   const INVITE_GROUPS = ['everyone', 'associate', 'internal', 'staff', 'exec'];
   const seriesUrl = (id) => SITE_URL + 'series.html?series=' + encodeURIComponent(id);
@@ -381,10 +382,13 @@ module.exports = function series(deps){
         return;
       }
       const series = e.series ? (await db.collection('eventSeries').doc(e.series).get()).data() || {} : {};
-      const guests = await inviteesOf({ invite: { mode: 'group', group }, organisers: series.organisers || [] });
+      // A pilot's (event-from-slack.js): its testers alone, as the event is visible to them alone.
+      const guests = e.pilot ? (e.pilotTesters || []).map(lower) : await inviteesOf({ invite: { mode: 'group', group }, organisers: series.organisers || [] });
       const addrs = await googleAddressesFor(guests);
       const url = SITE_URL + (e.page ? e.page.split('?')[0] + (e.series ? '?edition=' + encodeURIComponent(slug) : '') : 'event.html?event=' + encodeURIComponent(slug));
-      const body = { summary: e.title, location: e.place || '', description: (e.description ? String(e.description).replace(/</g, '&lt;').slice(0, 2000) + '<br><br>' : '') + 'On <a href="' + url + '">BOLD.OS</a>.',
+      // Its agenda, once it's in (from /event): in the invitation too, and out of its title's "(Agenda TBC)".
+      const agenda = e.agenda ? (/^https?:\/\//.test(String(e.agenda)) ? '<a href="' + String(e.agenda).replace(/"/g, '%22') + '">' + String(e.agenda).replace(/</g, '&lt;') + '</a>' : String(e.agenda).replace(/</g, '&lt;')) : '';
+      const body = { summary: eventSummary(e), location: e.place || '', description: (e.description ? String(e.description).replace(/</g, '&lt;').slice(0, 2000) + '<br><br>' : '') + (agenda ? 'Agenda: ' + agenda + '<br><br>' : '') + 'On <a href="' + url + '">BOLD.OS</a>.',
         start: { date: e.startDate }, end: { date: plusDay(e.endDate || e.startDate) }, transparency: 'transparent', guestsCanSeeOtherGuests: false, guestsCanModify: false };
       const synced = { title: body.summary, place: body.location, description: body.description, start: e.startDate, end: e.endDate || e.startDate, guests: addrs };
       if (!inv.eventId) {
@@ -412,7 +416,7 @@ module.exports = function series(deps){
     const after = event.data.after.exists ? event.data.after.data() : null;
     // Released for the first time: its days on probation start (list-items.js).
     if (after && after.hidden === false && after.probation && !after.probation.until && onReleased) await onReleased('events', event.params.slug);
-    const pick = (x) => x ? JSON.stringify([x.hidden, x.inviteGroup, x.title, x.place, x.description, x.startDate, x.endDate]) : '';
+    const pick = (x) => x ? JSON.stringify([x.hidden, x.inviteGroup, x.title, x.place, x.description, x.startDate, x.endDate, x.agenda, x.agendaTbc]) : '';
     if (pick(before) === pick(after)) return;
     if (!((before && before.inviteGroup) || (after && after.inviteGroup))) return;
     await syncOccurrence(event.params.slug);
