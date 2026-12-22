@@ -20,6 +20,9 @@
 
   var me = null, list = null, unsub = null, failed = false;
   var query = '', typeFilter = 'all';
+  // A preview with its own copy of the data: its functions run without storage access
+  // (docs/PREVIEWS.md), so an entry's original file can't be kept there. Its text still is.
+  var isPreview = !!(window.BOLD_PREVIEW && window.BOLD_PREVIEW.db);
   var form = null, busy = false;   // form: { editing, way, title, type, tags, text, url, file: {name, reading}, fileObj, fetching, linkMsg, linkError }
 
   function call(name, data){ return fns.httpsCallable(name)(data); }
@@ -72,6 +75,7 @@
     if (f.way === 'file' || editing) {
       wayBox = '<div class="tl-way">' +
         '<p>' + (editing ? 'A PDF, Word or text file, 5 MB or smaller, kept with the entry.' : 'A PDF, Word or text file, 5 MB or smaller: its text is copied as-is, and the original is kept with the entry.') + '</p>' +
+        (isPreview ? '<p class="tl-note">In a preview the original file isn&rsquo;t kept &mdash; its text is still copied and saved here, and the file is kept on the live site.</p>' : '') +
         '<span class="tl-drop" id="tlDrop" role="button" tabindex="0">Drop it here, or choose it<input type="file" class="tl-file-input" accept=".pdf,.docx,.txt,.md" hidden></span>' +
         (f.file ? '<p class="tl-file-chosen">' + esc(f.file.name) + (f.file.reading ? ' — copying its text&hellip;' : ' — its text is in the box below.') + ' <button type="button" class="btn-text tl-file-clear">Remove it</button></p>' : '') +
         '</div>';
@@ -238,7 +242,7 @@
     busy = true; render();
     var done = function(){ busy = false; form = null; render(); };
     var after = function(savedId){
-      if (f.fileObj) {
+      if (f.fileObj && !isPreview) {
         base64(f.fileObj).then(function(b64){ return call('textFile', { action: 'upload', id: savedId, name: f.fileObj.name, file: b64 }); })
           .then(function(){ done(); }, function(e){
             console.error('[BOLD Lab] keeping the file failed', e);

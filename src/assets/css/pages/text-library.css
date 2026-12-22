@@ -1,6 +1,11 @@
 /* The Text library (text-library.html): BOLD-exec's reusable texts, each its block of the
    page, with its text to copy and, from a file, the original to download. */
 
+.hero{max-width:var(--content-max); margin:0 auto; padding:64px var(--gutter) 10px;}
+.hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14; overflow-wrap:break-word; max-width:var(--article-max); text-wrap:balance;}
+.hero-note{margin:16px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
+main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
+
 .tl-bar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 16px;}
 .tl-search{flex:1; min-width:200px; font-family:var(--sans); font-size:14px; padding:8px 10px;
   border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); color:var(--ink);}
