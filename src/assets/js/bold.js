@@ -508,6 +508,17 @@
       // The browser deletes it before it's opened again, below: asked in that order.
       if (was !== null && was !== me) { dropCopy(a); localStorage.removeItem(COPY); }
       if (!me) return;
+
+      var ua = navigator.userAgent;
+      var isSafari = ua.includes('Version/') &&
+                     ua.includes('Safari/') &&
+                     !ua.includes('Android');
+      if (isSafari) {
+        // Keep Firestore's default in-memory cache. A stalled IndexedDB transaction
+        // in Safari can block every Firestore read, even the first server snapshot.
+        return;
+      }
+
       copyOf = me;
       localStorage.setItem(COPY, me);
       // One tab at a time has it: another, or a browser that keeps none (a private window), loads from the server alone.
