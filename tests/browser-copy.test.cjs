@@ -9,10 +9,33 @@ function setUp(stored, opts = {}){
   const fstore = { enablePersistence: async (o) => { did.push(['enable', o]); }, terminate: async () => { did.push('terminate'); }, clearPersistence: async () => { did.push('clear'); if (opts.held) throw new Error('held'); } };
   const ctx = { window: { indexedDB: {}, addEventListener(){}, BOLD_PREVIEW: opts.preview }, indexedDB: { deleteDatabase: (n) => did.push(['drop', n]) }, location: { reload: () => did.push('reload') }, console: { warn(){} },
     localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) }, firebase: { firestore: () => fstore }, BOLD: { viewAs: () => opts.viewAs || null }, current: opts.user || null, setTimeout, app: { name: '[DEFAULT]', options: { projectId: 'p' } } };
+  ctx.navigator = { userAgent: opts.userAgent || '' };
   vm.createContext(ctx); vm.runInContext(part, ctx);
   return { did, ls, ctx, go: () => ctx.keepCopy(ctx.app), wait: () => new Promise((r) => setTimeout(r, 5)) };
 }
 const hint = (e) => JSON.stringify({ e }), DB = 'firestore/[DEFAULT]/p/main';
+const safari = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15' };
+
+test('Safari uses memory even for a returning user, while Firefox and Chrome keep the disk copy', () => {
+  const signedIn = { boldAuthHint: hint('ann@x.com') };
+  const s = setUp(signedIn, safari); s.go();
+  assert.deepEqual(s.did, []); assert.equal(s.ls.has('boldCopy'), false);
+  for (const userAgent of [
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/145.0.0.0 Mobile Safari/537.36'
+  ]) {
+    const other = setUp(signedIn, { userAgent }); other.go();
+    assert.deepEqual(other.did, [['enable', undefined]]);
+  }
+});
+test('Safari leaves an old disk copy unused and still removes it on sign-out or account change', () => {
+  const old = { boldAuthHint: hint('ann@x.com'), boldCopy: 'ann@x.com' };
+  const s = setUp(old, safari); s.go(); assert.deepEqual(s.did, []);
+  s.ctx.copyFor(null); assert.deepEqual(s.did, [['drop', DB]]);
+  const changed = setUp({ ...old, boldAuthHint: hint('bo@x.com') }, safari); changed.go();
+  assert.deepEqual(changed.did, [['drop', DB]]); assert.equal(changed.ls.has('boldCopy'), false);
+});
 
 test('kept only for someone signed in, one tab at a time; never in a preview', () => {
   const ann = setUp({ boldAuthHint: hint('ann@x.com') }); ann.go();
