@@ -1,0 +1,176 @@
+html{height:100%;}
+body{min-height:100%;}   /* not height: the masthead sticks only within the body */
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink-soft);
+  font-family:var(--serif);
+  font-size:18px;
+  line-height:1.7;
+  font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  display:flex;
+  flex-direction:column;
+}
+a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+/* .masthead sets its own display, which as an author rule beats the
+   browser's default [hidden]{display:none} at equal specificity —
+   same trap as .gate-signup-btn earlier, same fix. */
+.masthead[hidden]{display:none;}
+/* ---------- site nav ---------- */
+.shell{display:flex; align-items:stretch; flex:1 1 auto;}
+/* Signed out (index.js): the hero alone, pinned to the viewport's centre, no masthead or sidebar.
+   Signed in (body.is-home-feed): the letter and the column of what's for you; the hero hidden. */
+body:not(.is-home-feed) .shell-main{position:fixed; inset:0; z-index:0; display:flex; align-items:center; justify-content:center;}
+body:not(.is-home-feed) #homeFeed{display:none;}
+body.is-home-feed #homeGuest{display:none;}
+body.is-home-feed{font-family:var(--sans); font-size:16px; line-height:1.55;}
+/* ---------- signed-out signup nudge (reuses the sign-in gate's own styling
+   from the other pages, since the homepage doesn't hard-gate its content —
+   only the sidebar hides for a signed-out visitor) ---------- */
+.gate-alt{
+  font-family:var(--sans); font-size:13px; font-weight:400; color:var(--muted);
+  margin:26px 0 0; padding-top:20px; border-top:1px solid var(--line);
+}
+.gate-signup-btn{
+  display:inline-block; font-family:var(--sans); font-weight:500; font-size:14px;
+  color:var(--ink-soft); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;
+  padding:0; margin-top:8px; border:none; background:none; cursor:pointer;
+}
+.home-guest-links{
+  display:flex; flex-direction:row; align-items:baseline; justify-content:center; gap:10px;
+  margin-top:8px;
+}
+.home-guest-links .gate-signup-btn{margin-top:0;}
+.home-guest-links .home-guest-or{font-family:var(--sans); font-size:12px; color:var(--muted);}
+/* ---------- hero ---------- */
+.home-hero{text-align:center; padding:40px var(--gutter);}
+.home-hero h1{
+  font-family:var(--sans);
+  font-weight:400;
+  font-size:clamp(32px, 7vw, 60px);
+  line-height:1.05;
+  text-wrap:balance;
+}
+.home-hero h1 strong{font-weight:700; color:var(--link);}
+#homeGuestNote{margin-top:28px;}
+/* ---------- signed in: the letter (index.js) ---------- */
+.shell-main{container-type:inline-size;}
+/* The top: where every page's heading is (projects.css .ex-page.is-top), BOLD.OS as its heading. */
+.home-kicker{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin:0 0 14px;}
+.home-mark{font-family:var(--sans); font-weight:400; font-size:clamp(26px, 4vw, 36px); line-height:1.15; color:var(--ink);}
+.home-mark strong{font-weight:700; color:var(--link);}
+.home-today{font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+/* The letter: reading text, as the site's; each way in a darker ink, underlined on hover. */
+.home-top{margin:0 0 56px;}
+/* A hand-drawn envelope, sealed, opening the heading: today's letter, for them. */
+.hl-mark{flex:none; align-self:center; width:44px; height:auto; margin-right:-2px; transform:rotate(-8deg); overflow:visible;}
+.hl-mark-paper{fill:color-mix(in srgb, var(--brown) 7%, var(--surface)); stroke:none;}
+.hl-mark-ink{fill:none; stroke:var(--ink-soft); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
+.hl-mark-ink.is-faint{stroke-width:.9; opacity:.55;}
+.hl-mark-ink.is-hatch{stroke-width:.8; opacity:.4;}
+.hl-mark-seal{fill:var(--brown); stroke:color-mix(in srgb, var(--brown) 70%, var(--ink)); stroke-width:.8;}
+.hl-mark-heart{fill:var(--paper); opacity:.9;}
+.hl-mark-rim{fill:none; stroke:var(--paper); stroke-width:.9; stroke-linecap:round; opacity:.45;}
+.home-letter{max-width:var(--article-max, 40em); font-family:var(--serif); font-size:17px; line-height:1.65; color:var(--ink-soft);}
+.home-letter p{margin:0 0 .7em;}
+.home-letter p:last-child{margin-bottom:0;}
+.home-letter .hl-agent-text{font-size:15px;}
+
+/* Who wrote the letter (their own agent, profile › Agents), with Short | Long: a quiet line under it. */
+.home-letter .hl-by{margin-top:.6em; font-family:var(--sans); font-size:13px; color:var(--muted);}
+.home-letter .hl-by .btn-text{font-size:13px;}
+/* While the letter is written: a wave of bold runs along the line (index.js writingHtml). Bold by a shadow, so the
+   letters keep their width and the line doesn't shift. */
+.home-letter .hl-secs{color:var(--muted); font-variant-numeric:tabular-nums;}
+.door{position:relative;}
+.door-link{color:var(--ink); text-decoration:underline; text-decoration-color:transparent; text-decoration-thickness:1px; text-underline-offset:3px; transition:color .15s ease, text-decoration-color .15s ease;}
+.door.is-strong .door-link{font-weight:600;}
+.door-link:hover, .door-link:focus-visible{color:var(--link); text-decoration-color:currentColor; outline:none;}
+/* Its other actions: just below it, small, while it's hovered or focused. */
+.door-acts{display:none; position:absolute; z-index:5; left:0; top:calc(100% + 2px); white-space:nowrap; font-family:var(--sans); font-size:12px; font-weight:600; line-height:1.4;}
+.door-acts::before{content:''; position:absolute; left:0; right:0; top:-6px; height:6px;}   /* the gap still counts as hovering */
+.door:hover .door-acts, .door:focus-within .door-acts{display:flex; gap:4px;}
+.door-acts a{padding:2px 8px; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink-soft); text-decoration:none;}
+.door-acts a:hover, .door-acts a:focus-visible{border-color:var(--accent); color:var(--link);}
+.home-box-title{margin:0 0 4px; padding-bottom:6px; border-bottom:1px solid var(--line);
+  font-family:var(--sans); font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.home-box-title a{color:inherit; text-decoration:none;}
+.home-box-title a:hover{color:var(--link);}
+.home-section-title{margin-bottom:14px;}
+
+/* The letter, and beside it one column of margin notes (theirs, then the lab's), its top level with the letter's.
+   The letter keeps every page's left edge. */
+#homeFeed{max-width:calc(var(--content-max) + 278px); margin-left:var(--page-left); margin-right:0;}
+/* Its two columns: bold.css .side-cols, .side-col, .side-box. */
+.home-box-sub{margin:6px 0 0; color:var(--muted); font-size:13px;}
+.home-box-sub a, .home-more a{color:var(--link); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;}
+.home-list{list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:9px;}
+.home-list li > a, .home-list li > span:first-child{color:var(--ink); text-decoration:none; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+.home-list li > a:hover{color:var(--link);}
+.home-list-tight{gap:6px;}
+.home-list-tight li > a{-webkit-line-clamp:1;}
+.home-meta{display:block; margin-top:1px; font-size:11.5px; color:var(--muted);}
+.home-meta a{color:var(--muted); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:2px;}
+.home-meta a.home-join{color:var(--link); font-weight:600;}
+.home-more{margin:10px 0 0; font-size:13px;}
+.home-due{font-weight:600; color:var(--ink-soft);}
+.home-due.is-soon{color:var(--danger-text);}
+.home-steps .type-badge{vertical-align:1px;}
+.home-steps-text{margin-top:8px; font-size:12.5px;}
+.home-steps .ob-steps{font-size:12.5px; line-height:1.4;}
+.home-steps .ob-steps li{padding:6px 0;}
+.home-steps-text > :first-child{margin-top:0;} .home-steps-text > :last-child{margin-bottom:0;}
+/* Narrower: one column: the letter, then you and the lab, each part folded to three. */
+@media (max-width:700px){
+}
+
+/* The column beside the letter is margin notes: small, quiet, no rules or boxes, three items at most. */
+.home-side .home-list{margin-top:0; gap:9px;}
+.home-side .home-list li > a{color:var(--ink-soft); -webkit-line-clamp:1;}
+.home-side .home-list li > a:hover{color:var(--link);}
+.home-side .home-meta{font-size:11px; color:color-mix(in srgb, var(--muted) 85%, transparent);}
+.home-side .home-more{margin-top:6px; font-size:11.5px;}
+.home-side .home-more a{color:var(--muted);}
+.home-side .home-due{font-weight:400; color:inherit;}
+.home-side .home-due.is-soon{font-weight:600; color:var(--danger-text);}
+/* "N more": opens the rest of a part in place. */
+.home-side .home-open{margin-top:6px; padding:0; font-size:11.5px; color:var(--muted); text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:3px;}
+.home-side .home-open:hover{color:var(--link);}
+.home-side .home-list li[hidden]{display:none;}
+/* First steps, as a margin note: no rules between them. */
+.home-side .home-steps .ob-steps{font-size:12px;}
+.home-side .home-steps .ob-steps li{padding:3px 0; border-bottom:0; gap:8px;}
+.home-side .home-steps .home-box-sub{font-size:11px;}
+
+/* Talking to BOLD (a preview, hidden): a line under the letter that opens into the box. */
+/* Under the conversation: where it's kept (a private conversation of theirs). */
+.home-ask .ha-saved{margin:8px 0 0; font-size:12px; color:var(--muted);}
+.home-ask .ha-saved[hidden]{display:none;}
+.home-ask .ha-saved a{color:var(--muted);}
+.home-ask .ha-saved a:hover{color:var(--link);}
+.home-ask{max-width:var(--article-max, 40em); margin:18px 0 0; font-family:var(--sans);}
+.home-ask[hidden]{display:none;}
+/* The exchange's messages (.ha-log, .ha-msg): bold.css, shared with problem-new.html. */
+
+/* Talking to Sofya: starters under the box (the first two, about BOLD.OS itself, a touch apart), and while
+   reporting, the way to the card and the card itself. */
+.ha-starters{list-style:none; margin:0 0 14px; padding:0; display:flex; flex-wrap:wrap; gap:8px;}
+.ha-starters[hidden]{display:none;}
+.ha-starter{font:inherit; font-size:12.5px; line-height:1.3; color:var(--ink-soft); background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:5px 12px; cursor:pointer; text-align:left;}
+.ha-starter:hover, .ha-starter:focus-visible{border-color:var(--accent); color:var(--link); outline:none;}
+.ha-starter.is-os{border-style:dashed;}
+.ha-starters li:nth-child(2){margin-right:8px;}
+.home-ask .ha-new{font-size:13px; color:var(--muted);}
+/* Thinking: how much Sofya thinks first, quiet, at the left of the actions. */
+.ha-effort{margin-right:auto;}
+.ha-report{margin:12px 0 0; font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;}
+.ha-report[hidden]{display:none;}
+.ha-card{margin:14px 0 0; padding:14px 16px; border:1px solid var(--line); border-radius:6px; background:var(--surface); display:flex; flex-direction:column; gap:10px;}
+.ha-card[hidden]{display:none;}
+.ha-card-head{margin:0; font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+.ha-card label{display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted);}
+.ha-card input, .ha-card textarea{font:inherit; font-size:14px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:4px; padding:6px 8px; box-sizing:border-box; width:100%;}
+.ha-card textarea{font-family:var(--serif); font-size:15px; line-height:1.5; resize:vertical;}
+.ha-card .ha-actions{margin-top:0;}

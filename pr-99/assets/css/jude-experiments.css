@@ -1,0 +1,2 @@
+/* Jude’s experiments (jude-experiments.html): one that can’t be opened. */
+[data-trial][aria-disabled="true"]{opacity:.5; cursor:not-allowed;}

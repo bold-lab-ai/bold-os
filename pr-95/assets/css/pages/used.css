@@ -1,0 +1,15 @@
+.hero{max-width:var(--content-max); margin:0 auto; padding:64px var(--gutter) 10px;}
+.hero h1{font-size:clamp(30px, 5vw, 44px); line-height:1.14;}
+.hero-note{margin:20px 0 0; font-size:16px; color:var(--ink-soft); max-width:var(--article-max);}
+main{max-width:var(--content-max); margin:0 auto; padding:8px var(--gutter) 24px;}
+.us-bar{display:flex; gap:12px; margin:18px 0; font-family:var(--sans); font-size:14px;}
+.us-bar select, .us-bar input{font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:6px 8px;}
+.us-bar input{flex:1; min-width:0;}
+.us-table{width:100%; border-collapse:collapse; font-family:var(--sans); font-size:14px;}
+.us-table th{text-align:left; font-weight:500; color:var(--muted); font-size:13px;}
+.us-table th, .us-table td{padding:8px 0; border-bottom:1px solid var(--line); vertical-align:baseline; overflow-wrap:anywhere;}
+.us-table .us-n{width:84px; text-align:right; font-variant-numeric:tabular-nums;}
+.us-table [aria-sort] .btn-text{color:var(--ink); font-weight:600;}
+.us-kind{margin-left:10px; color:var(--muted); font-size:12.5px;}
+.us-who ul{list-style:none; margin:6px 0 0; padding:0;}
+.us-who .mn-did{margin-left:10px;}
